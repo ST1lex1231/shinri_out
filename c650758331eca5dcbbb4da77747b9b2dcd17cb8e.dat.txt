@@ -1,0 +1,274 @@
+
+local PANEL = {}
+
+local materials = {
+    inventory_box = Material('dro/sprites/inventory/inv/inventory_box.png'),
+    checkbox_filled = Material('dro/sprites/newui/checkbox_filled.png', 'smooth'),
+}
+
+do
+
+    local PANEL = {}
+
+    PANEL.checkedSize = 17 / 48
+
+    local glowStartTime
+
+    function PANEL:Init()
+        self:Receiver('dndInvBox', function(pnl, tbl, dropped, menuID)
+            if not dropped then
+                if not glowStartTime then
+                    glowStartTime = SysTime()
+                end
+                return
+            end
+            glowStartTime = nil
+
+            local boxDst = pnl
+            local boxSrc = tbl[1]:GetParent()
+            local idAmounts = {}
+            local items = {[boxSrc.owner] = {[boxSrc.contId] = idAmounts}}
+
+            if boxSrc.contId == 'bag' and boxDst.contId == 'bag' then
+                ui.SoundPlaySingle('dro/inventory/sfx_ui_hold_letgo.ogg', nil, escmenu.volume:get('effects'))
+            elseif boxSrc.contId == 'bag' then
+                ui.SoundPlaySingle('dro/inventory/sfx_container_unloot.ogg', nil, escmenu.volume:get('effects'))
+            elseif boxDst.contId == 'bag' then
+                ui.SoundPlaySingle('dro/inventory/sfx_container_loot.ogg', nil, escmenu.volume:get('effects'))
+            else
+                ui.SoundPlaySingle('dro/inventory/sfx_ui_hold_letgo.ogg', nil, escmenu.volume:get('effects'))
+            end
+
+            local needSetCount = menuID == 2 or input.IsShiftDown()
+            if boxSrc.contId == boxDst.contId and boxSrc.owner == boxDst.owner then
+                needSetCount = false
+            end
+
+            local idCells = {}
+            local dstCell = boxDst.cell
+
+            if type(dstCell) == 'string' and #tbl > 1 then
+                return
+            end
+
+            local cellCount = self:GetParent().cellCount
+
+            local mainSrcCell
+            for _, itemPanel in ipairs(tbl) do
+                local cell = itemPanel:GetParent().cell
+                if type(cell) == 'number' and itemPanel == dragndrop.m_DraggingMain then
+                    mainSrcCell = math.min(cell, mainSrcCell or cell)
+                end
+            end
+            
+            local function move(id, amount, srcCell)
+                idAmounts[id] = amount
+                idCells[id] = dstCell
+                if type(dstCell) == 'number' and type(srcCell) == 'number' then
+                    idCells[id] = math.max(srcCell + dstCell - mainSrcCell, 1)
+                end
+            end
+
+            for _, itemPanel in ipairs(tbl) do
+                local boxSrc = itemPanel:GetParent()
+                local item = itemPanel.item
+                local amount = item.amount or 1
+                if not item.id then
+                    continue
+                end
+    
+                if #tbl == 1 and amount > 1 and needSetCount then
+                    local itemName = octoinv.getItemData(item, 'name')
+                    local modal = vgui.Create('dro.inv.splitGroupModal')
+                    modal:SetMaxCount(amount)
+                    function modal:OnConfirm()
+                        move(item.id, self.value, boxSrc.cell)
+                        netstream.Start('ST.Inv.Move', items, boxDst.owner, boxDst.contId, idCells, cellCount)
+                    end
+                    inventory.modal = modal
+                    return
+                end
+
+                move(item.id, amount, boxSrc.cell)
+            end
+
+            if not next(idAmounts) then
+                return
+            end
+
+            netstream.Start('ST.Inv.Move', items, boxDst.owner, boxDst.contId, idCells, cellCount)
+        end)
+        self.mat = materials.inventory_box
+    end
+
+    function PANEL:SetOwner(owner)
+        self.owner = owner
+    end
+
+    function PANEL:SetContId(contId)
+        self.contId = contId
+    end
+
+    function PANEL:GetItemPanel()
+        return self:GetChild(0)
+    end
+
+    function PANEL:SetItemPanel(itemPanel)
+        for _, p in ipairs(self:GetChildren()) do
+            p:Remove()
+        end
+        if not itemPanel then
+            return
+        end
+        itemPanel:Dock(FILL)
+        self:Add(itemPanel)
+    end
+
+    function PANEL:SetMaterial(mat)
+        self.mat = mat
+    end
+
+    function PANEL:SetBackgroundColor(color)
+        self.bgColor = color
+    end
+
+    function PANEL:SetOutlineColor(color)
+        self.outlineColor = color
+    end
+
+    function PANEL:SetHideMatOnItem(hideMat)
+        self.hideMat = hideMat
+    end
+
+    function PANEL:Paint(w, h)
+        if self.bgColor then
+            surface.SetDrawColor(self.bgColor)
+            surface.DrawRect(0, 0, w, h)
+        end
+
+        local itemPanel = self:GetItemPanel()
+        if self.mat and (not self.hideMat or not itemPanel) then
+            render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+            render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(self.mat)
+            surface.DrawTexturedRect(0, 0, w, h)
+
+            render.PopFilterMag()
+            render.PopFilterMin()
+        end
+
+        if self.outlineColor then
+            surface.SetDrawColor(self.outlineColor)
+            surface.DrawOutlinedRect(0, 0, w, h)
+        end
+
+        if self:IsHovered() or itemPanel and itemPanel:IsHovered() then
+            surface.GMOD_SetDrawColor(255, 208, 117)
+            surface.DrawOutlinedRect(0, 0, w, h)
+        end
+
+		local pnls = dragndrop.GetDroppable('dndInvBox')
+        local item = pnls and #pnls == 1 and pnls[1].item
+		if item and glowStartTime then
+            local matched = false
+
+            local wepclass = octoinv.getItemData(item, 'wepclass')
+            if wepclass and (self.cell == 'rwep' or self.cell == 'lwep') then
+                matched = true
+            else
+                matched = self.cell and self.cell == octoinv.getItemData(item, 'equipType')
+            end
+
+            if matched then
+                surface.GMOD_SetDrawColor(255, 208, 117, 255 * (-math.cos((SysTime() - glowStartTime) * 10) + 1) / 2)
+                surface.DrawOutlinedRect(0, 0, w, h)
+            end
+		end
+    end
+
+    function PANEL:PaintOver(w, h)
+        if not self.checked then
+            return
+        end
+        surface.GMOD_SetDrawColor(255, 208, 117)
+        surface.DrawOutlinedRect(0, 0, w, h, 1)
+        surface.SetMaterial(materials.checkbox_filled)
+        local size = self.checkedSize * w
+        surface.DrawTexturedRect(w - size, h - size, size, size)
+    end
+
+    vgui.Register('dro.inv.gridScroll.invBox', PANEL, 'EditablePanel')
+end
+
+function PANEL:Init()
+    self:SetIsSquare(true)
+    self:SetBarColor(Color(255, 208, 117))
+    self:SetRailColor(Color(32, 32, 32, 255))
+    self:SetBarWide(droSystemUI.scaleH(4))
+    self:SetSelectionCanvas(true)
+
+    self.columns = 5
+
+    local grid = self:Add('DGrid')
+    self.grid = grid
+    grid:Dock(FILL)
+    grid:SetCols(self.columns)
+    grid:SetColWide(droSystemUI.scaleH(70))
+    grid:SetRowHeight(droSystemUI.scaleH(70))
+    
+    self.itemBoxes = {}
+    self.cellCount = 0
+end
+
+function PANEL:SetCont(ent, contID)
+    self.ent = ent
+    self.contID = contID
+end
+
+function PANEL:GrowCellsCount(count)
+    if self.cellCount >= count then
+        return
+    end
+    self:SetCellsCount(count)
+end
+
+function PANEL:SetCellsCount(count)
+    if self.cellCount == count then
+        return
+    end
+
+    local itemBoxes = self.itemBoxes
+    local grid = self.grid
+
+    if self.cellCount < count then
+        for i = self.cellCount + 1, count do
+            local box = vgui.Create('dro.inv.gridScroll.invBox')
+            box:SetSize(droSystemUI.scaleH(68), droSystemUI.scaleH(68))
+            box.cell = i
+            box:SetOwner(self.ent)
+            box:SetContId(self.contID)
+            grid:AddItem(box)
+            itemBoxes[i] = box
+        end
+    else
+        for i = self.cellCount, count + 1, -1 do
+            grid:RemoveItem(itemBoxes[i])
+            itemBoxes[i] = nil
+        end
+    end
+
+    self.cellCount = count
+    grid.cellCount = count
+
+    grid:SizeToChildren(false, true)
+    self:InvalidateLayout()
+end
+
+function PANEL:GetItemBox(cell)
+    self:GrowCellsCount(math.ceil(cell / self.columns) * self.columns)
+    return self.itemBoxes[cell]
+end
+
+vgui.Register('dro.inv.gridScroll', PANEL, 'dro.systemUI.scrollPanelThin') 

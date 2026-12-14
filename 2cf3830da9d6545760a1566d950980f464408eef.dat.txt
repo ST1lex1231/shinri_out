@@ -1,0 +1,269 @@
+local materials = {
+    bag_icon = Material('dro/sprites/inventory/inv/bag_icon.png'),
+    up_down_icon = Material('dro/sprites/newui/up_down_icon.png'),
+}
+
+local colors = {
+    yellow = Color(255, 208, 117),
+    white = Color(255, 255, 255),
+    black = Color(0, 0, 0),
+}
+
+local organizeOptions = {
+    {'inventory.sort.nameAsc', 'name_lt'},
+    {'inventory.sort.nameDesc', 'name_gt'},
+    {'inventory.sort.weightAsc', 'volume_lt'},
+    {'inventory.sort.weightDesc', 'volume_gt'},
+    {'inventory.sort.dateNew', 'date_lt'},
+    {'inventory.sort.dateOld', 'date_gt'},
+}
+
+local PANEL = {}
+
+function PANEL:Init()
+    local inv = self
+
+    local dropdownsFrame = self:Add('EditablePanel')
+    self.dropdownsFrame = dropdownsFrame
+    dropdownsFrame:Dock(TOP)
+    dropdownsFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+    dropdownsFrame:SetTall(droSystemUI.scaleH(48))
+
+    local filterDropdown = dropdownsFrame:Add('dro.inv.filterDropdown')
+    filterDropdown:Dock(FILL)
+    filterDropdown:SetSize(droSystemUI.scaleH(296), droSystemUI.scaleH(48))
+    function filterDropdown:OnFilterSelect(name)
+        inv:ApplyFilter(name)
+    end
+    function filterDropdown:OnReset()
+        inv:ApplyFilter()
+    end
+
+    local gridScroll = self:Add('dro.inv.gridScroll')
+    self.gridScroll = gridScroll
+    gridScroll:Dock(FILL)
+
+    local weightGroup = self:Add('EditablePanel')
+    self.weightGroup = weightGroup
+    weightGroup:Dock(BOTTOM)
+    weightGroup:DockMargin(0, droSystemUI.scaleH(8), 0, 0)
+    weightGroup:SetTall(droSystemUI.scaleH(32))
+
+    local bottomWeightGroup = weightGroup:Add('EditablePanel')
+    self.bottomWeightGroup = bottomWeightGroup
+    bottomWeightGroup:Dock(BOTTOM)
+    bottomWeightGroup:SetTall(droSystemUI.scaleH(18))
+
+    local bagIcon = bottomWeightGroup:Add('DImage')
+    bagIcon:Dock(LEFT)
+    bagIcon:DockMargin(0, 0, droSystemUI.scaleH(20), 0)
+    bagIcon:SetWide(droSystemUI.scaleH(18))
+    bagIcon:SetMaterial(materials.bag_icon)
+
+    local wightSlider = bottomWeightGroup:Add('EditablePanel')
+    self.wightSlider = wightSlider
+    wightSlider:Dock(FILL)
+    wightSlider:DockMargin(0, droSystemUI.scaleH(5), 0, droSystemUI.scaleH(5))
+    wightSlider.overweightVisible = true
+    wightSlider.value = 0
+    wightSlider.text = '0'
+    function wightSlider:Paint(w, h)
+        local v = math.Clamp(self.value, 0, 1)
+
+        surface.GMOD_SetDrawColor(106, 97, 87)
+        surface.DrawRect(0, 0, w, h)
+
+        local ow1, ow2 = 0.8, 0.9
+        if not self.overweightVisible then
+            ow1, ow2 = 1, 1
+        end
+
+        local x = math.floor(w * ow1)
+        surface.GMOD_SetDrawColor(81, 23, 23)
+        surface.DrawRect(x, 0, w - x, h)
+
+        surface.GMOD_SetDrawColor(117, 89, 38)
+        surface.DrawRect(x, 0, w * ow2 - x, h)
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.DrawRect(0, 0, w * math.Clamp(v, 0, ow1), h)
+
+        surface.GMOD_SetDrawColor(255, 166, 0)
+        surface.DrawRect(w * ow1, 0, w * math.Clamp(v - ow1, 0, ow2 - ow1), h)
+
+        surface.GMOD_SetDrawColor(175, 31, 31)
+        surface.DrawRect(w * ow2, 0, w * math.Clamp(v - ow2, 0, 1 - ow2), h)
+
+        surface.GMOD_SetDrawColor(13, 13, 13, 77)
+        surface.DrawRect(0, h / 2, w, h / 2)
+
+        DisableClipping(true)
+        draw.SimpleText(self.text, 'Montserrat SemiBold 14', w * v, -droSystemUI.scaleH(5), nil, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
+        DisableClipping(false)
+    end
+
+    local availWeightLabel = bottomWeightGroup:Add('DLabel')
+    self.availWeightLabel = availWeightLabel
+    availWeightLabel:SetText('199.9')
+    availWeightLabel:SetFont('Montserrat SemiBold 16')
+    availWeightLabel:SetTextColor(colors.white)
+    availWeightLabel:Dock(RIGHT)
+    availWeightLabel:DockMargin(droSystemUI.scaleH(20), 0, 0, 0)
+    availWeightLabel:SizeToContentsX()
+end
+
+function PANEL:AddOrganiseDropdown()
+    if IsValid(self.organizeDropdown) then
+        return
+    end
+
+    local inv = self
+
+    local organizeDropdown = self.dropdownsFrame:Add('dro.newUI.dropdown')
+    self.organizeDropdown = organizeDropdown
+    organizeDropdown:Dock(LEFT)
+    organizeDropdown:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    organizeDropdown:SetWide(droSystemUI.scaleH(48))
+    organizeDropdown:SetMenuWidth(droSystemUI.scaleH(296))
+    organizeDropdown:SetFont('Montserrat SemiBold 16')
+    organizeDropdown:SetValue('', materials.up_down_icon)
+    organizeDropdown:EnableCheckIcon(true)
+    organizeDropdown.mainButton:SetIconSize(23 / 48)
+    organizeDropdown.mainButton:SetIconMargin(0)
+
+    function organizeDropdown:OnSelect(i)
+        organizeDropdown:SetValue('', materials.up_down_icon)
+        netstream.Request('ST.Inv.Sort', inv.ent, inv.contID, organizeOptions[i][2]):Then(function(success) end)
+    end
+
+    function organizeDropdown:ButtonThink(btn)
+        inventory.ThinkPlayHoverSound(btn)
+    end
+
+    for i, opt in ipairs(organizeOptions) do
+        organizeDropdown:AddChoice(LT(opt[1]))
+    end
+end
+
+function PANEL:SetWeightVisible(visible)
+    self.weightGroup:SetVisible(visible)
+end
+
+function PANEL:SetOverweightVisible(visible)
+    self.wightSlider.overweightVisible = visible
+end
+
+function PANEL:ApplyFilter(filter)
+    self.filter = filter
+    for _, box in pairs(self.gridScroll.itemBoxes) do
+        local itemPanel = box:GetItemPanel()
+        if itemPanel then
+            itemPanel:SetFilter(filter)
+        end
+    end
+end
+
+function PANEL:SetStringItemBoxes(itemBoxes)
+    self.stringItemBoxes = itemBoxes
+end
+
+function PANEL:GetCont()
+    return self.ent, self.contID
+end
+
+function PANEL:SetCont(ent, contID)
+    self.ent = ent
+    self.contID = contID
+
+    local cont = octoinv.invs[ent] and octoinv.invs[ent][contID]
+    if not cont then
+        return
+    end
+    self.cont = cont
+
+    self.wightSlider.value = (cont.volume - octoinv.calcFreeSpace(cont)) / cont.volume
+    self.wightSlider.text = inventory.formatWeight(cont.volume - octoinv.calcFreeSpace(cont))
+    self.availWeightLabel:SetText(inventory.formatWeight(cont.volume))
+    self.availWeightLabel:SizeToContentsX()
+
+    local idItems = {}
+    for _, item in pairs(cont.items) do
+        idItems[item.constId] = item
+    end
+
+    local gridScroll = self.gridScroll
+    gridScroll:SetCont(ent, contID)
+    local columns = gridScroll.columns
+
+    if contID == 'tradeGet' or contID == 'tradeGive' then
+        gridScroll:SetCellsCount(math.max(15, (math.ceil(#cont.items / columns) + 1) * columns))
+    else
+        gridScroll:SetCellsCount(math.max(45, (math.ceil(#cont.items / columns) + 1) * columns))
+    end
+
+    local boxesToClear = {}
+    for _, box in pairs(gridScroll.itemBoxes) do
+        boxesToClear[box] = true
+        box:SetOwner(ent)
+        box:SetContId(contID)
+    end
+    if self.stringItemBoxes then
+        for _, box in pairs(self.stringItemBoxes) do
+            boxesToClear[box] = true
+            box:SetOwner(ent)
+            box:SetContId(contID)
+        end
+    end
+
+    for cell, id in pairs(cont.cellIds) do
+        local box
+        if type(cell) == 'number' then
+            box = gridScroll:GetItemBox(cell)
+        elseif type(cell) == 'string' and self.stringItemBoxes then
+            box = self.stringItemBoxes[cell]
+        end
+        if not box then
+            continue
+        end
+        local item = idItems[id]
+        local oldItemPanel = box:GetItemPanel()
+        local oldItem = oldItemPanel and oldItemPanel.item
+        if oldItem and oldItem.constId == item.constId and oldItem.amount == item.amount then
+            for k, v in pairs(item) do
+                oldItem[k] = v
+            end
+            oldItemPanel:SetItem(item, ent, contID)
+            boxesToClear[box] = nil
+            continue
+        end
+        local itemPanel = vgui.Create('dro.inv.inventoryField.invItemPanel')
+        itemPanel:SetItem(item, ent, contID)
+        itemPanel:SetTooltipPanelOverride('dro.inv.itemTooltip')
+        itemPanel:SetFilter(self.filter)
+        box:SetItemPanel(itemPanel)
+        boxesToClear[box] = nil
+    end
+
+    for box in pairs(boxesToClear) do
+        box:SetItemPanel()
+    end
+
+    local entObj = Entity(ent)
+    if not IsValid(entObj) then
+        return
+    end
+
+    local plyObj = LocalPlayer()
+    if plyObj == entObj or not entObj:IsPlayer() then
+        self:AddOrganiseDropdown()
+    end
+end
+
+function PANEL:OnKeyCodePressed(keyCode)
+    if keyCode == KEY_ENTER and self.cont.prod then
+        netstream.Start('octoinv.toggle', self.ent, self.contID)
+    end
+end
+
+vgui.Register('dro.inv.inventoryField', PANEL, 'EditablePanel')
+ 

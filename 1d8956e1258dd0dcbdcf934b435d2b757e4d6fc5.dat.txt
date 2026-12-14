@@ -1,0 +1,1171 @@
+
+include('cl_inv_header.lua')
+include('cl_inv_header_button.lua')
+include('cl_inv_window.lua')
+include('cl_inv_button.lua')
+include('cl_inv_icon_button.lua')
+include('cl_inv_background.lua')
+
+include('cl_inv_inventory.lua')
+include('cl_inv_appearance.lua')
+include('cl_inv_description.lua')
+include('cl_inv_trade.lua')
+include('cl_inv_search.lua')
+include('cl_inv_search_body.lua')
+include('cl_inv_search_cont.lua')
+include('cl_inv_craft_inner.lua')
+include('cl_inv_craft.lua')
+include('cl_inv_recipes.lua')
+include('cl_inv_player_info.lua')
+include('cl_inv_repair.lua')
+
+include('cl_inv_markup.lua')
+include('cl_inv_status_field.lua')
+include('cl_inv_character_field.lua')
+include('cl_inv_inventory_field.lua')
+include('cl_inv_character_small_field.lua')
+
+include('cl_inv_item.lua')
+include('cl_inv_state_field.lua')
+include('cl_inv_effects_field.lua')
+include('cl_inv_bodygroups_field.lua')
+include('cl_inv_description_field.lua')
+include('cl_inv_stats_field.lua')
+include('cl_inv_effect_tooltip.lua')
+include('cl_inv_item_tooltip_inner.lua')
+include('cl_inv_item_tooltip.lua')
+include('cl_inv_item_info.lua')
+include('cl_inv_grid_scroll.lua')
+include('cl_inv_trade_timer_modal.lua')
+include('cl_inv_trade_cancel_modal.lua')
+include('cl_inv_split_group_modal.lua')
+include('cl_inv_filter_dropdown.lua')
+include('cl_inv_craft_recipe_item.lua')
+include('cl_inv_craft_ingr_item.lua')
+include('cl_inv_craft_modal.lua')
+include('cl_inv_drop_modal.lua')
+
+hook.Add("InitPostEntity", "inventory", function()
+    custombinds.new(7, "inspect", "t", LT('inventory.binds.inspect'))
+    custombinds.new(8, "openinv", "i", LT('inventory.binds.open'))
+end)
+
+inventory = inventory or {}
+
+local function IsSleeping(ent)
+    return drp.systems.life.IsSleeping(ent) or drp.systems.life.ClosedEyes(ent)
+end
+
+inventory.hoverSound = 'dro/inventory/sfx_ui_hover.ogg'
+
+
+local function setInventoryOpenState(open)
+    net.Start('ST.Inv.State')
+        net.WriteBool(open)
+    net.SendToServer()
+end
+
+function inventory.PlayHoverSound()
+    ui.SoundPlaySingle(inventory.hoverSound, 100, escmenu.volume:get('effects'))
+end
+
+function inventory.ThinkPlayHoverSound(pnl)
+    if pnl.IsEnabled and not pnl:IsEnabled() then
+        return
+    end
+    droNewUI.PlaySoundOnHover(pnl, inventory.hoverSound, 100, escmenu.volume:get('effects'))
+end
+
+function inventory.formatWeight(n)
+    return tostring(math.Round(n, 3))
+end
+
+local function PanelOpenDecorator(f)
+    return function(ent, contID)
+        if hook.Run('inventory.canOpenMenu') == false then
+            return
+        end
+
+        if droMonopad and droMonopad.IsBlockingActions and droMonopad.IsBlockingActions(LocalPlayer()) then
+            return
+        end
+
+        if drp.IsGameStatus('class_trial_tutorial') or drp.IsGameStatus('voting') then
+            return
+        end
+
+        if IsValid(octolib.usePnl) then
+            octolib.usePnl:Remove()
+        end
+
+        if IsValid(inventory.panel) then
+            inventory.panel:Remove()
+        else
+            inventory.panelClass = nil
+        end
+
+        local panel, class, doubleClickMove = f(ent, contID)
+        if not panel then
+            return
+        end
+
+        chat.EnableVoiceChatForPanel(panel)
+
+        panel:Center()
+        panel:MakePopup()
+        panel:FadeIn()
+
+        local oldOnRemove = panel.OnRemove
+        function panel:OnRemove()
+            if oldOnRemove then
+                oldOnRemove(self)
+            end
+
+            if inventory.panel ~= self then return end
+
+            inventory.panel = nil
+            inventory.panelClass = nil
+            setInventoryOpenState(false)
+        end
+
+        inventory.panel = panel
+        inventory.panelClass = class
+        setInventoryOpenState(true)
+
+        inventory.doubleClickMove = doubleClickMove
+
+        droTraps.ServerStopPlacing()
+        if droFeed and droFeed.ServerStopPlacing then
+            droFeed.ServerStopPlacing()
+        end
+        inventory.StopPlacing()
+        dragndrop.Clear()
+
+        return panel
+    end
+end
+
+local function getCont(ent, contID)
+    return octoinv.invs[ent] and octoinv.invs[ent][contID]
+end
+
+
+function inventory.Close(keepTrapPlacement)
+    if IsValid(inventory.panel) then
+        inventory.panel:Remove()
+    end
+
+    inventory.panelClass = nil
+
+    if IsValid(inventory.bgPanel) then
+        inventory.bgPanel:Remove()
+    end
+
+    if IsValid(inventory.modal) then
+        inventory.modal:Remove()
+    end
+
+    inventory.StopPlacing()
+    if not keepTrapPlacement then
+        droTraps.ServerStopPlacing()
+    end
+    dragndrop.Clear()
+
+    if IsValid(droTie.selfTieQuery) then
+        droTie.selfTieQuery:Remove()
+    end
+    droTie.selfTieQuery = nil
+end
+
+netstream.Hook('inventory.close', inventory.Close)
+
+function inventory.OpenInventory()
+    local ent = LocalPlayer():EntIndex()
+    local contID = 'bag'
+    if not getCont(ent, contID) then
+        return
+    end
+    ui.SoundPlaySingle('dro/inventory/sfx_open_inventory.ogg', nil, escmenu.volume:get('effects'))
+    local panel = vgui.Create('dro.inv.inventory')
+    panel:SetCont(ent, contID)
+    return panel, 'dro.inv.inventory', nil
+end
+inventory.OpenInventory = PanelOpenDecorator(inventory.OpenInventory)
+
+function inventory.OpenContainer(ent, contID)
+    local cont = getCont(ent, contID)
+    if not cont or not getCont(LocalPlayer():EntIndex(), 'bag') then
+        return
+    end
+
+    local isPlayer = IsValid(Entity(ent)) and Entity(ent):IsPlayer()
+    local isRagdoll = IsValid(Entity(ent)) and Entity(ent):IsRagdoll()
+    local isAnimatable = IsValid(Entity(ent)) and Entity(ent):GetClass() == 'prop_animatable'
+
+    local class = (isPlayer or isRagdoll or isAnimatable) and
+        'dro.inv.searchBody' or
+        'dro.inv.searchCont'
+
+    local panel = vgui.Create(class)
+    panel:SetOwnCont(LocalPlayer():EntIndex(), 'bag')
+    panel:SetCont(ent, contID)
+    panel:SetDisplayChar(contID == 'bag' and (isPlayer or isRagdoll or isAnimatable))
+    ui.SoundPlaySingle('dro/inventory/sfx_open_container.ogg', nil, escmenu.volume:get('effects'))
+
+    return panel, class, {ent, contID}
+end
+inventory.OpenContainer = PanelOpenDecorator(inventory.OpenContainer)
+
+function inventory.OpenTrade(ent)
+    if not getCont(ent, 'tradeGet') or not getCont(ent, 'tradeGive') then
+        return
+    end
+    ui.SoundPlaySingle('dro/inventory/sfx_open_inventory.ogg', nil, escmenu.volume:get('effects'))
+    local panel = vgui.Create('dro.inv.trade')
+    panel:SetOwnCont(LocalPlayer():EntIndex(), 'bag')
+    local doubleClickMove = {ent}
+    if LocalPlayer():EntIndex() == ent then
+        panel:SetGetCont(ent, 'tradeGet')
+        panel:SetGiveCont(ent, 'tradeGive')
+        doubleClickMove[2] = 'tradeGive'
+    else
+        panel:SetGetCont(ent, 'tradeGive')
+        panel:SetGiveCont(ent, 'tradeGet')
+        doubleClickMove[2] = 'tradeGet'
+    end
+    return panel, 'dro.inv.trade', doubleClickMove
+end
+inventory.OpenTrade = PanelOpenDecorator(inventory.OpenTrade)
+
+function inventory.OpenQuests()
+    ui.SoundPlaySingle('dro/inventory/sfx_ui_tab.ogg', nil, escmenu.volume:get('effects'))
+    local class = 'dro.quests.window'
+    return vgui.Create(class), class
+end
+inventory.OpenQuests = PanelOpenDecorator(inventory.OpenQuests)
+
+function inventory.OpenRecipes()
+    ui.SoundPlaySingle('dro/inventory/sfx_ui_tab.ogg', nil, settings.GetParameter("soundVolume", 1))
+    local class = 'dro.inv.recipes'
+    local panel = vgui.Create(class)
+
+    return panel, class
+end
+inventory.OpenRecipes = PanelOpenDecorator(inventory.OpenRecipes)
+
+function inventory.OpenCraft(entId, stationType)
+    ui.SoundPlaySingle('dro/inventory/sfx_open_container.ogg', nil, escmenu.volume:get('effects'))
+    local class = 'dro.inv.craft'
+    local panel = vgui.Create(class)
+    panel:SetCont(entId, stationType)
+
+    if stationType == 'workbench' then
+        ui.SoundPlaySingle('dro/other/dro_sounds_craftmenu_table.ogg', nil, escmenu.volume:get('effects'))
+    elseif stationType == 'medlab' then
+        ui.SoundPlaySingle('dro/other/dro_sounds_craftmenu_medlab.ogg', nil, escmenu.volume:get('effects'))
+    elseif stationType == 'stove' then
+        ui.SoundPlaySingle('dro/other/dro_sounds_craftmenu_kitchen.ogg', nil, escmenu.volume:get('effects'))
+    end
+
+    return panel, class
+end
+inventory.OpenCraft = PanelOpenDecorator(inventory.OpenCraft)
+
+function inventory.OpenPlayerInfo(ent)
+    ui.SoundPlaySingle('dro/inventory/sfx_open_inventory.ogg', nil, escmenu.volume:get('effects'))
+    local class = 'dro.inv.playerInfo'
+    local panel = vgui.Create(class)
+    panel:SetEntity(ent)
+    return panel, class
+end
+inventory.OpenPlayerInfo = PanelOpenDecorator(inventory.OpenPlayerInfo)
+
+function inventory.OpenRepair(ent, contID)
+    local cont = getCont(ent, contID)
+    if not cont or not getCont(LocalPlayer():EntIndex(), 'bag') then
+        return
+    end
+    ui.SoundPlaySingle('dro/inventory/sfx_open_inventory.ogg', nil, escmenu.volume:get('effects'))
+    local class = 'dro.inv.repair'
+    local panel = vgui.Create(class)
+    panel:SetOwnCont(LocalPlayer():EntIndex(), 'bag')
+    panel:SetCont(ent, contID)
+    return panel, class, {ent, contID}
+end
+inventory.OpenRepair = PanelOpenDecorator(inventory.OpenRepair)
+
+inventory.moveStatus = 'waiting'
+inventory.moveQueue = {}
+inventory.moveEntsConts = {}
+inventory.moveEntsContsKey = ""
+
+function inventory.MoveItem(constId, fromEnt, fromCont, toEnt, toCont, toCell)
+    local key = ('%s.%s.%s.%s'):format(fromEnt, fromCont, toEnt, toCont)
+    if inventory.moveEntsContsKey ~= key then
+        if inventory.moveStatus == 'moving' then
+            return
+        end
+        inventory.moveEntsContsKey = key
+        inventory.moveEntsConts = {fromEnt, fromCont, toEnt, toCont}
+        inventory.moveQueue = {}
+    end
+
+    table.insert(inventory.moveQueue, {constId, toCell})
+end
+
+function inventory.GetItemByConstId(ent, cont, constId)
+	local inv = octoinv.invs[ent]
+	if not inv then return end
+
+    local cont = inv[cont]
+	if not cont then return end
+
+    for _, item in ipairs(cont.items) do
+        if item.constId == constId then
+            return item
+        end
+    end
+end
+
+function inventory.ThinkMoveItems()
+    if #inventory.moveQueue == 0 or inventory.moveStatus == 'moving' then
+        return
+    end
+    inventory.moveStatus = 'moving'
+
+    local fromEnt, fromCont, toEnt, toCont = unpack(inventory.moveEntsConts)
+
+    local idCell = {}
+    local idAmount = {}
+
+    for _, constIdAndCell in ipairs(inventory.moveQueue) do
+        local constId, cell = unpack(constIdAndCell)
+        local item = inventory.GetItemByConstId(fromEnt, fromCont, constId)
+        if item then
+            idCell[item.id] = cell
+            idAmount[item.id] = item.amount or 1
+        end
+    end
+
+    local items = {[fromEnt] = {[fromCont] = idAmount}}
+    netstream.Start('ST.Inv.Move', items, toEnt, toCont, idCell)
+
+    inventory.moveQueue = {}
+end
+
+function inventory.Refresh(ent, contID, open)
+    if ent == LocalPlayer():EntIndex() and contID == 'bag' and IsValid(hud.recipesPanel) then
+        hud.recipesPanel:UpdateItems()
+    end
+
+    if inventory.moveStatus == 'moving' then
+        local fromEnt, fromCont, toEnt, toCont = unpack(inventory.moveEntsConts)
+        if fromEnt == ent and fromCont == contID or toEnt == ent and toCont == contID then
+            inventory.moveStatus = 'waiting'
+        end
+    end
+
+    local panel = inventory.panel
+    if not IsValid(panel) then
+        return
+    end
+    panel:RefreshContainer(ent, contID)
+end
+
+function inventory.GetCraftCont(ent)
+    local inv = octoinv.invs[ent]
+    if not inv then
+        return
+    end
+
+
+    for id, cont in pairs(inv) do
+        if cont.craft then
+            return id, cont
+        end
+    end
+end
+
+function inventory.GetRepairCont(ent)
+    local inv = octoinv.invs[ent]
+    if not inv then
+        return
+    end
+
+    for id, cont in pairs(inv) do
+        if cont.repair then
+            return id, cont
+        end
+    end
+end
+
+function inventory.TakeAll(ent, contId)
+	local inv = octoinv.invs[ent]
+	if not inv then return end
+
+    local cont = inv[contId]
+	if not cont then return end
+
+    local items = {}
+    for i, item in ipairs(cont.items) do
+        items[i] = item.amount or 1
+    end
+
+    netstream.Start('ST.Inv.Move', {[ent] = {[contId] = items}}, LocalPlayer():EntIndex(), 'bag')
+end
+
+nethook.Hook("inventory.notifyChange", function()
+
+end)
+
+hook.Add("OnPauseMenuShow", "inventory.closeOnKey", function()
+    if IsValid(inventory.modal) then
+        inventory.modal:Remove()
+        return false
+    end
+    if IsValid(inventory.panel) then
+        inventory.panel.closeButton:DoClick()
+        return false
+    end
+end)
+
+local spawnMenuState = false
+hook.Add('OnSpawnMenuOpen', 'inventory', function()
+    spawnMenuState = true
+end)
+hook.Add('OnSpawnMenuClose', 'inventory', function()
+    spawnMenuState = false
+end)
+
+local function canOpenWindow()
+    return
+        not gui.IsGameUIVisible() and
+        hook.Run("drp.modules.lobby.open") ~= false and
+        not (droMonopad and droMonopad.IsBlockingActions and droMonopad.IsBlockingActions(LocalPlayer())) and
+        not vgui.GetKeyboardFocus() and
+        not IsValid(inventory.panel) and
+        not droGameEvents.IsActive('roulette') and
+        not spawnMenuState
+end
+
+hook.Add('DRO.Monopad.ScreenOpened', 'inventory.closeOnMonopad', function(ply)
+    if ply ~= LocalPlayer() then return end
+    if not IsValid(inventory.panel) then return end
+
+    inventory.panel:Remove()
+end)
+
+hook.Add('CustomKeyPress', 'inventory', function(ply, cmd)
+    if inventory.skipNextCustomKeyPress == cmd then
+        inventory.skipNextCustomKeyPress = nil
+        return
+    end
+
+    if cmd == 'openinv' and IsValid(inventory.panel) then
+        inventory.panel.closeButton:DoClick()
+        return
+    end
+
+    if input.LookupBinding('menu') ~= custombinds.getBoundKey('openinv') then
+        spawnMenuState = false
+    end
+
+    if
+        carry_mount.IsConnected(ply) or droHug.IsHugging(ply) or
+        (droTie.IsForbidden(ply, 'openInventory') and not drp.IsGameStaff(ply)) or
+        droTwist.IsTwister(ply)
+    then
+        return
+    end
+
+    if
+        cmd == 'inspect' and
+        canOpenWindow() and
+        not drp.IsClassTrialStatus() and
+        not droTie.IsForbidden(ply, 'openPlayerInfo')
+    then
+        local trace = LocalPlayer():GetEyeTrace()
+        local ent = trace.Entity
+        if IsValid(ent) and not ent:GetNetVar('disguise', false) and ent:IsPlayer() and ent:GetPos():DistToSqr(LocalPlayer():GetPos()) <= CFG.useDistSqr then
+            inventory.OpenPlayerInfo(ent)
+        end
+    end
+
+    if cmd == 'openinv' and canOpenWindow() then
+        inventory.OpenInventory()
+    end
+end)
+
+hook.Add("Think", "inventory.Think", function()
+    if IsValid(inventory.panel) and not IsValid(inventory.bgPanel) then
+        local bgPanel = vgui.Create('dro.inv.background')
+        bgPanel:SetPos(0, 0)
+        bgPanel:SetSize(ScrW(), ScrH())
+        inventory.bgPanel = bgPanel
+        inventory.panel:SetParent(bgPanel)
+
+        net.Start("ST.Inv.WindowOpened")
+        net.WriteString(inventory.panelClass or 'dro.inv.inventory')
+        net.SendToServer()
+    elseif not IsValid(inventory.panel) and IsValid(inventory.bgPanel) then
+        inventory.bgPanel:Remove()
+
+        net.Start("ST.Inv.WindowOpened")
+        net.WriteString("")
+        net.SendToServer()
+    end
+
+    local activeWep = LocalPlayer():GetActiveWeapon()
+    local handsWep = LocalPlayer():GetWeapon('hands')
+    if not IsValid(inventory.panel) and inventory.isPlacing and activeWep ~= handsWep then
+        input.SelectWeapon(handsWep)
+    end
+
+    inventory.ThinkMoveItems()
+end)
+
+net.Receive("inventory.OpenInventory", function()
+    inventory.OpenInventory()
+end)
+
+net.Receive("inventory.OpenTrade", function()
+	local ent = net.ReadEntity()
+	if not IsValid(ent) then return end
+    inventory.OpenTrade(ent:EntIndex())
+end)
+
+net.Receive("inventory.OpenContainer", function()
+    if IsValid(inventory.panel) then
+        return
+    end
+
+    local id = net.ReadInt(14)
+
+    local repairContId, repairCont = inventory.GetRepairCont(id)
+    if repairContId then
+        if not IsValid(inventory.panel) then
+            inventory.OpenRepair(id, repairContId)
+        end
+        return
+    end
+
+    local craftContId, craftCont = inventory.GetCraftCont(id)
+    if craftContId then
+        if not IsValid(inventory.panel) then
+            inventory.OpenCraft(id, craftContId)
+        end
+        return
+    end
+
+	local inv = octoinv.invs[id]
+	if not inv then
+        return
+    end
+
+    local contID = SortedPairs(inv)()
+	if not contID then
+        return
+    end
+
+	inventory.OpenContainer(id, contID)
+end)
+
+netstream.Hook("ST.Inv.PlayerParams", function(sid, data)
+
+    hook.Run("ST.Inv.PlayerParams", sid, data)
+
+end)
+
+
+
+function inventory.InspectItem(item)
+    if not IsValid(inventory.panel) or inventory.panelClass ~= 'dro.inv.inventory' then
+        return
+    end
+
+    local hasItem = not not item
+
+    inventory.panel.inventoryField:SetVisible(not hasItem)
+
+    local itemInfoField = inventory.panel.itemInfoField
+
+    itemInfoField:SetVisible(hasItem)
+    if hasItem then
+        itemInfoField:SetItem(item)
+    end
+end
+
+
+
+local function getOffsetZ(ent)
+	local a, b = ent:GetCollisionBounds()
+	return math.min(a.z, b.z)
+end
+
+local function clampVec(vec, maxDist)
+    local len = vec:Length()
+    if len > maxDist then
+        return vec * maxDist / len, true
+    end
+    return vec, false
+end
+
+local upVector = Vector(0, 0, 1)
+
+
+function inventory.GetItemPos(ply)
+    local trace = ply:GetEyeTraceLimited(CFG.useDist)
+    put = trace.Hit and trace.HitNormal.z >= 0.85
+    return trace.HitPos, put
+end
+
+local possibleColor = Color(0, 255, 0)
+local impossibleColor = Color(255, 0, 0)
+
+function inventory.StartPlacing(item, entId, contId, itemId, amount)
+    inventory.StopPlacing()
+
+    inventory.isPlacing = true
+    inventory.placingItemData = {entId, contId, itemId, amount}
+
+    local model = octoinv.getItemData(item, 'model') or 'models/props_junk/garbage_bag001a.mdl'
+    if not util.IsValidModel(model) then
+        model = 'models/physrbox/damaged_long.mdl'
+    end
+
+    local ent = ents.CreateClientside('octoinv_item')
+    inventory.placingEntity = ent
+    ent:SetModel(model)
+    ent:SetMaterial('lights/white')
+    ent:Spawn()
+
+
+
+
+
+end
+
+function inventory.StopPlacing()
+    inventory.isPlacing = false
+    if IsValid(inventory.placingEntity) then
+        inventory.placingEntity:Remove()
+    end
+end
+
+function inventory.PlaceItem()
+    local data = inventory.placingItemData
+    local pos, allowed = inventory.GetItemPos(LocalPlayer())
+    if not allowed or not data then
+        return
+    end
+
+    netstream.Start('ST.Inv.Drop', data[1], data[2], data[3], data[4])
+    inventory.StopPlacing()
+    ui.SoundPlaySingle('dro/other/dro_sounds_item_drop.ogg', nil, escmenu.volume:get('effects'))
+end
+
+hook.Add('Think', 'dro_inv.Think', function()
+
+    local ply = LocalPlayer()
+
+    if
+        IsValid(inventory.panel) and (
+            (carry_mount.IsConnected(ply) or droHug.IsHugging(ply)) or
+            (droTie.IsForbidden(ply, 'openInventory') and drp.InGame(ply))
+        )
+    then
+        inventory.Close()
+    end
+
+    local ent = inventory.placingEntity
+    if not IsValid(ent) then
+        return
+    end
+
+    local pos, allowed = inventory.GetItemPos(LocalPlayer())
+    pos:Sub(Vector(0, 0, getOffsetZ(ent)))
+
+    ang = LocalPlayer():EyeAngles()
+    ang.p = 0
+    ang:RotateAroundAxis(vector_up, 180)
+
+    ent:SetPos(pos)
+    ent:SetAngles(ang)
+    ent:SetColor(allowed and possibleColor or impossibleColor)
+
+end)
+
+hook.Add("KeyPress", "dro_inv.KeyPress", function(ply, key)
+    if not inventory.isPlacing then
+        return
+    end
+	if key == IN_ATTACK then
+        inventory.PlaceItem()
+    elseif key == IN_ATTACK2 then
+        inventory.StopPlacing()
+	end
+end)
+
+
+
+
+
+
+
+
+local pickedUpThisFrame = {}
+hook.Add("HUDWeaponPickedUp", "dro.inv", function(wep)
+    if pickedUpThisFrame[wep] then
+        return true
+    end
+    pickedUpThisFrame[wep] = 2
+end)
+
+hook.Add("Think", "dro.inv.wepPopupFix", function()
+    for k, v in pairs(pickedUpThisFrame) do
+        pickedUpThisFrame[k] = v - 1
+        if pickedUpThisFrame[k] <= 0 then
+            pickedUpThisFrame[k] = nil
+        end
+    end
+end)
+
+
+
+function inventory.toObjItem(item)
+    if item.class then
+        return item
+    end
+    return {
+        class = item[1],
+        amount = item[2],
+    }
+end
+
+local function getItemKey(item)
+    return octoinv.getCraftIngKey(item)
+end
+
+function inventory.filterValidRecipes(crafts)
+    local filtered = {}
+    if not crafts then
+        return filtered
+    end
+
+    for k, v in pairs(crafts) do
+        if v.finish and v.finish[1] then
+            filtered[k] = v
+        end
+    end
+    return filtered
+end
+
+function inventory.mergeIngs(...)
+    local mergedIngsCount = {}
+    local mergedIngsByKey = {}
+
+    for i = 1, select('#', ...) do
+        local t = select(i, ...)
+        if t then
+            for _, item in ipairs(t) do
+                item = inventory.toObjItem(item)
+                local key = getItemKey(item)
+                mergedIngsCount[key] = (mergedIngsCount[key] or 0) + (item.amount or 1)
+                mergedIngsByKey[key] = mergedIngsByKey[key] or table.Copy(item)
+            end
+        end
+    end
+
+    local insertedIngs = {}
+    local mergedIngs = {}
+
+    for i = 1, select('#', ...) do
+        local t = select(i, ...)
+        if t then
+            for _, item in ipairs(t) do
+                item = inventory.toObjItem(item)
+                local key = getItemKey(item)
+                if not insertedIngs[key] then
+                    insertedIngs[key] = true
+                    local newItem = mergedIngsByKey[key]
+                    newItem.amount = mergedIngsCount[key]
+                    table.insert(mergedIngs, newItem)
+                end
+            end
+        end
+    end
+
+    return mergedIngs
+end
+
+
+
+inventory.crafts = inventory.crafts or {}
+
+function inventory.SetCrafts(crafts)
+    inventory.crafts = crafts
+end
+
+function inventory.GetCraft(id)
+    return inventory.crafts[id]
+end
+
+function inventory.GetCraftName(id, craft)
+    craft = craft or inventory.GetCraft(id)
+    return craft and octoinv.GetCraftName(craft) or tostring(id)
+end
+
+function inventory.CanCraft(craft)
+    local canCraftCount = 999
+
+    for i, item in ipairs(craft.tools or {}) do
+        item = inventory.toObjItem(item)
+        local needAmount = item.amount or 1
+        local haveAmount = octoinv.itemCount(item)
+        local canCraft = needAmount <= haveAmount
+		canCraftCount = canCraft and canCraftCount or 0
+    end
+
+    for i, item in ipairs(inventory.mergeIngs(craft.ings)) do
+        item = inventory.toObjItem(item)
+        local needAmount = item.amount or 1
+        local haveAmount = octoinv.itemCount(item)
+		canCraftCount = math.min(canCraftCount, math.floor(haveAmount / needAmount))
+    end
+
+    return canCraftCount
+end
+
+
+inventory.pinnedCrafts = inventory.pinnedCrafts or {}
+
+function inventory.GetPinnedIndex(id)
+    for i, _id in ipairs(inventory.pinnedCrafts) do
+        if _id == id then
+            return i
+        end
+    end
+end
+
+function inventory.IsCraftPinned(id)
+    return not not inventory.GetPinnedIndex(id)
+end
+
+function inventory.UnpinCraft(id)
+    local index = inventory.GetPinnedIndex(id)
+    if index then
+        table.remove(inventory.pinnedCrafts, index)
+    end
+end
+
+function inventory.PinCraft(id)
+    if inventory.IsCraftPinned(id) then
+        return
+    end
+    table.insert(inventory.pinnedCrafts, id)
+end
+
+
+
+inventory.pinnedRepairs = inventory.pinnedRepairs or {}
+
+local function normalizeRepairItems(items)
+    local normalized = {}
+    for _, item in ipairs(items or {}) do
+        item = inventory.toObjItem(item)
+        table.insert(normalized, {item.class, item.amount or 1})
+    end
+
+    table.sort(normalized, function(a, b)
+        if a[1] == b[1] then
+            return a[2] < b[2]
+        end
+
+        return a[1] < b[1]
+    end)
+
+    return normalized
+end
+
+function inventory.CopyRepair(repair)
+    return {
+        name = repair.name,
+        tools = table.Copy(repair.tools or {}),
+        ings = table.Copy(repair.ings or {})
+    }
+end
+
+function inventory.GetRepairKey(repair)
+    return util.TableToJSON({
+        name = repair.name,
+        tools = normalizeRepairItems(repair.tools),
+        ings = normalizeRepairItems(repair.ings)
+    })
+end
+
+function inventory.GetPinnedRepairIndex(key)
+    for i, entry in ipairs(inventory.pinnedRepairs) do
+        if entry.key == key then
+            return i
+        end
+    end
+end
+
+function inventory.IsRepairPinned(repair)
+    return not not inventory.GetPinnedRepairIndex(inventory.GetRepairKey(repair))
+end
+
+function inventory.UnpinRepair(repair)
+    local index = inventory.GetPinnedRepairIndex(inventory.GetRepairKey(repair))
+    if index then
+        table.remove(inventory.pinnedRepairs, index)
+    end
+end
+
+function inventory.PinRepair(repair, ent)
+    local key = inventory.GetRepairKey(repair)
+    if inventory.GetPinnedRepairIndex(key) then
+        return
+    end
+
+    table.insert(inventory.pinnedRepairs, {
+        key = key,
+        repair = inventory.CopyRepair(repair),
+        ent = ent
+    })
+end
+
+function inventory.CleanupFinishedRepairs()
+    for i = #inventory.pinnedRepairs, 1, -1 do
+        local entry = inventory.pinnedRepairs[i]
+        if not entry.ent then
+            continue
+        end
+
+        local entity = Entity(entry.ent)
+        if IsValid(entity) and not droEntRepair.IsBroken(entity) then
+            table.remove(inventory.pinnedRepairs, i)
+        end
+    end
+end
+
+function inventory.UnpinRepairsForEnt(entIndex)
+    for i = #inventory.pinnedRepairs, 1, -1 do
+        if inventory.pinnedRepairs[i].ent == entIndex then
+            table.remove(inventory.pinnedRepairs, i)
+        end
+    end
+end
+
+
+
+inventory.rarityList = {
+    'common',
+    'uncommon',
+    'rare',
+    'very_rare',
+    'legendary',
+}
+
+
+inventory.rarity = {
+    unknown = {
+        name = LT('inventory.rarity.unknown'),
+        color = Color(255, 0, 0),
+    },
+    common = {
+        name = LT('inventory.rarity.common'),
+        color = Color(255, 255, 255),
+        bg = false,
+    },
+    uncommon = {
+        name = LT('inventory.rarity.uncommon'),
+        color = Color(2, 198, 72),
+    },
+    rare = {
+        name = LT('inventory.rarity.rare'),
+        color = Color(59, 136, 252),
+    },
+    very_rare = {
+        name = LT('inventory.rarity.very_rare'),
+        color = Color(171, 38, 169),
+    },
+    legendary = {
+        name = LT('inventory.rarity.legendary'),
+        color = Color(210, 109, 45),
+    },
+}
+
+function inventory.GetRarityData(rarity)
+    local id = inventory.rarity[rarity] and rarity or 'unknown'
+    local data = inventory.rarity[id]
+    return setmetatable({ name = LT('inventory.rarity.' .. id) }, { __index = data })
+end
+
+function inventory.RarityLessThan(a, b)
+    local a_index = table.KeyFromValue(inventory.rarityList, a)
+    local b_index = table.KeyFromValue(inventory.rarityList, b)
+    if not a_index or not b_index then
+        return false
+    end
+    return a_index < b_index
+end
+
+
+
+inventory.categoryList = {
+    "food",
+    "medicine",
+    "engineering",
+    "universal",
+    "equipment",
+    "other",
+}
+
+inventory.category = {
+    food = {
+        name = LT('inventory.category.food'),
+        icon = octolib.icon('food_meal'),
+        dropdown_icon = Material('dro/sprites/inventory/inv/food_icon.png'),
+    },
+    medicine = {
+        name = LT('inventory.category.medicine'),
+        icon = octolib.icon('bandage'),
+        dropdown_icon = Material('dro/sprites/inventory/inv/med_icon.png'),
+    },
+    engineering = {
+        name = LT('inventory.category.engineering'),
+        icon = octolib.icon('tool_craft'),
+        dropdown_icon = Material('dro/sprites/inventory/inv/ingr_icon.png'),
+    },
+    universal = {
+        name = LT('inventory.category.universal'),
+        icon = octolib.icon('money_pack'),
+        dropdown_icon = Material('dro/sprites/inventory/inv/weapon_icon.png'),
+    },
+    equipment = {
+        name = LT('inventory.category.equipment'),
+        icon = octolib.icon('armor'),
+        dropdown_icon = Material('dro/sprites/inventory/inv/equip_icon.png'),
+    },
+    other = {
+        name = LT('inventory.category.other'),
+        icon = octolib.icon('paper_waste'),
+        dropdown_icon = Material('dro/sprites/inventory/inv/other_icon.png'),
+    },
+}
+
+function inventory.GetCategoryData(category)
+    local data = inventory.category[category]
+    if not data then
+        return
+    end
+    return setmetatable({ name = LT('inventory.category.' .. category) }, { __index = data })
+end
+
+
+
+inventory.typeList = {
+    "resource",
+    "consumable",
+}
+
+inventory.type = {
+    resource = LT('inventory.itemType.resource'),
+    consumable = LT('inventory.itemType.consumable'),
+    unique = '',
+    weptool = LT('inventory.itemType.weptool'),
+}
+
+function inventory.GetType(type)
+    if not type or type == 'unique' then
+        return inventory.type.unique
+    end
+    local key = 'inventory.itemType.' .. type
+    local text = LT(key)
+    return text ~= key and text or nil
+end
+
+
+
+inventory.weaponDamageTypeList = {
+    'piercing',
+    'cutting',
+    'firearm',
+}
+
+inventory.weaponDamageType = {
+    piercing = LT('inventory.damageType.piercing'),
+    cutting = LT('inventory.damageType.cutting'),
+    firearm = LT('inventory.damageType.firearm'),
+}
+
+function inventory.GetWeaponDamageType(type)
+    if not type then
+        return
+    end
+    local key = 'inventory.damageType.' .. type
+    local text = LT(key)
+    return text ~= key and text or nil
+end
+
+
+
+inventory.weaponResourceTypeList = {
+    'durability',
+    'energy',
+    'ammo',
+}
+
+inventory.weaponResourceType = {
+    durability = LT('inventory.resource.durability'),
+    energy = LT('inventory.resource.energy'),
+    ammo = LT('inventory.resource.ammo'),
+}
+
+function inventory.GetWeaponResourceTypeAndText(item)
+    local resourceType = octoinv.getItemData(item, 'resourceType')
+    if not resourceType then
+        return
+    end
+
+    if resourceType == 'durability' then
+        local dur = item.durability
+        if dur then
+            local percent = math.floor(dur[1] / dur[2] * 100)
+            return resourceType, LT('inventory.resource.durabilityPercent', { percent = percent })
+        end
+        return resourceType, LT('inventory.resource.durabilityFull')
+    elseif resourceType == 'energy' then
+        local dur = item.durability
+        if dur then
+            local percent = math.floor(dur[1] / dur[2] * 100)
+            return resourceType, LT('inventory.resource.energyPercent', { percent = percent })
+        end
+        return resourceType, LT('inventory.resource.energyFull')
+    elseif resourceType == 'ammo' then
+        return resourceType, LT('inventory.resource.ammoCount')
+    elseif resourceType == 'cleanliness' then
+        local dur = item.durability
+        if dur then
+            local percent = math.floor(dur[1] / dur[2] * 100)
+            return resourceType, LT('inventory.resource.cleanlinessPercent', { percent = percent })
+        end
+        return resourceType, LT('inventory.resource.cleanlinessFull')
+    end
+end
+
+nethook.Hook('DRO.HideStunContainer', function()
+    hook.Run('DRO.TriggerCloseContainers')
+end)
+
+hook.Add('drp.gameStatusChanged', 'placingCancel', inventory.StopPlacing)
+
+hook.Add('drp.gameStatusChanged', 'statusCloseInv', function(_, new)
+    if new == 'class_trial_tutorial' or new == 'voting' then
+        if IsValid(inventory.panel) then
+            inventory.panel:Remove()
+        end
+    end
+end)
+ 

@@ -1,0 +1,631 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+local function isMonopadHeld(ply)
+    local wep = ply:GetActiveWeapon()
+    return IsValid(wep) and wep:GetClass() == 'dro_monopad'
+end
+
+tooltips.types = {
+    octoinv = {
+        {
+            type = "hold",
+            name = "open",
+            desc = "tooltips.interactions.open",
+
+            binding = "+use",
+
+            time = 0,
+
+            update = function(self, ply, ent)
+                local lootTime = ent.lootTime or ent:GetNetVar("octoinv.lootTime")
+                self.time = ply:InAdminMode() and 0 or lootTime or 0
+                local instant = self.time == 0
+                self.type = instant and "press" or "hold"
+            end,
+        }
+    },
+
+    octoinv_item = {
+
+
+
+
+
+
+
+
+        {
+            type = "press",
+            name = "lookup",
+            desc = "tooltips.interactions.lookup",
+
+            custombinding = "interact",
+
+            shouldDraw = function(self, ply, ent)
+                local item = ent:GetNetVar('Item')
+                if not (item and istable(item[2])) then return false end
+                if item[2].lookable then return true end
+                return false
+            end,
+        },
+    },
+
+    player = {
+        {
+            type = "press",
+            name = "use",
+            desc = "tooltips.interactions.interact",
+
+            binding = "+use",
+
+        },
+        {
+            type = "press",
+            name = "inspect",
+            desc = "tooltips.interactions.inspect",
+
+            custombinding = "inspect",
+
+            shouldDraw = function(_, ply, ent)
+               return not droTwist.IsTwister(ply) and not ent:GetNetVar('disguise', false)
+            end,
+        },
+        {
+            type = "press",
+            name = "inspect",
+            desc = "tooltips.interactions.bind",
+
+            custombinding = "inspect",
+
+            shouldDraw = function(_, ply, ent)
+               return droTwist.IsTwister(ply) and not droPropTie.IsPropTied(ent)
+            end,
+        },
+        {
+            type = "press",
+            name = "twist",
+            desc = "tooltips.interactions.twistStart",
+
+            custombinding = "interact",
+
+            shouldDraw = function(_, ply, ent)
+               return droTwist.CanStartTwist(ply, ent)
+            end,
+        },
+        {
+            type = "press",
+            name = "twist",
+            desc = "tooltips.interactions.twistStop",
+
+            custombinding = "interact",
+
+            shouldDraw = function(_, ply, ent)
+              return droTwist.CanStopTwist(ply, ent)
+            end,
+        },
+
+        {
+            type = "press",
+            name = "dance_both",
+            desc = "tooltips.interactions.danceBoth",
+
+            custombinding = "interact",
+
+            shouldDraw = function(_, ply, ent)
+                local data = ent.droAnimation
+                if not data then return end
+                local animData = droAnims.animations[data[1]].anims[data[2]]
+                if not animData or animData.type ~= "dance_both" then return end
+                return true
+            end,
+        },
+
+        {
+            type = "hold",
+            name = "pounce",
+            desc = "tooltips.interactions.pounce",
+
+            custombinding = "interact",
+            time = 1,
+
+            shouldDraw = function(self, ply, ent)
+                if carry_mount.IsCarrying(ply) then return end
+                if not ply:GetDefaultWeapon() then return false end
+                if not drp.InGame(ply) and not drp.IsMonokuma(ply) and not drp.IsHelper(ply) then return end
+                if drp.HasImmunity(ent) then return end
+                if not drp.systems.life.HaveStamina(ply, 'offenseExhaustion', 50) then return false end
+                if droTwist.CanStartTwist(ply, ent) or droTwist.CanStopTwist(ply, ent) then return false end
+                if not droBackKill.IsUnconscious(ent) and not ply:IsBehindAndFacing(ent) then return false end
+                if carry_mount.IsConnected(ply) or carry_mount.IsConnected(ent) then return false end
+                if droHug.IsHugging(ply) or droHug.IsHugging(ent) then return false end
+                if ply:GetNetVar('currentAction') then return false end
+                return true
+            end,
+        }
+    },
+
+	door = {
+		{
+            type = "press",
+            name = "use",
+            desc = "tooltips.interactions.use",
+
+            binding = "+use",
+
+            shouldDraw = function(self, ply, ent)
+                return drp.systems.door.IsUseOpens(ent)
+            end,
+        },
+
+		{
+            type = "press",
+            name = "knock",
+            desc = "tooltips.interactions.knock",
+
+            binding = "+attack",
+
+            shouldDraw = function(self, ply, ent)
+                local curWep = ply:GetActiveWeapon()
+                if not IsValid(curWep) then
+                    return
+                end
+
+                return drp.systems.door.CanKnock(ent) and
+                    curWep:GetClass() == "hands" and
+                    not ply:GetNetVar("lockpicking") and
+                    not ply:KeyDown(IN_ATTACK2)
+            end,
+        },
+
+		{
+            type = "press",
+            name = "bash",
+            desc = "tooltips.interactions.bash",
+
+            binding = "+attack2",
+
+            shouldDraw = function(self, ply, ent)
+                local curWep = ply:GetActiveWeapon()
+                if not IsValid(curWep) then
+                    return
+                end
+
+                if not curWep.Secondary then return end
+				if curWep.Type ~= "Melee" then return end
+				local wepCanBash = curWep.Secondary.BashDamageType and curWep.Secondary.BashDamageType ~= -1
+
+                return drp.systems.door.CanBash(ent) and wepCanBash
+            end,
+        },
+
+		{
+            type = "hold",
+            name = "lock",
+            desc = "tooltips.interactions.useKeys",
+            time = 1.5,
+
+            update = function(self, ply, ent)
+                self.desc = drp.systems.door.IsLocked(ent) and 'tooltips.interactions.unlock' or 'tooltips.interactions.lock'
+            end,
+
+            custombinding = "interact",
+
+            shouldDraw = function(self, ply, ent)
+                return drp.systems.key.CanInteract(ply, ent)
+            end,
+        },
+	},
+
+	button = {
+		{
+            type = "press",
+            name = "use",
+            desc = "tooltips.interactions.use",
+
+            binding = "+use",
+        }
+	},
+
+    bed = {
+        {
+            type = "press",
+            name = "use",
+            desc = "tooltips.interactions.sleep",
+
+            binding = "+use",
+
+            shouldDraw = function(self, ply, ent)
+                if carry_mount.IsConnected(ply) or droTwist.IsConnected(ply) then
+                    return
+                end
+                return true
+            end,
+        }
+    },
+
+	octoinv_cook = {
+		{
+            type = "press",
+            name = "use",
+            desc = "tooltips.interactions.cook",
+
+            binding = "+use",
+        }
+	},
+
+	octoinv_workbench = {
+		{
+            type = "press",
+            name = "use",
+            desc = "tooltips.interactions.craft",
+
+            binding = "+use",
+        }
+	},
+
+	octoinv_prods = {
+		{
+            type = "press",
+            name = "use",
+            desc = "tooltips.interactions.interact",
+
+            binding = "+use",
+        }
+	},
+
+	corpse = {
+
+
+
+
+
+
+
+
+		{
+            type = "hold",
+            name = "use",
+            desc = "tooltips.interactions.interact",
+
+            binding = "+use",
+            time = 0.3
+        },
+	},
+
+	player_stun_Stunned = {
+
+
+
+
+
+
+
+
+		{
+            type = "hold",
+            name = "use",
+            desc = "tooltips.interactions.interact",
+
+            binding = "+use",
+            time = 0.3
+        },
+
+		{
+            type = "hold",
+            name = "wakeup",
+            desc = "tooltips.interactions.pickup",
+
+            custombinding = "interact",
+			time = 3,
+
+            shouldDraw = function(self, ply, ent)
+                return not (ent:GetNWBool('poison_sleeping_pills', false) or droTie.HasAnyWeakItem(ply))
+            end,
+        }
+	},
+
+	player_stun_KD = {
+		{
+            type = "hold",
+            name = "use",
+            desc = "tooltips.interactions.interact",
+
+            binding = "+use",
+            time = 0.3,
+
+            shouldDraw = function(self, ply, ent)
+                return not droTie.HasAnyWeakItem(ply)
+            end,
+        },
+
+		{
+            type = "hold",
+            name = "wakeup",
+            desc = "tooltips.interactions.pickup",
+
+            custombinding = "interact",
+			time = 3,
+
+            shouldDraw = function(self, ply, ent)
+                return not droTie.HasAnyWeakItem(ply)
+            end,
+        }
+	},
+
+	octouse = {
+		{
+            type = "press",
+
+            name = "use",
+            desc = "tooltips.interactions.interact",
+
+            binding = "+use",
+
+        }
+	},
+
+	trap = {
+		{
+            type = "hold",
+            name = "hold",
+            desc = "tooltips.interactions.takeTrap",
+
+            binding = "+use",
+            time = 1,
+
+            shouldDraw = function(self, ply, ent)
+                return ent:CanTakeTrap(ply)
+            end,
+        },
+		{
+            type = "press",
+            name = "defuse",
+            desc = "tooltips.interactions.defuse",
+
+            binding = "+use",
+
+            shouldDraw = function(self, ply, ent)
+                return ent:CanDeactivateTrap(ply)
+            end,
+        },
+        {
+            type = "hold",
+            name = "activate",
+            desc = "tooltips.interactions.activate",
+
+            custombinding = "interact",
+            time = 1,
+
+            shouldDraw = function(self, ply, ent)
+                return ent:CanActivateTrap(ply)
+            end,
+        },
+        {
+            type = "press",
+            name = "investigate",
+            desc = "investigation.panel.saveEvidence",
+
+            custombinding = "save_evidence",
+
+            shouldDraw = function(self, ply, ent)
+                local id = investigation.GetEvidId(ent)
+                local evidData = investigation.GetEvidById(id)
+
+                if not evidData then return false end
+                if evidData.saved then return false end
+
+                return true
+            end,
+
+            time = 1,
+        }
+	},
+
+	trap_placing = {
+		{
+            type = "press",
+            name = "plant",
+            desc = "tooltips.interactions.plant",
+
+            binding = "+attack",
+        },
+		{
+            type = "press",
+            name = "cancel",
+            desc = "tooltips.interactions.cancel",
+
+            binding = "+attack2",
+        },
+	},
+
+	food_feeding = {
+		{
+            type = "press",
+            name = "feed",
+            desc = "octolib_use.actions.feed",
+
+            binding = "+attack",
+        },
+		{
+            type = "press",
+            name = "cancel",
+            desc = "tooltips.interactions.cancel",
+
+            binding = "+attack2",
+        },
+	},
+
+    hide_and_seek = {
+        {
+            type = "press",
+            name = "hide",
+            desc = "tooltips.interactions.hide",
+
+            binding = "+use",
+
+            shouldDraw = function(self, ply, ent)
+                return droHns.CanEnter(ply, ent)
+            end,
+        },
+    },
+
+    dro_fingerprint = {
+        {
+            type = "press",
+            name = "take",
+            desc = "tooltips.interactions.collect",
+
+            custombinding = "interact",
+        },
+    },
+
+    dro_footprint = {
+        {
+            type = "press",
+            name = "take",
+            desc = "tooltips.interactions.saveFootprint",
+
+            custombinding = "interact",
+        },
+    },
+
+    dro_sink = {
+        {
+            type = "hold",
+            name = "hide",
+            desc = "tooltips.interactions.washHands",
+
+            binding = "+use",
+            time = 5,
+
+			update = function(self, ply, ent)
+				self.time = droFreetime.GetHandWashDuration(ply)
+			end,
+
+			shouldDraw = function(self, ply, ent)
+				return not isMonopadHeld(ply)
+			end,
+		},
+		{
+			type = "hold",
+			name = "hide",
+			desc = "tooltips.interactions.washBroom",
+
+            custombinding = "interact",
+            time = 1,
+
+            shouldDraw = function(self, ply, ent)
+                if isMonopadHeld(ply) then
+                    return false
+                end
+
+                local wep = ply:GetActiveWeapon()
+                return IsValid(wep) and wep:GetClass() == 'broom'
+            end,
+        },
+        {
+            type = "hold",
+            name = "hide",
+            desc = "tooltips.interactions.washWeapon",
+
+            custombinding = "interact",
+            time = 5,
+
+            shouldDraw = function(self, ply, ent)
+                if isMonopadHeld(ply) then
+                    return false
+                end
+
+                local item, wep = octoinv.GetActiveWeaponItem()
+                if not item then
+                    return
+                end
+                return octoinv.getItemTag(item, 'bloody') and wep:GetClass() ~= 'broom'
+            end,
+        },
+        {
+            type = "hold",
+            name = "hide",
+            desc = "tooltips.interactions.cleanSink",
+
+            custombinding = "interact",
+            time = 5,
+
+            shouldDraw = function(self, ply, ent)
+                if isMonopadHeld(ply) then
+                    return false
+                end
+
+                if not droSinks.IsDirty(ent) then
+                    return
+                end
+
+                local item, wep = octoinv.GetActiveWeaponItem()
+                if not item then
+                    return true
+                end
+                return not octoinv.getItemTag(item, 'bloody') and not octoinv.getItemTag(item, 'tar') and wep:GetClass() ~= 'broom'
+            end,
+        },
+    },
+
+    datalab_handreader = {
+        {
+            type = "hold",
+            name = "scan",
+            desc = "tooltips.interactions.climb",
+
+            binding = "+use",
+            time = 3,
+
+            update = function(self, ply, ent)
+                local carryPly = ply.carryPly
+                self.desc = IsValid(carryPly) and 'tooltips.interactions.place' or 'tooltips.interactions.climb'
+            end,
+        },
+    },
+
+    dro_ent_repair = {},
+}
+ 

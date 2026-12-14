@@ -1,0 +1,890 @@
+local materials = {
+	bg = Material('dro/sprites/hub/shop/monopass/bg.png', 'smooth'),
+	lights = Material('dro/sprites/hub/shop/monopass/lights.png', 'smooth'),
+	monokuma = Material('dro/sprites/hub/shop/monopass/monokuma.png', 'smooth'),
+	monocoin = Material('dro/sprites/hub/shop/monopass/monocoin.png', 'smooth'),
+	hope = Material('dro/sprites/hub/shop/monopass/hope.png', 'smooth'),
+	hope_small = Material('dro/sprites/hub/shop/monopass/hope_small.png', 'smooth'),
+	recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth')
+}
+
+local translateData = {
+	MonocoinsInstant = 'purchaseReward',
+	FragmentsDaily = 'dailyReward',
+	MonopassPeriod = 'purchaseDays',
+	MonopassPrice = 'purchasePrice',
+	PriceCurrency = 'purchasePriceCurrency',
+	MaxDays = 'maxRemainingDays'
+}
+
+local translateStatus = {
+	MonopassActive = 'active',
+	MonopassRemaining = 'remainingDays'
+}
+
+local function dt(data, key)
+	return data[translateData[key]]
+end
+
+local function st(data, key)
+	return data[translateStatus[key]]
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetPos(droShopUI.Scale(1135), droShopUI.Scale(170))
+		self:SetSize(droShopUI.Scale(645), droShopUI.Scale(774))
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Monopass.Container', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		local color = color_white
+		local font = 'Montserrat ExtraBold 40 Shop'
+		local line1 = octolib.upper(LT('droHub.shop.supportPass'))
+		local line2 = octolib.upper(LT('droHub.shop.monopassFromMonokuma'))
+
+		self:SetTall(droShopUI.Scale(110))
+		self:Dock(TOP)
+
+		local label1 = self:Add('DLabel')
+		self.label1 = label1
+		label1:SetFont(font)
+		label1:SetTextColor(color)
+		label1:SetText(line1)
+		label1:SetMouseInputEnabled(false)
+		label1:SizeToContents()
+
+		local label2 = self:Add('DLabel')
+		self.label2 = label2
+		label2:SetFont(font)
+		label2:SetTextColor(color)
+		label2:SetText(line2)
+		label2:SetMouseInputEnabled(false)
+		label2:SizeToContents()
+	end
+
+	function PANEL:PerformLayout(w, h)
+		local label1 = self.label1
+		local label2 = self.label2
+
+		label1:SizeToContents()
+		label2:SizeToContents()
+
+		local y = 0
+
+		local width1 = label1:GetWide()
+		label1:SetPos((w - width1) / 2, y)
+		y = y + label1:GetTall()
+
+		local width2 = label2:GetWide()
+		label2:SetPos((w - width2) / 2, y)
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Monopass.Title', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self.Data = {}
+
+		self:SetText('99')
+		self:SetFont('Montserrat Bold 40 Shop')
+		self:SetSelected(true)
+
+		self:SetTall(droShopUI.Scale(72))
+		self:Dock(BOTTOM)
+		self:DockMargin(0, droShopUI.Scale(22), 0, 0)
+	end
+
+	function PANEL:SetData(data)
+		local price = dt(data, 'MonopassPrice')
+
+		self.Data = data
+		self:SetText(droShopUI.FormatIrlPrice(price, dt(data, 'PriceCurrency')))
+	end
+
+	function PANEL:SetStatus(data)
+		self.Status = data
+	end
+
+	function PANEL:GetPurchaseError()
+		local data = self.Data
+		if not data then
+			return LT('droHub.shop.monopassDataError')
+		end
+	end
+
+	function PANEL:CheckCanPurchaseForMyself()
+		local status = self.Status
+		if not status then
+			return true
+		end
+
+		local data = self.Data
+		local remaining = st(status, 'MonopassRemaining')
+		local period = dt(data, 'MonopassPeriod')
+		local maxDays = dt(data, 'MaxDays')
+
+		return remaining + period <= maxDays
+	end
+
+	function PANEL:ThrowPurchaseError()
+	end
+
+	function PANEL:DoClick()
+		local data = self.Data
+		if not next(data) then return end
+
+		local errorStr = self:GetPurchaseError()
+		if errorStr then
+			return droHub.ThrowErrorModal(errorStr)
+		end
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		droShopUI.modal = DroHudShopPanel:Add('dro_hub.ui.shop.BuyUntitledModal')
+		droShopUI.modal:HideItemThumbnail()
+		droShopUI.modal:SetData({ price = dt(data, 'MonopassPrice'), currency = dt(data, 'PriceCurrency')})
+
+		function droShopUI.modal:DoPurchaseCallback(payData, onSuccess, onError)
+			local function success(url)
+				gui.OpenURL(url)
+				if onSuccess then
+					onSuccess()
+				end
+			end
+
+			droServices.cl.payments.generatePaymentLink(payData.selData, {
+				userId = payData.userId,
+				email = payData.email,
+				purchasableType = 'monopass',
+				purchasableId = 0,
+				quantity = 1,
+			}, success, onError)
+		end
+
+		if not self:CheckCanPurchaseForMyself() then
+			droShopUI.modal.dropdown:ChooseOptionID(2)
+		end
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Monopass.Purchase', PANEL, 'dro.inv.button')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetText('')
+		self:SetFont('Montserrat Bold 24 Shop')
+		self:SetContentAlignment(5)
+		self:SetTall(droShopUI.Scale(32))
+		self:Dock(BOTTOM)
+		self:DockMargin(0, droShopUI.Scale(32), 0, 0)
+	end
+
+	function PANEL:SetData(data)
+		self.Data = data
+	end
+
+	function PANEL:SetStatus(data)
+		self.Status = data
+
+		local remaining = st(data, 'MonopassRemaining')
+		if remaining <= 0 then return end
+
+		local text = LT('droHub.shop.monopassRemainingFormat', { days = remaining })
+		self:SetText(text)
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Monopass.TimeLeft', PANEL, 'DLabel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self.Data = {}
+		self.Hints = {}
+		self.Icons = {}
+		self.Currency = {}
+		self.Totals = {}
+
+		self:SetWide(droShopUI.Scale(310))
+		self:DockMargin(0, droShopUI.Scale(32), 0, 0)
+		self:InvalidateLayout()
+	end
+
+	function PANEL:SetData(data)
+		self.Data = data
+
+		self:MakeHint()
+		self:MakeIcon()
+		self:MakeCurrency()
+		self:MakeTotals()
+
+		self:InvalidateLayout()
+	end
+
+	function PANEL:SetStatus(data)
+		self.Status = data
+	end
+
+	function PANEL:MakeHint()
+		local data = self.Data
+		local hints = self.Hints
+		local period = dt(data, 'MonopassPeriod')
+
+		hints[LEFT] = { LT('droHub.shop.monopassAfterPurchase'), LT('droHub.shop.monopassYouWillGet') }
+		hints[RIGHT] = { LT('droHub.shop.monopassDailyRewards'), LT('droHub.shop.monopassDaysFormat', { days = period }) }
+	end
+
+	function PANEL:AddHint()
+		local dock = self:GetDock()
+		local outlineGold = self.OutlineGold
+		local outlineRed = self.OutlineRed
+		local margin = droShopUI.Scale(12) + outlineGold + outlineRed
+
+		local padding = droShopUI.Scale(4)
+		local color = Color(255, 255, 255, 143)
+		local font = 'Montserrat SemiBold 20 Shop'
+
+		local line1 = self.Hints[dock][1]
+		local line2 = self.Hints[dock][2]
+
+		local hint = self:Add('EditablePanel')
+		hint:SetTall(droShopUI.Scale(64))
+		hint:Dock(TOP)
+		hint:DockMargin(droShopUI.Scale(margin), droShopUI.Scale(margin), droShopUI.Scale(margin), 0)
+
+		local label1 = hint:Add('DLabel')
+		label1:SetFont(font)
+		label1:SetTextColor(color)
+		label1:SetText(line1)
+		label1:SizeToContents()
+
+		local label2 = hint:Add('DLabel')
+		label2:SetFont(font)
+		label2:SetTextColor(color)
+		label2:SetText(line2)
+		label2:SizeToContents()
+
+		function hint:PerformLayout(w, h)
+			label1:SizeToContents()
+			label2:SizeToContents()
+
+			local width1 = label1:GetWide()
+			local height1 = label1:GetTall()
+			local width2 = label2:GetWide()
+
+			label1:SetPos((w - width1) / 2, padding)
+			label2:SetPos((w - width2) / 2, padding + height1)
+		end
+
+		return hint
+	end
+
+	function PANEL:MakeIcon()
+		local icons = self.Icons
+		icons[LEFT] = materials.monocoin
+		icons[RIGHT] = materials.hope
+	end
+
+	function PANEL:AddIcon()
+		local dock = self:GetDock()
+		local outlineGold = self.OutlineGold
+		local outlineRed = self.OutlineRed
+		local margin = droShopUI.Scale(12) + outlineGold + outlineRed
+
+		local icon = self:Add('DRO.Image')
+		icon:SetMaterial(self.Icons[dock])
+		icon:SetKeepSize(droShopUI.Scale(190), droShopUI.Scale(190))
+		icon:SetTall(droShopUI.Scale(190))
+		icon:Dock(TOP)
+		icon:DockMargin(margin, margin / 2, margin, 0)
+
+		return icon
+	end
+
+	function PANEL:MakeCurrency()
+		local data = self.Data
+		local currency = self.Currency
+
+		local instant = dt(data, 'MonocoinsInstant')
+		local daily = dt(data, 'FragmentsDaily')
+
+		currency[LEFT] = { { instant, 'Montserrat Bold 48 Shop' }, { 'Shinri Coins', 'Montserrat Bold 20 Shop' } }
+		currency[RIGHT] = { { daily, 'Montserrat Bold 48 Shop' }, { LT('droHub.shop.hopeFragmentsShort'), 'Montserrat Bold 20 Shop' } }
+	end
+
+	function PANEL:AddCurrency()
+		local labels = {}
+
+		local dock = self:GetDock()
+		local outlineGold = self.OutlineGold
+		local outlineRed = self.OutlineRed
+		local margin = droShopUI.Scale(12) + outlineGold + outlineRed
+		local value = self.Currency[dock]
+		local color = dro.colors['E4B131']
+
+		local currency = self:Add('EditablePanel')
+		currency:SetTall(droShopUI.Scale(96))
+		currency:Dock(TOP)
+		currency:DockMargin(margin, 0, margin, 0)
+
+		for _, line in ipairs(value) do
+			local label = currency:Add('DLabel')
+			label:SetText(line[1])
+			label:SetFont(line[2])
+			label:SetTextColor(color)
+			label:SizeToContents()
+			labels[#labels + 1] = label
+		end
+
+		function currency:PerformLayout(w, h)
+			local y = 0
+			for _, label in ipairs(labels) do
+				local width = label:GetWide()
+				local height = label:GetTall()
+				label:SizeToContents()
+				label:SetPos((w - width) / 2, y)
+				y = y + height
+			end
+		end
+
+		return currency
+	end
+
+	function PANEL:MakeTotals()
+		local data = self.Data
+		local totals = self.Totals
+
+		local daily = dt(data, 'FragmentsDaily')
+		local period = dt(data, 'MonopassPeriod')
+
+		totals[RIGHT] = {
+			{ LT('droHub.shop.monopassTotalCollect'), ColorAlpha(color_white, 255 * 0.56), 'Montserrat Medium 20 Shop' },
+			{ daily * period,                         color_white,                         'Montserrat Bold 24 Shop',  materials.hope_small }
+		}
+	end
+
+	function PANEL:AddTotals()
+		local dock = self:GetDock()
+		local outlineGold = self.OutlineGold
+		local outlineRed = self.OutlineRed
+		local margin = droShopUI.Scale(12) + outlineGold + outlineRed
+		local value = self.Totals[dock]
+
+		local size = droShopUI.Scale(32)
+		local spacing = droShopUI.Scale(6)
+
+		local totals = self:Add('EditablePanel')
+		totals:SetTall(droShopUI.Scale(72))
+		totals:Dock(TOP)
+		totals:DockMargin(margin, 0, margin, 0)
+		totals.Rows = {}
+
+		if not value then
+			return totals
+		end
+
+		for _, line in ipairs(value) do
+			local text = line[1]
+			local color = line[2]
+			local font = line[3]
+			local iconMat = line[4]
+
+			local row = totals:Add('EditablePanel')
+
+			local label = row:Add('DLabel')
+			label:SetText(text)
+			label:SetFont(font)
+			label:SetTextColor(color)
+			label:SizeToContents()
+
+			if iconMat then
+				local icon = row:Add('DRO.Image')
+				icon:SetMaterial(iconMat)
+				icon:SetSize(size, size)
+				row.Icon = icon
+			end
+
+			function row:PerformLayout(w, h)
+				label:SizeToContents()
+
+				local lw = label:GetWide()
+				local lh = label:GetTall()
+				local totalWidth = lw
+
+				local icon = self.Icon
+				if IsValid(icon) then
+					totalWidth = size + spacing + lw
+				end
+
+				local contentHeight = math.max(lh, size)
+				local x = (w - totalWidth) / 2
+				local y = (h - contentHeight) / 2
+
+				if IsValid(icon) then
+					icon:SetPos(x, y)
+					x = x + size + spacing
+				end
+
+				label:SetPos(x, y + (contentHeight - lh) / 2)
+			end
+
+			surface.SetFont(font)
+			local _, th = surface.GetTextSize(text)
+			row:SetTall(math.max(th, size))
+
+			totals.Rows[#totals.Rows + 1] = row
+		end
+
+		function totals:PerformLayout(w, h)
+			local y = 0
+			for _, row in ipairs(self.Rows) do
+				local height = row:GetTall()
+				row:SetPos(0, y)
+				row:SetSize(w, height)
+				y = y + height
+			end
+		end
+
+		return totals
+	end
+
+	function PANEL:Prepare(w, h)
+		local data = self.Data
+		if not next(data) then return end
+
+		local size = droShopUI.Scale(40)
+		local outGold = math.max(droShopUI.Scale(4), 4)
+		local outRed = math.max(droShopUI.Scale(2), 2)
+
+		self.OutlineGold = outGold
+		self.OutlineRed = outRed
+
+		if not IsValid(self.hint) then
+			self.hint = self:AddHint()
+		end
+
+		if not IsValid(self.icon) then
+			self.icon = self:AddIcon()
+		end
+
+		if not IsValid(self.currency) then
+			self.currency = self:AddCurrency()
+		end
+
+		if not IsValid(self.totals) then
+			self.totals = self:AddTotals()
+		end
+
+		self.Corners = {
+			{
+				{ x = outGold,        y = outGold },
+				{ x = outGold + size, y = outGold },
+				{ x = outGold,        y = outGold + size }
+			},
+			{
+				{ x = w - outGold,        y = outGold },
+				{ x = w - outGold,        y = outGold + size },
+				{ x = w - outGold - size, y = outGold }
+			},
+			{
+				{ x = outGold,        y = h - outGold },
+				{ x = outGold,        y = h - outGold - size },
+				{ x = outGold + size, y = h - outGold }
+			},
+			{
+				{ x = w - outGold,        y = h - outGold },
+				{ x = w - outGold - size, y = h - outGold },
+				{ x = w - outGold,        y = h - outGold - size }
+			}
+		}
+	end
+
+	function PANEL:Paint(w, h)
+		local corners = self.Corners
+		if not corners then
+			self:Prepare(w, h)
+			return
+		end
+
+		local outlineGold = self.OutlineGold
+		local outlineRed = self.OutlineRed
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.recipe_bg_gradient)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		surface.GMOD_SetDrawColor(dro.colors['FFD075'])
+		surface.DrawOutlinedRect(0, 0, w, h, outlineGold)
+
+		surface.GMOD_SetDrawColor(dro.colors['772D29'])
+		surface.DrawOutlinedRect(droShopUI.Scale(12), droShopUI.Scale(12), w - droShopUI.Scale(24),
+			h - droShopUI.Scale(24), outlineRed)
+
+		draw.NoTexture()
+		surface.GMOD_SetDrawColor(dro.colors['FFD075'])
+		for _, corner in ipairs(corners) do
+			surface.DrawPoly(corner)
+		end
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Monopass.Card', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		local m = droShopUI.Scale(32)
+		local w = droShopUI.Scale(180)
+		local h = droShopUI.Scale(48)
+
+		self.Data = {}
+
+		self:SetSize(w, h)
+		self:SetPos(ScrW() - w - m, ScrH() - h - m)
+
+		self:SetTextColor(color_white)
+		self:SetText(octolib.upper(LT('droHub.shop.rules')))
+		self:SetFont('Montserrat Bold 18 Shop')
+	end
+
+	function PANEL:SetData(data)
+		self.Data = data
+	end
+
+	function PANEL:SetStatus(data)
+		self.Status = data
+	end
+
+	function PANEL:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	function PANEL:DoClick()
+		local modal = vgui.Create('dro_hub.ui.shop.tab.Monopass.RulesModal')
+		modal:SetData(self.Data)
+		modal:SetStatus(self.Status)
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+	function PANEL:Paint(w, h)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.recipe_bg_gradient)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		local outline = math.max(droShopUI.Scale(2), 2)
+		surface.GMOD_SetDrawColor(dro.colors[self:IsHovered() and 'E4B131' or '3E3522'])
+		surface.DrawOutlinedRect(0, 0, w, h, outline)
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Monopass.Rules', PANEL, 'DButton')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self.Data = {}
+		self.Text = {}
+
+		local cont = self.innerCont
+		self:SetFrameSize(droShopUI.Scale(740), droShopUI.Scale(480))
+
+		local header = cont:Add('DLabel')
+		self.header = header
+		header:SetText(octolib.upper(LT('droHub.shop.rules')))
+		header:SetFont('Montserrat Bold 24 Shop')
+		header:SetContentAlignment(5)
+		header:SetTall(droShopUI.Scale(32))
+		header:Dock(TOP)
+
+		local scroll = cont:Add('dro.systemUI.scrollPanelThin')
+		self.scroll = scroll
+		scroll:SetBarColor(dro.colors.yellow)
+		scroll:SetRailColor(Color(255, 255, 255, 255 * 0.16))
+		scroll:SetBarWide(4)
+		scroll:Dock(FILL)
+		scroll:DockMargin(0, droShopUI.Scale(16), 0, 0)
+
+		droShopUI.monopassModal = self
+	end
+
+	function PANEL:OnRemove()
+		droShopUI.monopassModal = nil
+	end
+
+	function PANEL:SetData(data)
+		self.Data = data
+		self:PrepareText()
+	end
+
+	function PANEL:SetStatus(data)
+		self.Status = data
+	end
+
+	function PANEL:AddLine(keyOrLine, data)
+		local text = self.Text
+		if keyOrLine == '' then
+			text[#text + 1] = ''
+		elseif data then
+			text[#text + 1] = LT(keyOrLine, data)
+		else
+			text[#text + 1] = LT(keyOrLine)
+		end
+	end
+
+	function PANEL:PrepareText()
+		local data = self.Data
+		local instant = dt(data, 'MonocoinsInstant')
+		local daily = dt(data, 'FragmentsDaily')
+		local period = dt(data, 'MonopassPeriod')
+		local maxDays = dt(data, 'MaxDays')
+
+		local rules = 'droHub.shop.monopassRules'
+		do
+			self:AddLine(rules .. '.rewardsTitle')
+			self:AddLine(rules .. '.rewardPurchase', { period = period, coins = instant })
+			self:AddLine(rules .. '.rewardDaily', { fragments = daily })
+			self:AddLine(rules .. '.rewardReset')
+			self:AddLine(rules .. '.rewardMissed')
+		end
+
+		self:AddLine('')
+
+		do
+			self:AddLine(rules .. '.noticeTitle')
+			self:AddLine(rules .. '.noticeExtend')
+			self:AddLine(rules .. '.noticeMaxDays', { days = maxDays })
+			self:AddLine(rules .. '.noticeDuplicate')
+		end
+
+		self:AddMarkup()
+	end
+
+	function PANEL:AddMarkup()
+		local text = self.scroll:Add('DMarkup')
+		text:Dock(FILL)
+		text:DockMargin(0, droShopUI.Scale(16), 0, 0)
+		text:SetLineHeightScale(1.05)
+		text:SetTextAlign(TEXT_ALIGN_LEFT)
+		text:SetXAlign(TEXT_ALIGN_LEFT)
+		text:SetText(table.concat(self.Text, '\n'))
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Monopass.RulesModal', PANEL, 'DRO.ModalFrame')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		local passCont = self:Add('dro_hub.ui.shop.tab.Monopass.Container')
+		self.title = passCont:Add('dro_hub.ui.shop.tab.Monopass.Title')
+		self.time = passCont:Add('dro_hub.ui.shop.tab.Monopass.TimeLeft')
+		self.purchase = passCont:Add('dro_hub.ui.shop.tab.Monopass.Purchase')
+		self.cardLeft = passCont:Add('dro_hub.ui.shop.tab.Monopass.Card')
+		self.cardRight = passCont:Add('dro_hub.ui.shop.tab.Monopass.Card')
+
+		self.cardLeft:Dock(LEFT)
+		self.cardRight:Dock(RIGHT)
+
+		self:ResetAnimations()
+		self:InitData()
+		self:InitHooks()
+	end
+
+	function PANEL:InitHooks()
+		hook.Add('DRO.Hub.Monopass.OnPurchased', self, self.InitData)
+	end
+
+	function PANEL:InitData()
+		droShopUI.GetMonopassData(function(data)
+			self:SetData(data)
+		end)
+
+		droShopUI.GetMonopassStatus(function(data)
+			self:SetStatus(data)
+		end)
+	end
+
+	function PANEL:SetData(data)
+		self.time:SetData(data)
+		self.purchase:SetData(data)
+		self.cardLeft:SetData(data)
+		self.cardRight:SetData(data)
+		if IsValid(self.rules) then
+			self.rules:SetData(data)
+		end
+
+		self.Data = data
+	end
+
+	function PANEL:SetStatus(data)
+		self.time:SetStatus(data)
+		self.purchase:SetStatus(data)
+		self.cardLeft:SetStatus(data)
+		self.cardRight:SetStatus(data)
+
+		self.Status = data
+	end
+
+	function PANEL:OnTabSelected(selected)
+
+		if not IsValid(DroHudShopPanel) then
+			return
+		end
+
+		if selected then
+			DroHudShopPanel:SetOverlayPaint(function(w, h)
+				self:PaintNew(w, h)
+			end, self)
+
+			if not IsValid(self.rules) then
+				local rules = DroHudShopPanel:Add('dro_hub.ui.shop.tab.Monopass.Rules')
+				rules:SetData(self.Data)
+				rules:SetStatus(self.Status)
+				self.rules = rules
+			end
+		else
+			DroHudShopPanel:ClearOverlayPaint(self)
+
+			if IsValid(self.rules) then
+				self.rules:Remove()
+			end
+		end
+
+		self:ResetAnimations()
+
+	end
+
+	function PANEL:ResetAnimations()
+		self.blackFrac = 0
+		self.blackSpeed = 0.25
+
+		self.lightsFrac = 0
+		self.lightsSpeed = 0.35
+
+		self.monokumaFrac = 0
+		self.monokumaSpeed = 1
+
+		self.lightsPulseSpeed = 2.4
+		self.lightsPulseAmount = 60
+
+		self.lightsParallaxX = 0
+		self.lightsParallaxY = 0
+		self.lightsParallaxLerp = 12
+		self.lightsParallaxStrength = droShopUI.Scale(24)
+
+		self.monokumaParallaxX = 0
+		self.monokumaParallaxY = 0
+		self.monokumaParallaxLerp = 12
+		self.monokumaParallaxStrength = droShopUI.Scale(12)
+	end
+
+	function PANEL:EaseOutCubic(t)
+		return 1 - (1 - t) ^ 3
+	end
+
+	function PANEL:PaintNew(w, h)
+		local bgWidth = 3840
+		local bgHeight = 2160
+
+		local lightWidth = bgWidth + droShopUI.Scale(128)
+		local lightHeight = bgHeight + droShopUI.Scale(128)
+
+		local bgScale = math.max(w / bgWidth, h / bgHeight)
+		local lightScale = math.max(w / lightWidth, h / lightHeight)
+
+		local drawW = bgWidth * bgScale
+		local drawH = bgHeight * bgScale
+
+		local lightW = lightWidth * lightScale
+		local lightH = lightHeight * lightScale
+
+		local x = (w - drawW) / 2
+		local y = (h - drawH) / 2
+
+		local lightX = (w - lightW) / 2
+		local lightY = (h - lightH) / 2
+
+		self.blackFrac = math.min(self.blackFrac + FrameTime() * self.blackSpeed, 1)
+		self.monokumaFrac = math.min(self.monokumaFrac + FrameTime() * self.monokumaSpeed, 1)
+		self.lightsFrac = math.min(self.lightsFrac + FrameTime() * self.lightsSpeed, 1)
+
+		local mouseX, mouseY = self:CursorPos()
+		local nx = math.Clamp((mouseX / w) * 2 - 1, -1, 1)
+		local ny = math.Clamp((mouseY / h) * 2 - 1, -1, 1)
+
+		local targetParallaxX = nx * self.lightsParallaxStrength
+		local targetParallaxY = ny * self.lightsParallaxStrength
+
+		local targetMonokumaX = -nx * self.monokumaParallaxStrength
+		local targetMonokumaY = -ny * self.monokumaParallaxStrength
+
+		self.lightsParallaxX = Lerp(FrameTime() * self.lightsParallaxLerp, self.lightsParallaxX, targetParallaxX)
+		self.lightsParallaxY = Lerp(FrameTime() * self.lightsParallaxLerp, self.lightsParallaxY, targetParallaxY)
+
+		self.monokumaParallaxX = Lerp(FrameTime() * self.monokumaParallaxLerp, self.monokumaParallaxX, targetMonokumaX)
+		self.monokumaParallaxY = Lerp(FrameTime() * self.monokumaParallaxLerp, self.monokumaParallaxY, targetMonokumaY)
+
+		local blackEase = self:EaseOutCubic(self.blackFrac)
+		local monokumaEase = self:EaseOutCubic(self.monokumaFrac)
+		local lightsEase = self:EaseOutCubic(self.lightsFrac)
+
+		local offset = droShopUI.Scale(100)
+		local monokumaX = Lerp(monokumaEase, x - offset, x) + self.monokumaParallaxX
+		local monokumaY = y + self.monokumaParallaxY
+
+		local lightsX = lightX + self.lightsParallaxX
+		local lightsY = lightY + self.lightsParallaxY
+
+		local blackAlpha = Lerp(blackEase, 255, 0)
+		local monokumaAlpha = Lerp(monokumaEase, 100, 255)
+
+		local baseLightsAlpha = Lerp(lightsEase, 0, 210)
+		local pulseWave = math.sin(CurTime() * self.lightsPulseSpeed)
+		local lightsAlpha = baseLightsAlpha + pulseWave * self.lightsPulseAmount
+		lightsAlpha = math.Clamp(lightsAlpha, 0, 255)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.bg)
+		surface.DrawTexturedRect(x, y, drawW, drawH)
+
+		surface.GMOD_SetDrawColor(255, 255, 255, lightsAlpha)
+		surface.SetMaterial(materials.lights)
+		surface.DrawTexturedRect(lightsX, lightsY, lightW, lightH)
+
+		surface.GMOD_SetDrawColor(255, 255, 255, monokumaAlpha)
+		surface.SetMaterial(materials.monokuma)
+		surface.DrawTexturedRect(monokumaX, monokumaY, drawW, drawH)
+
+		surface.GMOD_SetDrawColor(16, 16, 16, blackAlpha)
+		surface.DrawRect(0, 0, w, h)
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Monopass', PANEL, 'EditablePanel')
+end
+ 

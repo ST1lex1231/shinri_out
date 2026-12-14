@@ -1,0 +1,805 @@
+if SERVER then return end
+
+local tableSort = 0
+local Scroll = nil
+local infoPanel = nil
+
+
+
+local function DrawScrollPanel( panel, onClassTrial )
+
+    local caseList = vgui.Create( "DCategoryList", panel )
+    caseList:Dock( FILL )
+    caseList:DockMargin( onClassTrial and 0 or -2, 1, onClassTrial and 5 or 0, 0 )
+    caseList:SetBackgroundColor( Color( 0, 0, 0, 0 ) )
+
+    local sbar = caseList:GetVBar()
+    local first = true
+
+    local wf = ScrH() * 0.35
+    sbar:SetSize(wf * 0.025 , wf * 0.02)
+    sbar:SetScroll( 1000 )
+    sbar.btnUp:SetSize(0, 0)
+    sbar.btnDown:SetSize(0, 0)
+    sbar.Paint = investigation.menu.DrawAnimScrollBar
+    sbar.PerformLayout = investigation.menu.AnimScrollBarPerformLayout
+    sbar.btnGrip.Paint = investigation.menu.DrawScrollBarBtnGrip
+    sbar.Think = function( self )
+        if first then
+            sbar:SetScroll( investigation.menu.scrollPos["argu"] )
+            first = false
+        end
+
+        investigation.menu.scrollPos["argu"] = self:GetScroll()
+    end
+
+    for type, typeArgumentData in SortedPairs( investigation.arguments.data, true ) do
+
+        if not typeArgumentData or table.IsEmpty( typeArgumentData ) then continue end
+
+        local argumentsList = vgui.Create( "DIconLayout" )
+        argumentsList:Dock( FILL )
+        argumentsList:SetSpaceY( 5 )
+        argumentsList:SetSpaceX( 5 )
+
+        local string = type ~= "personal" and LT('investigation.arguments.published') or LT('investigation.arguments.personal')
+        local caseField = caseList:Add( string )
+        caseField:SetContents( argumentsList )
+        caseField:DockMargin( 0, 0, 2, 0 )
+
+        caseField.Paint = function( self, w, h )
+
+            draw.RoundedBox( 3, 0, 0, w, 20, investigation.menu.colors.c )
+
+            if self:IsHovered() then
+                local c = investigation.menu.colors.a
+                draw.RoundedBox( 3, 1, 1, w - 2, 18, Color( c.r + 15, c.g + 15, c.b + 15 ))
+            else
+                draw.RoundedBox( 3, 1, 1, w - 2, 18, investigation.menu.colors.a )
+            end
+        end
+
+        caseList:InvalidateLayout( true )
+
+        for index, v in SortedPairsByMemberValue( typeArgumentData, "sort", true ) do
+
+            if not v or table.IsEmpty( v ) then continue end
+
+            local ListItem = argumentsList:Add( "DPanel" )
+
+            ListItem:SetSize( 497, onClassTrial and ScrH() * 0.07 or 79 )
+            ListItem.Think = function( self )
+                self:SetSize( argumentsList:GetWide(), onClassTrial and ScrH() * 0.07 or 79 )
+
+                if v.notify == INV_NOTIFYTYPE_PRESENT then
+                    self:SetBackgroundColor( Color( 255, investigation.menu.blinking, investigation.menu.blinking ) )
+                else
+                    self:SetBackgroundColor( Color( 255, 255, 255 ) )
+                end
+            end
+
+            local listW, listH = ListItem:GetSize()
+
+            local DImage = vgui.Create( "DImage", ListItem )
+            DImage:SetPos( listH * 0.1, listH * 0.1 )
+
+
+            drp.systems.character.Materials(v.character, "Pixel_Sprite")
+            DImage:SetMaterial(octolib.GetUIIconMaterial(v.icon or 'materials/icons/117.png'))
+
+            if string.find( v.icon, "door_icons" ) then
+                DImage:SetPos( listH * 0.15 - listH * 0.5, listH * 0.15 - listH * 0.5 )
+                DImage:SetSize( listH * 1.7, listH * 1.7 )
+            else
+                local gap = 0.1
+                if string.find( v.icon, "pixel" ) then
+                    gap = -0.06
+                end
+                DImage:SetPos( listH * gap, listH * gap )
+                DImage:SetSize( listH * (1 - gap * 2), listH * (1 - gap * 2) )
+            end
+
+            local wi, hi = listH * 0.8, listH * 0.8
+
+            local font = onClassTrial and "inv.classtrial.evid.Name" or "evid.Name"
+            local color = Color( 200, 200, 200 )
+
+            local DLabel = vgui.Create( "DLabel", ListItem )
+            DLabel:SetPos( wi + wi * 0.35, 0 )
+            DLabel:SetSize( listW * 0.4, 30 )
+            DLabel:SetFont( font )
+            DLabel:SetColor( color )
+            DLabel:SetText( v.title )
+            DLabel.Think = function( self )
+                self:SetSize( listW * 0.4, 30 )
+            end
+
+            local characterData = drp.systems.character.Get( v.character )
+
+            local font = onClassTrial and "inv.classtrial.evid.Cate" or "evid.Cate"
+
+            local DLabel = vgui.Create( "DLabel", ListItem )
+            DLabel:SetPos( wi + wi * 0.4, listH * 0.30 )
+            DLabel:SetSize( 400, 30 )
+            DLabel:SetFont( font )
+            DLabel:SetColor( Color( 200, 200, 200, 255 ) )
+            DLabel:SetText( investigation.FormatCreator(characterData) )
+
+            local notify = vgui.Create( "DPanel", ListItem )
+            notify:SetPos( listH * 0.05, listH * 0.05 )
+            notify:SetSize( listH * 0.3, listH * 0.3 )
+
+            function notify:Paint(w, h)
+                if not v.notify or v.notify == INV_NOTIFYTYPE_READED then return end
+
+                if v.notify == INV_NOTIFYTYPE_NEW then
+                    surface.SetMaterial( Material( "materials/notify32.png" ) )
+                elseif INV_NOTIFYTYPE_PRESENT then
+                    surface.SetMaterial( Material( "materials/r_notify32.png" ) )
+                else
+                    return
+                end
+
+                surface.GMOD_SetDrawColor(255, 255, 255)
+                surface.DrawTexturedRect( 1, 1, w - 2, h - 2 )
+            end
+
+            local showRemove = type ~= "presented"
+            local isAdmin = LocalPlayer():IsAdmin() or false
+
+            local remove = vgui.Create( "DButton", ListItem )
+            remove:SetText( "" )
+            remove:SetPos( listW - 26, -1 )
+            remove:SetSize( 35, 35 )
+            remove:SetTooltip( LT('investigation.shared.deleteEntry') )
+            remove.Think = function( self )
+
+                local w, h = ListItem:GetSize()
+                local sw, sh = self:GetSize()
+
+                self:SetPos( w - sw * 0.73, -1 )
+                self:SetSize( h * 0.45 , h * 0.45 )
+            end
+
+            local info = vgui.Create( "DButton", ListItem )
+            info:SetText( "" )
+            info:SetPos( listW - 26, 25 )
+            info:SetSize( 35, 35 )
+            info:SetTooltip( LT('investigation.shared.detailedInfo') )
+            info.Think = function( self )
+
+                local w, h = ListItem:GetSize()
+                local sw, sh = self:GetSize()
+
+                local x, y = w - sw * 0.73, -1
+
+                if showRemove then x, y = w - sw * 0.73, sw * 0.73 end
+                if isAdmin then x, y = w - sw * 0.73, sw * 0.73 end
+
+                self:SetPos( x, y )
+                self:SetSize( h * 0.45 , h * 0.45 )
+            end
+
+            function remove:Paint(w, h)
+
+                w, h = w - 10, h - 5
+
+                if self.Hovered then
+                    draw.RoundedBox( 3, 0, 2, w, w, Color(150, 60, 70) )
+                    surface.GMOD_SetDrawColor(149, 150, 151)
+                else
+                    draw.RoundedBox( 3, 0, 2, w, w, Color(170, 80, 90) )
+                    surface.GMOD_SetDrawColor(254, 232, 232)
+                end
+
+                surface.DrawLine( 5, 7, w - 4, w - 2 )
+                surface.DrawLine( 5, w - 3, w - 4, 6 )
+            end
+
+            function info:Paint(w, h)
+                w, h = w - 10, h - 5
+
+                if self.Hovered then
+                    draw.RoundedBox( 3, 0, 2, w, w, Color(130, 100, 220) )
+                    surface.GMOD_SetDrawColor(254, 232, 232)
+                else
+                    draw.RoundedBox( 3, 0, 2, w, w, Color(150, 120, 240) )
+                    surface.GMOD_SetDrawColor(254, 232, 232)
+                end
+
+                local wf, hf = w * 0.13, w * 0.5
+                local wl, hl = w * 0.13, w * 0.13
+
+                draw.RoundedBox( 0, w * 0.5, h * 0.6 - hf * 0.5 , wf, hf, Color(254, 232, 232, 255) )
+                draw.RoundedBox( 0, w * 0.5, h * 0.27 - wl * 0.5, wl, wl, Color(254, 232, 232, 255) )
+            end
+
+            local function RatingPanel( base )
+
+                local bx, by, bw, bh = base:GetBounds()
+
+                local agree = vgui.Create( "DButton", base )
+                agree:SetText( "" )
+                agree:SetPos( 0, 0 )
+                agree:SetSize( 35, 35 )
+                agree:SetTooltip( LT('investigation.shared.vote') )
+                agree.Think = function( self )
+
+                    local w, h = base:GetSize()
+                    local sw, sh = self:GetSize()
+
+                    self:SetPos( w - sw * 2.3, sw * 2 * 0.73 )
+                    self:SetSize( h * 0.45 , h * 0.45 )
+                end
+                agree.Paint = function( self, w, h )
+
+                    w, h = w - 10, h - 5
+                    if self.Hovered then
+                        draw.RoundedBox( 3, 0, 2, w, w, Color( 63, 135, 54 ) )
+                        surface.GMOD_SetDrawColor(149, 150, 151)
+                    else
+                        draw.RoundedBox( 3, 0, 2, w, w, Color( 99, 181, 89 ) )
+                        surface.GMOD_SetDrawColor(254, 232, 232)
+                    end
+
+                    surface.SetMaterial( Material("dro/sprites/investigation/like.png") )
+                    surface.GMOD_SetDrawColor(255, 255, 255, 200)
+                    surface.DrawTexturedRectRotated( w * 0.5, h * 0.47, h * 0.75, h * 0.75, 0 )
+                end
+                agree.DoClick = function( self )
+
+                    net.Start("investigation.arguments.rate")
+                    net.WriteTable( { hashcode = v.hashcode, isPositive = true } )
+                    net.SendToServer()
+                end
+
+                local decline = vgui.Create( "DButton", base )
+                decline:SetText( "" )
+                decline:SetPos( 0, 0 )
+                decline:SetSize( 35, 35 )
+                decline:SetTooltip( LT('investigation.shared.vote') )
+                decline.Think = function( self )
+
+                    local w, h = base:GetSize()
+                    local sw, sh = self:GetSize()
+
+                    self:SetPos( w - sw * 1.6, sw * 2 * 0.73 )
+                    self:SetSize( h * 0.45 , h * 0.45 )
+                end
+                decline.Paint = function( self, w, h )
+
+                    w, h = w - 10, h - 5
+
+                    if self.Hovered then
+                        draw.RoundedBox( 3, 0, 2, w, w, Color( 125, 62, 69 ) )
+                        surface.GMOD_SetDrawColor(149, 150, 151)
+                    else
+                        draw.RoundedBox( 3, 0, 2, w, w, Color( 170, 80, 90 ) )
+                        surface.GMOD_SetDrawColor(254, 232, 232)
+                    end
+
+                    surface.SetMaterial( Material("dro/sprites/investigation/like.png") )
+                    surface.GMOD_SetDrawColor(255, 255, 255, 200)
+                    surface.DrawTexturedRectRotated( w * 0.5, h * 0.5, h * 0.75, h * 0.75, 180 )
+                end
+                decline.DoClick = function( self )
+
+                    net.Start("investigation.arguments.rate")
+                    net.WriteTable( { hashcode = v.hashcode, isPositive = false } )
+                    net.SendToServer()
+                end
+
+                local label = vgui.Create( "DLabel", base )
+                label:SetFont( font )
+                label:SetPos( 0, 0 )
+                label:SetSize( 400, 30 )
+                label:SetColor( Color( 200, 200, 200, 200 ) )
+                label.Think = function( self )
+
+                    local w, h = base:GetSize()
+                    local sw, sh = self:GetSize()
+
+                    local rating = v.rating or 0
+                    local count = v.votedChars ~= nil and table.Count(v.votedChars) or 0
+
+                    self:SetText( LT('investigation.arguments.agreeCount', { rating = rating, count = count }) )
+                    self:SetSize( 400, 30 )
+                    self:SetPos( w * 0.4, h * 0.60 )
+                end
+            end
+
+            if type ~= "personal" then
+                RatingPanel( ListItem )
+            end
+
+            local function CreateConfirmPanel( monoControl )
+
+                local scrW, scrH = ScrW(), ScrH()
+
+                local confirm = vgui.Create("DFrame")
+                confirm:SetSize( 200, 100 )
+                confirm:SetPaintShadow( true )
+                confirm:MoveToFront()
+                confirm:SetTitle("")
+                confirm:MakePopup()
+                confirm.Title = LT('investigation.shared.deleteTitle')
+
+                if drp.GetGameStatus() ~= "class_trial" then
+                    confirm:Center()
+                else
+                    confirm:SetPos( scrW * 0.035, scrH * 0.2 )
+                end
+
+                confirm.btnMaxim:SetVisible(false)
+                confirm.btnClose:SetVisible(false)
+                confirm.btnMinim:SetVisible()
+
+                confirm.onClassTrial = onClassTrial or false
+                confirm.btnClose.Paint = function() end
+                confirm.btnClose.DoClick = function() end
+                confirm.openAnimation = danimation.Create():Play(1.05)
+                confirm.Paint = investigation.menu.PanelPaint
+
+                local alphaLayer = vgui.Create( "DPanel", confirm )
+                alphaLayer:Dock( FILL )
+                alphaLayer:DockMargin( -5, -10, 0, 0 )
+                alphaLayer:SetBackgroundColor( Color( 0, 0, 0, 0 ) )
+
+                alphaLayer.Think = function( self )
+                    local openValue = confirm.openAnimation.value
+                    local alpha = math.Clamp((openValue - 0.8) * 4, 0, 1) * 255
+                    self:SetAlpha( alpha )
+                end
+
+                local confText = vgui.Create( "DLabel", alphaLayer )
+                confText:SetPos( 27, 0 )
+                confText:SetSize( 150, 50 )
+                confText:SetFont( "evid.Time" )
+
+                if monoControl then
+                    confText:SetColor( Color( 255, 100, 100, 255 ) )
+                    confText:SetText( LT('investigation.arguments.deleteAllWarning') )
+                else
+                    confText:SetColor( Color( 255, 255, 255, 255 ) )
+                    confText:SetText( LT('investigation.arguments.deleteConfirm') )
+                end
+
+                local yes = vgui.Create( "DButton", alphaLayer )
+                yes:SetText( LT('investigation.shared.yes') )
+                yes:SetPos( 15, 50 )
+                yes:SetSize( 70, 20 )
+
+                yes.onClassTrial = onClassTrial or false
+                yes.hoveredAnimation = danimation.Create():SetSpeed(7)
+                yes.Paint = investigation.menu.BtnPaint
+
+                yes.DoClick = function()
+                    if monoControl then
+                        investigation.arguments.RemovePresentedArgue( v.hashcode or 0 )
+                    else
+                        investigation.arguments.data["personal"][index] = nil
+                        investigation.arguments.SaveArgumentsData()
+                    end
+
+                    ListItem:Remove()
+
+                    confirm:Remove()
+                end
+
+                local no = vgui.Create( "DButton", alphaLayer )
+                no:SetText( LT('investigation.shared.no') )
+                no:SetPos( 115, 50 )
+                no:SetSize( 70, 20 )
+
+                no.onClassTrial = onClassTrial or false
+                no.hoveredAnimation = danimation.Create():SetSpeed(7)
+                no.Paint = investigation.menu.BtnPaint
+
+                no.DoClick = function()
+                    confirm:Remove()
+                end
+
+                return confirm
+            end
+
+            local canShake = true
+
+            local function ShakePanel( panel )
+                if not canShake then return end
+                local vector = true
+
+                timer.Create( "invest.shake", 0.01, 10, function()
+                    vector = not vector
+                    x, y = panel:GetPos()
+                    panel:SetPos( vector and x + 3 or x - 3, y )
+                end)
+
+                canShake = false
+                timer.Simple(0.5, function() canShake = true end)
+            end
+
+            local confirmPanel = nil
+
+            remove.DoClick = function()
+                if not confirmPanel or not confirmPanel:IsVisible() then
+                    confirmPanel = CreateConfirmPanel( false )
+                    confirmPanel:MoveToFront()
+                else
+                    confirmPanel:MoveToFront()
+                    ShakePanel( confirmPanel )
+                end
+            end
+
+            if type == "presented" and isAdmin then
+
+                remove.DoClick = function()
+
+                    if not confirmPanel or not confirmPanel:IsVisible() then
+                        confirmPanel = CreateConfirmPanel( true )
+                        confirmPanel:MoveToFront()
+                    else
+                        confirmPanel:MoveToFront()
+                        ShakePanel( confirmPanel )
+                    end
+                end
+            end
+
+            investigation.ArgueInfoMenuOpen = false
+
+            local function CreateInfoPanel()
+
+                local infoPanel = vgui.Create("DFrame")
+                infoPanel:SetSize( 400, 500 )
+                infoPanel:SetPos( ScrW() - 500, (ScrH() / 2) - 400 / 2 )
+                infoPanel:SetTitle("")
+                infoPanel.Title = LT('investigation.arguments.infoTitle', { title = v.title })
+
+                infoPanel.btnMaxim:SetVisible(false)
+                infoPanel.btnClose:SetVisible(false)
+                infoPanel.btnMinim:SetVisible()
+
+                infoPanel.onClassTrial = onClassTrial or false
+                infoPanel.btnClose.Paint = function() end
+                infoPanel.btnClose.DoClick = function() end
+                infoPanel.openAnimation = danimation.Create():Play(1.05)
+                infoPanel.Paint = investigation.menu.PanelPaint
+
+                local alphaLayer = vgui.Create( "DPanel", infoPanel )
+                alphaLayer:Dock( FILL )
+                alphaLayer:DockMargin( 0, 0, 0, 0 )
+                alphaLayer:SetBackgroundColor( Color( 0, 0, 0, 0 ) )
+
+                alphaLayer.Think = function( self )
+                    local openValue = infoPanel.openAnimation.value
+                    local alpha = math.Clamp((openValue - 0.8) * 4, 0, 1) * 255
+                    self:SetAlpha( alpha )
+                end
+
+                local imageBack = vgui.Create( "DPanel", alphaLayer )
+                imageBack:SetPos( 5, 0 )
+                imageBack:SetSize( 80, 80 )
+                imageBack.Paint = function( self, w, h )
+                    draw.RoundedBox( 5, 0, 0, w, h, Color(225, 225, 225) )
+                end
+
+                local DImage = vgui.Create( "DImage", alphaLayer )
+                DImage:SetPos( 10, 5 )
+                DImage:SetSize( 70, 70 )
+                DImage:SetMaterial(octolib.GetUIIconMaterial(v.icon))
+
+                local DLabel = vgui.Create( "DLabel", alphaLayer )
+                DLabel:SetPos( 100, 0 )
+                DLabel:SetSize( 300, 30 )
+                DLabel:SetFont( "evid.Name" )
+                DLabel:SetColor( Color( 255, 255, 255, 255 ) )
+                DLabel:SetText( v.title )
+
+                local characterData = drp.systems.character.Get( v.character )
+
+                local DLabel = vgui.Create( "DLabel", alphaLayer )
+                DLabel:SetPos( 100, 25 )
+                DLabel:SetSize( 400, 30 )
+                DLabel:SetFont( "evid.Cate" )
+                DLabel:SetColor( Color( 255, 255, 255, 255 ) )
+                DLabel:SetText( investigation.FormatCreator(characterData) )
+
+                local DLabel = vgui.Create( "DLabel", alphaLayer )
+                DLabel:SetPos( 10, 70 )
+                DLabel:SetSize( 400, 50 )
+                DLabel:SetFont( "evid.Time" )
+                DLabel:SetColor( Color( 255, 255, 255, 255 ) )
+                DLabel:SetText( LT('investigation.shared.description') )
+
+                local richtext = vgui.Create("RichText", alphaLayer )
+                richtext:SetSize( 380, 340 )
+                richtext:SetPos( 10, 105 )
+                richtext:AppendText( v.discr )
+
+                function richtext:PerformLayout()
+                    self:SetFontInternal( "evid.Time" )
+                    self:SetFGColor( Color( 255, 255, 255 ) )
+                end
+
+                if type ~= "personal" then
+                    richtext:SetSize( 380, 360 )
+
+                    return infoPanel
+                end
+
+                local character = drp.systems.character.GetCharacter()
+                if character ~= "spectator" then
+                    local ChangeButton = vgui.Create( "DButton", alphaLayer )
+                    ChangeButton:Dock( BOTTOM )
+                    ChangeButton:SetText( LT('investigation.shared.change') )
+                    ChangeButton:SetSize( 150, 20 )
+
+                    ChangeButton.onClassTrial = onClassTrial or false
+                    ChangeButton.hoveredAnimation = danimation.Create():SetSpeed(7)
+                    ChangeButton.Paint = investigation.menu.BtnPaint
+
+                    ChangeButton.DoClick = function()
+
+                        investigation.CreationWindow( infoPanel, v.id, v.title, v.discr, onClassTrial )
+                        infoPanel:Remove()
+                    end
+                end
+
+                return infoPanel
+            end
+
+
+            local infoPanel = nil
+
+            info.DoClick = function()
+
+                v.notify = INV_NOTIFYTYPE_READED
+
+                if not infoPanel or not infoPanel:IsVisible() then
+                    infoPanel = CreateInfoPanel()
+                    infoPanel:SetDrawOnTop(true)
+                end
+
+            end
+        end
+    end
+end
+
+
+
+investigation.CreationWindow = function( infoPanel, id, title, discr, onClassTrial )
+
+    local id = id or nil
+    local title = title or ""
+    local discr = discr or ""
+    local onChange = infoPanel ~= nil
+
+    local w, h = 400, 500
+    local x = ScrW() - w - 100
+    local y = ScrH() / 2 - w / 2
+
+    if onChange then
+        x, y = infoPanel:GetPos()
+        w, h = infoPanel:GetSize()
+    end
+
+    local header = onChange and LT('investigation.arguments.editHeader') or LT('investigation.arguments.createHeader')
+    local createArgue = vgui.Create("DFrame")
+    createArgue:SetSize( w, h )
+    createArgue:SetPos( x, y )
+    createArgue:SetTitle( "" )
+    createArgue.Title = header
+    createArgue:MoveToFront()
+    createArgue:MakePopup()
+
+    createArgue.btnMaxim:SetVisible(false)
+    createArgue.btnClose:SetVisible(false)
+    createArgue.btnMinim:SetVisible()
+
+    createArgue.onClassTrial = onClassTrial or false
+    createArgue.btnClose.Paint = function() end
+    createArgue.btnClose.DoClick = function() end
+    createArgue.openAnimation = danimation.Create():Play(1.05)
+    createArgue.Paint = investigation.menu.PanelPaint
+
+    local alphaLayer = vgui.Create( "DPanel", createArgue )
+    alphaLayer:Dock( FILL )
+    alphaLayer:DockMargin( 0, 0, 0, 0 )
+    alphaLayer:SetBackgroundColor( Color( 0, 0, 0, 0 ) )
+
+    alphaLayer.Think = function( self )
+        local openValue = createArgue.openAnimation.value
+        local alpha = math.Clamp((openValue - 0.8) * 4, 0, 1) * 255
+        self:SetAlpha( alpha )
+    end
+
+    local DTitle = vgui.Create( "DTextEntry", alphaLayer )
+    DTitle:Dock( TOP )
+    DTitle:DockMargin(0, 0, 0, 2)
+    DTitle:SetFont( "argu.Title" )
+    DTitle:SetText( title )
+    DTitle:SetSize(260, 27)
+    DTitle.MaxChars = 64
+    DTitle.OldText = ""
+    DTitle.helpText = LT('investigation.arguments.titlePlaceholder')
+
+    DTitle.OnTextChanged = function( self )
+        local text = self:GetValue()
+        local length = string.len(text)
+
+        if length > self.MaxChars - 1 then
+            self:SetText(self.OldText)
+            self:SetValue(self.OldText)
+        else
+            self.OldText = text
+        end
+    end
+
+    DTitle.Paint = function( self, w, h )
+        local c = investigation.menu.colors.a
+
+        if onClassTrial then
+            draw.RoundedBox( 1 , 0, 0, w, h, Color( c.r - 50, c.g - 40, c.b - 40 ))
+        else
+            draw.RoundedBox( 1 , 0, 0, w, h, Color( c.r - 20, c.g - 20, c.b - 20 ))
+        end
+
+        surface.GMOD_SetDrawColor(150, 150, 150)
+        surface.DrawOutlinedRect( 0, 0, w, h, 1 )
+
+        if self:GetText() == "" and not self:IsEditing() and TypeID(self.helpText) == TYPE_STRING then
+            draw.DrawText(self.helpText, self:GetFont(), 3, 3, Color(150, 150, 150))
+        end
+
+        local col = onClassTrial and Color(150, 150, 150) or Color(150, 0, 0)
+
+        self:DrawTextEntryText( Color(255, 255, 255), col, Color(255, 255, 255) )
+    end
+
+    local Ddescription = vgui.Create( "DTextEntry", alphaLayer )
+    Ddescription:Dock( BOTTOM )
+    Ddescription:DockMargin( 0, 2, 0, 2 )
+    Ddescription:SetMultiline( true )
+    Ddescription:SetFont( "evid.Time" )
+    Ddescription:SetText( discr )
+    Ddescription:SetSize(150, 150)
+    Ddescription:Dock( FILL )
+    Ddescription.MaxChars = 1500
+    Ddescription.OldText = ""
+    Ddescription.helpText = LT('investigation.arguments.descPlaceholder')
+
+    local counter = vgui.Create("DLabel", Ddescription)
+    counter:Dock( BOTTOM )
+    counter:DockMargin( 3, 3, 0, 0 )
+    counter:SetColor(Color(0, 150, 0))
+    counter:SetText( 0 .. "\\" .. Ddescription.MaxChars )
+    counter:SetPos( 3, 130 )
+
+    Ddescription.OnTextChanged = function( self )
+        local text = self:GetValue()
+        local length = string.len(text)
+        counter:SetText( length .. "\\" .. Ddescription.MaxChars )
+
+        if length > self.MaxChars - 1 then
+            counter:SetColor( Color(255, 50, 50) )
+            self:SetText(self.OldText)
+            self:SetValue(self.OldText)
+        else
+            counter:SetColor(Color(0, 150, 0))
+            self.OldText = text
+        end
+    end
+
+    Ddescription.Paint = function( self, w, h )
+        local c = investigation.menu.colors.a
+
+        if onClassTrial then
+            draw.RoundedBox( 1 , 0, 0, w, h, Color( c.r - 50, c.g - 40, c.b - 40 ))
+        else
+            draw.RoundedBox( 1 , 0, 0, w, h, Color( c.r - 20, c.g - 20, c.b - 20 ))
+        end
+
+        surface.GMOD_SetDrawColor(150, 150, 150)
+        surface.DrawOutlinedRect( 0, 0, w, h, 1 )
+
+        if self:GetText() == "" and not self:IsEditing() and TypeID(self.helpText) == TYPE_STRING then
+            draw.DrawText(self.helpText, self:GetFont(), 3, 3, Color(150, 150, 150))
+        end
+
+        local col = onClassTrial and Color(150, 150, 150) or Color(150, 0, 0)
+
+        self:DrawTextEntryText( Color(255, 255, 255), col, Color(255, 255, 255) )
+    end
+
+    local DButtonSave = vgui.Create("DButton", alphaLayer)
+    DButtonSave:Dock( BOTTOM )
+    DButtonSave:SetText(LT('investigation.shared.save'))
+    DButtonSave:SetSize( 0, 20 )
+    DButtonSave:DockMargin( 0, 2, 0, 0 )
+
+    DButtonSave.onClassTrial = onClassTrial or false
+    DButtonSave.hoveredAnimation = danimation.Create():SetSpeed(7)
+    DButtonSave.Paint = investigation.menu.BtnPaint
+
+    DButtonSave.DoClick = function()
+        if DTitle:GetText() == "" then return end
+        if Ddescription:GetText() == "" then return end
+
+        local index = table.maxn( investigation.arguments.data["personal"] ) or 1
+        index = index + 1
+
+        local localPlayer = LocalPlayer()
+        local character = drp.systems.character.GetCharacter( localPlayer )
+
+
+        if id == nil then
+            investigation.arguments.data["personal"][ index ] = {
+                id = index,
+                steamID = localPlayer:SteamID64(),
+                character = character,
+                title  = DTitle:GetText(),
+                discr  = Ddescription:GetText(),
+                icon = "materials/dro/icons/clipboard.png",
+                hashcode = util.CRC(RealTime()),
+                sort = index
+            }
+        else
+            local hashcode = investigation.arguments.data["personal"][id].hashcode
+
+            investigation.arguments.data["personal"][ id ] = {
+                id = id,
+                steamID = localPlayer:SteamID64(),
+                character = character,
+                title  = DTitle:GetText(),
+                discr  = Ddescription:GetText(),
+                icon = "materials/dro/icons/clipboard.png",
+                hashcode = hashcode,
+                sort = id
+            }
+        end
+
+        createArgue:Remove()
+
+
+        investigation.arguments.SaveArgumentsData()
+    end
+end
+
+
+
+investigation.menu.Arguments = function( onClassTrial )
+
+    local panel = vgui.Create( "DPanel" )
+
+    panel.Paint = function( self, w, h )
+        local c = investigation.menu.colors.b
+        draw.RoundedBox( 0, 0, 0, w, h, Color( c.r, c.g, c.b, self:GetAlpha() ) )
+    end
+
+    local DPanel = vgui.Create("DPanel", panel)
+    DPanel:Dock( TOP )
+    DPanel:DockMargin( 0, 0, 0, 0 )
+    DPanel:SetSize( 0, 20 )
+    DPanel:SetBackgroundColor( Color( 0, 0, 0, 0 ) )
+
+    local character = drp.systems.character.GetCharacter()
+    if character ~= "spectator" then
+        local CreateButton = vgui.Create("DButton", DPanel)
+        CreateButton:Dock( LEFT )
+        CreateButton:SetText( LT('investigation.shared.create') )
+        CreateButton:SetSize( 75, 0 )
+        CreateButton:DockMargin( onClassTrial and 3 or 0, 3, 3, 0 )
+
+        CreateButton.onClassTrial = onClassTrial or false
+        CreateButton.hoveredAnimation = danimation.Create():SetSpeed(7)
+        CreateButton.Paint = investigation.menu.BtnPaint
+
+        CreateButton.DoClick = function()
+            investigation.CreationWindow( nil, nil, nil, nil, onClassTrial )
+        end
+    end
+
+    DrawScrollPanel( panel, onClassTrial )
+
+    return panel
+end
+ 

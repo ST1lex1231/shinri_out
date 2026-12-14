@@ -1,0 +1,353 @@
+custombinds = custombinds or {}
+custombinds.currentId = custombinds.currentId or 1
+custombinds.commands = custombinds.commands or {}
+custombinds.commandIds = custombinds.commandIds or {}
+custombinds.commandNames = custombinds.commandNames or {}
+custombinds.commandAccess = custombinds.commandAccess or {}
+custombinds.commandStates = custombinds.commandStates or {}
+custombinds.commandDefaults = custombinds.commandDefaults or {}
+custombinds.commandBinding = custombinds.commandBinding or octolib.getVar('custombinds.bindings') or { }
+
+if SERVER then
+    util.AddNetworkString('customBinds.menu')
+end
+
+
+
+
+
+
+
+
+
+
+function custombinds.new(id, command, defaultKey, beautyName, checkAccess)
+
+
+
+
+
+        custombinds.commands[id] = command
+        custombinds.commandIds[command] = id
+        custombinds.commandNames[command] = beautyName
+        custombinds.commandAccess[command] = checkAccess
+
+
+
+
+
+
+
+    custombinds.commandDefaults[id] = defaultKey
+
+    if CLIENT then
+        concommand.Add("+" .. command, custombinds._newHandlerClient(command, true))
+        concommand.Add("-" .. command, custombinds._newHandlerClient(command, false))
+    end
+end
+
+function custombinds.deleteAll()
+    custombinds.currentId = 1
+    custombinds.commands = {}
+    custombinds.commandIds = {}
+    custombinds.commandStates = {}
+    custombinds.commandDefaults = {}
+end
+
+if CLIENT then
+    function custombinds.setBoundKey(command, num)
+        local previous = custombinds.commandBinding[command]
+        if previous then
+            custombinds.currentKeyCommands[previous] = nil
+        end
+
+        if not num or num == -1 or num == KEY_NONE then
+            custombinds.commandBinding[command] = -1
+        else
+            custombinds.commandBinding[command] = num
+            custombinds.currentKeyCommands[num] = command
+        end
+
+        octolib.setVar('custombinds.bindings', custombinds.commandBinding)
+        custombinds.publishBindings()
+    end
+end
+
+if CLIENT then
+    function custombinds.getBoundKey(command)
+        local binding = custombinds.commandBinding[command]
+        if binding == -1 then
+            return ''
+        end
+
+        local boundTo = binding and input.GetKeyName(binding)
+        if boundTo then return boundTo end
+
+        local id = custombinds.commandIds[command]
+        if not id then return end
+
+        return custombinds.commandDefaults[id]
+    end
+end
+
+if CLIENT then
+    function custombinds._newHandlerClient(command, down)
+        return function()
+            local canActuate = hook.Run("custombinds.canActuate", LocalPlayer(), command, down)
+            if canActuate == false then
+                return
+            end
+
+            custombinds._bindActuate(LocalPlayer(), command, down)
+        end
+    end
+end
+
+if CLIENT then
+    function custombinds._netSendInput(command, down)
+        local id = custombinds.commandIds[command]
+        if not id then return end
+
+        net.Start("custombinds")
+            net.WriteUInt(id, 8)
+            net.WriteBool(down)
+        net.SendToServer()
+    end
+end
+
+if SERVER then
+    util.AddNetworkString("custombinds")
+    net.Receive("custombinds", function(_, ply)
+        local id = net.ReadUInt(8)
+        local down = net.ReadBool()
+
+        local command = custombinds.commands[id]
+        if not command then return end
+
+        local canActuate = hook.Run("custombinds.canActuate", ply, command, down)
+        if canActuate == false then
+            return
+        end
+
+        custombinds._bindActuate(ply, command, down)
+    end)
+end
+
+
+function custombinds._bindActuate(ply, command, down)
+    local id = custombinds.commandIds[command]
+    if not id then return end
+    if custombinds.commandAccess[command] and
+        isfunction(custombinds.commandAccess[command]) and
+        not custombinds.commandAccess[command](ply)
+    then return end
+
+    if CLIENT then
+        custombinds._netSendInput(command, down)
+    end
+
+    local plyStates = custombinds.commandStates[ply]
+    if not plyStates then
+        plyStates = {}
+        custombinds.commandStates[ply] = plyStates
+    end
+    plyStates[id] = down
+
+    hook.Run(down and "CustomKeyPress" or "CustomKeyRelease", ply, command)
+
+
+end
+
+
+if CLIENT then
+    local warningCooldown = 14
+    local lastWarningTime = 0
+    local warningColor = Color(255, 100, 100)
+
+    function custombinds.defaultKeyTakenWarning(command, defaultKey)
+        if lastWarningTime + warningCooldown > CurTime() then return end
+        lastWarningTime = CurTime()
+        local beautyName = custombinds.commandNames[command]
+
+        chat.AddText(
+            warningColor,
+            LT('custom_binds.defaultKeyTaken', {
+                action = beautyName,
+                key = string.upper(defaultKey),
+            })
+        )
+
+        chat.AddText(
+            warningColor,
+            LT('custom_binds.changeBinds')
+        )
+
+        chat.AddText(
+            {
+                text = LT('custom_binds.openMenu'),
+                "openCustomBinds",
+            }
+        )
+
+        chat.AddText(
+            warningColor,
+            LT('custom_binds.orTypeInChat'),
+            Color(200, 255, 200),
+            "!binds"
+        )
+    end
+
+    custombinds.defaultKeyCommands = custombinds.defaultKeyCommands or {}
+    custombinds.currentKeyCommands = custombinds.currentKeyCommands or {}
+
+
+    local SHARED_BINDINGS = 'custombinds.bindings'
+    local applyingShared = false
+
+    local function bindingMapFromShared(raw)
+        local map = raw
+        if isstring(raw) then
+            if raw == '' then return end
+            map = util.JSONToTable(raw)
+        end
+        if not istable(map) then return end
+
+        local clean = {}
+        for command, code in pairs(map) do
+            if isstring(command) and isnumber(code) then
+                clean[command] = code
+            end
+        end
+        return clean
+    end
+
+    local function rebuildKeyCommands(map)
+        local current = custombinds.currentKeyCommands
+        for key, command in pairs(current) do
+            if map[command] ~= key then
+                current[key] = nil
+            end
+        end
+        for command, code in pairs(map) do
+            if code >= 0 then
+                current[code] = command
+            end
+        end
+    end
+
+    local function applySharedBindings(raw)
+        local map = bindingMapFromShared(raw)
+        if not map then return end
+
+        applyingShared = true
+        custombinds.commandBinding = map
+        octolib.setVar(SHARED_BINDINGS, map)
+        rebuildKeyCommands(map)
+        applyingShared = false
+    end
+
+    function custombinds.publishBindings()
+        if applyingShared or not ST or not ST.SharedStore then return end
+
+        applyingShared = true
+        ST.SharedStore.SetValue(SHARED_BINDINGS, util.TableToJSON(custombinds.commandBinding))
+        applyingShared = false
+    end
+
+    hook.Add('ST.SharedStore.OnValueChanged', 'custombinds.shared', function(key, value)
+        if key ~= SHARED_BINDINGS or applyingShared then return end
+        applySharedBindings(value)
+    end)
+
+    hook.Add('InitPostEntity', 'custombinds.shared', function()
+        if not ST or not ST.SharedStore then return end
+
+        local map = bindingMapFromShared(ST.SharedStore.GetValue(SHARED_BINDINGS))
+        if not map or not next(map) then return end
+        applySharedBindings(map)
+    end)
+
+    function custombinds.stopDefaultKeyActivity(command, defaultKey)
+        if custombinds.defaultKeyCommands[defaultKey] then
+            local canActuate = hook.Run("custombinds.canActuate", LocalPlayer(), command, down)
+            if canActuate == false then
+                return
+            end
+
+            custombinds._bindActuate(LocalPlayer(), command, false)
+            custombinds.defaultKeyCommands[defaultKey] = nil
+        end
+    end
+
+    local function anyButtonActuateClient(button, down)
+        local command = custombinds.currentKeyCommands[button]
+        if not command then return end
+
+
+        if input.LookupKeyBinding(button) == '+' .. command then return end
+
+        local canActuate = hook.Run('custombinds.canActuate', LocalPlayer(), command, down)
+        if canActuate == false then return end
+
+        custombinds._bindActuate(LocalPlayer(), command, down)
+    end
+
+    hook.Add('PlayerButtonDown', 'custombinds.defaults', function(_, button)
+        if not IsFirstTimePredicted() then return end
+        anyButtonActuateClient(button, true)
+    end)
+
+    hook.Add('PlayerButtonUp', 'custombinds.defaults', function(_, button)
+        if not IsFirstTimePredicted() then return end
+        anyButtonActuateClient(button, false)
+    end)
+
+    local function releaseLuaBinding(command, defaultKey)
+        for key, boundCommand in pairs(custombinds.currentKeyCommands) do
+            if boundCommand == command then
+                custombinds.currentKeyCommands[key] = nil
+            end
+        end
+        if defaultKey then
+            custombinds.stopDefaultKeyActivity(command, defaultKey)
+        end
+    end
+
+    timer.Create('custombinds.checkDefaultBinds', 5, 0, function()
+        for id, command in pairs(custombinds.commands) do
+            local defaultKey = custombinds.commandDefaults[id]
+            if not defaultKey then continue end
+
+            local currentKeyNumber = custombinds.commandBinding[command]
+            if currentKeyNumber == -1 then
+                releaseLuaBinding(command, defaultKey)
+                continue
+            end
+
+            if currentKeyNumber then
+                custombinds.stopDefaultKeyActivity(command, defaultKey)
+                custombinds.commandBinding[command] = currentKeyNumber
+                custombinds.currentKeyCommands[currentKeyNumber] = command
+                continue
+            end
+
+            custombinds.defaultKeyCommands[defaultKey] = command
+
+            local defaultKeyNumber = input.GetKeyCode(defaultKey)
+            custombinds.commandBinding[command] = defaultKeyNumber
+            custombinds.currentKeyCommands[defaultKeyNumber] = command
+        end
+    end)
+end
+
+
+
+local PLAYER = FindMetaTable("Player")
+
+function PLAYER:CustomKeyDown(command)
+    local id = custombinds.commandIds[command]
+    if not id then return end
+
+    return custombinds.commandStates[self] and custombinds.commandStates[self][id] or false
+end
+ 

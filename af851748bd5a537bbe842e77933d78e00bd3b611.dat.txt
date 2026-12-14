@@ -1,0 +1,381 @@
+if SERVER then return end
+
+surface.CreateFont( "menu", {
+    font = "Arial", size = 13, weight = 500, antialias = true, extended = true
+})
+
+surface.CreateFont( "evid.Name", {
+    font = "facile sans [rus by daymarius]", size = 22, antialias = true, extended = true
+})
+
+surface.CreateFont( "evid.Cate", {
+    font = "Arial", size = 19, weight = 500, antialias = true, extended = true
+})
+
+surface.CreateFont( "evid.Time", {
+    font = "Arial", size = 15, weight = 100, antialias = true, extended = true
+})
+
+surface.CreateFont( "argu.Title", {
+    font = "Arial", size = 19, weight = 100, antialias = true, extended = true
+})
+
+surface.CreateFont( "argu.Title2", {
+    font = "Arial", size = 25,  weight = 100, antialias = true, italic = true, extended = true
+})
+
+local whiteMaterial = Material("vgui/white")
+local mainPanel = nil
+local sheetPanel = nil
+local alphaLayer = nil
+
+investigation.menu = investigation.menu or {}
+
+investigation.menu.isPresentPanelOpened = investigation.menu.isPresentPanelOpened or false
+investigation.menu.selectedTab = investigation.menu.selectedTab or 1
+investigation.menu.confirmPresentPanel = nil
+investigation.menu.blinking = 0
+
+investigation.menu.scrollPos = investigation.menu.scrollPos or {
+    ["evid"] = 1, ["argu"] = 1, ["secr"] = 1
+}
+
+investigation.menu.colors = investigation.menu.colors or {
+    a = Color( 100, 100, 100 ),
+    b = Color( 40, 40, 40, 255 ),
+    c = Color( 100, 100, 100, 255 )
+}
+
+function investigation.menu.DrawAnimScrollBar(self, w, h)
+    draw.RoundedBox(0, 0, 0, w, h, Color(30, 30, 30))
+end
+
+function investigation.menu.AnimScrollBarPerformLayout(self)
+    local Wide = self:GetWide()
+    local BtnHeight = 0
+
+    local Scroll = self:GetScroll() / self.CanvasSize
+    local BarSize = math.max(self:BarScale() * self:GetTall(), 10)
+    local Track = self:GetTall() - BarSize
+    Track = Track + 1
+
+    Scroll = Scroll * Track
+
+    self.btnGrip:SetPos(0, BtnHeight + Scroll)
+    self.btnGrip:SetSize(Wide, BarSize)
+end
+
+function investigation.menu.DrawScrollBarBtnGrip(self, w, h)
+    self.playToEnd = self.playToEnd or false
+
+    if not self.animation then
+        self.animation = danimation.Create():SetSpeed(10)
+    end
+
+    if (self:IsHovered() or self.Depressed) and not self.playToEnd then
+        self.playToEnd = true
+
+        self.animation:Play(1)
+    end
+
+    if (not self:IsHovered() and not self.Depressed) and self.playToEnd then
+        self.playToEnd = false
+
+        self.animation:Play(0)
+    end
+
+    local grayColor = 100 + self.animation.value * 100
+
+    draw.RoundedBox(0, 0, 0, w, h, Color(grayColor, grayColor, grayColor))
+end
+
+function investigation.menu.PanelPaint(self, w, h)
+
+    local x, y = self:LocalToScreen(0, 0)
+    local cursorX, cursorY = input.GetCursorPos()
+    local leftMouseKeyDown = input.IsMouseDown(MOUSE_LEFT)
+    local openValue = self.openAnimation.value
+
+    local onClassTrial = self.onClassTrial or false
+
+    local colors = {}
+    colors.a = onClassTrial and Color( 75, 30, 30 ) or Color( 50, 50, 50 )
+    colors.b = onClassTrial and Color( 50, 20, 20 ) or Color( 40, 40, 40 )
+
+    cursorX, cursorY = cursorX - x, cursorY - y
+
+    local menuWidth = math.Clamp(w * openValue * 4, 0, w)
+    draw.RoundedBox(0, (w - menuWidth) / 2, 0, menuWidth, h, colors.b)
+
+    local topLineWidth = math.Clamp(w * (openValue - 0.2) * 4, 0, w)
+    draw.RoundedBox(0, (w - topLineWidth) / 2, 0, topLineWidth, 20, colors.a)
+
+    draw.SimpleLinearGradient(x + (w - menuWidth) / 2, y + 20, menuWidth, 5, Color(0, 0, 0), Color(0, 0, 0, 0))
+
+    local topLineAlpha = math.Clamp((openValue - 0.55) * 4, 0, 1) * 255
+    local closeBtnW, closeBtnH = 15, 15
+    local closeBtnX, closeBtnY = w - closeBtnW - (20 - closeBtnH) / 2, (20 - closeBtnH) / 2
+
+    draw.DrawText(self.Title or "", "DermaDefault", 5, 2, Color(255, 255, 255, topLineAlpha))
+
+    draw.RoundedBox(0, closeBtnX, closeBtnY, closeBtnW, closeBtnH, Color(229, 42, 55, topLineAlpha))
+    draw.TexturedRectRotated(w - 11, 10, 13, 1.25, whiteMaterial, 45, Color(200, 200, 200, topLineAlpha))
+    draw.TexturedRectRotated(w - 11, 10, 1.25, 13, whiteMaterial, 45, Color(200, 200, 200, topLineAlpha))
+
+    if  ui.InBox(cursorX, cursorY, closeBtnX, closeBtnY, closeBtnW, closeBtnH) and
+        (
+            (
+                not leftMouseKeyDown and not self.btnClose.hovered
+            ) or (
+                not leftMouseKeyDown and self.btnClose.hovered
+            ) or (
+                leftMouseKeyDown and self.btnClose.hovered
+            )
+        ) or
+        self.btnClose.pressed
+    then
+        self.btnClose.hovered = true
+
+        if leftMouseKeyDown then
+            self.btnClose.pressed = true
+
+            draw.RoundedBox(0, closeBtnX, closeBtnY, closeBtnW, closeBtnH, Color(0, 0, 0, topLineAlpha * 0.6))
+        else
+            draw.RoundedBox(0, closeBtnX, closeBtnY, closeBtnW, closeBtnH, Color(0, 0, 0, topLineAlpha * 0.4))
+        end
+    elseif not self.btnClose.pressed then
+        self.btnClose.hovered = false
+    end
+
+    if self.btnClose.pressed and not leftMouseKeyDown then
+
+
+
+
+
+
+        self:Remove()
+        self.openAnimation:Play(0)
+    end
+end
+
+local function LerpColor(ratio, startColor, endColor)
+    return Color(
+        startColor.r + (endColor.r - startColor.r) * ratio,
+        startColor.g + (endColor.g - startColor.g) * ratio,
+        startColor.b + (endColor.b - startColor.b) * ratio,
+        startColor.a + (endColor.a - startColor.a) * ratio
+    )
+end
+
+function investigation.menu.BtnPaint( self, w, h )
+
+    local onClassTrial = self.onClassTrial or false
+    local btnAlpha = 255
+
+    local colors = {}
+    colors.a = onClassTrial and Color( 70, 30, 30 ) or Color( 50, 50, 50 )
+    colors.b = onClassTrial and Color( 85, 40, 40 ) or Color( 60, 60, 60 )
+    colors.c = onClassTrial and Color( 100, 50, 50 ) or Color( 70, 70, 70 )
+
+    self:SetAlpha(btnAlpha)
+
+    if btnAlpha > 0 and not self.enabled then
+        self:SetEnabled(true)
+        self:SetMouseInputEnabled(true)
+        self:SetKeyboardInputEnabled(true)
+
+        self.enabled = true
+    end
+
+    if  self:IsDown() or
+        self.m_bSelected
+    then
+        draw.RoundedBox(0, 0, 0, w, h, colors.a)
+    elseif self.Hovered then
+        draw.RoundedBox(0, 0, 0, w, h, colors.b)
+
+        self.hoveredAnimation:Play(1)
+    else
+        draw.RoundedBox(0, 0, 0, w, h, colors.c)
+
+        self.hoveredAnimation:Play(0)
+    end
+
+    local bottomLineWidth = self.hoveredAnimation.value * w
+
+    draw.RoundedBox(0, (w - bottomLineWidth) / 2, h - 2, bottomLineWidth, 2, Color(42, 127, 229))
+    self:SetTextColor(LerpColor(self.hoveredAnimation.value, Color(200, 200, 200), Color(150, 150, 150)))
+end
+
+investigation.menu.BuildLists = function( basePanel, onClassTrial )
+
+    if not IsValid( basePanel ) then return end
+
+    if IsValid( sheetPanel ) then
+        sheetPanel:Remove()
+    end
+
+    if onClassTrial then
+        dfont.Create("inv.classtrial.evid.Name", {
+            font = "facile sans [rus by daymarius]",
+            size = function() return ScreenScale(8) end,
+            weight = 1,
+            extended = true
+        })
+
+        dfont.Create("inv.classtrial.evid.Cate", {
+            font = "Arial",
+            size = function() return ScreenScale(6) end,
+            weight = 1,
+            extended = true
+        })
+
+        dfont.Create("inv.classtrial.evid.Time", {
+            font = "Arial",
+            size = function() return ScreenScale(3) end,
+            weight = 1,
+            extended = true
+        })
+    end
+
+    investigation.menu.colors.a = onClassTrial and Color( 100, 30, 30 ) or Color( 75, 75, 75 )
+    investigation.menu.colors.b = onClassTrial and Color( 50, 20, 20 ) or Color( 40, 40, 40 )
+    investigation.menu.colors.c = onClassTrial and Color( 150, 75, 75 ) or Color( 100, 100, 100 )
+
+    sheetPanel = basePanel:Add("DPropertySheet")
+    sheetPanel:Dock( FILL )
+    sheetPanel:DockPadding( 5, 8, 5, 5 )
+
+    if onClassTrial then
+        sheetPanel:DockMargin( -5, -8, -10, -10 )
+    else
+        sheetPanel:DockMargin( -8, -5, -8, -8 )
+    end
+
+    sheetPanel.Paint = function(self, w, h) end
+
+    sheetPanel:AddSheet( LT('investigation.tabs.evidence'), investigation.menu.Evidence( onClassTrial ), "icon16/magnifier.png" )
+    sheetPanel:AddSheet( LT('investigation.tabs.arguments'), investigation.menu.Arguments( onClassTrial ), "icon16/pencil.png" )
+    sheetPanel:AddSheet( LT('investigation.tabs.secrets'), investigation.menu.Secrets( onClassTrial ), "icon16/help.png" )
+
+    for k, v in pairs(sheetPanel.Items) do
+        if (!v.Tab) then continue end
+
+        v.Tab.Paint = function(self, w, h)
+
+            self:SetTextColor( Color( 255, 255, 255 ) )
+
+            draw.RoundedBox( 0, 0, 0, w, h, investigation.menu.colors.a )
+
+            if self:IsDown() then
+                draw.RoundedBox( 0, 0, 0, w, h, Color( 0, 0, 0, 100 ) )
+            end
+
+            if self == sheetPanel:GetActiveTab() then
+                draw.RoundedBox( 0, 0, 0, w, h, investigation.menu.colors.b )
+                surface.SetDrawColor( investigation.menu.colors.c )
+                surface.DrawOutlinedRect( 0, 0, w, h )
+            end
+        end
+    end
+
+    local tabs = {}
+
+    for index, table in SortedPairs( sheetPanel:GetItems() ) do
+        tabs[index] = table.Tab
+    end
+
+    function sheetPanel:OnActiveTabChanged( old, new )
+        investigation.menu.selectedTab = table.KeyFromValue( tabs, new )
+    end
+
+
+    sheetPanel:SetActiveTab( sheetPanel:GetItems()[1].Tab )
+    sheetPanel:SetFadeTime( 0 )
+
+    local selectedTab = math.Clamp( investigation.menu.selectedTab, 1, 3 )
+    sheetPanel:SetActiveTab( sheetPanel:GetItems()[selectedTab].Tab )
+    sheetPanel:SetFadeTime( 0.1 )
+
+    return sheetPanel
+end
+
+
+investigation.menu.ShowMenu = function()
+
+    local statuses = {
+        ["class_trial"] = true,  ["voting"] = true,
+        ["end_round"] = true,
+    }
+
+    if statuses[ drp.GetGameStatus() ] then return end
+
+    if IsValid( mainPanel ) then return end
+
+    mainPanel = vgui.Create("DFrame")
+    mainPanel:SetSize( 480, 600 )
+    mainPanel:Center()
+    mainPanel:SetTitle("")
+    mainPanel.Title = LT('investigation.caseMaterials')
+    mainPanel:MakePopup()
+    mainPanel:SetKeyboardInputEnabled(false)
+
+    mainPanel.btnMaxim:SetVisible(false)
+    mainPanel.btnMinim:SetVisible(false)
+
+    mainPanel.btnClose.Paint = function() end
+    mainPanel.btnClose.DoClick = function() end
+    mainPanel.openAnimation = danimation.Create():Play(1.05)
+    mainPanel.Paint = investigation.menu.PanelPaint
+
+    alphaLayer = vgui.Create( "DPanel", mainPanel )
+    alphaLayer:Dock( FILL )
+    alphaLayer:DockMargin( 0, -5, 0, 0 )
+    alphaLayer:SetBackgroundColor( Color( 0, 0, 0, 0 ) )
+
+    alphaLayer.Think = function( self )
+        local openValue = mainPanel.openAnimation.value
+        local alpha = math.Clamp((openValue - 0.8) * 4, 0, 1) * 255
+        self:SetAlpha( alpha )
+    end
+
+    investigation.menu.BuildLists( alphaLayer, false )
+end
+
+hook.Add( "investigation.menu.refresh", "refresh", function()
+    if not LocalPlayer():IsValid() then return end
+
+    investigation.menu.BuildLists( alphaLayer, false )
+end)
+
+
+
+
+
+
+
+
+
+
+
+
+
+hook.Add("Think", "investigation.flashing", function()
+    investigation.menu.blinking = 200 + math.abs(math.sin(CurTime() * 2)) * 50
+end)
+
+do
+    local openInvestigationMenuOption = {
+        text = 'investigation.openOldCaseMaterials',
+        icon = 'icon16/magnifier.png',
+        action = function() investigation.menu.ShowMenu() end,
+        order = 9,
+    }
+
+    hook.Add('DRO.CMenu.AddOptions', 'DRO.Investigation.Menu.Open', function(options)
+
+        table.insert(options, openInvestigationMenuOption)
+
+    end)
+end 

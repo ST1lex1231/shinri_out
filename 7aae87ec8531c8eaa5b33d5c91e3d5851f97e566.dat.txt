@@ -1,0 +1,496 @@
+local colorText = Color(255, 250, 239)
+local rulesBorderGradient = {
+	{ offset = 0, color = Color(255, 234, 192, 20) },
+	{ offset = 1, color = Color(255, 234, 192, 0) },
+}
+local actionsBackgroundGradient = {
+	{ offset = 0, color = Color(12, 5, 1, 128) },
+	{ offset = 1, color = Color(12, 5, 1, 0) },
+}
+
+local function scale(value)
+
+	return droSystemUI.scaleH(value)
+
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetMouseInputEnabled(false)
+		self:SetKeyboardInputEnabled(false)
+
+	end
+
+	function PANEL:Paint(w, h) end
+
+	vgui.Register('DRO.Freetime.Content', PANEL, 'EditablePanel')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:Paint(w, h)
+
+		droFreetime.hud.DrawPanel(self, nil, rulesBorderGradient)
+
+	end
+
+	vgui.Register('DRO.Freetime.Rules', PANEL, 'DRO.Freetime.Content')
+end
+
+do
+	local colorRed = Color(255, 66, 61)
+	local colorYellow = Color(255, 210, 131)
+	local colorProgressBackground = Color(255, 255, 255, 2)
+	local colorProgressBorder = Color(255, 255, 255, 17)
+	local progressBackgroundGradient = {
+		{ offset = 0, color = Color(12, 5, 1, 0) },
+		{ offset = 0.524, color = Color(12, 5, 1, 128) },
+		{ offset = 1, color = Color(12, 5, 1, 0) },
+	}
+	local clockIcon = Material('dro/sprites/freetime/clock_icon.png', 'smooth mips')
+	local colorGreen = Color(125, 226, 102)
+	local colorBonus = Color(68, 168, 32)
+	local colorDelta = Color(255, 255, 255)
+	local PANEL = {}
+
+	function PANEL:Paint(w, h)
+
+		if not self.GetProgressData then return end
+		local data = self:GetProgressData()
+		droFreetime.hud.DrawPanel(self, scale(16), nil, progressBackgroundGradient)
+		local timerColor = data.timeLeft <= 60 and colorRed or colorText
+		local timerText = string.FormattedTime(data.timeLeft, '%02i:%02i')
+		local delta = data.timeDelta or 0
+		local deltaText = delta ~= 0 and ('%+d сек'):format(delta) or nil
+		surface.SetFont('Montserrat Medium 18')
+		local timerWidth = surface.GetTextSize(timerText)
+		local clockSize = scale(18)
+		local timerX = w * 0.5 - (clockSize + scale(12) + timerWidth) * 0.5
+		surface.SetDrawColor(timerColor)
+		surface.SetMaterial(clockIcon)
+		surface.DrawTexturedRect(timerX, scale(19), clockSize, clockSize)
+		draw.SimpleText(timerText, 'Montserrat Medium 18', timerX + clockSize + scale(12), scale(28), timerColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		if deltaText then
+			local color = delta < 0 and colorBonus or colorRed
+			colorDelta.r, colorDelta.g, colorDelta.b = color.r, color.g, color.b
+			colorDelta.a = data.timeDeltaAlpha or 255
+			local deltaColor = colorDelta
+			draw.SimpleText(deltaText, 'Montserrat Medium 14', timerX + clockSize + scale(12) + timerWidth + scale(12), scale(28), deltaColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
+
+		local progressWidth, progressHeight = scale(308), scale(14)
+		local progressX, progressY = (w - progressWidth) * 0.5, scale(52)
+		draw.RoundedBox(progressHeight * 0.5, progressX, progressY, progressWidth, progressHeight, colorProgressBackground)
+		droFreetime.hud.PushPanelMesh(self)
+		droNewUI.drawMeshRoundedBoxStroke(progressX, progressY, progressWidth, progressHeight, progressHeight * 0.5, 1, colorProgressBorder)
+		droNewUI.drawMeshRoundedBox(progressX + 1, progressY + 1, math.max((progressWidth - 2) * math.Clamp(data.progress, 0, 1), 0), progressHeight - 2, (progressHeight - 2) * 0.5, colorYellow)
+		cam.PopModelMatrix()
+
+		local label = data.footerLabel
+		if data.current ~= nil then
+			local currentText = tostring(data.current)
+			local remainingText = (' / %d  %s'):format(data.required, label)
+			surface.SetFont('Montserrat Medium 18')
+			local currentWidth = surface.GetTextSize(currentText)
+			local remainingWidth = surface.GetTextSize(remainingText)
+			local x = (w - currentWidth - remainingWidth) * 0.5
+			draw.SimpleText(currentText, 'Montserrat Medium 18', x, scale(86), colorGreen, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(remainingText, 'Montserrat Medium 18', x + currentWidth, scale(86), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		elseif label then
+			local text = data.footerPercent and ('%d%% %s'):format(math.floor(data.progress * 100), label) or label
+			draw.SimpleText(text, 'Montserrat Medium 18', w * 0.5, scale(86), data.footerPercent and colorGreen or colorText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+	end
+
+	vgui.Register('DRO.Freetime.Progress', PANEL, 'DRO.Freetime.Content')
+end
+
+do
+	local colorBackground = Color(12, 5, 1, 102)
+	local colorBorder = Color(255, 234, 192, 26)
+	local PANEL = {}
+
+	function PANEL:SetKey(text)
+
+		self.text = text
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		if not self.text then return end
+		surface.SetFont('Montserrat Medium 16')
+		self:SetSize(math.max(scale(32), surface.GetTextSize(self.text) + scale(20)), scale(32))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		draw.RoundedBox(scale(6), 0, 0, w, h, colorBackground)
+		droFreetime.hud.PushPanelMesh(self)
+		droNewUI.drawMeshRoundedBoxStroke(0, 0, w, h, scale(6), 1, colorBorder)
+		cam.PopModelMatrix()
+		draw.SimpleText(self.text, 'Montserrat SemiBold 16', w * 0.5, h * 0.5, colorText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+	end
+
+	vgui.Register('DRO.Freetime.Key', PANEL, 'DRO.Freetime.Content')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:SetTitle(icon, title)
+
+		self.icon = icon
+		self.title = title
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		if not self.title then return end
+		surface.SetFont('Montserrat SemiBold 26')
+		self:SetSize(scale(60 + 16) + surface.GetTextSize(self.title), scale(60))
+
+	end
+
+	function PANEL:Paint(_, h)
+
+		surface.SetDrawColor(colorText)
+		surface.SetMaterial(self.icon)
+		surface.DrawTexturedRect(0, 0, h, h)
+		draw.SimpleText(self.title, 'Montserrat SemiBold 26', h + scale(16), h * 0.5, colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+	end
+
+	vgui.Register('DRO.Freetime.Title', PANEL, 'DRO.Freetime.Content')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self.rulesButton = self:Add('DButton')
+		self.rulesButton:SetText('')
+		self.rulesButton.Paint = function(_, _, h)
+
+			local keyWidth = self.rulesKey:GetWide()
+			draw.SimpleText(self.rulesLabel, 'Montserrat Medium 20', keyWidth + scale(12), h * 0.5, colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+		end
+		self.rulesKey = self.rulesButton:Add('DRO.Freetime.Key')
+		self.rulesButton.DoClick = function()
+
+			self:OnToggleRules()
+
+		end
+		self.exitButton = self:Add('DButton')
+		self.exitButton:SetText('')
+		self.exitButton.Paint = function(_, _, h)
+
+			local offset = self.exitKeyLabel and self.exitKey:GetWide() + scale(12) or 0
+			draw.SimpleText(self.exitLabel, 'Montserrat Medium 20', offset, h * 0.5, colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+		end
+		self.exitKey = self.exitButton:Add('DRO.Freetime.Key')
+		self.exitKey:SetVisible(false)
+		self.exitButton.DoClick = function()
+
+			self:OnExit()
+
+		end
+
+	end
+
+	function PANEL:Configure(rulesLabel, exitLabel, rulesKey, exitKey)
+
+		self.rulesLabel = rulesLabel
+		self.exitLabel = exitLabel
+		self.rulesButton:SetVisible(rulesLabel ~= nil)
+		if rulesLabel then
+			self.rulesKey:SetKey(language.GetPhrase(input.GetKeyName(rulesKey)):upper())
+		end
+		self.exitKeyLabel = exitKey
+		self.exitKey:SetVisible(exitKey ~= nil)
+		if exitKey then self.exitKey:SetKey(language.GetPhrase(input.GetKeyName(exitKey)):upper()) end
+		self.exitButton:SetVisible(exitLabel ~= nil)
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:OnToggleRules() end
+	function PANEL:OnExit() end
+
+	function PANEL:PerformLayout()
+
+		if not self.rulesLabel and not self.exitLabel then return end
+		local rulesWidth = 0
+		if self.rulesLabel then
+			self.rulesKey:InvalidateLayout(true)
+			surface.SetFont('Montserrat Medium 20')
+			rulesWidth = self.rulesKey:GetWide() + scale(12) + surface.GetTextSize(self.rulesLabel)
+		end
+		surface.SetFont('Montserrat Medium 20')
+		local exitWidth = self.exitLabel and surface.GetTextSize(self.exitLabel) or 0
+		if self.exitKeyLabel then
+			self.exitKey:InvalidateLayout(true)
+			exitWidth = exitWidth + self.exitKey:GetWide() + scale(12)
+		end
+		local spacing = self.rulesLabel and self.exitLabel and scale(24) or 0
+		self:SetSize(rulesWidth + spacing + exitWidth + scale(56), scale(60))
+		self.rulesButton:SetPos(scale(28), 0)
+		self.rulesButton:SetSize(rulesWidth, scale(60))
+		self.rulesKey:SetPos(0, scale(14))
+		self.exitButton:SetPos(scale(28) + rulesWidth + spacing, 0)
+		self.exitButton:SetSize(exitWidth, scale(60))
+		self.exitKey:SetPos(0, scale(14))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		droFreetime.hud.DrawPanel(self, nil, rulesBorderGradient, actionsBackgroundGradient)
+
+	end
+
+	vgui.Register('DRO.Freetime.Actions', PANEL, 'EditablePanel')
+end
+
+do
+	local PANEL = {}
+	local layouts = setmetatable({}, { __mode = 'k' })
+
+	function PANEL:Init()
+
+		self:SetSize(ScrW(), ScrH())
+		self:SetPos(0, 0)
+		self:SetMouseInputEnabled(false)
+		self:SetKeyboardInputEnabled(false)
+		layouts[self] = true
+		self.field = self:Add('DRO.Freetime.Content')
+		self.content = self:Add('DRO.Freetime.Content')
+		self.title = self:Add('DRO.Freetime.Title')
+		self.progress = self:Add('DRO.Freetime.Progress')
+		self.actions = self:Add('DRO.Freetime.Actions')
+		self.actions.OnToggleRules = function()
+
+			self:OnToggleRules()
+
+		end
+		self.actions.OnExit = function()
+
+			self:OnExit()
+
+		end
+
+	end
+
+	function PANEL:Configure(data)
+
+		self.data = data
+		self.title:SetTitle(data.icon, data.title)
+		if IsValid(self.rules) then self.rules:Remove() end
+		if IsValid(self.bottom) then self.bottom:Remove() end
+		self.rules = self:Add(data.rulesClass)
+		self.bottom = self:Add(data.bottomClass)
+		if IsValid(self.hint) then self.hint:Remove() end
+		self.hint = data.hintClass and self:Add(data.hintClass) or nil
+		self.rulesKeyCode = data.rulesKey or KEY_F2
+		self.exitKeyCode = data.exitKey
+		self.actions:Configure(data.rulesLabel, data.exitLabel, self.rulesKeyCode, self.exitKeyCode)
+		if data.interactive then
+			self:MakePopup()
+			self:SetKeyboardInputEnabled(false)
+		end
+		self.actions:SetMouseInputEnabled(data.interactive)
+		self.actions.rulesButton:SetMouseInputEnabled(data.interactive)
+		self.actions.exitButton:SetMouseInputEnabled(data.interactive)
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:ShowIntro()
+
+		local duration = droFreetime.config.introDuration
+		if IsValid(self.introPanel) then self.introPanel:Remove() end
+		self.introEndsAt = CurTime() + duration
+		self.introHiddenPanels = self.introHiddenPanels or {}
+		for _, panel in ipairs(self:GetChildren()) do
+			if panel:IsVisible() then
+				self.introHiddenPanels[panel] = true
+				panel:SetVisible(false)
+			end
+		end
+		self.introPanel = self:Add('DRO.Freetime.Notice')
+		self.introPanel:SetZPos(100)
+		self.introPanel.font = 'Montserrat SemiBold 26'
+		self.introPanel:SetNotice(self.data.title, colorText, duration)
+
+	end
+
+
+	function PANEL:IsIntroActive()
+
+		return self.introEndsAt ~= nil and CurTime() < self.introEndsAt
+
+	end
+
+	function PANEL:OnRemove()
+
+		layouts[self] = nil
+		if IsValid(self.introPanel) then self.introPanel:Remove() end
+
+	end
+
+	function PANEL:OnToggleRules() end
+	function PANEL:OnExit() end
+	function PANEL:Paint() end
+
+	function PANEL:PerformLayout(w, h)
+
+		if not self.data then return end
+		self.field:SetSize(w, h)
+		self.content:SetSize(w, h)
+		self.title:InvalidateLayout(true)
+		self.rules:InvalidateLayout(true)
+		self.bottom:InvalidateLayout(true)
+		if self.hint then self.hint:InvalidateLayout(true) end
+		self.title:SetPos(scale(40), scale(40))
+		self.progress:SetSize(scale(473), scale(114))
+		self.progress:SetPos((w - self.progress:GetWide()) * 0.5, scale(40) + droFreetime.hud.GetTimedProgressOffset())
+		self.rules:SetPos(w - self.rules:GetWide() - scale(40), (h - self.rules:GetTall()) * 0.5)
+		self.bottom:SetPos(w - self.bottom:GetWide() - scale(40), h - self.bottom:GetTall() - scale(40))
+		if self.hint then
+			self.hint:SetPos(scale(40), (h - self.hint:GetTall()) * 0.5)
+		end
+		self.actions:InvalidateLayout(true)
+		self.actions:SetPos(w - self.actions:GetWide() - scale(40), scale(40))
+
+	end
+
+	function PANEL:Think()
+
+		local offset = droFreetime.hud.GetTimedProgressOffset()
+		if self.timerOffset ~= offset then
+			self.timerOffset = offset
+			self:InvalidateLayout()
+		end
+
+	end
+
+	hook.Add('Think', 'droFreetime.layout.intro', function()
+
+		for panel in pairs(layouts) do
+			if not panel.introEndsAt or panel:IsIntroActive() then continue end
+			panel.introEndsAt = nil
+			for child in pairs(panel.introHiddenPanels) do
+				if IsValid(child) then child:SetVisible(true) end
+			end
+			panel.introHiddenPanels = nil
+			if IsValid(panel.introPanel) then panel.introPanel:Remove() end
+			panel.introPanel = nil
+		end
+
+	end)
+
+	hook.Add('OnScreenSizeChanged', 'droFreetime.layout.intro', function()
+
+		for panel in pairs(layouts) do
+			if IsValid(panel.introPanel) then panel.introPanel:InvalidateLayout(true) end
+		end
+
+	end)
+
+
+	hook.Add('PlayerButtonDown', 'droFreetime.layout.actions', function(_, button)
+
+		if not IsFirstTimePredicted() then return end
+		for panel in pairs(layouts) do
+			if not IsValid(panel) or not panel:IsVisible() or panel:IsIntroActive() then continue end
+			if button == panel.rulesKeyCode then
+				panel:OnToggleRules()
+			elseif panel.exitKeyCode and button == panel.exitKeyCode then
+				panel:OnExit()
+			end
+		end
+
+	end)
+
+	vgui.Register('DRO.Freetime.Layout', PANEL, 'EditablePanel')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetMouseInputEnabled(false)
+		self:SetKeyboardInputEnabled(false)
+
+	end
+
+	function PANEL:SetNotice(text, color, duration)
+
+		self.text = text
+		self.color = color
+		self.endsAt = duration and CurTime() + duration
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self:SetSize(scale(390), scale(72))
+		self:UpdatePosition()
+
+	end
+
+	function PANEL:UpdatePosition()
+
+		self:SetPos((ScrW() - self:GetWide()) * 0.5, ScrH() * 0.18 + (self.offset or 0))
+
+	end
+
+	function PANEL:SetOffset(offset)
+
+		self.offset = offset
+		self:UpdatePosition()
+
+	end
+
+	function PANEL:Think()
+
+		if self.endsAt and CurTime() >= self.endsAt then self:Remove() end
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		droFreetime.hud.DrawPanel(self)
+		if self.GetCountdownData then
+			local title, text, color = self:GetCountdownData()
+			draw.SimpleText(title, 'Montserrat SemiBold 26', w * 0.5, h * 0.32, color, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.SimpleText(text, 'Montserrat Medium 18', w * 0.5, h * 0.72, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		else
+			draw.SimpleText(self.text, self.font or 'Montserrat SemiBold 20', w * 0.5, h * 0.5, self.color or colorText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+	end
+
+	vgui.Register('DRO.Freetime.Notice', PANEL, 'EditablePanel')
+end
+
+do
+	local PANEL = {}
+
+	vgui.Register('DRO.Freetime.Bottom', PANEL, 'DRO.Freetime.Content')
+end
+ 

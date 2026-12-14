@@ -1,0 +1,525 @@
+qte.current = qte.current or nil
+
+function qte.InProgress()
+    return qte.current
+end
+
+function qte.Success()
+    net.Start("qte.succeeded")
+    net.SendToServer()
+    qte.current = nil
+end
+
+
+local function createFailAnimation()
+    qte.failAnimation = danimation.Create(0, 3)
+    qte.failAnimation:On("end", function()
+        qte.failAnimation:SetValue(0)
+    end)
+    hook.Remove("InitPostEntity", "qte.failAnimation")
+end
+if danimation then
+    createFailAnimation()
+else
+    hook.Add("InitPostEntity", "qte.failAnimation", createFailAnimation)
+end
+
+function qte.Fail()
+    net.Start("qte.failed")
+    net.SendToServer()
+    qte.current = nil
+    if qte.failAnimation then
+        qte.failAnimation:Play(1)
+    end
+end
+
+local surface_DrawFilledCircle = surface.DrawFilledCircle
+hook.Add("Initialize", "qte.surface_DrawFilledCircle", function()
+    surface_DrawFilledCircle = surface.DrawFilledCircle
+end)
+local function prepareStencil()
+    render.SetStencilWriteMask(0xFF)
+    render.SetStencilTestMask(0xFF)
+    render.SetStencilFailOperation(STENCIL_KEEP)
+    render.SetStencilZFailOperation(STENCIL_KEEP)
+
+    render.SetStencilEnable(true)
+    render.SetStencilReferenceValue(1)
+    render.SetStencilCompareFunction(STENCIL_ALWAYS)
+    render.SetStencilPassOperation(STENCIL_REPLACE)
+    render.ClearStencil()
+end
+
+
+local defaultCircleStyles = {
+    backgroundColor = Color(30, 30, 30, 150),
+    color = Color(255, 200, 121, 100),
+    fillColor = Color(255, 100, 100, 200),
+
+
+
+    iconScale = 0.6,
+    iconAttack = Material("dro/sprites/hud/tooltips/mouse-left.png"),
+    iconAttack2 = Material("dro/sprites/hud/tooltips/mouse-right.png"),
+}
+function qte.GetStyleProperty(...)
+    local result = defaultCircleStyles
+    if tooltips then
+        result = tooltips.interaction.styles.circle
+    end
+    
+    for i = 1, select("#", ...) do
+        local key = select(i, ...)
+        result = result[key]
+    end
+    return result
+end
+
+hook.Add("HUDPaint", "qte.failureCross", function()
+    if not qte.failAnimation then return end
+    if not qte.failAnimation:IsPlaying() then return end
+    local mul = qte.failAnimation:GetValue()
+    local mulY = math.ease.OutCubic(mul)
+    local y = ScrH() / 2 + mulY * 32
+    local x = ScrW() / 2
+    
+    draw.NoTexture()
+    local color = qte.GetStyleProperty("fillColor")
+    surface.SetDrawColor(ColorAlpha(color, 255 - mul * 255))
+    surface.DrawTexturedRectRotated(x, y, 32, 4, 45)
+    surface.DrawTexturedRectRotated(x, y, 32, 4, -45)
+end)
+
+local keyBindingOverrides = {
+    MOUSE1 = function()
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(qte.GetStyleProperty("iconAttack"))
+        surface.DrawTexturedRect(-iconSize / 2, -iconSize / 2, iconSize, iconSize)
+    end,
+
+    MOUSE2 = function()
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(qte.GetStyleProperty("iconAttack2"))
+        surface.DrawTexturedRect(-iconSize / 2, -iconSize / 2, iconSize, iconSize)
+    end,
+}
+
+surface.CreateFont("buttonPrompt", {
+    font = "Montserrat SemiBold",
+	extended = true,
+	size = 52
+})
+surface.CreateFont("buttonPromptTime", {
+    font = "Montserrat SemiBold",
+	extended = true,
+	size = 24
+})
+
+local function getTextScaleResolutionMatrix(xOffset, yOffset)
+    local matrix = Matrix()
+
+    local mul = ScrH() / 1080
+    matrix:Translate(Vector(-xOffset * mul, -yOffset * mul, 0))
+    matrix:Scale(Vector(mul, mul, 1))
+    matrix:Translate(Vector(xOffset / mul, yOffset / mul, 0))
+    return matrix
+end
+
+
+local function drawPrompt(x, y, key)
+    local button = input.LookupBinding(key)
+
+    if custombinds and not button then
+        button = custombinds.getBoundKey(key)
+    end
+
+    if not button then return end
+
+    if keyBindingOverrides[button] then
+        keyBindingOverrides[button]()
+        return
+    end
+
+    local color = qte.GetStyleProperty("color")
+    color = ColorAlpha(color, 255)
+
+    draw.SimpleText(
+        string.upper(button),
+        "buttonPrompt",
+        x,
+        y - 2,
+        color,
+        TEXT_ALIGN_CENTER,
+        TEXT_ALIGN_CENTER
+    )
+end
+
+
+
+
+
+
+local function drawCircleSectorCCW(cx, cy, radius, startArc, endArc)
+	local segments = math.ceil((startArc - endArc) / 5)
+	local vertices = {}
+	for i = 0, segments do
+		local angle = math.rad(startArc + (endArc - startArc) * i / segments - 90)
+		vertices[#vertices + 1] = { x = cx + math.cos(angle) * radius, y = cy + math.sin(angle) * radius }
+	end
+	vertices[#vertices + 1] = { x = cx, y = cy }
+	surface.DrawPoly(vertices)
+end
+
+
+
+
+
+
+local function drawCircleArcCCW(cx, cy, radius, startArc, endArc)
+	if radius <= 0 or endArc >= startArc then return end
+
+	endArc = math.max(endArc, startArc - 360)
+	local middleArc = math.max(endArc, startArc - 180)
+
+	render.CullMode(MATERIAL_CULLMODE_CW)
+	drawCircleSectorCCW(cx, cy, radius, startArc, middleArc)
+	if endArc < middleArc then
+		drawCircleSectorCCW(cx, cy, radius, middleArc, endArc)
+	end
+	render.CullMode(MATERIAL_CULLMODE_CCW)
+end
+
+qte.types = {
+    single = {
+        keypress = function(self, key)
+            if self.key == key then
+                qte.Success()
+            end
+        end,
+
+        draw = function(self, timeleft)
+			prepareStencil()
+            local oldClipping = DisableClipping(true)
+
+            local cx, cy = ScrW() / 2, ScrH() / 2
+            local size = cy * 0.066 + 1 * math.sin(SysTime() * 10)^8
+            local border = 4
+            local outerRadius = size + border
+
+            local bgColor = qte.GetStyleProperty("backgroundColor")
+            surface.SetDrawColor(bgColor)
+            draw.NoTexture()
+            surface_DrawFilledCircle(cx, cy, size, 32)
+
+            render.SetStencilCompareFunction(STENCIL_NOTEQUAL)
+
+
+
+            local color = qte.GetStyleProperty("color")
+            color = ColorAlpha(color, 255)
+            local fillColor = Color(200, 20, 20)
+
+            local percentleft = timeleft / self.time
+            local percentColor = percentleft < 0.2 and fillColor or color
+            surface.SetDrawColor(percentColor)
+            drawCircleArcCCW(cx, cy, outerRadius + 0.2, 0, -percentleft * 360)
+
+            local outerColor = ColorAlpha(color, 60)
+            surface.SetDrawColor(outerColor)
+            surface_DrawFilledCircle(cx, cy, outerRadius, 32)
+
+            render.SetStencilEnable(false)
+
+            DisableClipping(oldClipping)
+
+            cam.PushModelMatrix(getTextScaleResolutionMatrix(cx, cy), true)
+                drawPrompt(cx, cy, self.key)
+            cam.PopModelMatrix()
+
+            color = ColorAlpha(color, 80)
+            local timeleftRounded = math.Round(timeleft, 1)
+            
+            draw.DrawText(timeleftRounded .. "s", "buttonPromptTime", cx, cy + outerRadius + 8, color, TEXT_ALIGN_CENTER)
+            
+            if self.desc then
+                color = ColorAlpha(color, 120)
+                draw.DrawText(self.desc, "buttonPromptTime", cx, cy + outerRadius + 32, color, TEXT_ALIGN_CENTER)
+            end
+        end,
+    },
+
+    multi = {
+        keypress = function(self, key)
+            local presses = self.presses or 0
+            if self.key == key then
+                presses = presses + 1
+                self.presses = presses
+                if presses >= self.count then
+                    qte.Success()
+                end
+            end
+        end,
+
+        draw = function(self, timeleft)
+            qte.types.single.draw(self, timeleft)
+
+            local presses = self.presses or 0
+            local pressesleft = self.count - presses
+            local cx, cy = ScrW() / 2, ScrH() / 2
+            local size = cy * 0.08 + 1 * math.sin(SysTime() * 10)^8
+            local border = 6
+            local outerRadius = size + border
+            local color = qte.GetStyleProperty("color")
+            color = ColorAlpha(color, 255)
+            draw.DrawText("x" .. pressesleft, "buttonPrompt", cx + outerRadius - 8, cy + outerRadius + 8, color, TEXT_ALIGN_LEFT)
+        end
+    }
+}
+
+
+local sqrt3div2 = math.sqrt(3) / 2
+local notchMesh = {
+    {x = 0, y = 1},
+    {x = -sqrt3div2, y = 0},
+    {x = sqrt3div2, y = 0},
+}
+local polyMatrix = Matrix()
+local surface_DrawPoly = surface.DrawPoly
+local cam_PushModelMatrix = cam.PushModelMatrix
+local cam_PopModelMatrix = cam.PopModelMatrix
+local function drawNotch(x, y, sx, sy)
+    polyMatrix:SetTranslation(Vector(x, y, 0))
+    polyMatrix:SetScale(Vector(sx, sy, 1))
+    cam_PushModelMatrix(polyMatrix, true)
+        surface_DrawPoly(notchMesh)
+    cam_PopModelMatrix()
+end
+local colorWhite = Color(255, 255, 255)
+
+qte.types.hold = {
+    keypress = function(self, key)
+        if self.key ~= key then return end
+        self.holdStartTime = CurTime()
+    end,
+
+    keyrelease = function(self, key)
+        if self.key ~= key then return end
+        self.holdStartTime = nil
+    end,
+
+    draw = function(self, timeleft)
+        if self.holdStartTime and self.holdtime < CurTime() - self.holdStartTime then
+            qte.Success()
+            return
+        end
+
+        if qte.current.usebindtips then
+            return
+        end
+
+        prepareStencil()
+        local oldClipping = DisableClipping(true)
+
+        local cx, cy = ScrW() / 2, ScrH() / 2
+        local size = cy * 0.066
+        if not self.nothrobbing then
+            size = size + math.sin(SysTime() * 10)^8
+        end
+        local border = 4
+        local outerRadius = size + border
+
+        local bgColor = qte.GetStyleProperty("backgroundColor")
+        surface.SetDrawColor(bgColor)
+        draw.NoTexture()
+        surface_DrawFilledCircle(cx, cy, size, 32)
+
+        render.SetStencilCompareFunction(STENCIL_NOTEQUAL)
+
+        surface.SetDrawColor(bgColor)
+        local s = outerRadius * 0.33
+        drawNotch(cx, cy-outerRadius, s, s * 0.8)
+        
+        render.SetStencilPassOperation(STENCIL_KEEP)
+        render.SetStencilCompareFunction(STENCIL_EQUAL)
+        
+        local holdfillcolor = qte.GetStyleProperty("fillColor")
+        surface.SetDrawColor(holdfillcolor)
+        local progress = 0
+        if self.holdStartTime then
+            progress = (CurTime() - self.holdStartTime) / self.holdtime
+        end
+        surface.DrawRect(cx - size - 2, cy - size + 2 + size * 2 * (1 - progress), size * 2 + 4, size * 2 * progress + 4)
+        
+        render.SetStencilCompareFunction(STENCIL_NOTEQUAL)
+        
+        local color = qte.GetStyleProperty("color")
+        color = ColorAlpha(color, 255)
+        
+        local fillColor = Color(200, 20, 20)
+        local percentleft = timeleft / self.time
+        local percentColor = percentleft < 0.2 and fillColor or color
+        if percentleft > 0.98 then percentleft = 1 end
+        surface.SetDrawColor(color)
+        drawCircleArcCCW(cx, cy, outerRadius + 0.2, 0, -percentleft * 360)
+
+        local outerColor = ColorAlpha(color, 60)
+        surface.SetDrawColor(outerColor)
+        surface_DrawFilledCircle(cx, cy, outerRadius, 32)
+
+        render.SetStencilEnable(false)
+        
+        local maxRaise = 0.08
+        local notchY = -outerRadius * (1 + maxRaise - maxRaise * (self.holdStartTime and 1 or 0))
+        surface.SetDrawColor(colorWhite)
+        local notchS = outerRadius * 0.125
+        drawNotch(cx, cy+notchY, notchS, notchS)
+
+        DisableClipping(oldClipping)
+
+        cam.PushModelMatrix(getTextScaleResolutionMatrix(cx, cy), true)
+            drawPrompt(cx, cy, self.key)
+        cam.PopModelMatrix()
+
+        if self.desc then
+            color = ColorAlpha(color, 120)
+            draw.DrawText(self.desc, "buttonPromptTime", cx, cy + outerRadius + 8, color, TEXT_ALIGN_CENTER)
+        end
+    end,
+}
+
+
+local function getPositionLookDot(pos)
+    local eyePos = LocalPlayer():GetShootPos()
+    local directionTo = pos - eyePos
+    directionTo:Normalize()
+    local directionLook = LocalPlayer():EyeAngles():Forward()
+    return directionLook:Dot(directionTo)
+end
+
+qte.types.directionalSingle = {
+    keypress = function(self, key)
+        local pos = self.pos
+        local parent = self.parent
+        if parent then
+            pos = parent:LocalToWorld(pos)
+        end
+        local dot = getPositionLookDot(pos)
+        if dot < 0 then return end
+        qte.types.single.keypress(self, key)
+    end,
+    draw = function(self, timeleft)
+        local pos = self.pos
+        local parent = self.parent
+        if parent then
+            pos = parent:LocalToWorld(pos)
+        end
+        local dot = getPositionLookDot(pos)
+        if dot < 0 then return end
+        
+        local alphaMul = math.max(dot, 0)
+
+        local oldMul = surface.GetAlphaMultiplier()
+        surface.SetAlphaMultiplier(alphaMul)
+            qte.types.single.draw(self, timeleft)
+        surface.SetAlphaMultiplier(oldMul)
+    end
+}
+
+net.Receive("qte.start", function()
+    qte.current = net.ReadTable()
+    qte.current.timeStart = SysTime()
+end)
+
+net.Receive("qte.reset", function()
+    qte.current = nil
+end)
+
+local function getTimeLeft(data)
+    local current = qte.current
+    if not current then return end
+    return data.time - (SysTime() - data.timeStart)
+end
+
+hook.Add("Think", "qte.checkTimeLeft", function()
+    local current = qte.current
+    if not current then return end
+    local timeleft = getTimeLeft(current)
+    if timeleft <= 0 then
+        qte.Fail()
+        return
+    end
+end)
+
+function qte.Think()
+    local current = qte.current
+    if not current then return end
+
+    local qteType = qte.types[current.type]
+    if not qteType then return end
+    if qteType.think then
+        qteType.think()
+    end
+end
+hook.Add("Think", "qte", qte.Think)
+
+
+function qte.KeyPress(key)
+    local current = qte.current
+    if not current then return end
+
+    local qteType = qte.types[current.type]
+    if not qteType then return end
+    if qteType.keypress then
+        qteType.keypress(qte.current, key)
+    end
+end
+hook.Add("CustomKeyPress", "qte", function(_, key)
+    if not IsFirstTimePredicted() then return end
+    qte.KeyPress(key)
+end)
+hook.Add("PlayerButtonDown", "qte", function(_, key)
+    if not IsFirstTimePredicted() then return end
+    qte.KeyPress(input.LookupKeyBinding(key))
+end)
+
+function qte.KeyRelease(key)
+    local current = qte.current
+    if not current then return end
+
+    local qteType = qte.types[current.type]
+    if not qteType then return end
+    if qteType.keyrelease then
+        qteType.keyrelease(qte.current, key)
+    end
+end
+hook.Add("CustomKeyRelease", "qte", function(_, key)
+    if not IsFirstTimePredicted() then return end
+    qte.KeyRelease(key)
+end)
+hook.Add("PlayerButtonUp", "qte", function(_, key)
+    if not IsFirstTimePredicted() then return end
+    qte.KeyRelease(input.LookupKeyBinding(key))
+end)
+
+hook.Add("HUDPaint", "qte", function()
+    local current = qte.current
+    if not current then return end
+
+    local qteType = qte.types[current.type]
+    if not qteType then return end
+
+    local timeleft = getTimeLeft(current)
+    if qteType.draw then
+        qteType.draw(qte.current, timeleft)
+    end
+end)
+
+hook.Add("InputMouseApply", "qte.blockMouse", function(cmd, x, y, ang)
+    if not qte.current then return end
+    if not qte.current.blocking then return end
+    cmd:SetMouseX(0)
+	cmd:SetMouseY(0)
+
+	return true
+end)
+ 

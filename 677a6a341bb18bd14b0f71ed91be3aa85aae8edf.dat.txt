@@ -1,0 +1,378 @@
+local classTrialCamera = animator.create('classTrialCamera')
+
+local function getClassTrialData()
+	return {
+		classTrialZone = dro_zones.GetClassTrial(),
+		monokumaPlace = classTrial.GetMonokumaPlace(),
+		killerPlace = classTrial.GetKillerPlace()
+	}
+end
+
+local function updateClassTrialData(anim)
+	if not (IsValid(anim.classTrial) and IsValid(anim.monokumaPlace)) then
+		table.Merge(anim, getClassTrialData())
+	end
+end
+
+local viewTable = {}
+
+classTrialCamera.CLOCKWISE_INSPECT_CT = classTrialCamera:RegisterStage({
+	start = updateClassTrialData,
+
+	process = function(self)
+		local angle = (CurTime() - self.startTime) * 0.4
+		local tutorialRadius = self.classTrialZone.tutorialRadius
+
+		self.curPos = self.classTrialZone.center + Vector(
+			math.sin(angle) * tutorialRadius,
+			math.cos(angle) * tutorialRadius,
+			70)
+
+		self.curAng = Angle(0, -angle / math.pi * 180 - 90, 0)
+
+		viewTable.origin = self.curPos
+		viewTable.angles = self.curAng
+		viewTable.fov = 40
+
+		return viewTable
+	end,
+})
+
+classTrialCamera.CLOCKWISE_INSPECT_CT_UP = classTrialCamera:RegisterStage({
+	start = function(self)
+		updateClassTrialData(self)
+
+		local tutorialRadius = self.classTrialZone.tutorialRadius
+
+		self.startPos = self.classTrialZone.center + Vector(
+			math.sin(0) * tutorialRadius,
+			math.cos(0) * tutorialRadius,
+			120)
+
+		self.endPos = self.classTrialZone.center + Vector(
+			math.sin(1) * tutorialRadius,
+			math.cos(1) * tutorialRadius,
+			220)
+
+		self.startAng = Angle(35, -90, 0)
+		self.endAng = Angle(35, -1 / math.pi * 180 - 90, 0)
+	end,
+
+	process = function(self, autoData)
+		local timeFromStart = CurTime() - self.startTime
+		if autoData and autoData.soundDur then
+			progress = timeFromStart / autoData.soundDur
+		else
+			progress = timeFromStart / 10
+		end
+
+		progress = math.Clamp(progress, 0, 1)
+
+		viewTable.origin = LerpVector(progress, self.startPos, self.endPos)
+		viewTable.angles = LerpAngle(progress, self.startAng, self.endAng)
+		viewTable.fov = 50
+
+		return viewTable
+	end,
+})
+
+classTrialCamera.COUNTERCLOCKWISE_INSPECT_CT = classTrialCamera:RegisterStage({
+	start = updateClassTrialData,
+
+	process = function(self)
+		local angle = - (CurTime() - self.startTime) * 0.4
+		local tutorialRadius = self.classTrialZone.tutorialRadius
+
+		self.curPos = self.classTrialZone.center + Vector(
+			math.sin(angle) * tutorialRadius,
+			math.cos(angle) * tutorialRadius,
+			70)
+
+		self.curAng = Angle(0, -angle / math.pi * 180 - 90, 0)
+
+		viewTable.origin = self.curPos
+		viewTable.angles = self.curAng
+		viewTable.fov = 40
+
+		return viewTable
+	end,
+})
+
+classTrialCamera.MONOKUMA_FROM = classTrialCamera:RegisterStage({
+	start = function(self)
+		updateClassTrialData(self)
+
+		local monokumaPlace = self.monokumaPlace
+		local pos, ang = monokumaPlace:GetPos(), monokumaPlace:GetAngles()
+		local upMul = droNewUI.getMaterialStartYToHull(monokumaPlace:GetFrontSprite(monokumaPlace:GetCharacter()), 65)
+
+		local increment = ang:Forward() * .2 - ang:Up() * .05
+
+		self.startPos = pos + ang:Forward() * 80 + ang:Up() * upMul
+		self.endPos = self.startPos + increment * 200
+
+		self.curAng = ang * 1
+		self.curAng:RotateAroundAxis(ang:Up(), 180)
+	end,
+
+	process = function(self, autoData)
+		local timeFromStart = CurTime() - self.startTime
+		if autoData and autoData.soundDur then
+			progress = timeFromStart / autoData.soundDur
+		else
+			progress = timeFromStart / 10
+		end
+
+		progress = math.Clamp(progress, 0, 1)
+
+		viewTable.origin = LerpVector(progress, self.startPos, self.endPos)
+		viewTable.angles = self.curAng
+		viewTable.fov = nil
+
+		return viewTable
+	end,
+})
+
+classTrialCamera.MONOKUMA_TO = classTrialCamera:RegisterStage({
+	start = function(self)
+		updateClassTrialData(self)
+
+		local monokumaPlace = self.monokumaPlace
+		local pos, ang = monokumaPlace:GetPos(), monokumaPlace:GetAngles()
+		local upMul = droNewUI.getMaterialStartYToHull(monokumaPlace:GetFrontSprite(monokumaPlace:GetCharacter()))
+
+		local increment = ang:Forward() * .2 - ang:Up() * .05
+
+		self.startPos = pos + ang:Forward() * 80 + ang:Up() * upMul + increment * 200
+		self.endPos = self.startPos - increment * 200
+
+		self.curAng = ang * 1
+		self.curAng:RotateAroundAxis(ang:Up(), 180)
+	end,
+
+	process = function(self)
+		local timeFromStart = CurTime() - self.startTime
+		local progress
+		if autoData and autoData.soundDur then
+			progress = timeFromStart / autoData.soundDur
+		else
+			progress = timeFromStart / 10
+		end
+
+		progress = math.Clamp(progress, 0, 1)
+
+		viewTable.origin = LerpVector(progress, self.startPos, self.endPos)
+		viewTable.angles = self.curAng
+		viewTable.fov = nil
+
+		return viewTable
+	end,
+})
+
+classTrialCamera.MONOKUMA_DOWN = classTrialCamera:RegisterStage({
+	start = function(self)
+		updateClassTrialData(self)
+
+		local monokumaPlace = self.monokumaPlace
+		local pos, ang = monokumaPlace:GetPos(), monokumaPlace:GetAngles()
+		local upMul = droNewUI.getMaterialStartYToHull(monokumaPlace:GetFrontSprite(monokumaPlace:GetCharacter())) * 0.5
+
+		local startMul = upMul
+		local endMul = upMul * 0.8
+
+
+		if upMul < 20 then
+			startMul = startMul * 0.3
+			endMul = upMul
+		end
+
+		self.startPos = pos + ang:Forward() * 60 + ang:Up() * startMul
+		self.endPos = self.startPos - ang:Up() * endMul
+
+		self.curAng = ang * 1
+		self.curAng:RotateAroundAxis(ang:Up(), 180)
+
+		if monokumaPlace:GetSpriteType() == 'default' then
+			local inc = ang:Up() * 48
+
+			self.startPos:Add(inc)
+			self.endPos:Add(inc)
+		end
+	end,
+
+	process = function(self)
+		local timeFromStart = CurTime() - self.startTime
+		if autoData and autoData.soundDur then
+			progress = timeFromStart / autoData.soundDur
+		else
+			progress = timeFromStart / 10
+		end
+
+		progress = math.Clamp(progress, 0, 1)
+
+		viewTable.origin = LerpVector(progress, self.startPos, self.endPos)
+		viewTable.angles = self.curAng
+		viewTable.fov = nil
+
+		return viewTable
+	end,
+})
+
+classTrialCamera.NONSTOP_DEBATE_CURRENT_SPEAKER_VIEW = classTrialCamera:RegisterStage({
+	start = function(self, fromView, toView)
+		self.fromView = { origin = fromView.origin, angles = fromView.angles, fov = fromView.fov, }
+		self.toView = { origin = toView.origin, angles = toView.angles, fov = toView.fov, }
+		self.StartTime = CurTime()
+	end,
+
+	process = function(self)
+		local dur = CurTime() - self.StartTime
+		local progress = math.ease.OutCubic(math.Clamp(dur / 2, 0, 1))
+
+		local fromView = self.fromView
+		local toView = self.toView
+
+		viewTable.origin = LerpVector(progress, fromView.origin, toView.origin)
+		viewTable.angles = LerpAngle(progress, fromView.angles, toView.angles)
+		viewTable.fov = Lerp(progress, fromView.fov, toView.fov)
+
+		return viewTable
+	end,
+})
+
+
+classTrialCamera.NONSTOP_DEBATE_CURRENT_SPEAKER_INTERNAL_PREVIEW = classTrialCamera:RegisterStage({
+	start = function(self, placeEnt)
+		local viewAngles = placeEnt:GetAngles()
+
+		self.angles = (-viewAngles:Forward()):Angle()
+		self.origin = placeEnt:GetPos() + viewAngles:Forward() * 100 + Vector(0, 0, 63)
+	end,
+
+	process = function(self)
+		viewTable.origin = self.origin
+		viewTable.angles = self.angles
+		viewTable.fov = 35
+
+		return viewTable
+	end,
+})
+
+classTrialCamera.CROSS_DEBATE_CLOCKWISE_TO = classTrialCamera:RegisterStage({
+	start = function(self, toView, fromView)
+		self.toView = { origin = toView.origin, angles = toView.angles, fov = toView.fov or 30 }
+		self.CurView = {
+			origin = fromView.origin,
+			angles = fromView.angles,
+			fov = fromView.fov or 30,
+		}
+	end,
+
+	process = function(self)
+		local curStageData = self.stages[self.curStage]
+		local dur = CurTime() - curStageData.stageStartTime
+		local dur = math.Remap(dur, 0, 6, 0, 1)
+		local progress = math.Clamp(math.ease.OutCirc(dur * .001), 0, 1)
+
+		self.CurView.origin = LerpVector(progress, self.CurView.origin, self.toView.origin)
+		self.CurView.angles = LerpAngle(progress, self.CurView.angles, self.toView.angles)
+
+		return self.CurView
+	end
+})
+
+classTrialCamera.KILLER_FROM = classTrialCamera:RegisterStage({
+	start = function(self)
+		updateClassTrialData(self)
+
+		local killerPlace = self.killerPlace
+		local pos, ang = killerPlace:GetPos(), killerPlace:GetAngles()
+		local upMul = droNewUI.getMaterialStartYToHull(killerPlace:GetFrontSprite(killerPlace:GetCharacter()), 65)
+
+		local increment = ang:Forward() * .2 - ang:Up() * .05
+
+		self.startPos = pos + ang:Forward() * 80 + ang:Up() * upMul
+		self.endPos = self.startPos + increment * 200
+
+		self.curAng = ang * 1
+		self.curAng:RotateAroundAxis(ang:Up(), 180)
+	end,
+
+	process = function(self)
+		local progress = math.Clamp((CurTime() - self.startTime) / 10, 0, 1)
+
+		viewTable.origin = LerpVector(progress, self.startPos, self.endPos)
+		viewTable.angles = self.curAng
+		viewTable.fov = nil
+
+		return viewTable
+	end,
+})
+
+classTrialCamera.KILLER_TO = classTrialCamera:RegisterStage({
+	start = function(self)
+		updateClassTrialData(self)
+
+		local killerPlace = self.killerPlace
+		local pos, ang = killerPlace:GetPos(), killerPlace:GetAngles()
+		local upMul = droNewUI.getMaterialStartYToHull(killerPlace:GetFrontSprite(killerPlace:GetCharacter()))
+
+		local increment = ang:Forward() * .2 - ang:Up() * .05
+
+		self.startPos = pos + ang:Forward() * 80 + ang:Up() * upMul + increment * 200
+		self.endPos = self.startPos - increment * 200
+
+		self.curAng = ang * 1
+		self.curAng:RotateAroundAxis(ang:Up(), 180)
+	end,
+
+	process = function(self)
+		local progress = math.Clamp((CurTime() - self.startTime) / 10, 0, 1)
+
+		viewTable.origin = LerpVector(progress, self.startPos, self.endPos)
+		viewTable.angles = self.curAng
+		viewTable.fov = nil
+
+		return viewTable
+	end,
+})
+
+classTrialCamera.KILLER_DOWN = classTrialCamera:RegisterStage({
+	start = function(self)
+		updateClassTrialData(self)
+
+		local killerPlace = self.killerPlace
+		local pos, ang = killerPlace:GetPos(), killerPlace:GetAngles()
+		local upMul = droNewUI.getMaterialStartYToHull(killerPlace:GetFrontSprite(killerPlace:GetCharacter())) * 0.5
+
+		local startMul = upMul
+		local endMul = upMul * 0.8
+
+		if upMul < 20 then
+			startMul = startMul * 0.3
+			endMul = upMul
+		end
+
+		self.startPos = pos + ang:Forward() * 60 + ang:Up() * startMul
+		self.endPos = self.startPos - ang:Up() * endMul
+
+		self.curAng = ang * 1
+		self.curAng:RotateAroundAxis(ang:Up(), 180)
+
+		local inc = ang:Up() * 48
+
+		self.startPos:Add(inc)
+		self.endPos:Add(inc)
+	end,
+
+	process = function(self)
+		local progress = math.Clamp((CurTime() - self.startTime) / 10, 0, 1)
+
+		viewTable.origin = LerpVector(progress, self.startPos, self.endPos)
+		viewTable.angles = self.curAng
+		viewTable.fov = nil
+
+		return viewTable
+	end,
+})
+ 

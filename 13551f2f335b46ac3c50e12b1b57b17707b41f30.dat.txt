@@ -1,0 +1,377 @@
+local PANEL = {}
+tradePanel = nil
+
+local materials = {
+    bag_icon = Material('dro/sprites/inventory/inv/bag_icon.png'),
+    bg_overlay = Material('dro/sprites/inventory/bg_overlay.png'),
+    title_frame = Material('dro/sprites/inventory/title_frame.png'),
+    title_frame_active = Material('dro/sprites/inventory/title_frame_active.png'),
+    yellow_outline_gradient = Material('dro/sprites/inventory/yellow_outline_gradient.png'),
+    check_icon = Material('dro/sprites/newui/check_icon.png'),
+}
+
+local colors = {
+    white = Color(255, 255, 255),
+    red = Color(255, 0, 0),
+    yellow = Color(255, 208, 117),
+    transparent = Color(0, 0, 0, 0),
+}
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self.targetHasSpace = true
+        tradePanel = self
+
+        local weightFrame = self:Add('EditablePanel')
+        self.weightFrame = weightFrame
+        weightFrame:SetPos(droSystemUI.scaleH(24), 0)
+        weightFrame:SetTall(droSystemUI.scaleH(24))
+
+        local bagIcon = weightFrame:Add('DImage')
+        self.bagIcon = bagIcon
+        bagIcon:Dock(LEFT)
+        bagIcon:DockMargin(0, droSystemUI.scaleH(4), droSystemUI.scaleH(8), droSystemUI.scaleH(4))
+        bagIcon:SetMaterial(materials.bag_icon)
+        bagIcon:SetWide(droSystemUI.scaleH(16))
+
+        local currentWeightLabel = weightFrame:Add('DLabel')
+        self.currentWeightLabel = currentWeightLabel
+        currentWeightLabel:SetText('999.9')
+        currentWeightLabel:SetFont('Montserrat SemiBold 18')
+        currentWeightLabel:Dock(LEFT)
+        currentWeightLabel:SizeToContentsX()
+
+        weightFrame:InvalidateLayout(true)
+        weightFrame:SizeToChildren(true, false)
+
+        local inventoryField = self:Add('dro.inv.inventoryField')
+        self.inventoryField = inventoryField
+        inventoryField:Dock(FILL)
+        inventoryField:DockMargin(droSystemUI.scaleH(24), droSystemUI.scaleH(78), droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+        inventoryField:SetWeightVisible(false)
+        inventoryField.dropdownsFrame:SetVisible(false)
+    end
+
+    function PANEL:SetCont(ent, contID)
+        self.inventoryField:SetCont(ent, contID)
+        local cont = self.inventoryField.cont
+
+        local label = self.currentWeightLabel
+        label:SetText(inventory.formatWeight(cont.volume - octoinv.calcFreeSpace(cont)))
+        label:SizeToContentsX()
+        self.weightFrame:InvalidateLayout(true)
+        self.weightFrame:SizeToChildren(true, false)
+        self:InvalidateLayout()
+
+
+            self.currentWeightLabel:SetTextColor(colors.white)
+            self.bagIcon:SetImageColor(colors.white)
+
+
+
+
+    end
+
+    function PANEL:GetCont()
+        return self.inventoryField:GetCont()
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self.weightFrame:SetPos((w - self.weightFrame:GetWide()) / 2, droSystemUI.scaleH(36))
+    end
+
+    function PANEL:SetText(text)
+        self.text = text
+    end
+
+    function PANEL:SetActive(isActive)
+        self.isActive = isActive
+    end
+
+    function PANEL:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255, 48)
+        surface.SetMaterial(materials.bg_overlay)
+        local bg_overlay_h = materials.bg_overlay:Height() / materials.bg_overlay:Width() * w
+        surface.DrawTexturedRect(0, 0, w, bg_overlay_h)
+        surface.GMOD_SetDrawColor(62, 53, 34)
+        surface.DrawOutlinedRect(0, 0, w, h)
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetTextColor(255, 255, 255)
+
+        local titleFrameW = droSystemUI.scaleH(217)
+
+        local gradW = (w - titleFrameW) / 2 - droSystemUI.scaleH(23) + 1
+
+        local alpha = surface.GetAlphaMultiplier()
+        local yellow = ColorAlpha(colors.yellow, alpha * 255)
+        local transparent = ColorAlpha(colors.transparent, 0)
+
+        local x, y = self:LocalToScreen(droSystemUI.scaleH(23), 0)
+        draw.SimpleLinearGradient(x, y, gradW, 1, transparent, yellow, true)
+
+        local x, y = self:LocalToScreen(w - droSystemUI.scaleH(23) - gradW, 0)
+        draw.SimpleLinearGradient(x, y, gradW, 1, yellow, transparent, true)
+
+        DisableClipping(true)
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+        if self.isActive then
+            surface.SetMaterial(materials.title_frame_active)
+        else
+            surface.SetMaterial(materials.title_frame)
+        end
+        surface.DrawTexturedRect((w - titleFrameW) / 2, droSystemUI.scaleH(-20), titleFrameW, droSystemUI.scaleH(40))
+
+        render.PopFilterMag()
+        render.PopFilterMin()
+
+        local text = self.text or ''
+        local textW, textH = surface.GetTextSize(text)
+        surface.SetFont('Montserrat Bold 16')
+        local iconSize = droSystemUI.scaleH(26)
+        local fullWidth, textPadding
+        if self.isActive then
+            surface.GMOD_SetDrawColor(0, 0, 0)
+            surface.SetTextColor(0, 0, 0)
+            surface.SetMaterial(materials.check_icon)
+            textPadding = iconSize + droSystemUI.scaleH(8)
+            fullWidth = textPadding + textW
+
+            render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+            render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+            surface.DrawTexturedRect((w - fullWidth) / 2, -iconSize / 2, iconSize, iconSize)
+
+            render.PopFilterMag()
+            render.PopFilterMin()
+        else
+            textPadding = 0
+            fullWidth = textW
+        end
+        surface.SetTextPos((w - fullWidth) / 2 + textPadding, -textH / 2)
+        surface.DrawText(text)
+
+        DisableClipping(false)
+    end
+
+    vgui.Register('dro.inv.tradeGrid', PANEL, 'EditablePanel')
+end
+
+local function getItemsCount(ent, contId)
+    local cont = octoinv.invs[ent] and octoinv.invs[ent][contId]
+    if not cont then return 0 end
+    return #cont.items
+end
+
+function PANEL:Init()
+    self:SetSize(droSystemUI.scaleH(1222 + 40), droSystemUI.scaleH(760 + 24))
+
+    local window = self
+
+    local header = self.header
+    local content = self.content
+
+    header:SetVisible(false)
+
+    local inventoryField = content:Add('dro.inv.inventoryField')
+    self.inventoryField = inventoryField
+    inventoryField:Dock(LEFT)
+    inventoryField:DockMargin(0, 0, droSystemUI.scaleH(24), 0)
+
+    local tradeField = content:Add('EditablePanel')
+    self.tradeField = tradeField
+    tradeField:Dock(LEFT)
+    tradeField:DockMargin(0, 0, droSystemUI.scaleH(24), 0)
+
+    local getFrame = tradeField:Add('dro.inv.tradeGrid')
+    self.getFrame = getFrame
+    getFrame:Dock(TOP)
+    getFrame:SetTall(droSystemUI.scaleH(280))
+    getFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(48))
+    getFrame:SetText(LT('inventory.trade.get'))
+
+    local giveFrame = tradeField:Add('dro.inv.tradeGrid')
+    self.giveFrame = giveFrame
+    giveFrame:Dock(TOP)
+    giveFrame:SetTall(droSystemUI.scaleH(280))
+    giveFrame:SetText(LT('inventory.trade.give'))
+
+    local tradeButton = tradeField:Add('dro.inv.button')
+    self.tradeButton = tradeButton
+    tradeButton:Dock(BOTTOM)
+    tradeButton:SetTall(droSystemUI.scaleH(48))
+    tradeButton:SetText(LT('inventory.trade.offer'))
+    tradeButton:SetFont('Montserrat Bold 16')
+    function tradeButton:DoClick()
+        local ent, _ = window:GetGetCont()
+        if getItemsCount(window:GetGiveCont()) == 0 and getItemsCount(window:GetGetCont()) == 0 then
+            return
+        end
+        netstream.Request('ST.Inv.StartOffer'):Then(function() end)
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function tradeButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local descriptionField = content:Add('dro.inv.descriptionField')
+    self.descriptionField = descriptionField
+    descriptionField:Dock(LEFT)
+    descriptionField.statsField:SetVisible(false)
+
+    function self.closeButton:DoClick()
+        if IsValid(window.timerModal) then
+            window.timerModal:OnCancel()
+            return
+        end
+        if IsValid(window.cancelModal) then
+            window.cancelModal:OnCancel()
+            return
+        end
+
+        local cancelModal = vgui.Create('dro.inv.tradeCancelModal')
+        window.cancelModal = cancelModal
+        function cancelModal:OnCancel()
+            self:Remove()
+            window:InvalidateLayout()
+        end
+        function cancelModal:OnClose()
+            self:Remove()
+            window:Remove()
+        end
+
+        window.cancelModal:ResetTimer()
+        window:InvalidateLayout()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+end
+
+function PANEL:OnRemove()
+    net.Start("ST.Inv.CloseTrade")
+    net.SendToServer()
+end
+
+function PANEL:GetOwnCont()
+    return self.inventoryField:GetCont()
+end
+
+function PANEL:SetOwnCont(ent, contID)
+    self.inventoryField:SetCont(ent, contID)
+end
+
+function PANEL:RefreshContainer(ent, contID)
+    self:SetOwnCont(LocalPlayer():EntIndex(), "bag")
+    local _ent, _contID = self:GetGetCont()
+    local needRemove = false
+    if ent == _ent and contID == _contID then
+        if octoinv.invs[ent] and octoinv.invs[ent][contID] then
+            self:SetGetCont(ent, contID)
+        else
+            needRemove = true
+        end
+    end
+    local _ent, _contID = self:GetGiveCont()
+    if ent == _ent and contID == _contID then
+        if octoinv.invs[ent] and octoinv.invs[ent][contID] then
+            self:SetGiveCont(ent, contID)
+        else
+            needRemove = true
+        end
+    end
+    if needRemove then
+        self:Remove()
+    end
+end
+
+function PANEL:UpdateTimerModal()
+    local giveCont = self.giveFrame.inventoryField.cont
+    local getCont = self.getFrame.inventoryField.cont
+    if not giveCont or not getCont then
+        return
+    end
+
+    local bothReady = giveCont.ready and getCont.ready
+    local bothReadyAt = math.max(giveCont.readyAt or 0, getCont.readyAt or 0)
+    self.bothReady = bothReady
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    self:InvalidateLayout()
+end
+
+function PANEL:GetGetCont()
+    return self.getFrame:GetCont()
+end
+
+function PANEL:SetGetCont(ent, contID)
+    self.getFrame:SetCont(ent, contID)
+    local cont = self.getFrame.inventoryField.cont
+    local ready = cont.ready
+    self.getFrame:SetActive(ready)
+    self:UpdateTimerModal()
+
+    if cont.ownerEntIndex then
+        self.descriptionField:SetCharDataByEntId(cont.ownerEntIndex, droDisguise.HasDisguise(Entity(cont.ownerEntIndex)))
+    end
+end
+
+function PANEL:GetGiveCont()
+    return self.giveFrame:GetCont()
+end
+
+function PANEL:SetGiveCont(ent, contID)
+    self.giveFrame:SetCont(ent, contID)
+    local cont = self.giveFrame.inventoryField.cont
+    local ready = cont.ready
+    self.giveFrame:SetActive(ready)
+    self:UpdateTimerModal()
+
+    local plyIndex = LocalPlayer():EntIndex()
+    if contID == 'tradeGive' and plyIndex == ent or contID == 'tradeGet' and plyIndex ~= ent then
+        self.tradeButton:SetSelected(ready)
+        self.tradeButton:SetText(ready and LT('inventory.trade.cancel') or LT('inventory.trade.offer'))
+    end
+end
+
+function PANEL:PerformLayout(w, h)
+    self:SetSize(droSystemUI.scaleH(1216 + 40), droSystemUI.scaleH(760 + 24))
+    self:Center()
+
+    self.header:SetPos(0, 0)
+    self.header:SetSize(w, droSystemUI.scaleH(48))
+
+    self.closeButton:SetSize(droSystemUI.scaleH(40), droSystemUI.scaleH(28))
+    self.closeButton:SetPos(w - droSystemUI.scaleH(40), droSystemUI.scaleH(10))
+
+    self.inventoryField:SetWide(droSystemUI.scaleH(354))
+    self.tradeField:SetWide(droSystemUI.scaleH(402))
+    self.descriptionField:SetWide(droSystemUI.scaleH(354))
+
+    self.closeButton:SetVisible(not self.bothReady and not IsValid(self.cancelModal))
+end
+
+vgui.Register('dro.inv.trade', PANEL, 'dro.inv.window') 

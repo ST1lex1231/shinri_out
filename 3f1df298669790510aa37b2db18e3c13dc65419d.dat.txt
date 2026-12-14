@@ -1,0 +1,249 @@
+AddCSLuaFile()
+
+ENT.Type = "anim"
+ENT.Base = "base_gmodentity"
+
+ENT.PrintName = "Blood Drop"
+ENT.Category = "[ST] Other"
+ENT.Spawnable = true
+
+local states = {
+    FALLING = 0,
+    COLLIDE = 1,
+    WATER = 2,
+}
+
+hook.Add("PhysgunPickup", "blood_drop", function(ply, ent)
+    if ent:GetClass() == "blood_drop" then
+        return false
+    end
+end)
+
+function ENT:SetupDataTables()
+    self:NetworkVar("Int", 0, "DropState")
+    self:NetworkVar("Vector", 0, "DropHitPos")
+    self:NetworkVar("Vector", 1, "DropHitNormal")
+
+    self:NetworkVarNotify("DropState", self.OnDropStateChanged)
+end
+
+if SERVER then
+	function ENT:Initialize()
+		self:SetMoveType(MOVETYPE_VPHYSICS)
+		self:SetUseType(SIMPLE_USE)
+
+        self:PhysicsInitSphere(12, "default_silent")
+        self:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+        local phys = self.Entity:GetPhysicsObject()
+        if IsValid(phys) then
+            phys:Wake()
+            phys:EnableMotion(true)
+            phys:SetAngles(Angle(math.Rand(0, 360), math.Rand(0, 360), math.Rand(0, 360)))
+            local vel = VectorRand():GetNormalized() * math.Rand(16, 48)
+            vel = Vector(vel.x, vel.y, math.abs(vel.z))
+            phys:SetVelocity(vel)
+        end
+
+        timer.Simple(3, function()
+            if IsValid(self) then
+                self:Remove()
+            end
+        end)
+	end
+
+    function ENT:OnDropStateChanged(name, old, new)
+        timer.Simple(1, function()
+            if IsValid(self) then
+                self:Remove()
+            end
+        end)
+    end
+
+    function ENT:Think()
+        if self.killed then return end
+        if self:WaterLevel() >= 3 then
+            self.killed = true
+            self:SetDropState(states.WATER)
+        end
+    end
+
+
+    local scheduledBloodTraces = {}
+
+    timer.Create('createScheduledBloodTraces', 0.2, 0, function()
+        for _, posNorm in ipairs(scheduledBloodTraces) do
+            local pos, norm = unpack(posNorm)
+
+            droFingerprints.spawnBloodtrace(pos, norm:Angle())
+        end
+
+        scheduledBloodTraces = {}
+    end)
+
+    function ENT:PhysicsCollide(data, physobj)
+        if self.killed then return end
+        self.killed = true
+        self:SetDropHitPos(data.HitPos)
+        self:SetDropHitNormal(data.HitNormal)
+        timer.Simple(0, function()
+            self:SetDropState(states.COLLIDE)
+        end)
+
+        if not IsValid(data.HitEntity) then
+            table.insert(scheduledBloodTraces, {data.HitPos, -data.HitNormal})
+        end
+    end
+end
+
+if CLIENT then
+	function ENT:Initialize()
+        self.dropSize = math.Rand(6, 12)
+        self.color = Color(55, 0, 0)
+        self:ParticlesCreate()
+    end
+
+    function ENT:OnDropStateChanged(name, old, new)
+        if new == states.COLLIDE then
+            self:ParticlesCollide()
+        elseif new == states.WATER then
+            self:ParticlesWater()
+        end
+    end
+
+    function ENT:ParticlesCreate()
+        self.Emitter = ParticleEmitter(self:GetPos(), false)
+        if not self.Emitter then return end
+        for i = 1, math.random(6, 9) do
+            local particle = self.Emitter:Add(math.random(1, 2) == 1 and "effects/blood" or "effects/blood2", self:GetPos() + VectorRand():GetNormal() * 4)
+            particle:SetLifeTime(0)
+            particle:SetDieTime(math.Rand(0.5, 1))
+            particle:SetStartAlpha(200)
+            particle:SetEndAlpha(0)
+            local size = math.Rand(6, 10)
+            particle:SetStartSize(size / 2)
+            particle:SetEndSize(size)
+            particle:SetRoll(180)
+            particle:SetRollDelta(math.Rand(-1, 1))
+            particle:SetAirResistance(300)
+            particle:SetGravity(VectorRand():GetNormal() * 16)
+            particle:SetColor(self.color)
+            particle:SetCollide(true)
+            particle:SetBounce(0.1)
+            particle:SetLighting(false)
+        end
+        for i = 1, math.random(8, 12) do
+            local particle = self.Emitter:Add("effects/blooddrop", self:GetPos() + VectorRand():GetNormal() * 2)
+            particle:SetVelocity(VectorRand():GetNormal() * 64)
+            particle:SetLifeTime(0)
+            particle:SetDieTime(math.Rand(0.5, 1))
+            particle:SetStartAlpha(255)
+            particle:SetEndAlpha(0)
+            local size = math.Rand(2, 4)
+            particle:SetStartSize(size)
+            particle:SetEndSize(size)
+            particle:SetStartLength(size * 2)
+            particle:SetEndLength(size)
+            particle:SetAirResistance(100)
+            particle:SetGravity(Vector(0, 0, -128))
+            particle:SetColor(self.color)
+            particle:SetCollide(true)
+            particle:SetBounce(0.25)
+            particle:SetLighting(false)
+        end
+    end
+
+    function ENT:ParticlesCollide()
+        local HitPos = self:GetDropHitPos()
+        local HitNormal = self:GetDropHitNormal()
+        sound.Play("xdebo.Drip", HitPos)
+        local Col = self.color
+        self.Emitte2 = ParticleEmitter(HitPos, true)
+        if self.Emitte2 then
+            local particle = self.Emitte2:Add("effects/blood_core", HitPos)
+            particle:SetAngles(((HitPos - HitNormal) - (HitPos + HitNormal)):Angle())
+            particle:SetLifeTime(0)
+            particle:SetDieTime(GetConVar("xdebo_decal"):GetInt())
+            particle:SetStartAlpha(255)
+            particle:SetEndAlpha(0)
+            local size = math.Rand(15, 30)
+            particle:SetStartSize(size)
+            particle:SetEndSize(size / 2)
+            particle:SetAirResistance(0)
+            particle:SetGravity(Vector(0, 0, 0))
+            particle:SetColor(Col.x, Col.y, Col.z)
+            particle:SetLighting(false)
+        end
+        if not self.Emitter then return end
+        for i = 1, math.random(6, 9) do
+            local particle = self.Emitter:Add("effects/blooddrop", HitPos)
+            particle:SetVelocity(VectorRand():GetNormal() * 64 - HitNormal * 64)
+            particle:SetLifeTime(0)
+            particle:SetDieTime(math.Rand(2, 4))
+            particle:SetStartAlpha(255)
+            particle:SetEndAlpha(0)
+            local size = math.Rand(2, 4)
+            particle:SetStartSize(size)
+            particle:SetEndSize(size)
+            particle:SetStartLength(size)
+            particle:SetEndLength(size)
+            particle:SetAirResistance(50)
+            particle:SetGravity(Vector(0, 0, -512))
+            particle:SetColor(Col.x, Col.y, Col.z)
+            particle:SetCollide(false)
+            particle:SetBounce(0)
+            particle:SetLighting(false)
+        end
+    end
+
+    function ENT:ParticlesWater()
+        if not self.Emitter then return false end
+        sound.Play("xdebo.Water", self:GetPos())
+        local Col = self.color
+        for i = 1, math.random(2, 4) do
+            local particle = self.Emitter:Add(math.random(1, 2) == 1 and "effects/blood" or "effects/blood2", self:GetPos() + VectorRand():GetNormal() * 4)
+            particle:SetVelocity(VectorRand():GetNormal()*128)
+            particle:SetLifeTime(0)
+            particle:SetDieTime(GetConVar("xdebo_decal"):GetInt())
+            particle:SetStartAlpha(255)
+            particle:SetEndAlpha(0)
+            local size = math.Rand(10, 20)
+            particle:SetStartSize(size)
+            particle:SetEndSize(size / 2)
+            particle:SetAirResistance(500)
+            particle:SetColor(Col.x, Col.y, Col.z)
+            particle:SetCollide(true)
+            particle:SetBounce(0.1)
+            particle:SetLighting(false)
+        end
+        for i=1, math.random(8, 12) do
+            local particle = self.Emitter:Add("effects/blooddrop", self:GetPos() + VectorRand():GetNormal() * 2)
+            particle:SetVelocity(VectorRand():GetNormal() * 64)
+            particle:SetLifeTime(0)
+            particle:SetDieTime(math.Rand(0.5, 1))
+            particle:SetStartAlpha(255)
+            particle:SetEndAlpha(0)
+            local size = math.Rand(4, 6)
+            particle:SetStartSize(size)
+            particle:SetEndSize(size)
+            particle:SetStartLength(size * 2)
+            particle:SetEndLength(size)
+            particle:SetAirResistance(100)
+            particle:SetGravity(Vector(0, 0, 0))
+            particle:SetColor(Col.x, Col.y, Col.z)
+            particle:SetCollide(true)
+            particle:SetBounce(0.25)
+            particle:SetLighting(false)
+        end
+    end
+
+    local mat = Material("effects/blooddrop")
+    function ENT:Draw()
+        local dropState = self:GetDropState()
+        if dropState ~= states.FALLING then
+            return
+        end
+
+        render.SetMaterial(mat)
+        render.DrawSprite(self:GetPos(), self.dropSize, self.dropSize, self.color)
+    end
+end 

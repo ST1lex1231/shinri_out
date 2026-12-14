@@ -1,0 +1,695 @@
+droShopUI = droShopUI or {}
+droShopUI.subItems = {}
+
+local assetExistsCache = {}
+local assetFindCache = {}
+
+
+
+local function assetExists(path)
+    local exists = assetExistsCache[path]
+    if exists == nil then
+        exists = file.Exists(path, 'GAME')
+        assetExistsCache[path] = exists
+    end
+
+    return exists
+end
+
+
+
+local function findAssets(pattern)
+    local files = assetFindCache[pattern]
+    if not files then
+        files = file.Find(pattern, 'GAME') or {}
+        assetFindCache[pattern] = files
+    end
+
+    return files
+end
+
+function droShopUI.generateSkinSubItems(spritesPath, modelPath, charId, avatarId, desc, customIdleAnim, shopItemSlug, customIdleFlexes)
+    local rpname = drp.systems.character.GetRPName(charId)
+    local subname = LT('shopItems.skinSubnameFormat', { character = rpname })
+    local files = findAssets('materials/' .. spritesPath .. '/*')
+    local items = {}
+
+    local image_url = ('%s/preview_model.png'):format(spritesPath)
+    if assetExists('materials/' .. image_url) then
+        table.insert(items, {
+            name = LT('shopItems.skinParts.characterModel'),
+            subname = subname,
+            desc = desc,
+            count = 1,
+            image_url = image_url,
+            preview = {{
+                type = 'model',
+                anim_name = customIdleAnim,
+                flexes = customIdleFlexes,
+                path = modelPath,
+            }},
+        })
+    end
+
+    local image_url = ('%s/preview_ct_objection.png'):format(spritesPath)
+    if assetExists('materials/' .. image_url) then
+        table.insert(items, {
+            name = LT('shopItems.skinParts.objectionSprite'),
+            subname = subname,
+            desc = desc,
+            count = 1,
+            image_url = image_url,
+            preview = {{
+                type = 'material',
+                path = ('%s/ct_objection.vtf'):format(spritesPath),
+            }},
+        })
+    end
+
+    local image_url = ('%s/preview_ct_sprite.png'):format(spritesPath)
+    if assetExists('materials/' .. image_url) then
+        local ct_sprites = {}
+        for _, file in ipairs(files) do
+            if file:match('^ct_sprite_(%d+)') then
+                table.insert(ct_sprites, {
+                    type = 'material',
+                    path = ('%s/%s'):format(spritesPath, file),
+                })
+            end
+        end
+
+        table.insert(items, {
+            name = LT('shopItems.skinParts.classTrialSprite'),
+            subname = subname,
+            desc = desc,
+            count = #ct_sprites,
+            image_url = image_url,
+            preview = ct_sprites,
+            scale = 1.2,
+        })
+    end
+
+    local image_url = ('%s/preview_dead.png'):format(spritesPath)
+    if assetExists('materials/' .. image_url) then
+        table.insert(items, {
+            name = LT('shopItems.skinParts.deathPortrait'),
+            subname = subname,
+            desc = desc,
+            count = 1,
+            image_url = image_url,
+            preview = {{
+                type = 'model',
+                model_type = 'death_portait',
+                path = 'models/dro/other/trial/trial_death_portait.mdl',
+                submaterials = {[1] = ('%s/dead.vtf'):format(spritesPath)},
+            }},
+        })
+    end
+
+    local image_url = ('%s/preview_pixel_sprite.png'):format(spritesPath)
+    if assetExists('materials/' .. image_url) then
+        table.insert(items, {
+            name = LT('shopItems.skinParts.pixelArt'),
+            subname = subname,
+            desc = desc,
+            count = 1,
+            image_url = image_url,
+            preview = {{
+                type = 'material',
+                path = ('%s/pixel_sprite.vtf'):format(spritesPath),
+                scale = 0.6,
+            }},
+        })
+    end
+
+    local image_url = ('%s/preview_scrum_sprite.png'):format(spritesPath)
+    if assetExists('materials/' .. image_url) then
+        local scrum_sprites = {}
+        for _, file in ipairs(files) do
+            if file:match('^scrum_sprite_(%d+)') then
+                table.insert(scrum_sprites, {
+                    type = 'material',
+                    path = ('%s/%s'):format(spritesPath, file),
+                })
+            end
+        end
+
+        table.insert(items, {
+            name = LT('shopItems.skinParts.scrumDebateSprite'),
+            subname = subname,
+            desc = desc,
+            count = #scrum_sprites,
+            image_url = image_url,
+            preview = scrum_sprites,
+            scale = 1.3,
+        })
+    end
+
+    local image_url = ('%s/preview_vote_sprite.png'):format(spritesPath)
+    if assetExists('materials/' .. image_url) then
+        table.insert(items, {
+            name = LT('shopItems.skinParts.votingIllustration'),
+            subname = subname,
+            desc = desc,
+            count = 1,
+            image_url = image_url,
+            preview = {{
+                type = 'material',
+                path = ('%s/vote_sprite.vtf'):format(spritesPath),
+                scale = 1.1,
+            }},
+        })
+    end
+
+    local image_url = ('dro/sprites/user_decoration/avatar/%s.png'):format(avatarId)
+    if assetExists('materials/' .. image_url) then
+        table.insert(items, {
+            name = LT('shopItems.skinParts.portrait'),
+            subname = subname,
+            desc = desc,
+            count = 1,
+            chip = 'gift',
+            image_url = image_url,
+            preview = {{
+                type = 'material',
+                path = image_url,
+                scale = 0.5,
+                outline = true,
+            }},
+            outline = true,
+        })
+    end
+
+    if not shopItemSlug then
+        return items
+    end
+
+
+    local shopItem = droShopUI.GetItemBySlug(shopItemSlug)
+    if shopItem and shopItem.subItemsBase then
+        for _, subItem in ipairs(shopItem.subItemsBase) do
+
+            local item = droShopUI.GetItemById(subItem.subItemId)
+
+            if item then
+                local category = droShopUI.GetCategoryData(item.categoryId)
+                local subItemName = subname
+                if category then
+                    subItemName = LT('shopItems.skinGiftFormat', { character = rpname, giftCategory = category.name })
+                end
+
+                table.insert(items, {
+                    name = item.name,
+                    subname = subItemName,
+                    desc = item.inGameDescription,
+                    count = subItem.subItemAmount,
+                    chip = 'gift',
+                    image_url = item.ingameInventoryPath,
+                    preview = {{
+                        type = 'material',
+                        path = item.ingameInventoryPath,
+                        scale = 0.5,
+
+                    }},
+
+                })
+            end
+        end
+    end
+
+    return items
+end
+
+local function InitSkins()
+    for charId, charData in pairs(drp.systems.character.GetAllCharacters()) do
+        if not charData.skins then
+            continue
+        end
+
+        for skinId, skinData in pairs(charData.skins) do
+            if not droShopUI.overrideData[skinId] then
+                droShopUI.overrideData[skinId] = {}
+            end
+
+            if assetExists(skinData.assetsFolder .. '/thumbnail.png') then
+                droShopUI.overrideData[skinId].showcase_image = skinData.assetsFolder .. '/thumbnail.png'
+            end
+
+            for k, v in pairs(skinData.showcaseParams or {}) do
+                droShopUI.overrideData[skinId][k] = v
+            end
+
+            droShopUI.subItems[skinId] = droShopUI.generateSkinSubItems(
+                skinData.assetsFolder:match('^materials/(.+)$'),
+                skinData.model,
+                charId,
+                skinData.bonus_avatar or '',
+                drp.systems.character.GetDesc(charId, skinId),
+                skinData.customIdleAnim,
+                skinData.shopItemSlug,
+                octolib.flex.FindEmoteFlexes(charId, skinId, skinData.customIdleFlex)
+            )
+        end
+    end
+
+    for k, v in pairs(droShopUI.subItems) do
+        local t = droShopUI.overrideData[k]
+        if not t then continue end
+
+        t.preview = {}
+
+        if v[1] then
+            t.subname = v[1].subname
+            t.desc = v[1].desc
+        end
+
+        for _, w in ipairs(v) do
+            if w.image_url:find('preview_vote_sprite') then
+                t.image_url = w.image_url
+                t.gacha_anim_image = w.preview[1].path
+            end
+            for _, p in ipairs(w.preview) do
+                table.insert(t.preview, p)
+            end
+        end
+    end
+
+    for k, v in pairs(droShopUI.overrideData) do
+        if not next(v) then
+            droShopUI.overrideData[k] = nil
+        end
+    end
+end
+
+droShopUI.subItems.transferLetter = {
+    {
+        name = LT('shopItems.transferLetter.name'),
+        showcase_image = 'dro/sprites/hub/shop/products/enrollment_letter_1.png',
+        desc = LT('shopItems.transferLetter.desc'),
+        group = 'letter',
+        rarity = 'legendary',
+        image_url = 'dro/sprites/hub/shop/item_enrollment_letter.png',
+        preview = {{
+            type = 'material',
+            path = 'dro/sprites/hub/shop/item_enrollment_letter.png',
+            scale = 0.8,
+        }},
+        applyType = 'transfer_letter',
+    }
+}
+
+droShopUI.overrideData = {
+    PRIVATE = {
+        subname = LT('shopItems.passes.gamePassSubname'),
+        desc = LT('shopItems.passes.silverDesc'),
+        image_url = 'dro/sprites/hub/shop/ticket_silver.png',
+        preview = {{
+        	type = 'material',
+        	path = 'dro/sprites/hub/shop/ticket_silver.png',
+            scale = 0.65,
+        }},
+    },
+    OFFICIAL = {
+        subname = LT('shopItems.passes.gamePassSubname'),
+        desc = LT('shopItems.passes.goldDesc'),
+        image_url = 'dro/sprites/hub/shop/ticket_gold.png',
+        preview = {{
+        	type = 'material',
+        	path = 'dro/sprites/hub/shop/ticket_gold.png',
+            scale = 0.65,
+        }},
+    },
+    transferLetter = table.Copy(droShopUI.subItems.transferLetter[1]),
+    LEGCHOICE = {
+        image_url = 'materials/dro/sprites/hub/shop/item_sealing_wax.png',
+        preview = {{
+        	type = 'material',
+        	path = 'materials/dro/sprites/hub/shop/item_sealing_wax.png',
+            scale = 0.65,
+        }},
+    },
+}
+
+local function buildOverrideDataGroupAndPayload()
+    local currencySubname = LT('shopItems.currency.subname')
+    local profileSubname = LT('shopItems.profileSet.subname')
+    local bonusSubname = LT('shopItems.bonusCard.subname')
+    local monopadSubname = LT('shopItems.monopadSkin.subname')
+
+    return {
+        monocoins = {
+            ['200'] = {
+                subname = currencySubname,
+                image_url = 'dro/sprites/hub/shop/money/money_1.png',
+                rarity = 'rare',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/shop/money/money_1.png',
+                    scale = 0.65,
+                }},
+                categoryId = 'gmod_monocoins',
+            },
+            ['1000'] = {
+                subname = currencySubname,
+                image_url = 'dro/sprites/hub/shop/money/money_2.png',
+                rarity = 'epic',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/shop/money/money_2.png',
+                    scale = 0.65,
+                }},
+                categoryId = 'gmod_monocoins',
+            },
+            ['4000'] = {
+                subname = currencySubname,
+                image_url = 'dro/sprites/hub/shop/money/money_4.png',
+                rarity = 'legendary',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/shop/money/money_4.png',
+                    scale = 0.65,
+                }},
+                categoryId = 'gmod_monocoins',
+            },
+            ['10000'] = {
+                subname = currencySubname,
+                image_url = 'dro/sprites/hub/shop/money/money_4.png',
+                rarity = 'ultimate',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/shop/money/money_4.png',
+                    scale = 0.65,
+                }},
+                categoryId = 'gmod_monocoins',
+            },
+        },
+        experienceCard = {
+            ['125'] = {
+                subname = bonusSubname,
+                rarity = 'rare',
+                image_url = 'dro/sprites/hub/shop/item_xp_boost_125.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/shop/item_xp_boost_125.png',
+                    scale = 0.65,
+                }},
+                applyType = 'bonus_card',
+            },
+            ['150'] = {
+                subname = bonusSubname,
+                rarity = 'epic',
+                image_url = 'dro/sprites/hub/shop/item_xp_boost_150.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/shop/item_xp_boost_150.png',
+                    scale = 0.65,
+                }},
+                applyType = 'bonus_card',
+            },
+            ['200'] = {
+                subname = bonusSubname,
+                rarity = 'legendary',
+                image_url = 'dro/sprites/hub/shop/item_xp_boost_200.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/shop/item_xp_boost_200.png',
+                    scale = 0.65,
+                }},
+                applyType = 'bonus_card',
+            },
+        },
+        frame = {
+            edge_of_despair = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_1/item_edge_of_darkness.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_1/item_edge_of_darkness.png',
+                    scale = 0.5,
+                }},
+            },
+            cyberpunk_1 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_1/item_cyberpunk.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_1/item_cyberpunk.png',
+                    scale = 0.5,
+                }},
+            },
+            dynasty = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_2/item_kaguya.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_2/item_kaguya.png',
+                    scale = 0.5,
+                }},
+            },
+            order = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_2/item_order.png',
+                rarity = 'epic',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_2/item_order.png',
+                    scale = 0.5,
+                }},
+            },
+            legbundle_1 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_3/item_legbundle_1.png',
+                rarity = 'legendary',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_3/item_legbundle_1.png',
+                    scale = 0.5,
+                }},
+            },
+            legbundle_2 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_4/item_legbundle_1.png',
+                rarity = 'legendary',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_4/item_legbundle_1.png',
+                    scale = 0.5,
+                }},
+            },
+            epicframe_1 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_3/item_epicframe_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_3/item_epicframe_1.png',
+                    scale = 0.65,
+                }}
+            },
+            epicbanner_1 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_3/item_epicbanner_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_3/item_epicbanner_1.png',
+                    scale = 0.65,
+                }}
+            },
+            epicframe_2 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_4/item_epicframe_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_4/item_epicframe_1.png',
+                    scale = 0.65,
+                }}
+            },
+            epicbanner_2 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_4/item_epicbanner_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_4/item_epicbanner_1.png',
+                    scale = 0.65,
+                }}
+            },
+            epicbanner_3 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_5/item_epicbanner_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_5/item_epicbanner_1.png',
+                    scale = 0.65,
+                }}
+            },
+            epicframe_3 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_5/item_epicframe_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_5/item_epicframe_1.png',
+                    scale = 0.65,
+                }}
+            },
+            legbundle_3 = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_5/item_legbundle_1.png',
+                rarity = 'legendary',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_5/item_legbundle_1.png',
+                    scale = 0.5,
+                }},
+            },
+            leaf_fall = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_8/item_epicbanner_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_8/item_epicbanner_1.png',
+                    scale = 0.65,
+                }}
+            },
+            after_rain = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_8/item_epicframe_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_8/item_epicframe_1.png',
+                    scale = 0.65,
+                }},
+            },
+            tea_party = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_8/item_legbundle_1.png',
+                rarity = 'legendary',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_8/item_legbundle_1.png',
+                    scale = 0.5,
+                }},
+            },
+            coffee_and_marshmallows = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_9/item_epicframe_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_9/item_epicframe_1.png',
+                    scale = 0.5,
+                }}
+            },
+            when_sky_weeps = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_9/item_epicbanner_1.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_9/item_epicbanner_1.png',
+                    scale = 0.5,
+                }}
+            },
+            stained_glass_of_confession = {
+                subname = profileSubname,
+                image_url = 'dro/sprites/hub/monogames/product_9/item_legbundle_1.png',
+                rarity = 'legendary',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/monogames/product_9/item_legbundle_1.png',
+                    scale = 0.5,
+                }},
+            }
+        },
+        monopadSkin = {
+            cyberpunk_1 = {
+                subname = monopadSubname,
+                image_url = 'dro/sprites/user_decoration/monopadSkin/cyberpunk_1.png',
+                preview = {{
+                    type = 'model',
+                    model_type = 'monopad',
+                    path = 'models/dro/weapons/skins/w_monopad_cyberpunk.mdl',
+                }},
+            },
+            dynasty = {
+                subname = monopadSubname,
+                image_url = 'dro/sprites/user_decoration/monopadSkin/dynasty_1.png',
+                preview = {{
+                    type = 'model',
+                    model_type = 'monopad',
+                    path = 'models/dro/weapons/skins/w_monopad_gildedjade.mdl',
+                }},
+            },
+            kaede_pregame = {
+                subname = monopadSubname,
+                image_url = 'dro/sprites/user_decoration/monopadSkin/kaede_pregame.png',
+                preview = {{
+                    type = 'model',
+                    model_type = 'monopad',
+                    path = 'models/dro/weapons/skins/w_monopad_pregamekaede.mdl',
+                }},
+            },
+            maki1016_red_hat = {
+                subname = monopadSubname,
+                image_url = 'dro/sprites/user_decoration/monopadSkin/maki1016_red_hat.png',
+                preview = {{
+                    type = 'model',
+                    model_type = 'monopad',
+                    path = 'models/dro/weapons/skins/w_monopad_makihood.mdl',
+                }},
+            },
+            kaito1126_graywolf = {
+                subname = monopadSubname,
+                image_url = 'dro/sprites/user_decoration/monopadSkin/kaito1126_graywolf.png',
+                preview = {{
+                    type = 'model',
+                    model_type = 'monopad',
+                    path = 'models/dro/weapons/skins/w_monopad_kaitowolf.mdl',
+                }},
+            },
+            nagito1226_servant_of_despair = {
+                subname = monopadSubname,
+                image_url = 'dro/sprites/user_decoration/monopadSkin/nagito1226_servant_of_despair.png',
+                preview = {{
+                    type = 'model',
+                    model_type = 'monopad',
+                    path = 'models/dro/weapons/skins/w_monopad_nagito.mdl',
+                }},
+            },
+        },
+        randomConsumable = {
+            change_nickname = {
+                applyType = 'change_nickname',
+                image_url = 'dro/sprites/hub/shop/item_pen.png',
+                preview = {{
+                    type = 'material',
+                    path = 'dro/sprites/hub/shop/item_pen.png',
+                    scale = 0.5,
+                }},
+            }
+        }
+    }
+end
+
+droShopUI.overrideDataGroupAndPayload = buildOverrideDataGroupAndPayload()
+droShopUI.overrideDataGroupAndPayload.banner = droShopUI.overrideDataGroupAndPayload.frame
+
+droShopUI.InitSkinOverrides = InitSkins
+droShopUI.skinOverridesDirty = true
+
+
+
+function droShopUI.overrideProduct(uiItem, shopItem)
+    local group = droShopUI.getCategoryGroup(shopItem.categoryId)
+
+    local data = droShopUI.overrideData[shopItem.payload]
+    if data then
+        for k, v in pairs(data) do
+            uiItem[k] = v
+        end
+    end
+
+    local t = droShopUI.overrideDataGroupAndPayload[group]
+    if t and t[shopItem.payload] then
+        for k, v in pairs(t[shopItem.payload]) do
+            uiItem[k] = v
+        end
+    end
+end
+ 

@@ -1,0 +1,449 @@
+local materials = {
+	buy = {
+		background = Material('dro/sprites/hub/caseboxgames/buy/background.png', 'smooth'),
+		gradient = Material('dro/sprites/hub/caseboxgames/buy/gradient.png', 'smooth')
+	},
+	keys = {
+		capsulebox_key_26 = Material('dro/sprites/hub/shop/key_universal.png', 'smooth mips'),
+		transfer_letter = Material('dro/sprites/hub/shop/item_enrollment_letter.png', 'smooth mips')
+	}
+}
+
+local rarityOrder = {
+	'ultimate',
+	'legendary',
+	'epic',
+	'rare'
+}
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		droCasebox.gamesLoot = self
+
+		self.sections = {}
+		self:CreateScroll()
+		self:CreateFooter()
+		self:SetZPos(100)
+
+		hook.Add('droCasebox.OnUpdate', self, function()
+			self:Rebuild(false)
+			self:UpdateKeys()
+		end)
+
+		hook.Add('droCasebox.OnServiceUpdate', self, function()
+			if droCasebox.deferItemBind then
+				return
+			end
+
+			self:RefreshProgress()
+			self:UpdateKeys()
+		end)
+
+	end
+
+	function PANEL:CreateScroll()
+
+		local scroll = self:Add('DScrollPanel')
+		self.scroll = scroll
+		scroll:SetZPos(1)
+
+		local bar = scroll:GetVBar()
+		bar:SetWide(0)
+		bar:SetHideButtons(true)
+		bar:SetMouseInputEnabled(false)
+
+		bar.Paint = function() end
+		bar.btnGrip.Paint = function() end
+		bar.btnUp.Paint = function() end
+		bar.btnDown.Paint = function() end
+
+	end
+
+	function PANEL:CreateFooter()
+
+		local wrap = self:Add('EditablePanel')
+		self.footerWrap = wrap
+		wrap:SetZPos(2)
+		wrap:SetMouseInputEnabled(false)
+
+		local footer = self:Add('DButton')
+		self.footer = footer
+		wrap.footer = footer
+		footer:SetText('')
+		footer:SetZPos(10)
+		footer:SetKeyboardInputEnabled(false)
+		footer.hover = 0
+
+		function wrap:Paint(w, h)
+			local btn = self.footer
+			if not IsValid(btn) then return end
+
+			local gradText = octolib.upper(LT('droHub.casebox.searchTalent'))
+			local gradAlpha = Lerp(btn.hover, 128, 64)
+			local textAlpha = Lerp(btn.hover, 255, 128)
+
+			local colGrad = dro.colors.FFD075
+			colGrad.a = textAlpha
+
+			local footerH = droSystemUI.scaleH(80)
+			local gradH = droSystemUI.scaleH(69)
+			local gradPad = droSystemUI.scaleH(20)
+			local btnTop = h - footerH
+			local gradY = btnTop - gradH + gradPad
+
+			surface.GMOD_SetDrawColor(255, 255, 255, gradAlpha)
+			surface.SetMaterial(materials.buy.gradient)
+			surface.DrawTexturedRect(0, gradY, w, gradH)
+
+			draw.SimpleText(gradText, 'Montserrat Bold 16', w * 0.5, btnTop + (gradY - btnTop) * 0.5, colGrad, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		function footer:Paint(w, h)
+			local countText = 'x' .. (self.cost or 0)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(materials.buy.background)
+			surface.DrawTexturedRect(0, 0, w, h)
+
+			local gap = droSystemUI.scaleH(20)
+			local iconSize = droSystemUI.scaleH(50)
+			local icon = self.iconMat
+			local hasIcon = icon and not icon:IsError()
+
+			surface.SetFont('Montserrat Bold 32')
+			local countW = surface.GetTextSize(countText)
+			local iconW = hasIcon and iconSize or 0
+			local iconGap = hasIcon and gap or 0
+			local total = iconW + iconGap + countW
+			local x = (w - total) * 0.5
+			local textY = h * 0.5
+
+			if hasIcon then
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(icon)
+				surface.DrawTexturedRect(x, (h - iconSize) * 0.5, iconSize, iconSize)
+				x = x + iconSize + gap
+			end
+
+			draw.SimpleText(countText, 'Montserrat Bold 32', x, textY, dro.colors._000000, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
+
+		function footer:Think()
+			self.hover = Lerp(math.min(RealFrameTime() * 10, 1), self.hover, self:IsHovered() and 1 or 0)
+			inventory.ThinkPlayHoverSound(self)
+		end
+
+		function footer:DoClick()
+			local loot = self:GetParent()
+			droCasebox.tryStartRoll(loot.event)
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		end
+
+	end
+
+	function PANEL:SetEvent(event, endUnix)
+
+		local slug = droCasebox.getEventSlug(event)
+		if slug == self.eventSlug and self.event == event then
+			self.endUnix = endUnix
+			return
+		end
+
+		local changed = slug ~= self.eventSlug
+		self.event = event
+		self.endUnix = endUnix
+		self.eventSlug = slug
+
+		if changed then
+			self.selectedEntry = nil
+			self.selectedRarity = nil
+		end
+
+		self:Rebuild(changed)
+		self:UpdateKeys()
+
+	end
+
+	function PANEL:UpdateKeys()
+
+		local footer = self.footer
+		if not IsValid(footer) then return end
+
+		local showRoll = not self.event or not droCasebox.isEventExhausted(self.event)
+		footer:SetVisible(showRoll)
+
+		if IsValid(self.footerWrap) then
+			self.footerWrap:SetVisible(showRoll)
+		end
+
+		local service = self.event and droCasebox.getServiceForEvent(self.event)
+		local keyItem = service and droShopUI.GetItemById(service.keyItemId)
+
+		footer.cost = self.event and droCasebox.getNextKeysRequired(self.event) or 0
+		footer.iconMat = keyItem and materials.keys[keyItem.slug]
+
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:RefreshProgress()
+
+		for _, section in ipairs(self.sections) do
+			section:RefreshProgress()
+		end
+
+	end
+
+	function PANEL:Rebuild(resetScroll)
+
+		local scroll = self.scroll
+		local bar = scroll:GetVBar()
+		local scrollValue = bar:GetScroll()
+		local canvas = scroll:GetCanvas()
+
+		canvas:Clear()
+		self.sections = {}
+
+		local event = self.event
+		if event then
+			for _, rarity in ipairs(rarityOrder) do
+				local group = event.items and event.items[rarity]
+				if not group then continue end
+				if not group.items then continue end
+				if #group.items == 0 then continue end
+
+				local section = canvas:Add('dro_hub.ui.caseboxgames.LootSection')
+				section:Dock(TOP)
+				section:SetRarity(self, event, rarity, group)
+				self.sections[#self.sections + 1] = section
+			end
+		end
+
+		self:InvalidateLayout(true)
+		bar:SetScroll(resetScroll and 0 or scrollValue)
+		self:SelectInitial()
+
+	end
+
+	function PANEL:LayoutSections(scrollW)
+
+		if self.layingOut then
+			return
+		end
+
+		self.layingOut = true
+
+		local gap = droSystemUI.scaleH(12)
+		local headerH = droSystemUI.scaleH(32)
+		local sectionGap = droSystemUI.scaleH(24)
+		local itemSize = droSystemUI.scaleH(110)
+
+		if itemSize < 1 then
+			self.layingOut = false
+			return
+		end
+
+		for index, section in ipairs(self.sections) do
+			section.itemSize = itemSize
+			section.itemGap = gap
+			section.headerH = headerH
+
+			local rows = math.ceil(#section.buttons / 3)
+			local tall = headerH + gap + rows * itemSize + math.max(rows - 1, 0) * gap
+			section:SetTall(tall)
+			section:DockMargin(0, 0, 0, index == #self.sections and 0 or sectionGap)
+			section:InvalidateLayout(true)
+		end
+
+		self.scroll:InvalidateLayout(true)
+		self.layingOut = false
+
+	end
+
+	function PANEL:SelectInitial()
+
+		if self.selectedEntry then
+			for _, section in ipairs(self.sections) do
+				for _, btn in ipairs(section.buttons) do
+					if btn.entry == self.selectedEntry then
+						self:SelectEntry(self.selectedEntry, btn.tag)
+						return
+					end
+				end
+			end
+		end
+
+		self.selectedEntry = nil
+		self.selectedRarity = nil
+		self:PushEntry(nil, nil, nil)
+
+	end
+
+	function PANEL:OnRemove()
+
+		if droCasebox.gamesLoot == self then
+			droCasebox.gamesLoot = nil
+		end
+
+	end
+
+	function PANEL:ResetSelection()
+
+		self.selectedEntry = nil
+		self.selectedRarity = nil
+
+		for _, section in ipairs(self.sections) do
+			for _, button in ipairs(section.buttons) do
+				button.selected = false
+				button:SetCursor('hand')
+				button:SetEnabled(true)
+				button:ResetMotion()
+			end
+		end
+
+		local main = self:GetParent()
+		if IsValid(main) and main.ClearItemBlur then
+			main:ClearItemBlur()
+		end
+
+		local scroll = self.scroll
+		if IsValid(scroll) then
+			scroll:GetVBar():SetScroll(0)
+		end
+
+		self:PushEntry(nil, nil, nil)
+
+	end
+
+	function PANEL:ClearSelection()
+
+		if not self.selectedEntry then
+			return
+		end
+
+		self.selectedEntry = nil
+		self.selectedRarity = nil
+
+		local main = self:GetParent()
+		if IsValid(main) and main.ClearItemBlur then
+			main:ClearItemBlur()
+		end
+
+		for _, section in ipairs(self.sections) do
+			for _, btn in ipairs(section.buttons) do
+				btn.selected = false
+				btn:SetCursor('hand')
+				btn:SetEnabled(true)
+			end
+		end
+
+		self:PushEntry(nil, nil, nil)
+
+	end
+
+	function PANEL:SelectEntry(entry, rarity, instant)
+
+		if not entry then
+			return
+		end
+
+		self.selectedEntry = entry
+		self.selectedRarity = rarity
+
+		local main = self:GetParent()
+		if IsValid(main) and main.EnsureItemBlur then
+			main:EnsureItemBlur()
+		end
+
+		for _, section in ipairs(self.sections) do
+			for _, btn in ipairs(section.buttons) do
+				local selected = btn.entry == entry
+				btn.selected = selected
+				btn:SetCursor(selected and 'no' or 'hand')
+				btn:SetEnabled(not selected)
+
+				if selected and instant then
+					btn.hoverScale = 1
+					btn.wasSelected = true
+					btn.bounce = nil
+				end
+			end
+		end
+
+		self:PushEntry(entry, rarity, droCasebox.getDisplay(entry, rarity))
+
+	end
+
+	function PANEL:PushEntry(entry, rarity, display)
+
+		local main = self:GetParent()
+		if not IsValid(main) then return end
+
+		if IsValid(main.preview) then
+			main.preview:SetEntry(entry, rarity, display)
+		end
+
+		if IsValid(main.info) then
+			main.info:SetEntry(entry, rarity, display)
+		end
+
+		main:SyncItemFade(entry ~= nil)
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		local padX = droSystemUI.scaleH(40)
+		local padTop = droSystemUI.scaleH(48)
+		local padBottom = droSystemUI.scaleH(32)
+
+		local showFooter = IsValid(self.footer) and self.footer:IsVisible()
+		local footerH = showFooter and droSystemUI.scaleH(80) or 0
+		local gradOverhang = showFooter and droSystemUI.scaleH(49) or 0
+		local footerScrollGap = showFooter and droSystemUI.scaleH(24) or 0
+		local canvasPad = showFooter and droSystemUI.scaleH(16) or 0
+
+		local footerWrapH = footerH + gradOverhang
+		local footerWrapY = h - padBottom - footerWrapH
+
+		if showFooter and IsValid(self.footerWrap) then
+			local innerW = math.max(w - padX * 2, 0)
+			self.footerWrap:SetPos(padX, footerWrapY)
+			self.footerWrap:SetSize(innerW, footerWrapH)
+			self.footer:SetPos(padX, footerWrapY + gradOverhang)
+			self.footer:SetSize(innerW, footerH)
+			self.footer:MoveToFront()
+		end
+
+		if IsValid(self.scroll) then
+			local scrollTop = padTop
+			local scrollBottom = showFooter and (footerWrapY - footerScrollGap) or (h - padBottom)
+			local scrollH = math.max(scrollBottom - scrollTop, 0)
+
+			self.scroll:SetPos(padX, scrollTop)
+			self.scroll:SetSize(math.max(w - padX * 2, 0), scrollH)
+
+			local canvas = self.scroll:GetCanvas()
+			canvas:DockPadding(0, 0, 0, canvasPad)
+
+			self:LayoutSections(self.scroll:GetWide())
+		end
+
+	end
+
+	function PANEL:OnMouseWheeled(delta)
+
+		if not IsValid(self.scroll) then
+			return
+		end
+
+		return self.scroll:OnMouseWheeled(delta)
+
+	end
+
+	vgui.Register('dro_hub.ui.caseboxgames.Loot', PANEL, 'EditablePanel')
+end 

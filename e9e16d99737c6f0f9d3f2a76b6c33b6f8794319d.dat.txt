@@ -1,0 +1,857 @@
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		droCasebox.mainFrame = self
+		self:SetKeyboardInputEnabled(true)
+
+		self.sidebar = self:Add('dro_hub.ui.caseboxgames.Sidebar')
+		self.info = self:Add('dro_hub.ui.caseboxgames.Info')
+		self.loot = self:Add('dro_hub.ui.caseboxgames.Loot')
+		self.preview = self:Add('dro_hub.ui.caseboxgames.Preview')
+		self.viewHints = self:Add('dro_hub.ui.caseboxgames.ViewHints')
+		self.slider = self:Add('dro_hub.ui.caseboxgames.PreviewSlider')
+		self.guarantOverlay = self:Add('dro_hub.ui.caseboxgames.Guarant')
+
+		self.guarantTarget = 0
+		self.guarantProgress = 0
+		self.previewProgress = 0
+		self.displayingPreview = false
+
+		self.showAnim = {
+			time = 0.7,
+			lootDelay = 0.08,
+			overShoot = 1.1
+		}
+
+		hook.Add('PlayerButtonDown', self, function(pnl, ply, key)
+			if ply ~= LocalPlayer() then return end
+			if not IsFirstTimePredicted() then return end
+
+			if key == KEY_SPACE then
+				pnl:TogglePreview()
+				return
+			end
+
+			pnl:HandleSliderKey(key)
+		end)
+
+		if self.event then
+			self:SetEvent(self.event, self.endUnix)
+		end
+
+	end
+
+	function PANEL:OnRemove()
+
+		if droCasebox.mainFrame == self then
+			droCasebox.mainFrame = nil
+		end
+
+	end
+
+	function PANEL:OnKeyCodePressed(key)
+
+		if key == KEY_ESCAPE and self:IsGuarantOverlayActive() then
+			self:CloseGuarantOverlay()
+			return
+		end
+
+		if key == KEY_SPACE then
+			self:TogglePreview()
+			return
+		end
+
+		self:HandleSliderKey(key)
+
+	end
+
+	function PANEL:IsGuarantOverlayActive()
+
+		return (self.guarantTarget or 0) > 0 or (self.guarantProgress or 0) > 0.01
+
+	end
+
+	function PANEL:IsGuarantOverlayHidingPreview()
+
+		return (self.guarantTarget or 0) > 0
+
+	end
+
+	function PANEL:IsPreviewBlockingGuarant()
+
+		if self.displayingPreview then
+			return true
+		end
+
+		return (self.previewProgress or 0) > 0.01
+
+	end
+
+	function PANEL:IsPlayerStagePreview(preview)
+
+		if not IsValid(preview) then
+			return false
+		end
+
+		local selected = preview.selectedPreview
+		if not selected or selected.type ~= 'model' then
+			return false
+		end
+
+		local path = selected.path or selected.data
+		return path ~= nil and path:find('/player/', 1, true) ~= nil
+
+	end
+
+	function PANEL:RestorePreviewAfterGuarantOverlay()
+
+		local preview = self.preview
+		if not IsValid(preview) then return end
+
+		preview:SetAlpha(255)
+
+		local selected = preview.selectedPreview
+		if not selected then return end
+
+		local model = preview.stageModel
+		local image = preview.stageImage
+		local itemAlpha = self.itemAlpha or 255
+
+		if selected.type == 'model' then
+			if IsValid(image) then
+				image:SetVisible(false)
+			end
+
+			if not IsValid(model) then
+				return
+			end
+
+			model:SetVisible(true)
+
+			if self:IsPlayerStagePreview(preview) then
+				model:SetAlpha(255)
+			else
+				model:SetAlpha(itemAlpha)
+			end
+
+			return
+		end
+
+		if IsValid(model) then
+			model:SetVisible(false)
+		end
+
+		if IsValid(image) and image.mat then
+			image:SetVisible(true)
+			image:SetAlpha(itemAlpha)
+		end
+
+	end
+
+	function PANEL:OpenGuarantOverlay()
+
+		if self:IsGuarantOverlayActive() then return end
+		if IsValid(droCasebox.purchaseModal) then return end
+		if IsValid(droCasebox.helpModal) then return end
+		if IsValid(droCasebox.rewardOverlay) then return end
+		if self:IsPreviewBlockingGuarant() then return end
+
+		self.guarantTarget = 1
+		self:EnsureItemBlur()
+
+		if IsValid(self.sidebar) then
+			self.sidebar:SetMouseInputEnabled(false)
+		end
+
+		local overlay = self.guarantOverlay
+		if IsValid(overlay) then
+			overlay:OnOpen()
+		end
+
+		self:RequestFocus()
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:CloseGuarantOverlay()
+
+		if (self.guarantTarget or 0) <= 0 and (self.guarantProgress or 0) <= 0.01 then
+			return
+		end
+
+		self.guarantTarget = 0
+		self:RestorePreviewAfterGuarantOverlay()
+
+		if IsValid(self.info) and self.info.SyncGuarantWidget then
+			self.info:SyncGuarantWidget()
+		end
+
+		if not (IsValid(self.loot) and self.loot.selectedEntry) then
+			self:ClearItemBlur()
+			self.overlayAlpha = 0
+		end
+
+		local overlay = self.guarantOverlay
+		if IsValid(overlay) then
+			overlay:OnCloseBegin()
+		end
+
+	end
+
+	function PANEL:ForceCloseGuarantOverlay()
+
+		if (self.guarantTarget or 0) <= 0 and (self.guarantProgress or 0) <= 0.01 then
+			return
+		end
+
+		self.guarantTarget = 0
+		self.guarantProgress = 0
+
+		if IsValid(self.guarantOverlay) then
+			self.guarantOverlay:OnCloseFinished()
+		end
+
+		self:RestorePreviewAfterGuarantOverlay()
+
+		if IsValid(self.info) and self.info.SyncGuarantWidget then
+			self.info:SyncGuarantWidget()
+		end
+
+		if not (IsValid(self.loot) and self.loot.selectedEntry) then
+			self:ClearItemBlur()
+			self.overlayAlpha = 0
+		end
+
+		self:ApplyPreviewChrome()
+
+	end
+
+	function PANEL:EaseOutBack(t)
+
+		local x = t - 1
+		local over = self.showAnim.overShoot
+
+		return 1 + (over + 1) * x * x * x + over * x * x
+
+	end
+
+	function PANEL:HandleSliderKey(key)
+
+		if self.sliderKeyFrame == FrameNumber() then
+			return
+		end
+
+		local dir
+		if key == KEY_LEFT then
+			dir = -1
+		elseif key == KEY_RIGHT then
+			dir = 1
+		else
+			return
+		end
+
+		if not self:IsVisible() then
+			return
+		end
+
+		local slider = self.slider
+		if not IsValid(slider) then return end
+		if not slider:IsVisible() then return end
+
+		self.sliderKeyFrame = FrameNumber()
+		slider:Step(dir)
+
+	end
+
+	function PANEL:TogglePreview()
+
+		if self.previewToggledFrame == FrameNumber() then return end
+		if not self:IsVisible() then return end
+		if IsValid(droCasebox.purchaseModal) then return end
+		if IsValid(droCasebox.helpModal) then return end
+		if IsValid(droCasebox.rewardOverlay) then return end
+		if self:IsGuarantOverlayActive() then return end
+
+		local loot = self.loot
+		if not IsValid(loot) then return end
+		if not loot.selectedEntry then return end
+
+		self.previewToggledFrame = FrameNumber()
+		self.displayingPreview = not self.displayingPreview
+		self:RequestFocus()
+
+	end
+
+	function PANEL:DoOpen()
+
+		self.enterStart = SysTime()
+		self:RequestFocus()
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:GetEnterFrac(delay)
+
+		if not self.enterStart then
+			return 1
+		end
+
+		return math.Clamp((SysTime() - self.enterStart - delay) / self.showAnim.time, 0, 1)
+
+	end
+
+	function PANEL:ClearItemBlur()
+
+		self.blurFrom = nil
+
+	end
+
+	function PANEL:EnsureItemBlur()
+
+		if self.blurFrom then
+			return
+		end
+
+		self.blurFrom = SysTime()
+
+	end
+
+	function PANEL:DoClose()
+
+		if IsValid(self.sidebar) then
+			self.sidebar:ResetSelection()
+		end
+
+		if IsValid(self.loot) then
+			self.loot:ResetSelection()
+		end
+
+		self.guarantTarget = 0
+		self.guarantProgress = 0
+
+		if IsValid(self.guarantOverlay) then
+			self.guarantOverlay:OnCloseFinished()
+		end
+
+		self:ClearItemBlur()
+		self.overlayAlpha = 0
+		self.backgroundAlpha = 255
+		self.previousMat = nil
+		self.previousAlpha = nil
+		self.itemShown = false
+		self.itemAlpha = 255
+		self.displayingPreview = false
+		self.previewProgress = 0
+		self:ApplyItemAlpha()
+		self:ApplyPreviewChrome()
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:SetEvent(event, endUnix)
+
+		if self:IsGuarantOverlayActive() then
+			self:ForceCloseGuarantOverlay()
+		end
+
+		self.event = event
+		self.endUnix = endUnix
+		self:SetBackground(event)
+
+		local binds = {
+			self.info,
+			self.preview,
+			self.loot
+		}
+
+		for _, panel in ipairs(binds) do
+			if IsValid(panel) and panel.SetEvent then
+				panel:SetEvent(event, endUnix)
+			end
+		end
+
+		if IsValid(droHub.ui) and IsValid(droHub.ui.header) and IsValid(droHub.ui.header.balance) then
+			droHub.ui.header.balance:SyncCaseboxCurrency()
+		end
+
+	end
+
+	function PANEL:SetBackground(event)
+
+		if not event then
+			return
+		end
+
+		local slug = event.slug
+		if not slug then return end
+		if slug == self.backgroundSlug then return end
+
+		local path = event.background
+		if not path then return end
+
+		self.backgrounds = self.backgrounds or {}
+		self.backgrounds[slug] = self.backgrounds[slug] or Material(path, 'smooth')
+
+		if self.backgroundMat then
+			self.previousMat = self.backgroundMat
+			self.previousAlpha = self.backgroundAlpha or 255
+			self.backgroundAlpha = 0
+		else
+			self.backgroundAlpha = 255
+		end
+
+		self.backgroundMat = self.backgrounds[slug]
+		self.backgroundSlug = slug
+
+	end
+
+	function PANEL:Think()
+
+		local speed = math.min(FrameTime() * 5, 1)
+
+		if self.backgroundAlpha then
+			self.backgroundAlpha = Lerp(speed, self.backgroundAlpha, 255)
+		end
+
+		local overlayTarget = 0
+		if (IsValid(self.loot) and self.loot.selectedEntry) or (self.guarantTarget or 0) > 0 then
+			overlayTarget = 150
+		end
+
+		self.overlayAlpha = Lerp(speed, self.overlayAlpha or 0, overlayTarget)
+
+		local guarantTarget = self.guarantTarget or 0
+		local guarantPrev = self.guarantProgress or 0
+		self.guarantProgress = math.Approach(guarantPrev, guarantTarget, FrameTime() / 0.3)
+
+		if (guarantPrev ~= self.guarantProgress) and (self.guarantProgress <= 0 and guarantTarget <= 0) then
+			local loot = self.loot
+			if not (IsValid(loot) and loot.selectedEntry) then
+				self:ClearItemBlur()
+			end
+
+			if IsValid(self.guarantOverlay) then
+				self.guarantOverlay:OnCloseFinished()
+			end
+
+			self:RestorePreviewAfterGuarantOverlay()
+		end
+
+		if self.previousAlpha then
+			self.previousAlpha = Lerp(speed, self.previousAlpha, 0)
+
+			if self.previousAlpha < 1 then
+				self.previousMat = nil
+				self.previousAlpha = nil
+			end
+		end
+
+		if self.itemShown and self.itemAlpha < 255 then
+			local t = math.Clamp((SysTime() - self.itemFadeStart) / 0.6, 0, 1)
+			self.itemAlpha = math.ease.OutSine(t) * 255
+			self:ApplyItemAlpha()
+		end
+
+		if self:IsVisible() and not self.keyboardReady then
+			self.keyboardReady = true
+			self:RequestFocus()
+		end
+
+		local hasEntry = IsValid(self.loot) and self.loot.selectedEntry ~= nil
+		if not hasEntry then
+			self.displayingPreview = false
+		end
+
+		local target = self.displayingPreview and 1 or 0
+		local previous = self.previewProgress or 0
+		self.previewProgress = math.Approach(previous, target, FrameTime() / 0.3)
+
+		if previous ~= self.previewProgress then
+			self:InvalidateLayout()
+		end
+
+		if self.enterStart then
+			if SysTime() - self.enterStart >= self.showAnim.time + self.showAnim.lootDelay then
+				self.enterStart = nil
+			end
+
+			self:InvalidateLayout()
+		end
+
+		self:ApplyPreviewChrome()
+
+	end
+
+	function PANEL:ApplyGuarantChrome()
+
+		local progress = math.ease.InOutSine(self.guarantProgress or 0)
+		local hidden = 1 - progress
+		local chromeAlpha = hidden * 255
+		local blockChromeInput = self:IsGuarantOverlayActive()
+		local closing = (self.guarantTarget or 0) <= 0
+
+		local preview = self.preview
+		local instantPreview = closing and IsValid(preview) and preview.selectedPreview ~= nil
+
+		for _, panel in ipairs({ self.sidebar, self.info, self.loot, self.slider, self.viewHints }) do
+			if IsValid(panel) then
+				panel:SetAlpha(chromeAlpha)
+				panel:SetMouseInputEnabled(not blockChromeInput)
+			end
+		end
+
+		if IsValid(preview) then
+			if instantPreview then
+				preview:SetAlpha(255)
+				self:RestorePreviewAfterGuarantOverlay()
+			else
+				preview:SetAlpha(chromeAlpha)
+			end
+
+			local hidePlayerModel = (self.guarantTarget or 0) > 0
+			local model = preview.stageModel
+
+			if IsValid(model) then
+				if self:IsPlayerStagePreview(preview) then
+					model:SetVisible(not hidePlayerModel)
+					model:SetAlpha(255)
+				elseif not instantPreview then
+					model:SetAlpha(chromeAlpha)
+				end
+			end
+
+			local image = preview.stageImage
+			if IsValid(image) and not instantPreview then
+				image:SetAlpha(chromeAlpha)
+			end
+		end
+
+		local title = IsValid(self.info) and self.info.title
+		local help = IsValid(title) and title.help
+		if IsValid(help) then
+			help:SetAlpha(chromeAlpha)
+			help:SetMouseInputEnabled(not blockChromeInput)
+		end
+
+		local overlay = self.guarantOverlay
+		if IsValid(overlay) then
+			if (self.guarantTarget or 0) > 0 then
+				overlay:SetShellAlpha(progress * 255)
+				overlay:SetMouseInputEnabled(blockChromeInput)
+				overlay:SetKeyboardInputEnabled(blockChromeInput)
+			else
+				overlay:SetShellAlpha(0)
+				overlay:SetMouseInputEnabled(false)
+				overlay:SetKeyboardInputEnabled(false)
+			end
+		end
+
+		if IsValid(self.info) and self.info.SyncGuarantWidget then
+			self.info:SyncGuarantWidget()
+		end
+
+		self:ApplyGuarantWidgetAlpha(chromeAlpha, not blockChromeInput)
+
+	end
+
+	function PANEL:ResolveGuarantWidgetAlpha(hasEntry, contentAlpha, shown)
+
+		if not hasEntry then
+			return shown
+		end
+
+		if self.itemShown and (self.itemAlpha or 255) < 255 then
+			return 255
+		end
+
+		return contentAlpha
+
+	end
+
+	function PANEL:ApplyGuarantWidgetAlpha(chromeAlpha, mouseActive)
+
+		if not IsValid(self.info) then
+			return
+		end
+
+		local hasEntry = IsValid(self.loot) and self.loot.selectedEntry ~= nil
+		local itemAlpha = self.itemAlpha or 255
+		local contentAlpha = hasEntry and itemAlpha or 255
+		local guarant = self.info.guarant
+
+		if IsValid(guarant) and guarant:IsVisible() then
+			local alpha = self:ResolveGuarantWidgetAlpha(hasEntry, contentAlpha, 255)
+			local effective = alpha * chromeAlpha / 255
+			guarant:SetAlpha(alpha)
+			guarant:SetMouseInputEnabled(mouseActive and effective > 127 and not self:IsPreviewBlockingGuarant())
+		end
+
+	end
+
+	function PANEL:ApplyPreviewChrome()
+
+		if self:IsGuarantOverlayActive() then
+			self:ApplyGuarantChrome()
+			return
+		end
+
+		self:RestorePreviewAfterGuarantOverlay()
+
+		local progress = math.ease.InOutSine(self.previewProgress or 0)
+		local shown = (1 - progress) * 255
+		local previewing = self.displayingPreview
+		local active = not previewing and (self.previewProgress or 0) < 0.5
+		local info = self.info
+		local hasEntry = IsValid(self.loot) and self.loot.selectedEntry ~= nil
+		local itemAlpha = self.itemAlpha or 255
+		local contentAlpha = itemAlpha * shown / 255
+
+		if IsValid(self.sidebar) then
+			self.sidebar:SetAlpha(shown)
+			self.sidebar:SetMouseInputEnabled(active)
+		end
+
+		if IsValid(info) then
+			info:SyncGuarantWidget()
+			info:SetAlpha(255 * math.ease.OutSine(self:GetEnterFrac(0)))
+			info:SetMouseInputEnabled(true)
+		end
+
+		if IsValid(self.loot) then
+			self.loot:SetAlpha(shown * math.ease.OutSine(self:GetEnterFrac(self.showAnim.lootDelay)))
+			self.loot:SetMouseInputEnabled(active)
+		end
+
+		local title = IsValid(info) and info.title
+		if IsValid(title) then
+			title:SetAlpha(previewing and 0 or 255)
+		end
+
+		local help = IsValid(title) and title.help
+		if IsValid(help) then
+			help:SetAlpha(previewing and 0 or 255)
+			help:SetMouseInputEnabled(not previewing)
+		end
+
+		local timer = IsValid(info) and info.timer
+		if IsValid(timer) then
+			timer:SetAlpha(previewing and 0 or 255)
+		end
+
+		local bundle = IsValid(info) and info.bundle
+		if IsValid(bundle) and bundle:IsVisible() then
+			bundle:SetAlpha(contentAlpha)
+			bundle:SetMouseInputEnabled(active)
+		end
+
+		local guarant = IsValid(info) and info.guarant
+		if IsValid(guarant) and guarant:IsVisible() then
+			local guarantAlpha = self:ResolveGuarantWidgetAlpha(hasEntry, contentAlpha, shown)
+			guarant:SetAlpha(guarantAlpha)
+			guarant:SetMouseInputEnabled(active and guarantAlpha > 127 and not self:IsPreviewBlockingGuarant())
+		end
+
+		local back = IsValid(info) and info.back
+		if IsValid(back) then
+			back:SetAlpha(previewing and 255 or 0)
+			back:SetMouseInputEnabled(previewing)
+		end
+
+		local row = IsValid(info) and info.hints
+		if IsValid(row) then
+			if row:IsVisible() then
+				row:SetAlpha(shown)
+			end
+
+			row:SetPreviewVisible((self.previewProgress or 0) < 1)
+
+			if IsValid(row.preview) then
+				row.preview:SetAlpha(shown)
+			end
+		end
+
+		if IsValid(self.viewHints) and IsValid(self.preview) then
+			local canZoom, canRotate = self.preview:GetViewCapabilities()
+			self.viewHints:SetCapabilities(canZoom, canRotate)
+
+			local showHints = progress > 0 and (canZoom or canRotate)
+			self.viewHints:SetVisible(showHints)
+			self.viewHints:SetAlpha(progress * 255)
+		end
+
+	end
+
+	function PANEL:ApplyItemAlpha()
+
+		local alpha = self.itemAlpha or 255
+		local preview = self.preview
+		local info = self.info
+
+		if IsValid(info) then
+			if IsValid(info.description) then
+				info.description:SetAlpha(alpha)
+			end
+
+			if IsValid(info.hints) then
+				info.hints:SetAlpha(alpha)
+			end
+		end
+
+		if IsValid(preview) and not self:IsGuarantOverlayActive() then
+			preview:SetAlpha(255)
+
+			local model = preview.stageModel
+			if IsValid(model) then
+				model:SetAlpha(self:IsPlayerStagePreview(preview) and 255 or alpha)
+			end
+
+			if IsValid(preview.stageImage) then
+				preview.stageImage:SetAlpha(alpha)
+			end
+		end
+
+	end
+
+	function PANEL:SyncItemFade(hasEntry)
+
+		if hasEntry then
+			if self.itemShown then
+				return
+			end
+
+			self.itemShown = true
+			self.itemFadeStart = SysTime()
+			self.itemAlpha = 0
+			self:ApplyItemAlpha()
+			self:ApplyPreviewChrome()
+
+			return
+		end
+
+		self.itemShown = false
+		self.itemAlpha = 255
+		self:ApplyItemAlpha()
+		self:ApplyPreviewChrome()
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		local header = droHub.ui.header
+		local headerHeight = IsValid(header) and header:GetTall() or 0
+		local realHeight = h - headerHeight
+		local progress = math.ease.InOutSine(self.previewProgress or 0)
+
+		local sidebarWidth = droSystemUI.scaleH(328)
+		if IsValid(self.sidebar) then
+			self.sidebar:SetPos(-sidebarWidth * progress, headerHeight)
+			self.sidebar:SetSize(sidebarWidth, realHeight)
+			self.sidebar:SetZPos(2)
+		end
+
+		local infoWidth = droSystemUI.scaleH(512)
+		if IsValid(self.info) then
+			local guarant = self.info.guarant
+			local event = self.info.event
+			if IsValid(guarant) and droCasebox.eventHasLegendaryPool(event) then
+				local padX = droSystemUI.scaleH(40) * 2
+				local guarantW = math.max(guarant:GetMinWidth(), droSystemUI.scaleH(496))
+				infoWidth = math.max(infoWidth, guarantW + padX)
+			end
+
+			local infoX = Lerp(progress, sidebarWidth, 0)
+			local infoEnter = self:EaseOutBack(self:GetEnterFrac(0))
+			self.info:SetPos(Lerp(infoEnter, infoX - infoWidth, infoX), headerHeight)
+			self.info:SetSize(infoWidth, realHeight)
+			self.info:InvalidateLayout(true)
+		end
+
+		local lootWidth = droSystemUI.scaleH(512)
+		if IsValid(self.loot) then
+			local lootEnter = self:EaseOutBack(self:GetEnterFrac(self.showAnim.lootDelay))
+			self.loot:SetPos(Lerp(lootEnter, w, w - lootWidth), headerHeight)
+			self.loot:SetSize(lootWidth, realHeight)
+			self.loot:InvalidateLayout(true)
+		end
+
+		local previewX = sidebarWidth + infoWidth
+		local previewW = w - lootWidth - previewX
+		if IsValid(self.preview) then
+			local centeredX = (w - previewW) * 0.5
+			self.preview:SetPos(Lerp(progress, previewX, centeredX), headerHeight)
+			self.preview:SetSize(previewW, realHeight)
+			self.preview:SetZPos(1)
+		end
+
+		if IsValid(self.slider) and IsValid(self.preview) then
+			local sliderW = droSystemUI.scaleH(296)
+			local sliderH = droSystemUI.scaleH(70)
+			local sliderX = self.preview:GetX() + (self.preview:GetWide() - sliderW) * 0.5
+			local sliderY = h - droSystemUI.scaleH(97) - sliderH
+			self.slider:SetPos(sliderX, sliderY)
+			self.slider:SetSize(sliderW, sliderH)
+		end
+
+		local hints = self.viewHints
+		if IsValid(hints) and hints:IsVisible() then
+			hints:InvalidateLayout(true)
+			hints:SizeToChildren(true, false)
+
+			local hintH = droSystemUI.scaleH(32)
+			hints:SetTall(hintH)
+
+			local hintX = self.preview:GetX() + (previewW - hints:GetWide()) * 0.5
+			local hintY = h - droSystemUI.scaleH(32) - hintH
+			hints:SetPos(hintX, hintY)
+		end
+
+		if IsValid(self.guarantOverlay) then
+			self.guarantOverlay:SetPos(0, headerHeight)
+			self.guarantOverlay:SetSize(w, realHeight)
+		end
+
+	end
+
+	function PANEL:DrawBackground(mat, alpha, w, h)
+
+		if not mat then return end
+		if not alpha then return end
+		if alpha <= 1 then return end
+
+		local bgWidth = 3840
+		local bgHeight = 2160
+		local bgScale = math.max(w / bgWidth, h / bgHeight)
+		local drawW = bgWidth * bgScale
+		local drawH = bgHeight * bgScale
+
+		surface.GMOD_SetDrawColor(255, 255, 255, alpha)
+		surface.SetMaterial(mat)
+		surface.DrawTexturedRect((w - drawW) * 0.5, (h - drawH) * 0.5, drawW, drawH)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(14, 14, 14)
+		surface.DrawRect(0, 0, w, h)
+
+		self:DrawBackground(self.previousMat, self.previousAlpha, w, h)
+		self:DrawBackground(self.backgroundMat, self.backgroundAlpha, w, h)
+
+		if self.overlayAlpha and self.overlayAlpha > 1 then
+			surface.GMOD_SetDrawColor(0, 0, 0, self.overlayAlpha)
+			surface.DrawRect(0, 0, w, h)
+		end
+
+		if self.blurFrom then
+			local elapsed = SysTime() - self.blurFrom
+			Derma_DrawBackgroundBlur(self, SysTime() - elapsed * 3)
+		end
+
+	end
+
+	vgui.Register('dro_hub.ui.caseboxgames.Main', PANEL, 'EditablePanel')
+end 

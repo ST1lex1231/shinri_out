@@ -1,0 +1,469 @@
+local materials = {
+	medals = {
+		Material('dro/sprites/hub/achievements/header/md1.png', 'smooth'),
+		Material('dro/sprites/hub/achievements/header/md2.png', 'smooth'),
+		Material('dro/sprites/hub/achievements/header/md3.png', 'smooth'),
+		Material('dro/sprites/hub/achievements/header/md4.png', 'smooth')
+	}
+}
+
+local colors = {
+	header = {
+		title = dro.colors._FFFFFF
+	},
+	remains = {
+		current = dro.colors._FFFFFF,
+		left = dro.colors._FFFFFF33
+	}
+}
+
+
+local PANEL = {}
+
+PANEL.HeaderTitles = {
+	{
+		text = function()
+			return octolib.upper(LT('achievements.ui.title'))
+		end
+	}
+}
+
+function PANEL:Init()
+
+	self:Update()
+
+	self:AddHeader()
+	self:AddHeaderTitles()
+	self:AddHeaderClaims()
+
+	self:AddSheet()
+	self:AddScroll()
+
+	hook.Add('droAchievements.userDataUpdated', self, function(pan)
+		pan:Update()
+		pan:AddHeaderTitles()
+		pan:AddHeaderRemains()
+		pan:AddItems()
+	end)
+
+end
+
+function PANEL:SetCategory(category)
+
+	self.category = category
+	self:AddHeaderRemains()
+	self:AddItems()
+
+end
+
+function PANEL:Update()
+
+	local totals = {}
+
+	for id, progress in pairs(droAchievements.userData) do
+		local info = droAchievements.stored[id]
+		if not info then continue end
+
+		local maxCompletedStage
+		if progress.completed then
+			maxCompletedStage = progress.stage
+		else
+			maxCompletedStage = progress.stage - 1
+		end
+
+		for s = 1, maxCompletedStage do
+			totals[s] = (totals[s] or 0) + 1
+		end
+	end
+
+	for i = 2, 5 do
+		local stage = i - 1
+		self.HeaderTitles[i] = {
+			icon = materials.medals[stage],
+			text = totals[stage] or 0
+		}
+	end
+
+end
+
+function PANEL:GetHeaderProgress()
+
+	local current = 0
+	local remains = 0
+
+	local category = self.category
+	if not category then
+		return current, remains
+	end
+
+	local items = droAchievements.categories[category]
+	if not items then
+		return current, remains
+	end
+
+	for id, stored in pairs(items) do
+		local data = droAchievements.userData[id] or {}
+		local completed = data.completed or false
+
+		local allStages = stored:GetStages()
+		local maxStage = #allStages
+		local curStage = data.stage or 1
+
+		if completed and curStage == maxStage then
+			current = current + 1
+		end
+
+		remains = remains + 1
+	end
+
+	return current, remains
+
+end
+
+function PANEL:AddHeader()
+
+	local header do
+		header = self:Add('EditablePanel')
+		self.header = header
+		header:SetSize(droShopUI.Scale(1499), droShopUI.Scale(56))
+		header:SetPos(droShopUI.Scale(389), droShopUI.Scale(120))
+
+		function header:Paint(w, h)
+			surface.GMOD_SetDrawColor(255, 255, 255, 40)
+			surface.DrawRect(0, h - 1, w, 1)
+		end
+	end
+
+	local inner do
+		inner = header:Add('EditablePanel')
+		header.inner = inner
+		inner:Dock(FILL)
+		inner:DockMargin(0, 0, 0, droShopUI.Scale(16))
+	end
+
+end
+
+function PANEL:AddHeaderRemains()
+
+	local header = self.header
+	if not IsValid(header) then return end
+
+	local inner = header.inner
+	if not IsValid(inner) then return end
+
+	if IsValid(inner.remains) then
+		inner.remains:Remove()
+		inner.remains = nil
+	end
+
+	local font = 'Montserrat Bold 24 Shop'
+	surface.SetFont(font)
+
+	local current, remains = self:GetHeaderProgress()
+	local template = current .. '/' .. remains
+	local width = surface.GetTextSize(template)
+
+	local pan = inner:Add('EditablePanel')
+	inner.remains = pan
+	pan:SetWide(width)
+	pan:Dock(RIGHT)
+	pan:DockMargin(0, 0, droShopUI.Scale(24), 0)
+
+	function pan:Paint(w, h)
+		local y = h * 0.5
+		local tw = draw.SimpleText('/' .. remains, font, w, y, colors.remains.left, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(current, font, w - tw, y, colors.remains.current, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+	end
+
+end
+
+function PANEL:AddHeaderClaims()
+
+	local header = self.header
+	if not IsValid(header) then return end
+
+	local inner = header.inner
+	if not IsValid(inner) then return end
+
+	local pan do
+		pan = inner:Add('EditablePanel')
+		pan:SetWide(droShopUI.Scale(155))
+		pan:Dock(RIGHT)
+	end
+
+	local claim do
+		claim = pan:Add('dro_hub.ui.achievements.TakeAllButton')
+		claim:SetFont('Montserrat Bold 16 Shop')
+		claim:SetText(octolib.upper(LT('achievements.ui.claimAll')))
+		claim:Dock(FILL)
+
+		function claim:Think()
+			local claimable = droAchievements.canClaimRewards()
+			self:SetEnabled(claimable)
+			inventory.ThinkPlayHoverSound(self)
+		end
+
+		function claim:DoClick()
+			droAchievements.claimAllRewards()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		end
+	end
+
+end
+
+function PANEL:AddHeaderTitles()
+
+	local header = self.header
+	if not IsValid(header) then return end
+
+	local inner = header.inner
+	if not IsValid(inner) then return end
+
+	inner.parts = inner.parts or {}
+	local parts = inner.parts
+
+	for pan in pairs(parts) do
+		pan:Remove()
+		parts[pan] = nil
+	end
+
+	local font = 'Montserrat Bold 24 Shop'
+	surface.SetFont(font)
+
+	local is = droShopUI.Scale(30)
+	local pd = droShopUI.Scale(8)
+
+	for _, part in ipairs(self.HeaderTitles) do
+		local width = 0
+		local icon = part.icon
+		local text = part.text
+
+		if icon then
+			icon = isfunction(icon) and icon() or icon
+			width = width + is + pd
+		end
+
+		if text then
+			text = isfunction(text) and text() or text
+			local tw = surface.GetTextSize(text)
+			width = width + tw
+		end
+
+		local pan = inner:Add('EditablePanel')
+		parts[pan] = true
+		pan:SetWide(width)
+		pan:Dock(LEFT)
+		pan:DockMargin(0, 0, pd * 4, 0)
+
+		function pan:Paint(w, h)
+			local x = 0
+			if icon then
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(icon)
+				surface.DrawTexturedRect(x, (h - is) * 0.5, is, is)
+				x = x + is + pd
+			end
+
+			if text then
+				draw.SimpleText(text, font, x, h * 0.5, colors.header.title, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			end
+		end
+	end
+
+end
+
+function PANEL:AddSheet()
+
+	local sheet = self:Add('EditablePanel')
+	self.sheet = sheet
+	sheet:SetSize(droShopUI.Scale(1499), droShopUI.Scale(854))
+	sheet:SetPos(droShopUI.Scale(389), droShopUI.Scale(192))
+
+end
+
+function PANEL:AddScroll()
+
+	local sheet = self.sheet
+	if not IsValid(sheet) then return end
+
+	local scroll do
+		scroll = sheet:Add('dro.systemUI.scrollPanelThin')
+		self.scroll = scroll
+		scroll:Dock(FILL)
+		scroll:SetIsSquare(true)
+		scroll:SetBarColor(dro.colors.yellow)
+		scroll:SetRailColor(dro.colors.FFFFFF04)
+		scroll:SetBarWide(droSystemUI.scaleH(4))
+	end
+
+	local scrollInnter do
+		scrollInnter = scroll:Add('EditablePanel')
+		self.scrollInnter = scrollInnter
+		scrollInnter:Dock(TOP)
+		scrollInnter:DockMargin(0, 0, droSystemUI.scaleH(20), 0)
+		scrollInnter.items = {}
+
+		function scrollInnter:PerformLayout(w, h)
+			self:SizeToChildren(false, true)
+		end
+	end
+
+end
+
+function PANEL:GetSortPriority(data, stored)
+
+	if data.completed and not data.claimed then
+		return 1
+	end
+
+	if data.completed and not next(stored.stages, data.stage) then
+		return 3
+	end
+
+	return 2
+
+end
+
+function PANEL:GetMinStageValue(stored)
+
+	local stages = stored:GetStages()
+	local min = math.huge
+
+	for i = 1, #stages do
+		min = math.min(min, stages[i])
+	end
+
+	return min
+
+end
+
+function PANEL:CompareSortByPriority(aData, bData, aStored, bStored)
+
+	local aPriority = self:GetSortPriority(aData, aStored)
+	local bPriority = self:GetSortPriority(bData, bStored)
+
+	if aPriority == bPriority then
+		return 'none'
+	end
+
+	return aPriority < bPriority
+
+end
+
+function PANEL:CompareSortByClaimedAt(aData, bData)
+
+	if not aData.claimed or not bData.claimed then
+		return 'none'
+	end
+
+	local aClaimedAt = aData.claimedAtUnix or 0
+	local bClaimedAt = bData.claimedAtUnix or 0
+
+	if aClaimedAt == bClaimedAt then
+		return 'none'
+	end
+
+	return aClaimedAt > bClaimedAt
+
+end
+
+function PANEL:CompareSortByProgress(aData, bData)
+
+	local aProgress = aData.progress or 0
+	local bProgress = bData.progress or 0
+
+	if aProgress == bProgress then
+		return 'none'
+	end
+
+	return aProgress > bProgress
+
+end
+
+function PANEL:CompareSortByStageCount(aStored, bStored)
+
+	local aCount = #aStored:GetStages()
+	local bCount = #bStored:GetStages()
+
+	if aCount == bCount then
+		return 'none'
+	end
+
+	return aCount < bCount
+
+end
+
+function PANEL:CompareSortByMinStage(aStored, bStored)
+
+	local aMin = self:GetMinStageValue(aStored)
+	local bMin = self:GetMinStageValue(bStored)
+
+	if aMin == bMin then
+		return 'none'
+	end
+
+	return aMin < bMin
+
+end
+
+function PANEL:CompareSortItems(a, b)
+
+	local aData = droAchievements.userData[a.id] or {}
+	local bData = droAchievements.userData[b.id] or {}
+
+	local aStored = a.stored
+	local bStored = b.stored
+
+	local results = {
+		self:CompareSortByPriority(aData, bData, aStored, bStored),
+		self:CompareSortByClaimedAt(aData, bData, aStored, bStored),
+		self:CompareSortByProgress(aData, bData, aStored, bStored),
+		self:CompareSortByStageCount(aStored, bStored, aStored, bStored),
+		self:CompareSortByMinStage(aStored, bStored, aStored, bStored)
+	}
+
+	for _, result in ipairs(results) do
+		if result ~= 'none' then
+			return result
+		end
+	end
+
+	return a.id < b.id
+
+end
+
+function PANEL:AddItems()
+
+	local scroll = self.scrollInnter
+	if not IsValid(scroll) then return end
+
+	local category = self.category
+	if not category then return end
+
+	local items = droAchievements.categories[category]
+	if not items then return end
+
+	local sorted = {}
+	for id, stored in pairs(items) do
+		sorted[#sorted + 1] = { id = id, stored = stored }
+	end
+
+	table.sort(sorted, function(a, b)
+		return self:CompareSortItems(a, b)
+	end)
+
+	for item in pairs(scroll.items) do
+		item:Remove()
+		scroll.items[item] = nil
+	end
+
+	for _, data in ipairs(sorted) do
+		local item = scroll:Add('dro_hub.ui.achievements.Item')
+		scroll.items[item] = true
+		item.id = data.id
+		item.stored = data.stored
+	end
+
+end
+
+vgui.Register('dro_hub.ui.achievements.Tab', PANEL, 'EditablePanel') 

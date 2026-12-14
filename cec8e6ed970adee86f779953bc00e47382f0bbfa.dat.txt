@@ -1,0 +1,666 @@
+local materials = {
+	right_bg = Material('dro/sprites/hub/results/right_bg.png', 'smooth'),
+	gradient = Material('vgui/gradient-l'),
+	rooms_bg = Material('dro/sprites/hub/auth/rooms_bg.jpg', 'smooth'),
+	dices = Material('dro/sprites/hub/icons/dices.png', 'smooth mips'),
+}
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetFOV(10)
+
+	end
+
+	function PANEL:UpdateCamera()
+
+		local ent = self:GetEntity()
+		if not IsValid(ent) then return end
+
+		ent:SetupBones()
+
+		local bone = ent:LookupBone('ValveBiped.Bip01_Head1')
+		if not bone then return end
+
+		local headBoneMat = ent:GetBoneMatrix(bone)
+		if not headBoneMat then return end
+
+		local headPos = headBoneMat:GetTranslation().z
+
+		local zoomSize = 300
+		local camHeight = 0.85
+
+		self:SetCamPos(Vector(zoomSize, 0, camHeight * headPos))
+		self:SetLookAt(Vector(0, 0, camHeight * headPos))
+
+	end
+
+	function PANEL:LayoutEntity(ent)
+
+		self:UpdateCamera()
+		self:RunAnimation()
+
+	end
+
+	function PANEL:PreDrawModel(ent)
+		render.SuppressEngineLighting(true)
+		for i = 0, 5 do
+			render.SetModelLighting(i, 0, 0, 0)
+		end
+		render.SetLocalModelLights({{},{},{},{}})
+
+		render.SetLocalModelLights({
+			{dir = Vector(-1, 0, -1):GetNormalized(), type = MATERIAL_LIGHT_DIRECTIONAL, color = Vector(1, 1, 1) * 1.8},
+		})
+	end
+
+	function PANEL:PostDrawModel(ent)
+		render.SuppressEngineLighting(false)
+	end
+
+	vgui.Register('dro_hub.ui.char_select.CharSelect.Model', PANEL, 'DModelPanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	droShopUI.createFonts()
+
+	local sw, sh = ScrW(), ScrH()
+
+
+
+	self:SetSize(sw, sh)
+	self:Center()
+	self:MakePopup()
+
+	local charSelect = self
+
+	local centerCont = self:Add('dro_hub.ui.char_select.CharSelect.Model')
+	self.centerCont = centerCont
+	function centerCont:PerformLayout(w, h)
+		local dw = sh
+		self:SetPos((sw - dw) / 2, 0)
+		self:SetSize(dw, sh)
+	end
+	centerCont:SetModel(LocalPlayer():GetModel())
+	centerCont:UpdateCamera()
+	centerCont:DrawModel()
+	centerCont:SetMouseInputEnabled(false)
+
+
+
+	local leftCont = self:Add('EditablePanel')
+	self.leftCont = leftCont
+    leftCont:Dock(LEFT)
+    leftCont:DockMargin(droSystemUI.scaleH(32), droSystemUI.scaleH(56), droSystemUI.scaleH(32), droSystemUI.scaleH(56))
+    leftCont:DockPadding(droSystemUI.scaleH(32), droSystemUI.scaleH(24), droSystemUI.scaleH(32), droSystemUI.scaleH(32))
+	leftCont:SetWide(droSystemUI.scaleH(608))
+    function leftCont:Paint(w, h)
+        surface.SetDrawColor(0, 0, 0, 200)
+        surface.DrawRect(0, 0, w, h)
+    end
+
+	local titleLabel = leftCont:Add('DMarkup')
+	self.titleLabel = titleLabel
+	titleLabel:Dock(TOP)
+	titleLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(4))
+	titleLabel:SetTall(droSystemUI.scaleH(40))
+	function titleLabel:SetMarkupText(text)
+		self:SetText(('<font=Montserrat Bold 28>%s</font>'):format(text))
+	end
+	titleLabel:SetMarkupText('')
+
+	local subTitleLabel = leftCont:Add('DLabel')
+	self.subTitleLabel = subTitleLabel
+	subTitleLabel:Dock(TOP)
+	subTitleLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+	subTitleLabel:SetTall(droSystemUI.scaleH(32))
+	subTitleLabel:SetText('')
+	subTitleLabel:SetTextColor(dro.colors.yellow)
+	subTitleLabel:SetFont('Montserrat Bold 20')
+
+    local separator = leftCont:Add('dro.newUI.separator')
+    separator:Dock(TOP)
+    separator:SetColor(dro.colors.gray)
+
+	local perksContainer = leftCont:Add('EditablePanel')
+	self.perksContainer = perksContainer
+	perksContainer:Dock(TOP)
+	perksContainer:DockMargin(0, droSystemUI.scaleH(24), 0, droSystemUI.scaleH(40))
+	perksContainer:SetTall(droSystemUI.scaleH(162))
+
+    local separator = leftCont:Add('dro.newUI.separator')
+    separator:Dock(TOP)
+    separator:DockMargin(0, -1, 0, 0)
+    separator:SetColor(dro.colors.gray)
+
+    local skinsGrid = leftCont:Add('DGrid')
+    self.skinsGrid = skinsGrid
+    skinsGrid:Dock(TOP)
+    skinsGrid:DockMargin(0, droSystemUI.scaleH(32), 0, 0)
+    skinsGrid:SetColWide(droSystemUI.scaleH(170 + 16))
+    skinsGrid:SetRowHeight(droSystemUI.scaleH(224 + 16))
+	skinsGrid:SetCols(3)
+
+	local randomIcon = leftCont:Add('EditablePanel')
+	self.randomIcon = randomIcon
+	randomIcon:Dock(FILL)
+	function randomIcon:Paint(w, h)
+		surface.SetDrawColor(dro.colors.gray)
+		self:DrawOutlinedRect()
+		local pad = droSystemUI.scaleH(126)
+		droSystemUI.DrawTexturedRectFit(materials.dices, pad, pad, w - pad * 2, h - pad * 2, 'in')
+	end
+
+    local allSkinsButton = leftCont:Add('dro.inv.button')
+	self.allSkinsButton = allSkinsButton
+    allSkinsButton:Dock(BOTTOM)
+    allSkinsButton:DockMargin(0, droSystemUI.scaleH(40), 0, 0)
+    allSkinsButton:SetTall(droSystemUI.scaleH(64))
+	allSkinsButton:SetText(LT('droHub.charSelect.allSkins'))
+	allSkinsButton:SetFont('Montserrat Bold 16')
+	allSkinsButton:SetVisible(true)
+	function allSkinsButton.DoClick()
+		local charId = self.charId
+
+		droHub.Open(false, 'characters', function(page)
+			droCharSelectUI.close(true)
+			page:OpenSkins(charId)
+			local dummy = droHub.ui:Add('EditablePanel')
+			dummy:SetVisible(false)
+			function dummy:OnRemove()
+				droCharSelectUI.open(true)
+			end
+		end)
+	end
+
+	local pricePanel = leftCont:Add('dro_hub.ui.shop.tab.Images.Items.Price')
+	self.pricePanel = pricePanel
+	pricePanel:Dock(BOTTOM)
+	pricePanel:DockMargin(0, droShopUI.Scale(24), 0, 0)
+	pricePanel:SetVisible(false)
+	function pricePanel.overButton.DoClick()
+		local data = charSelect.productItem
+		if not data then return end
+		droShopUI.OpenItemPurchaseModal(data)
+	end
+
+	local priceTitle = leftCont:Add('DLabel')
+	self.priceTitle = priceTitle
+	priceTitle:Dock(BOTTOM)
+	priceTitle:SetText(octolib.upper(LT('droHub.shop.bundlePrice')))
+	priceTitle:SetFont('Montserrat Bold 20 Shop')
+	priceTitle:DockMargin(0, droShopUI.Scale(20), 0, 0)
+	priceTitle:SetVisible(false)
+
+	local priceSeparator = leftCont:Add('dro.newUI.separator')
+	self.priceSeparator = priceSeparator
+	priceSeparator:Dock(BOTTOM)
+	priceSeparator:SetColor(Color(255, 255, 255, 22))
+	priceSeparator:SetVisible(false)
+
+	local applyButton = leftCont:Add('dro.inv.button')
+	self.applyButton = applyButton
+	applyButton:Dock(BOTTOM)
+	applyButton:SetTall(droSystemUI.scaleH(56))
+	applyButton:SetText(octolib.upper(LT('droHub.charSelect.apply')))
+	applyButton:SetFont('Montserrat Bold 20')
+	applyButton:SetSelected(true)
+	applyButton:SetVisible(false)
+	function applyButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		charSelect:DoApplyClick(charSelect.productItem)
+	end
+	function applyButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local limitedButton = leftCont:Add('dro.inv.button')
+	self.limitedButton = limitedButton
+	limitedButton:Dock(BOTTOM)
+	limitedButton:SetTall(droSystemUI.scaleH(56))
+	limitedButton:SetText(octolib.upper(LT('droHub.shop.limitedOffer')))
+	limitedButton:SetFont('Montserrat Bold 20')
+	limitedButton:SetSelected(true)
+	limitedButton:SetVisible(false)
+	limitedButton.mainColor = Color(255, 255, 255, 5)
+	limitedButton.mainDarkColor = Color(255, 255, 255, 5)
+	limitedButton.secondColor = Color(255, 255, 255)
+	limitedButton.outlineColor = Color(255, 255, 255, 50)
+	function limitedButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+	function limitedButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+
+
+	local rightCont = self:Add('EditablePanel')
+	self.rightCont = rightCont
+	function rightCont:Paint(w, h)
+		surface.SetMaterial(materials.right_bg)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.DrawTexturedRect(0, 0, w, h)
+	end
+	function rightCont:PerformLayout(w, h)
+		local dw = sh * 700 / 1080
+		self:SetPos(sw - dw, 0)
+		self:SetSize(dw, sh)
+	end
+
+	local rightInner = self:Add('EditablePanel')
+	self.rightInner = rightInner
+	rightInner:Dock(RIGHT)
+	rightInner:SetWide(droSystemUI.scaleH(546))
+	rightInner:DockMargin(droSystemUI.scaleH(90), droSystemUI.scaleH(56), droSystemUI.scaleH(64), droSystemUI.scaleH(56))
+
+    local itemsScrollPanel = rightInner:Add('dro.systemUI.scrollPanelThin')
+	self.itemsScrollPanel = itemsScrollPanel
+	itemsScrollPanel:Dock(FILL)
+	itemsScrollPanel:SetIsSquare(true)
+	itemsScrollPanel:SetBarColor(dro.colors.yellow)
+	itemsScrollPanel:SetRailColor(Color(0, 0, 0, 0))
+	itemsScrollPanel:SetBarWide(droSystemUI.scaleH(4))
+
+	local scrollInner = itemsScrollPanel:Add('EditablePanel')
+	self.scrollInner = scrollInner
+	scrollInner:Dock(TOP)
+	function scrollInner:PerformLayout(w, h)
+		self:SizeToChildren(false, true)
+	end
+
+	local selectCharButton = rightInner:Add('dro.newUI.tileCheckButton')
+	self.selectCharButton = selectCharButton
+	selectCharButton:Dock(BOTTOM)
+	selectCharButton:DockMargin(0, droSystemUI.scaleH(40), 0, 0)
+	selectCharButton:SetOutlineSize(math.max(droSystemUI.scaleH(2), 2))
+	selectCharButton:SetOutlineMode('out')
+	selectCharButton:SetTall(droSystemUI.scaleH(56))
+	selectCharButton:SetText(LT('droHub.charSelect.selectCharacter'))
+	selectCharButton:SetBackgroundMaterial('pattern_red')
+	selectCharButton:SetTileScale(0.5)
+	selectCharButton:SetFont('Montserrat Bold 20')
+	function selectCharButton.DoClick()
+		if not self.charId then
+			return
+		end
+		droCharSelectUI.SelectChar(self.charId, self.skinId)
+		droCharSelectUI.close()
+	end
+
+	hook.Add('gvars.varSynced', self, function(_, key)
+		if key ~= 'st.serverType' or not self.productItem then return end
+		self:UpdateSkinButtons(self.productItem)
+	end)
+
+	hook.Add('droCharactersUI.ToggleFavorite', self, function()
+    	self:SetCharItemsPartial(droCharactersUI.getFavouriteCharacters(true), 1)
+	end)
+
+	hook.Add('DRO.Shop.OnLocalDataUpdated', self, function()
+		if not self.charId or self.charId == 'random' then return end
+		self:RefreshSkins(self.charId)
+		local skinData = droCharactersUI.getSkinProductItem(self.charId, self.skinId)
+		self:SetProductItem(skinData)
+	end)
+
+	hook.Add('DRO.Shop.OnBundlePurchasesUpdated', self, function()
+		if not self.charId or self.charId == 'random' then return end
+		self:RefreshSkins(self.charId)
+		local skinData = droCharactersUI.getSkinProductItem(self.charId, self.skinId)
+		self:SetProductItem(skinData)
+	end)
+
+	self.charItems = {}
+	self.skinItems = {}
+
+	local timerName
+	timerName = timer.CreateRandom(0.5, 0, function()
+		if not IsValid(self) then
+			timer.Remove(timerName)
+			return
+		end
+
+		self.selectCharButton:SetEnabled(droCharSelectUI.CanSelect(self.charId)
+			and (not self.productItem or self.productItem.hasSkin ~= false))
+
+		self:UpdateAvailability()
+	end)
+end
+
+function PANEL:UpdateAvailability()
+	for _, item in ipairs(self.charItems) do
+		if IsValid(item) then
+			item.data.desaturated = not droCharSelectUI.CanSelect(item.data.id)
+		end
+	end
+end
+
+function PANEL:SetPrice(priceSale, priceNoSale, expiresAt, isIrlMoney, balanceType, irlMoneyCurrency)
+
+	if not priceSale then
+		self.pricePanel:SetVisible(false)
+		self.priceTitle:SetVisible(false)
+		self.priceSeparator:SetVisible(false)
+		return
+	end
+
+	self.pricePanel:SetVisible(true)
+	self.priceTitle:SetVisible(true)
+	self.priceSeparator:SetVisible(true)
+
+	if priceNoSale then
+		local saleText = droShopUI.FormatSale(priceNoSale, priceSale)
+		saleText = saleText:sub(2)
+		self.pricePanel.leftLabel:SetText(LT('droHub.shop.discountFormat', { percent = saleText }))
+		self.pricePanel.leftLabel:SizeToContentsX()
+		self.pricePanel.pricePanel.label2:SetText(tostring(priceNoSale))
+		self.pricePanel.pricePanel.label2:SizeToContentsX()
+		self.pricePanel.pricePanel.label2:SetVisible(true)
+		self.pricePanel:HideSale(false)
+	else
+		self.pricePanel.pricePanel.label2:SetVisible(false)
+		self.pricePanel:HideSale(true)
+	end
+
+	if expiresAt then
+		self.pricePanel.rightLabel:SetText(droShopUI.FormatTime(expiresAt - ServerUnixTime()))
+		self.pricePanel.rightLabel:SizeToContentsX()
+	end
+
+	self.pricePanel.rightLabel:SetVisible(not not expiresAt)
+
+	if isIrlMoney then
+		self.pricePanel.pricePanel.label1:SetText(droShopUI.FormatIrlPrice(priceSale, irlMoneyCurrency))
+	else
+		self.pricePanel.pricePanel.label1:SetText(droShopUI.FormatPrice('%s', priceSale))
+	end
+
+	self.pricePanel.pricePanel.label1:SizeToContentsX()
+
+	self.pricePanel.pricePanel.icon:SetVisible(not isIrlMoney)
+	local balanceTypeMat = droShopUI.balanceTypeMaterials[balanceType or 'Monocoin']
+	if balanceTypeMat then
+		self.pricePanel.pricePanel.icon:SetMaterial(balanceTypeMat)
+	end
+
+	self.pricePanel:InvalidateChildren(true)
+	self.pricePanel:InvalidateLayout(true)
+
+end
+
+
+function PANEL:UpdateSkinButtons(productItem)
+
+	droShopUI.SyncPurchaseBalanceHeader(productItem)
+
+	if not productItem or not productItem.skinId then
+		self.pricePanel:SetVisible(false)
+		self.priceTitle:SetVisible(false)
+		self.priceSeparator:SetVisible(false)
+		self.applyButton:SetVisible(false)
+		self.limitedButton:SetVisible(false)
+		return
+	end
+
+	self:SetPrice(productItem.price_sale, productItem.price_no_sale, productItem.expires_at, productItem.isIrlMoney, productItem.balance_type, productItem.irlMoneyCurrency)
+
+	local showApply = productItem.applyType and productItem.applyType ~= 'skin'
+	if showApply and productItem.applyType == 'monogames' and not droServices.AllowsClientApi() then
+		showApply = false
+	end
+	self.applyButton:SetVisible(showApply)
+	if showApply and productItem.applyText then
+		self.applyButton:SetText(octolib.upper(productItem.applyText))
+	end
+	self.limitedButton:SetVisible(productItem.limitedOffer)
+
+	local hasSkin = productItem.hasSkin ~= false
+	self.selectCharButton:SetEnabled(droCharSelectUI.CanSelect(self.charId) and hasSkin)
+
+end
+
+
+function PANEL:DoApplyClick(productItem)
+	if productItem.applyType == 'skin' then
+		droCharactersUI.SetSkin(productItem.charId, productItem.skinId)
+		self.skinId = productItem.skinId
+		self:RefreshSkins(productItem.charId)
+		self:SetProductItem(droCharactersUI.getSkinProductItem(productItem.charId, productItem.skinId))
+	elseif productItem.applyType == 'monogames' then
+		if droCasebox.isGamesLocked() then
+			droHub.ThrowErrorModal(LT('droHub.monogames.talentSearchUnavailable'))
+			return
+		end
+
+		droCharSelectUI.close(true)
+		droHub.Open(false, 'caseboxgames')
+	end
+end
+
+
+function PANEL:RefreshSkins(charId)
+	local skinsGrid = self.skinsGrid
+	skinsGrid:Clear()
+
+	self.skinItems = {}
+	local skinId = self.skinId
+	local skins = droCharactersUI.getSkins(charId)
+	for _, data in ipairs(skins) do
+		local item = vgui.Create('dro_hub.ui.shop.tab.Images.Items.Item')
+		table.insert(self.skinItems, item)
+		skinsGrid:AddItem(item)
+		data.name = data.subname
+		item:SetData(data, {})
+		item:SetSizeType('large_tall')
+		item.selected = data.skinId == skinId
+		item.checked = item.selected
+		if item.selected then
+			self:UpdateModel(data.charId, data.skinId)
+		end
+	end
+end
+
+
+function PANEL:SetCharItemsPartial(productItems, gridIndex)
+	local grid = self.grids[gridIndex]
+	grid:Clear()
+
+	for j, data in ipairs(productItems) do
+		local item = vgui.Create('dro_hub.ui.shop.tab.Images.Items.Item')
+		table.insert(self.charItems, item)
+		grid:AddItem(item)
+		item:SetData(data, {})
+		item:SetSizeType('small_tall')
+	end
+
+	self:UpdateGridTitles()
+end
+
+function PANEL:UpdateModel(charId, skinId)
+	local charData = drp.systems.character.Get(charId)
+	local skinData = charData.skins and charData.skins[skinId]
+
+	self.titleLabel:SetMarkupText(octolib.upper(drp.systems.character.GetRPName(charId, skinId)))
+	self.subTitleLabel:SetText(octolib.upper(drp.systems.character.GetTalentName(charId, skinId)))
+
+	self.centerCont:SetModel(skinData and skinData.model or charData.model)
+	self.centerCont:LayoutEntity()
+end
+
+function PANEL:SetProductItem(productItem)
+    if productItem.applyType == 'droCharactersUI.char' then
+		self.allSkinsButton:SetEnabled(true)
+		self.randomIcon:SetVisible(false)
+
+		self.charId = productItem.id
+		local skinId = droCharactersUI.GetSkin(self.charId)
+		self.titleLabel:SetMarkupText(octolib.upper(drp.systems.character.GetRPName(self.charId, skinId)))
+		self.subTitleLabel:SetText(octolib.upper(drp.systems.character.GetTalentName(self.charId, skinId)))
+
+		for _, item in ipairs(self.charItems) do
+			if IsValid(item) then
+				item.selected = item.data.id == productItem.id
+				item.checked = item.selected
+			end
+		end
+
+        self.perksContainer:SetVisible(true)
+        self.perksContainer:Clear()
+        if productItem.perks then
+            for _, perk in ipairs(productItem.perks) do
+                local item = self.perksContainer:Add('dro_hub.ui.shop.tab.Images.PerkButton')
+                item:Dock(LEFT)
+                item:DockMargin(i == 1 and droShopUI.Scale(12) or 0, 0, droShopUI.Scale(18), 0)
+                item:SetData(perk)
+            end
+        end
+
+        local skinsGrid = self.skinsGrid
+        skinsGrid:Clear()
+
+        local charId = productItem.id
+		local skinId = droCharactersUI.GetSkin(charId)
+		self.skinId = skinId
+
+		self:RefreshSkins(charId)
+		local skinItem = droCharactersUI.getSkinProductItem(charId, skinId)
+		self.productItem = skinItem
+		self:UpdateSkinButtons(skinItem)
+	elseif productItem.applyType == 'droCharactersUI.randomChar' then
+		self.charId = productItem.id
+
+		self.allSkinsButton:SetEnabled(false)
+        self.perksContainer:SetVisible(false)
+        self.randomIcon:SetVisible(true)
+		self:UpdateSkinButtons(nil)
+
+		self.titleLabel:SetMarkupText(octolib.upper(productItem.name))
+		self.subTitleLabel:SetText(octolib.upper(productItem.subname))
+
+		for _, item in ipairs(self.charItems) do
+			if IsValid(item) then
+				item.selected = item.data.id == productItem.id
+				item.checked = item.selected
+			end
+		end
+
+        local skinsGrid = self.skinsGrid
+        skinsGrid:Clear()
+		self.productItem = nil
+		self:UpdateSkinButtons(nil)
+		self.selectCharButton:SetEnabled(droCharSelectUI.CanSelect(self.charId))
+    elseif productItem.skinId then
+		self.productItem = productItem
+		self.skinId = productItem.skinId
+
+		for _, item in ipairs(self.skinItems) do
+			if IsValid(item) then
+				item.selected = item.data.skinId == productItem.skinId
+            	item.checked = item.selected
+				if item.selected then
+					self:UpdateModel(item.data.charId, item.data.skinId)
+				end
+			end
+		end
+
+		self:UpdateSkinButtons(productItem)
+    end
+end
+
+function PANEL:UpdateGridTitles()
+	local children = self.scrollInner:GetChildren()
+	for i = 1, #children do
+		local c = children[i]
+		local _c = children[i - 1]
+		if c.isGrid and _c and _c.isTitle then
+			_c:SetVisible(#c:GetItems() > 0)
+		end
+	end
+end
+
+
+function PANEL:SetCharItems(charItems)
+	self.charItems = charItems
+
+	local scrollInner = self.scrollInner
+	scrollInner:Clear()
+
+	local grids = {}
+	self.grids = grids
+
+	local items = {}
+	self.charItems = items
+
+	local firstData
+
+	for _, t in ipairs(charItems) do
+		if type(t) == 'string' then
+			local title = scrollInner:Add('dro_hub.ui.shop.tab.Images.ItemsListTitle')
+			title.isTitle = true
+			title:Dock(TOP)
+			title:DockMargin(0, 0, droShopUI.Scale(8), droShopUI.Scale(16))
+			title:SetText(octolib.upper(t))
+		elseif type(t) == 'table' then
+			local grid = scrollInner:Add('DGrid')
+			table.insert(grids, grid)
+			grid.isGrid = true
+			grid:Dock(TOP)
+			grid:DockMargin(0, 0, 0, droShopUI.Scale(16))
+            grid:SetCols(4)
+			grid:SetColWide(droShopUI.Scale(120 + 16))
+			grid:SetRowHeight(droShopUI.Scale(180 + 16))
+
+			for j, data in ipairs(t) do
+				firstData = firstData or data
+				local item = vgui.Create('dro_hub.ui.shop.tab.Images.Items.Item')
+				table.insert(items, item)
+				grid:AddItem(item)
+				item:SetData(data, {})
+				item:SetSizeType('small_tall')
+			end
+		end
+	end
+
+	self:UpdateGridTitles()
+
+	self:UpdateAvailability()
+
+	local charId = LocalPlayer():Character()
+
+	if charId ~= 'spectator' then
+		self:SetProductItem({
+			applyType = 'droCharactersUI.char',
+			id = charId,
+		})
+	elseif firstData then
+		self:SetProductItem(firstData)
+	end
+end
+
+function PANEL:Think()
+
+end
+
+function PANEL:PaintBg(w, h)
+	surface.SetDrawColor(color_white)
+	droSystemUI.DrawTexturedRectFit(materials.rooms_bg, 0, 0, w, h, 'out')
+end
+
+function PANEL:Paint(w, h)
+	self:PaintBg(w, h)
+end
+
+function PANEL:OnRemove()
+	droShopUI.RestorePurchaseBalanceHeader()
+end
+
+vgui.Register('dro_hub.ui.char_select.CharSelect', PANEL, 'EditablePanel')
+ 

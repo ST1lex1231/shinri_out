@@ -1,0 +1,363 @@
+
+local materials = {
+    recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png'),
+    load_worm = Material('dro/sprites/inventory/load_worm.png'),
+    gradient = Material('vgui/gradient-r'),
+    f_small = Material('dro/sprites/keys/f_small.png'),
+}
+
+local colors = {
+    yellow = Color(255, 208, 117),
+    outline = Color(58, 58, 58),
+}
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:DockPadding(droSystemUI.scaleH(10), droSystemUI.scaleH(4), droSystemUI.scaleH(14), droSystemUI.scaleH(4))
+
+        local icon = self:Add('dro.newUI.inputButton')
+        self.icon = icon
+        icon:Dock(LEFT)
+        icon:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+        icon:SetSizeType(20)
+        icon:SetInput(input.LookupBinding('+attack2') or 'mouse2')
+
+        local label = self:Add('DLabel')
+        self.label = label
+        label:Dock(LEFT)
+        label:SetText(LT('investigation.panel.saveEvidence'))
+        label:SetFont('Montserrat SemiBold 14')
+        label:SizeToContentsX()
+
+        self:InvalidateLayout(true)
+        self:SizeToChildren(true, false)
+    end
+
+    function PANEL:Paint(w, h)
+        surface.SetMaterial(materials.gradient)
+        surface.GMOD_SetDrawColor(255, 255, 255, 3)
+
+        local gradSize = droSystemUI.scaleH(6)
+        surface.DrawTexturedRectUV(0, 0, gradSize, h, 0, 0, 1, 1)
+        surface.DrawTexturedRectUV(w - gradSize, 0, gradSize, h, 1, 0, 0, 1)
+
+        surface.DrawRect(gradSize, 0, w - gradSize * 2, h)
+    end
+
+    vgui.Register('investigation.evidPanel.button', PANEL, 'EditablePanel')
+end
+
+local PANEL = {}
+
+
+
+local function smart_truncate_utf8(text, max_chars)
+    local buffer = {}
+    local current_chars = 0
+    local ptr = 1
+    local text_bytes = #text
+
+    while ptr <= text_bytes do
+
+        local start_pos = string.find(text, "<", ptr)
+
+
+        if not start_pos then
+            local remaining = string.sub(text, ptr)
+            local remaining_len = utf8.len(remaining) or 0
+
+            if current_chars + remaining_len <= max_chars then
+                table.insert(buffer, remaining)
+            else
+
+                local available = max_chars - current_chars
+                if available > 0 then
+
+                    local byte_offset = utf8.offset(remaining, available)
+                    if byte_offset then
+                        table.insert(buffer, string.sub(remaining, 1, byte_offset - 1))
+                    end
+                end
+            end
+            break
+        end
+
+
+        if start_pos > ptr then
+            local plain_text = string.sub(text, ptr, start_pos - 1)
+            local plain_len = utf8.len(plain_text) or 0
+
+            if current_chars + plain_len <= max_chars then
+                table.insert(buffer, plain_text)
+                current_chars = current_chars + plain_len
+            else
+
+                local available = max_chars - current_chars
+                if available > 0 then
+                    local byte_offset = utf8.offset(plain_text, available)
+                    if byte_offset then
+                        table.insert(buffer, string.sub(plain_text, 1, byte_offset - 1))
+                    end
+                end
+                break
+            end
+        end
+
+
+
+        local s_block, e_block = string.find(text, "^<(%w+)[^>]*>.-</%1>", start_pos)
+        local segment = ""
+        local new_ptr = 0
+
+        if s_block then
+
+            segment = string.sub(text, s_block, e_block)
+            new_ptr = e_block + 1
+        else
+
+            local s_tag, e_tag = string.find(text, "^<[^>]+>", start_pos)
+            if s_tag then
+                segment = string.sub(text, s_tag, e_tag)
+                new_ptr = e_tag + 1
+            else
+
+                segment = "<"
+                new_ptr = start_pos + 1
+            end
+        end
+
+
+        local segment_chars = utf8.len(segment) or 0
+
+        if current_chars + segment_chars <= max_chars then
+            table.insert(buffer, segment)
+            current_chars = current_chars + segment_chars
+            ptr = new_ptr
+        else
+
+            break
+        end
+    end
+
+    return table.concat(buffer)
+end
+
+do
+    local s = 'Привет <tag>Мир</tag> Пока'
+
+    assert(smart_truncate_utf8(s, 50) == 'Привет <tag>Мир</tag> Пока')
+    for i = 7, 20 do
+        assert(smart_truncate_utf8(s, 7) == 'Привет ')
+    end
+    assert(smart_truncate_utf8(s, 21) == 'Привет <tag>Мир</tag>')
+    assert(smart_truncate_utf8(s, 22) == 'Привет <tag>Мир</tag> ')
+    assert(smart_truncate_utf8(s, 3) == 'При')
+end
+
+function PANEL:Init()
+    self.loadProgress = 0
+
+    self:SetWide(droSystemUI.scaleH(480))
+    self:SetTall(droSystemUI.scaleH(159))
+
+    self:SetPos(ScrW() * 0.6, ScrH() / 2 - self:GetTall() / 2)
+
+    self:DockPadding(droSystemUI.scaleH(24), droSystemUI.scaleH(24), droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+
+    local itemBoxGroup = self:Add('EditablePanel')
+    self.itemBoxGroup = itemBoxGroup
+    itemBoxGroup:SetWide(droSystemUI.scaleH(111))
+    itemBoxGroup:Dock(LEFT)
+    itemBoxGroup:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+
+    local itemBox = itemBoxGroup:Add('dro.inv.gridScroll.invBox')
+    self.itemBox = itemBox
+    itemBox:SetTall(droSystemUI.scaleH(111))
+    itemBox:Dock(TOP)
+    itemBox:SetOutlineColor(colors.outline)
+    itemBox.iconPadding = 1 / 16
+    function itemBox:PaintOver(w, h)
+        if not self.evidIcon then
+            return
+        end
+        surface.SetMaterial(self.evidIcon)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+
+        local pad = math.floor(w * self.iconPadding) + 1
+
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+        surface.DrawTexturedRect(pad, pad, w - pad * 2, h - pad * 2)
+        render.PopFilterMin()
+        render.PopFilterMag()
+    end
+
+    local rightGroup = self:Add('EditablePanel')
+    self.rightGroup = rightGroup
+    rightGroup:Dock(FILL)
+
+    local investigationGroup = rightGroup:Add('EditablePanel')
+    self.investigationGroup = investigationGroup
+    investigationGroup:SetSize(droSystemUI.scaleH(182), droSystemUI.scaleH(48))
+    function investigationGroup:PerformLayout(w, h)
+        self:Center()
+    end
+
+    local investigationLabel = investigationGroup:Add('DLabel')
+    self.investigationLabel = investigationLabel
+    investigationLabel:Dock(FILL)
+    investigationLabel:SetText(LT('investigation.panel.studying'))
+    investigationLabel:SetFont('Montserrat Bold 22')
+
+    local loadWorm = investigationGroup:Add('dro.newUI.loadWorm')
+    self.loadWorm = loadWorm
+    loadWorm:Dock(RIGHT)
+    loadWorm:SetWide(droSystemUI.scaleH(48))
+    loadWorm:SetColor(colors.yellow)
+
+    local evidNameMarkup = rightGroup:Add('DMarkup')
+    self.evidNameMarkup = evidNameMarkup
+    evidNameMarkup:Dock(TOP)
+    evidNameMarkup:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    evidNameMarkup:SetWide(droSystemUI.scaleH(305))
+    function evidNameMarkup:SetMarkupText(text)
+        self:SetText(('<font=%s>%s</font>'):format('Montserrat Bold 22', text))
+    end
+    evidNameMarkup:SetMarkupText('Пистолет')
+
+    local evidDescMarkup = rightGroup:Add('DMarkup')
+    self.evidDescMarkup = evidDescMarkup
+    evidDescMarkup:Dock(TOP)
+    evidDescMarkup:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+    evidDescMarkup:SetWide(droSystemUI.scaleH(305))
+    function evidDescMarkup:SetMarkupText(text)
+        text = text:gsub('%*%*(.-)%*%*', '<color=255, 208, 117>%1</color>')
+        if utf8.len(text) > 500 then
+            text = smart_truncate_utf8(text, 490) .. '<color=255, 208, 117>' .. LT('investigation.panel.truncatedSuffix') .. '</color>'
+        end
+
+        self:SetText(('<font=%s><color=255,255,255,127>%s</color></font>'):format(
+            'Montserrat Medium 14',
+            text
+        ))
+    end
+    evidDescMarkup:SetMarkupText('Убит')
+
+    local buttonsGroup = rightGroup:Add('EditablePanel')
+    self.buttonsGroup = buttonsGroup
+    buttonsGroup:Dock(TOP)
+    buttonsGroup:SetTall(droSystemUI.scaleH(28))
+
+    local button1 = buttonsGroup:Add('investigation.evidPanel.button')
+    self.button1 = button1
+    button1:Dock(LEFT)
+
+    self.evidNameMarkup:SetVisible(false)
+    self.evidDescMarkup:SetVisible(false)
+    self.buttonsGroup:SetVisible(false)
+
+    rightGroup:InvalidateLayout(true)
+    rightGroup:SizeToChildren(false, true)
+
+    self:SetTall(math.max(droSystemUI.scaleH(159), droSystemUI.scaleH(24) * 2 + rightGroup:GetTall()))
+end
+
+function PANEL:GetEntity()
+    return self.entity
+end
+
+function PANEL:SetEntity(entity)
+    self.entity = entity
+
+    local evidData = investigation.GetEvidById(investigation.GetEvidId(entity))
+    if not evidData then
+        return
+    end
+
+    self.evidData = evidData
+
+    if evidData.hasDisguise then
+        self.itemBox.evidIcon = octolib.GetUIIconMaterial('dro/icons/semi_real/equip_spy.vtf', 'smooth')
+    elseif evidData.victim then
+        self.itemBox.iconPadding = 0
+        self.itemBox.evidIcon = drp.systems.character.MaterialsEx(evidData.victim, evidData.victimSkin, 'HUD_Sprite')
+    else
+        self.itemBox.evidIcon = octolib.GetUIIconMaterial(evidData.icon)
+    end
+end
+
+function PANEL:Think()
+    if IsValid(self.entity) then
+        local evidData = investigation.GetEvidById(investigation.GetEvidId(self.entity))
+        if evidData then
+            self.evidData = evidData
+        end
+    end
+
+
+    if self.evidData.saved and self.buttonsGroup:IsVisible() then
+        self.buttonsGroup:SetVisible(false)
+
+        self.rightGroup:InvalidateLayout(true)
+        self.rightGroup:SizeToChildren(false, true)
+
+        self:SetTall(math.max(droSystemUI.scaleH(159), droSystemUI.scaleH(24) * 2 + self.rightGroup:GetTall()))
+    end
+
+    if self.loadProgress == 1 and not self.explored then
+        self.explored = true
+
+        self.evidNameMarkup:SetWide(droSystemUI.scaleH(305))
+        self.evidNameMarkup:SetMarkupText(self.evidData.name)
+
+        self.evidDescMarkup:SetWide(droSystemUI.scaleH(305))
+        self.evidDescMarkup:SetMarkupText(self.evidData.disc)
+
+        self.investigationGroup:SetVisible(false)
+        self.evidNameMarkup:SetVisible(true)
+        self.evidDescMarkup:SetVisible(true)
+        self.buttonsGroup:SetVisible(not self.evidData.saved)
+
+        self.rightGroup:InvalidateLayout(true)
+        self.rightGroup:SizeToChildren(false, true)
+
+        self:SetTall(math.max(droSystemUI.scaleH(159), droSystemUI.scaleH(24) * 2 + self.rightGroup:GetTall()))
+    end
+end
+
+function PANEL:SetProgress(progress)
+    self.loadProgress = progress
+end
+
+function PANEL:FadeIn()
+    self:SetAlpha(0)
+    self:AlphaTo(255, 0.2, 0)
+end
+
+function PANEL:FadeOut()
+    self:AlphaTo(0, 0.2, 0, function()
+        if IsValid(self) then
+            self:Remove()
+        end
+    end)
+end
+
+function PANEL:Paint(w, h)
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    surface.SetMaterial(materials.recipe_bg_gradient)
+    surface.DrawTexturedRect(0, 0, w, h)
+
+    if self.loadProgress < 1 then
+        local r, g, b = colors.yellow:Unpack(colors.yellow)
+        surface.GMOD_SetDrawColor(r, g, b, 9)
+        surface.DrawRect(0, 0, w * self.loadProgress, h)
+    end
+
+    surface.SetDrawColor(colors.yellow)
+    surface.DrawOutlinedRect(0, 0, w, h, 1)
+end
+
+vgui.Register('investigation.evidPanel', PANEL, 'EditablePanel')
+ 

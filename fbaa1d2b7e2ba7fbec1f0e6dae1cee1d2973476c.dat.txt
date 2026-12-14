@@ -1,0 +1,662 @@
+local EMOTION_NAMES_PREFIX = 'octolib.flex.names'
+
+local function emotionNameKeys()
+	return droLocale:GetKeys(droLocale.TypeText, EMOTION_NAMES_PREFIX)
+end
+
+local function isEmotionNameKey(nameKey)
+	return droLocale:IsValidKey(droLocale.TypeText, nameKey)
+end
+
+local function emotionNameChoices()
+	local choices = {}
+	for _, key in ipairs(emotionNameKeys()) do
+		choices[#choices + 1] = { LT(key), key }
+	end
+	return choices
+end
+
+local function chooseComboByData(combo, choices, data)
+	for i = 1, #choices do
+		if combo:GetOptionData(i) == data then
+			combo:ChooseOptionID(i)
+			return true
+		end
+	end
+end
+
+local function emotionDisplayName(nameKey)
+	if isEmotionNameKey(nameKey) then
+		return LT(nameKey)
+	end
+
+	return nameKey
+end
+
+local function addNameChoice(combo, choices, text, select)
+	text = string.Trim(text)
+	if text == '' then return end
+
+	for i = 1, #choices do
+		if choices[i][2] == text then
+			if select then
+				combo:ChooseOptionID(i)
+			end
+			return
+		end
+	end
+
+	combo:AddChoice(text, text, select)
+	choices[#choices + 1] = { text, text }
+end
+
+local function openEditor(save, data)
+
+	local f = vgui.Create 'DFrame'
+	f:SetSize(1200, 600)
+	f:Center()
+	f:MakePopup()
+	f:SetTitle(LT('octolib.flex.editTitle'))
+    chat.EnableVoiceChatForPanel(f)
+
+	local nameChoices = emotionNameChoices()
+	local selectedKey = data and data.name
+
+	local nameLabel = octolib.label(f, LT('octolib.common.name'))
+	nameLabel:DockMargin(5, 5, 5, 0)
+
+	local nameRow = f:Add 'DPanel'
+	nameRow:Dock(TOP)
+	nameRow:SetTall(25)
+	nameRow:DockMargin(5, 0, 5, 10)
+	nameRow:SetPaintBackground(false)
+
+	local name = nameRow:Add 'DComboBox'
+	name:Dock(FILL)
+	name:SetSortItems(false)
+
+	for i, choice in ipairs(nameChoices) do
+		name:AddChoice(choice[1], choice[2], choice[3])
+	end
+
+	local bCustomName = octolib.button(nameRow, LT('octolib.flex.customName'), function()
+		local current = name:GetOptionData(name:GetSelectedID())
+		if not current or isEmotionNameKey(current) then
+			current = ''
+		end
+
+		Derma_StringRequest(
+			LT('octolib.flex.customNameTitle'),
+			LT('octolib.flex.customNamePrompt'),
+			current,
+			function(text)
+				addNameChoice(name, nameChoices, text, true)
+			end
+		)
+	end)
+	bCustomName:Dock(RIGHT)
+	bCustomName:DockMargin(5, 0, 0, 0)
+	bCustomName:SizeToContentsX(20)
+
+	if isstring(selectedKey) and selectedKey ~= '' and not chooseComboByData(name, nameChoices, selectedKey) then
+		addNameChoice(name, nameChoices, selectedKey, true)
+	end
+
+	local eyeRow = f:Add 'DPanel'
+	eyeRow:Dock(TOP)
+	eyeRow:SetTall(25)
+	eyeRow:DockMargin(5, 0, 5, 10)
+	eyeRow:SetPaintBackground(false)
+
+	local eyeCheck = eyeRow:Add 'DCheckBoxLabel'
+	eyeCheck:Dock(LEFT)
+	eyeCheck:SetText(LT('octolib.flex.eyeFlex'))
+	eyeCheck:SizeToContents()
+
+	local instantCheck = eyeRow:Add 'DCheckBoxLabel'
+	instantCheck:Dock(LEFT)
+	instantCheck:DockMargin(16, 0, 0, 0)
+	instantCheck:SetText(LT('octolib.flex.instant'))
+	instantCheck:SizeToContents()
+	instantCheck:SetChecked(data and data.instant or false)
+
+	local eyeCombo = eyeRow:Add 'DComboBox'
+	eyeCombo:Dock(FILL)
+	eyeCombo:DockMargin(10, 0, 0, 0)
+	eyeCombo:SetSortItems(false)
+	eyeCombo:SetValue(LT('octolib.flex.eyeFlexSelect'))
+
+	function eyeCheck:OnChange(checked)
+		eyeCombo:SetEnabled(checked)
+	end
+
+	local mainPanel = f:Add 'DPanel'
+	mainPanel:Dock(FILL)
+
+	local iconsScroll = mainPanel:Add 'DScrollPanel'
+	iconsScroll:Dock(LEFT)
+	iconsScroll:SetWide(69 * 6 + 16)
+	iconsScroll:DockMargin(0, 0, 10, 0)
+
+	local icons = iconsScroll:Add 'DGrid'
+	icons:Dock(FILL)
+
+	icons:SetCols(6)
+	icons:SetColWide(69)
+	icons:SetRowHeight(69)
+
+	local selectedIcon = octolib.flexIcons.NormalizeIcon(data and data.icon)
+
+	for _, emojiIcon in ipairs(octolib.flexIcons.GetList()) do
+		local icon = vgui.Create('DRO.URLImageButton')
+		icon.iconId = emojiIcon.id
+		icon:SetSize(64, 64)
+		icon:SetImage(emojiIcon.path)
+		icon:SetImageBorder(8)
+
+		icon.webImg.IsDrawOverlay = function()
+			return icon:IsDown() or icon:IsHovered() or selectedIcon == icon.iconId
+		end
+
+		icons:AddItem(icon)
+
+		function icon:DoClick()
+			selectedIcon = self.iconId
+		end
+
+		local bigIcon = vgui.Create('DPanel')
+		bigIcon:SetSize(256, 256)
+		bigIcon:SetVisible(false)
+		function bigIcon:Paint(w, h)
+			surface.SetMaterial( icon.webImg:GetMaterial() )
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawTexturedRect(0, 0, w, h)
+		end
+
+		icon:SetTooltipPanel(bigIcon)
+	end
+
+	local editingCharData = octolib.flexEditorCharData
+
+	local poser = mainPanel:Add 'octolib_faceposer'
+	poser:Dock(FILL)
+
+	if editingCharData then
+		if editingCharData.model then
+			poser:SetModel(editingCharData.model)
+		end
+
+		if editingCharData.submaterials then
+			for k,v in pairs(editingCharData.submaterials) do
+				poser:SetSubMaterial(k, v)
+			end
+		end
+	else
+		poser:CopyEntity(LocalPlayer())
+	end
+
+	if data then
+		poser:Import(data.flexes)
+	end
+
+	do
+		local eyeFlexNames = poser:GetFlexNames()
+		for _, flexName in ipairs(eyeFlexNames) do
+			eyeCombo:AddChoice(flexName, flexName)
+		end
+
+		local selectedEyeFlex = data and data.eyeFlex
+		if selectedEyeFlex then
+			eyeCheck:SetChecked(true)
+			chooseComboByData(eyeCombo, eyeFlexNames, selectedEyeFlex)
+		else
+			eyeCheck:SetChecked(false)
+		end
+
+		eyeCombo:SetEnabled(eyeCheck:GetChecked())
+	end
+
+	if not save then return end
+	local bp = f:Add 'DPanel'
+	bp:Dock(BOTTOM)
+	bp:DockMargin(0, 5, 0, 0)
+	bp:SetTall(25)
+	bp:SetPaintBackground(false)
+
+	local bSave = octolib.button(bp, LT('octolib.common.save'), function()
+		local nameKey = name:GetOptionData(name:GetSelectedID())
+		if not isstring(nameKey) or nameKey == '' then
+			nameKey = selectedKey
+		end
+
+		if not isstring(nameKey) or nameKey == '' then
+			Derma_Message(LT('octolib.flex.nameRequired'), LT('octolib.common.error'), LT('octolib.common.understand'))
+			return
+		end
+
+		local eyeFlex
+		if eyeCheck:GetChecked() then
+			eyeFlex = eyeCombo:GetOptionData(eyeCombo:GetSelectedID())
+		end
+
+		save({
+			name = nameKey,
+			flexes = poser:Export(),
+			icon = octolib.flexIcons.NormalizeIcon(selectedIcon),
+			eyeFlex = eyeFlex,
+			instant = instantCheck:GetChecked() or nil,
+		})
+		f:Close()
+	end)
+	bSave:Dock(RIGHT)
+	bSave:DockMargin(5, 0, 0, 0)
+	bSave:SizeToContentsX(20)
+
+	local flexScaleLabel = octolib.label(bp, '')
+	flexScaleLabel:Dock(RIGHT)
+	flexScaleLabel:DockMargin(5, 0, 0, 0)
+	flexScaleLabel:SetWide(110)
+	flexScaleLabel:SetContentAlignment(6)
+	function flexScaleLabel:Think()
+
+		local conVar = GetConVar('cl_octolib_faceposer_flex_scale')
+		self:SetText('Flex scale: ' .. string.format('%.2f', conVar:GetFloat()))
+
+	end
+
+	local bDelete = octolib.button(bp, LT('octolib.common.delete'), function()
+		save(nil)
+		f:Close()
+	end)
+	bDelete:Dock(LEFT)
+	bDelete:DockMargin(0, 0, 5, 0)
+	bDelete:SizeToContentsX(20)
+
+end
+
+local function luaString(value)
+
+	return "'" .. string.gsub(string.gsub(value, '\\', '\\\\'), "'", "\\'") .. "'"
+
+end
+
+local function luaNumber(value)
+
+	if value == math.floor(value) then
+		return tostring(math.floor(value))
+	end
+
+	local text = string.format('%.4f', value)
+	text = string.gsub(text, '0+$', '')
+	text = string.gsub(text, '%.$', '')
+
+	return text
+
+end
+
+local function luaScalar(value)
+
+	if isstring(value) then
+		return luaString(value)
+	end
+
+	if isnumber(value) then
+		return luaNumber(value)
+	end
+
+	if value == true then
+		return 'true'
+	end
+
+	if value == false then
+		return 'false'
+	end
+
+end
+
+local function luaKey(key)
+
+	if isstring(key) then
+		return '[' .. luaString(key) .. ']'
+	end
+
+	if isnumber(key) and key == math.floor(key) then
+		return '[' .. tostring(math.floor(key)) .. ']'
+	end
+
+	return '[' .. luaString(tostring(key)) .. ']'
+
+end
+
+local function isEmote(row)
+
+	return istable(row) and isstring(row.name) and row.name ~= '' and istable(row.flexes)
+
+end
+
+local function isEmoteList(value)
+
+	return istable(value) and isEmote(value[1])
+
+end
+
+local function emoteToLua(emote, indent, withComma)
+
+	local pad = string.rep('\t', indent)
+	local inner = pad .. '\t'
+	local lines = { pad .. '{' }
+
+	local name = emote.name
+	if not isstring(name) then
+		name = ''
+	end
+
+	lines[#lines + 1] = inner .. 'name = ' .. luaString(name) .. ','
+
+	if emote.icon ~= nil then
+		lines[#lines + 1] = inner .. 'icon = ' .. luaScalar(emote.icon) .. ','
+	end
+
+	lines[#lines + 1] = inner .. 'flexes = {'
+
+	local keys = {}
+	for key in pairs(emote.flexes) do
+		keys[#keys + 1] = key
+	end
+
+	table.sort(keys, function(a, b)
+		return tostring(a) < tostring(b)
+	end)
+
+	for _, key in ipairs(keys) do
+		local weight = emote.flexes[key]
+		local rendered = isnumber(weight) and luaNumber(weight) or luaScalar(weight)
+		lines[#lines + 1] = inner .. '\t' .. luaKey(key) .. ' = ' .. rendered .. ','
+	end
+
+	lines[#lines + 1] = inner .. '},'
+
+	if isstring(emote.eyeFlex) and emote.eyeFlex ~= '' then
+		lines[#lines + 1] = inner .. 'eyeFlex = ' .. luaString(emote.eyeFlex) .. ','
+	end
+
+	if emote.instant then
+		lines[#lines + 1] = inner .. 'instant = true,'
+	end
+
+	lines[#lines + 1] = pad .. '}' .. (withComma and ',' or '')
+
+	return table.concat(lines, '\n')
+
+end
+
+local function emotesToLua(emotes)
+
+	local lines = { 'return {' }
+	for _, emote in ipairs(emotes) do
+		lines[#lines + 1] = emoteToLua(emote, 1, true)
+	end
+	lines[#lines + 1] = '}'
+
+	return table.concat(lines, '\n')
+
+end
+
+local function luaToTable(text)
+
+	text = string.Trim(text or '')
+	if text == '' then
+		return
+	end
+
+	local source = text
+	if string.sub(text, 1, 1) == '{' then
+		source = 'return ' .. text
+	end
+
+	local compiled = CompileString(source, 'octolib.flex.import', false)
+	if not isfunction(compiled) then
+		return
+	end
+
+	setfenv(compiled, {})
+
+	local ok, result = pcall(compiled)
+	if not ok or not istable(result) then
+		return
+	end
+
+	return result
+
+end
+
+local function decodePortable(text)
+
+	local ok, value = pcall(pon.decode, string.Trim(text or ''))
+	if not ok then
+		return
+	end
+
+	return value
+
+end
+
+local lastDuplicateNotice
+
+local function notifyDuplicateEmotion(name)
+
+	local now = CurTime()
+	if lastDuplicateNotice == now then return end
+	lastDuplicateNotice = now
+
+	Derma_Message(
+		LT('octolib.flex.emotionExists', { name = emotionDisplayName(name) }),
+		LT('octolib.common.error'),
+		LT('octolib.common.understand')
+	)
+
+end
+
+local function emotionNameTaken(name, rows, ignoreId)
+
+	if not isstring(name) then return false end
+	if name == '' then return false end
+
+	for i = 1, #rows do
+		local row = rows[i]
+		if i ~= ignoreId and istable(row) and row.name == name then
+			return true
+		end
+	end
+
+	return false
+
+end
+
+local function importEmote(text, decode)
+
+	local value = decode(text)
+	if isEmote(value) then
+		return value
+	end
+
+end
+
+local function importEmotes(text, decode)
+
+	local value = decode(text)
+	if isEmote(value) then
+		return { value }
+	end
+
+	if not isEmoteList(value) then
+		return
+	end
+
+	local rows = {}
+	for i = 1, #value do
+		if not isEmote(value[i]) then
+			return
+		end
+
+		rows[#rows + 1] = value[i]
+	end
+
+	return rows
+
+end
+
+octolib.addDataEditor('faceposes', {
+	name = LT('octolib.flex.emotions'),
+	columns = {
+		{
+			field = 'name',
+			name = LT('octolib.common.name'),
+			display = function(_, val)
+				return emotionDisplayName(val)
+			end,
+		},
+	},
+	load = function(load)
+		if not droAdmin.CL_HasPermission('Use Editors') then
+			return load({ { name = LT('octolib.flex.noDataAccess') } })
+		end
+
+		if octolib.flexEditorCharData then
+			load(octolib.flexEditorCharData.flexes or {})
+			return
+		end
+
+		local charData = LocalPlayer():CharacterData()
+		if charData.collection < 10 then
+			octolib.notify('warning', LT('octolib.flex.defaultCharacterWarning'))
+		end
+
+		load(LocalPlayer():GetEmoteFlexes())
+	end,
+	save = function(_, _, rows)
+		if not droAdmin.CL_HasPermission('Use Editors') then
+			return
+		end
+
+		if octolib.flexEditorCharData then
+			octolib.flexEditorCharData.flexes = rows
+			return
+		end
+
+		local charTempData = LocalPlayer():CharacterTempData()
+		if charTempData then
+			charTempData.flexes = rows
+		end
+
+		netstream.Heavy('ST.Flex.Save', rows)
+	end,
+	resetText = 'octolib.flex.resetEmotions',
+	reset = function(apply)
+		Derma_Query(
+			LT('octolib.flex.resetEmotionsConfirm'),
+			LT('octolib.flex.emotions'),
+			LT('octolib.common.yes'),
+			function()
+				local editing = octolib.flexEditorCharData
+				local payload
+
+				if editing then
+					payload = {
+						charId = editing.index,
+						copyFrom = editing.copyFrom,
+					}
+				end
+
+				netstream.Request('ST.Flex.Reset', payload):Then(function(rows)
+					if not istable(rows) then
+						return
+					end
+
+					if editing then
+						editing.flexes = rows
+					else
+						local charTempData = LocalPlayer():CharacterTempData()
+						if charTempData then
+							charTempData.flexes = rows
+						end
+					end
+
+					apply(rows)
+				end)
+			end,
+			LT('octolib.common.cancel')
+		)
+	end,
+	new = function(save)
+		openEditor(save)
+	end,
+	edit = function(row, _, save)
+		openEditor(save, row)
+	end,
+	validate = function(row)
+		return isstring(row.name)
+			and row.name ~= ''
+			and istable(row.flexes)
+	end,
+	saveCheck = function(id, row, rows)
+		if not istable(row) then return true end
+		if not emotionNameTaken(row.name, rows or {}, id) then return true end
+		notifyDuplicateEmotion(row.name)
+		return false
+	end,
+	formats = {
+		{
+			name = LT('octolib.flex.formatPortable'),
+			exportRow = function(row)
+				return pon.encode(row)
+			end,
+			exportAll = function(rows)
+				return pon.encode(rows)
+			end,
+			importRow = function(text)
+				return importEmote(text, decodePortable)
+			end,
+			importAll = function(text)
+				return importEmotes(text, decodePortable)
+			end,
+		},
+		{
+			name = LT('octolib.flex.formatInternal'),
+			exportRow = function(row)
+				return 'return ' .. emoteToLua(row, 0, false)
+			end,
+			exportAll = function(rows)
+				return emotesToLua(rows)
+			end,
+			importRow = function(text)
+				return importEmote(text, luaToTable)
+			end,
+			importAll = function(text)
+				return importEmotes(text, luaToTable)
+			end,
+		},
+	},
+})
+
+do
+	local openFaceposeEditorOption = {
+		check = function() return droAdmin.CL_HasPermission('Use Editors') end,
+		text = 'cmenu.openFaceposeEditor',
+		icon = 'dro/icons/color/Happy_1.png',
+		action = function()
+
+			octolib.flexEditorCharData = nil
+			octolib.openDataEditor('faceposes')
+
+		end,
+		order = 5,
+	}
+
+	hook.Add('DRO.CMenu.AddOptions', 'DRO.Editors.Faceposes.Open', function(options)
+
+		table.insert(options, openFaceposeEditorOption)
+
+	end)
+end
+ 

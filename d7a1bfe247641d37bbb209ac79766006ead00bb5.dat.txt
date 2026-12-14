@@ -1,0 +1,386 @@
+
+player_manager.AddValidModel('Komaru Naegi', 'models/dro/player/characters4/char1/char1.mdl')
+player_manager.AddValidHands('Komaru Naegi', 'models/dro/player/characters4/char1/c_arms/char1_arms.mdl')
+
+
+player_manager.AddValidModel('Dzhataro Kemuri', 'models/dro/player/characters4/char2/char2.mdl')
+player_manager.AddValidHands('Dzhataro Kemuri', 'models/dro/player/characters4/char2/c_arms/char2_arms.mdl')
+
+
+player_manager.AddValidModel('Masaru Dajmon', 'models/dro/player/characters4/char3/char3.mdl')
+player_manager.AddValidHands('Masaru Dajmon', 'models/dro/player/characters4/char3/c_arms/char3_arms.mdl')
+
+
+player_manager.AddValidModel('Nagisa Shingecu', 'models/dro/player/characters4/char4/char4.mdl')
+player_manager.AddValidHands('Nagisa Shingecu', 'models/dro/player/characters4/char4/c_arms/char4_arms.mdl')
+
+
+player_manager.AddValidModel('Kotoko Ucugi', 'models/dro/player/characters4/char5/char5.mdl')
+player_manager.AddValidHands('Kotoko Ucugi', 'models/dro/player/characters4/char5/c_arms/char5_arms.mdl')
+
+
+player_manager.AddValidModel('Monaka Tova', 'models/dro/player/characters4/char6/char6.mdl')
+player_manager.AddValidHands('Monaka Tova', 'models/dro/player/characters4/char6/c_arms/char6_arms.mdl')
+
+
+player_manager.AddValidModel('Ryoko Otonashi', 'models/dro/player/characters5/char1/char1.mdl')
+player_manager.AddValidHands('Ryoko Otonashi', 'models/dro/player/characters5/char1/c_arms/char1_arms.mdl')
+
+
+player_manager.AddValidModel('Akane Owari', 'models/dro/player/characters2/char11/char11.mdl')
+player_manager.AddValidHands('Akane Owari', 'models/dro/player/characters2/char11/c_arms/char11_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Angie Yonaga', 'models/dro/player/characters3/char15/char15.mdl')
+player_manager.AddValidHands('Angie Yonaga', 'models/dro/player/characters3/char15/c_arms/arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Aoi Asahina (DR)', 'models/dro/player/characters1/char11/char11.mdl')
+player_manager.AddValidHands('Aoi Asahina (DR)', 'models/dro/player/characters1/char11/c_arms/char11_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Byakuya Togami (DR2)', 'models/dro/player/characters2/char13/char13.mdl')
+player_manager.AddValidHands('Byakuya Togami (DR2)', 'models/dro/player/characters2/char13/c_arms/char13_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Celestia Ludenberg', 'models/dro/player/characters1/char8/char8.mdl')
+player_manager.AddValidHands('Celestia Ludenberg', 'models/dro/player/characters1/char8/c_arms/char8_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Chiaki Nanami', 'models/dro/player/characters2/char7/char7.mdl')
+player_manager.AddValidHands('Chiaki Nanami', 'models/dro/player/characters2/char7/c_arms/char7_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Chihiro', 'models/dro/player/characters1/char5/char5.mdl')
+player_manager.AddValidHands('Chihiro', 'models/dro/player/characters1/char5/c_arms/char5_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Chisa Yukizome', 'models/pacagma/dangaronpa/chisa/chisa_player.mdl')
+player_manager.AddValidHands('Chisa Yukizome', 'models/pacagma/dangaronpa/chisa/chisa_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Mukuro Ikusaba', 'models/dro/player/characters1/char16/char16.mdl')
+player_manager.AddValidHands('Mukuro Ikusaba', 'models/dro/player/characters1/char16/c_arms/char16_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Mukuro Ikusaba 2', 'models/dro/player/characters1/char16/char16_uniformhp.mdl')
+player_manager.AddValidHands('Mukuro Ikusaba 2', 'models/dro/player/characters1/char16/c_arms/char16_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Yasuhiro Hagakure', 'models/dro/player/characters1/char15/char15.mdl')
+player_manager.AddValidHands('Yasuhiro Hagakure', 'models/dro/player/characters1/char15/c_arms/char15_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Danganronpa Heishi', 'models/heishi/danganronpa_online/rstar/heishi/heishi.mdl')
+player_manager.AddValidHands('Danganronpa Heishi', 'models/heishi/danganronpa_online/rstar/heishi/arms/heishi_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Reiko', 'models/Reiko/Danganronpa_Online_OC/rstar/Reiko/Reiko.mdl')
+player_manager.AddValidHands('Reiko', 'models/Reiko/Danganronpa_Online_OC/rstar/Reiko/arms/Reiko_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Fuyuhiko Kuzuryu', 'models/dro/player/characters2/char4/char4.mdl')
+player_manager.AddValidHands('Fuyuhiko Kuzuryu', 'models/dro/player/characters2/char4/c_arms/char4_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Gonta Gokuhara', 'models/dro/player/characters3/char7/char7.mdl')
+player_manager.AddValidHands('Gonta Gokuhara', 'models/dro/player/characters3/char7/c_arms/char7_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Gundam Tanaka', 'models/dro/player/characters2/char3/char3.mdl')
+player_manager.AddValidHands('Gundam Tanaka', 'models/dro/player/characters2/char3/c_arms/char3_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Hajime Hinata', 'models/dro/player/characters2/char1/char1.mdl')
+player_manager.AddValidHands('Hajime Hinata', 'models/dro/player/characters2/char1/c_arms/char1_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Hifumi Yamada', 'models/dro/player/characters1/char13/char13.mdl')
+player_manager.AddValidHands('Hifumi Yamada', 'models/dro/player/characters1/char13/c_arms/char13_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Himiko Yumeno', 'models/dro/player/characters3/char12/char12.mdl')
+player_manager.AddValidHands('Himiko Yumeno', 'models/dro/player/characters3/char12/c_arms/char12_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Ibuki Mioda', 'models/dro/player/characters2/char5/char5.mdl')
+player_manager.AddValidHands('Ibuki Mioda', 'models/dro/player/characters2/char5/c_arms/char5_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Junko Enoshima (Default)', 'models/dro/player/characters1/char9/char9.mdl')
+player_manager.AddValidHands('Junko Enoshima (Default)', 'models/dro/player/characters1/char9/c_arms/char9_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Junko Enoshima (Fake)', 'models/dro/player/characters1/char9/char9_fake.mdl')
+player_manager.AddValidHands('Junko Enoshima (Fake)', 'models/dro/player/characters1/char9/c_arms/char9_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Kaede Akamatsu', 'models/dro/player/characters3/kaede_akamatsu/kaede_akamatsu.mdl')
+player_manager.AddValidHands('Kaede Akamatsu', 'models/dro/player/characters3/kaede_akamatsu/kaede_akamatsu_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('The Servant', 'models/kaesar/danganronpa/theservant/theservant.mdl')
+list.Set('PlayerOptionsModel',  'The Servant', 'models/kaesar/danganronpa/theservant/theservant.mdl')
+player_manager.AddValidHands('The Servant', 'models/kaesar/danganronpa/theservant/c_arms_theservant.mdl', 0, '00000000')
+
+
+
+player_manager.AddValidModel('Kaito Momota', 'models/dro/player/characters3/char4/char4.mdl')
+player_manager.AddValidHands('Kaito Momota', 'models/dro/player/characters3/char4/c_arms/char4_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Kazuichi Soda 2', 'models/dro/player/characters2/char16/char16.mdl')
+player_manager.AddValidHands('Kazuichi Soda 2', 'models/dro/player/characters2/char16/c_arms/char16_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Keebo', 'models/dro/player/characters3/char3/char3.mdl')
+player_manager.AddValidHands('Keebo', 'models/dro/player/characters3/char3/c_arms/char3_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Kirumi Tojo', 'models/dro/player/characters3/char13/char13.mdl')
+player_manager.AddValidHands('Kirumi Tojo', 'models/dro/player/characters3/char13/c_arms/char13_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Kiyotaka Ishimaru', 'models/dro/player/characters1/char3/char3.mdl')
+player_manager.AddValidHands('Kiyotaka Ishimaru', 'models/dro/player/characters1/char3/c_arms/char3_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Koichi Kizakura', 'models/player/dewobedil/danganronpa/koichi_kizakura/default_p.mdl')
+player_manager.AddValidHands('Koichi Kizakura', 'models/player/dewobedil/danganronpa/koichi_kizakura/c_arms/default_p.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Korekiyo Shinguji', 'models/dro/player/characters3/char6/char6.mdl')
+player_manager.AddValidHands('Korekiyo Shinguji', 'models/dro/player/characters3/char6/c_arms/char6_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Korekiyo Shinguji New', 'models/dro/player/characters3/korekiyo_shinguji/korekiyo_shinguji.mdl')
+player_manager.AddValidHands('Korekiyo Shinguji New', 'models/dro/player/characters3/korekiyo_shinguji/c_arms/korekiyo_shinguji_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Korekiyo Shinguji Anniversary', 'models/dro/player/characters3/korekiyo_shinguji_anniversary/korekiyo_shinguji_anniversary.mdl')
+player_manager.AddValidHands('Korekiyo Shinguji Anniversary', 'models/dro/player/characters3/korekiyo_shinguji_anniversary/c_arms/korekiyo_shinguji_anniversary_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Korekiyo Shinguji Pregame', 'models/dro/player/characters3/korekiyo_shinguji_pregame/korekiyo_shinguji_pregame.mdl')
+player_manager.AddValidHands('Korekiyo Shinguji Pregame', 'models/dro/player/characters3/korekiyo_shinguji_pregame/c_arms/korekiyo_shinguji_pregame_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Kyoko Kirigiri', 'models/dro/player/characters1/char6/char6.mdl')
+player_manager.AddValidHands('Kyoko Kirigiri', 'models/dro/player/characters1/char6/c_arms/char6_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Leon Kuwata', 'models/dro/player/characters1/char14/char14.mdl')
+player_manager.AddValidHands('Leon Kuwata', 'models/dro/player/characters1/char14/c_arms/char14_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Mahiru Koizumi', 'models/dro/player/characters2/char10/char10.mdl')
+player_manager.AddValidHands('Mahiru Koizumi', 'models/dro/player/characters2/char10/c_arms/char10_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Maki Harukawa', 'models/dro/player/characters3/char9/char9.mdl')
+player_manager.AddValidHands('Maki Harukawa', 'models/dro/player/characters3/char9/c_arms/char9_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Makoto Naegi', 'models/dro/player/characters1/char1/char1.mdl')
+player_manager.AddValidHands('Makoto Naegi', 'models/dro/player/characters1/char1/c_arms/char1_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Mikan Tsumiki', 'models/dro/player/characters2/char8/char8.mdl')
+player_manager.AddValidHands('Mikan Tsumiki', 'models/dro/player/characters2/char8/c_arms/char8_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Miu Iruma', 'models/dro/player/characters3/char11/char11.mdl')
+player_manager.AddValidHands('Miu Iruma', 'models/dro/player/characters3/char11/c_arms/char11_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Mondo Owada', 'models/dro/player/characters1/char4/char4.mdl')
+player_manager.AddValidHands('Mondo Owada', 'models/dro/player/characters1/char4/c_arms/char4_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Mondo Owada (White)', 'models/dro/player/characters1/char4/char4_white.mdl')
+player_manager.AddValidHands('Mondo Owada (White)', 'models/dro/player/characters1/char4/c_arms/char4_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Monokubs (Monodam)', 'models/dro/player/characters10/char5/char5.mdl')
+player_manager.AddValidHands('Monokubs (Monodam)', 'models/dro/player/characters10/char5/c_arms/char5_big_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Monokubs (Monofunny)', 'models/dro/player/characters10/char4/char4.mdl')
+player_manager.AddValidHands('Monokubs (Monofunny)', 'models/dro/player/characters10/char4/c_arms/char4_big_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Monokubs (Monokid)', 'models/dro/player/characters10/char6/char6.mdl')
+player_manager.AddValidHands('Monokubs (Monokid)', 'models/dro/player/characters10/char6/c_arms/char6_big_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Monokubs (Monosuke)', 'models/dro/player/characters10/char3/char3.mdl')
+player_manager.AddValidHands('Monokubs (Monosuke)', 'models/dro/player/characters10/char3/c_arms/char3_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Monokubs (Monotaro)', 'models/dro/player/characters10/char7/char7.mdl')
+player_manager.AddValidHands('Monokubs (Monotaro)', 'models/dro/player/characters10/char7/c_arms/char7_big_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Monokubs (Monomi)', 'models/dro/player/characters10/char2/char2.mdl')
+player_manager.AddValidHands('Monokubs (Monomi)', 'models/dro/player/characters10/char2/c_arms/char2_big_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Monokuma','models/dro/player/characters10/char1/char1.mdl')
+player_manager.AddValidHands('Monokuma', 'models/dro/player/characters10/char1/c_arms/char1_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Danganronpa - Monokuma', 'models/dro/player/characters10/char1/char1.mdl')
+player_manager.AddValidHands('Danganronpa - Monokuma', 'models/dro/player/characters10/char1/c_arms/char1_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Nagito Komaeda', 'models/dro/player/characters2/char2/char2.mdl')
+player_manager.AddValidHands('Nagito Komaeda', 'models/dro/player/characters2/char2/c_arms/char2_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Nekomaru', 'models/dro/player/characters2/char14/char14.mdl')
+player_manager.AddValidHands('Nekomaru', 'models/dro/player/characters2/char14/c_arms/char14_arms.mdl', 0, '00000000')
+list.Set('PlayerOptionsModel', 'Nekomaru', 'models/dro/player/characters2/char14/char14.mdl')
+
+
+player_manager.AddValidModel('Peko Pekoyama', 'models/dro/player/characters2/char9/char9.mdl')
+player_manager.AddValidHands('Peko Pekoyama', 'models/dro/player/characters2/char9/c_arms/char9_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Hiyoko Saionji', 'models/dro/player/characters2/char12/char12.mdl')
+player_manager.AddValidHands('Hiyoko Saionji', 'models/dro/player/characters2/char12/c_arms/char12_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Ryota Mitarai', 'models/player/dewobedil/danganronpa/ryota_mitarai/default_p.mdl')
+player_manager.AddValidHands('Ryota Mitarai', 'models/player/dewobedil/danganronpa/ryota_mitarai/c_arms/default_p.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Byakuya Togami','models/dro/player/characters1/char2/char2.mdl')
+player_manager.AddValidHands('Byakuya Togami', 'models/dro/player/characters1/char2/c_arms/char2_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Byakuya Togami 2', 'models/dro/player/characters1/char2/char2.mdl')
+player_manager.AddValidHands('Byakuya Togami 2', 'models/dro/player/characters1/char2/c_arms/char2_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('K1-B0','models/dro/player/characters3/char3/char3.mdl')
+player_manager.AddValidHands('K1-B0', 'models/dro/player/characters3/char3/c_arms/char3_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Kokichi Oma School Uniform','models/dro/player/characters3/char2/char2_uniform.mdl')
+player_manager.AddValidHands('Kokichi Oma School Uniform', 'models/dro/player/characters3/char2/c_arms/char2_school_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Kokichi Oma Ulimate Uniform','models/dro/player/characters3/char2/char2.mdl')
+player_manager.AddValidHands('Kokichi Oma Ulimate Uniform', 'models/dro/player/characters3/char2/c_arms/char2_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Kokichi Oma Beta Uniform','models/dro/player/characters3/char2/char2_beta.mdl')
+player_manager.AddValidHands('Kokichi Oma Beta Uniform', 'models/dro/player/characters3/char2/c_arms/char2_beta_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Rantaro Amami', 'models/dro/player/characters3/char5/char5.mdl')
+player_manager.AddValidHands('Rantaro Amami', 'models/dro/player/characters3/char5/c_arms/char5_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Ryoma Hoshi', 'models/dro/player/characters3/char16/char16.mdl')
+player_manager.AddValidHands('Ryoma Hoshi', 'models/dro/player/characters3/char16/c_arms/char16_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Sakura Ogami', 'models/dro/player/characters1/char12/char12.mdl')
+player_manager.AddValidHands('Sakura Ogami', 'models/dro/player/characters1/char12/c_arms/char12_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Sayaka Maizono', 'models/dro/player/characters1/char7/char7.mdl')
+player_manager.AddValidHands('Sayaka Maizono', 'models/dro/player/characters1/char7/c_arms/char7_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Shuichi Saihara', 'models/dro/player/characters3/char1/char1.mdl')
+player_manager.AddValidHands('Shuichi Saihara', 'models/dro/player/characters3/char1/c_arms/char1_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Shuichi Female', 'models/dro/player/characters3/char1/char1_fem.mdl')
+player_manager.AddValidHands('Shuichi Female', 'models/dro/player/characters3/char1/c_arms/char1_fem_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Sonia Nevermind', 'models/dro/player/characters2/char6/char6.mdl')
+player_manager.AddValidHands('Sonia Nevermind', 'models/dro/player/characters2/char6/c_arms/char6_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Tenko Chabashira', 'models/dro/player/characters3/char10/char10.mdl')
+player_manager.AddValidHands('Tenko Chabashira', 'models/dro/player/characters3/char10/c_arms/char10_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Teruteru Hanamura', 'models/dro/player/characters2/char15/char15.mdl')
+player_manager.AddValidHands('Teruteru Hanamura', 'models/dro/player/characters2/char15/c_arms/char15_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Toko Fukawa', 'models/dro/player/characters1/char10/char10.mdl')
+player_manager.AddValidHands('Toko Fukawa', 'models/dro/player/characters1/char10/c_arms/arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Toko Fukawa (Genocide)', 'models/dro/player/characters1/char10/char10_genocide.mdl')
+player_manager.AddValidHands('Toko Fukawa (Genocide)', 'models/dro/player/characters1/char10/c_arms/arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Toko Fukawa DRO', 'models/dro/player/characters1/toko_fukawa/toko_fukawa.mdl')
+player_manager.AddValidHands('Toko Fukawa DRO', 'models/dro/player/characters1/toko_fukawa/c_arms/toko_fukawa_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Toko Fukawa UDG', 'models/dro/player/characters1/toko_fukawa/toko_fukawa_udg.mdl')
+player_manager.AddValidHands('Toko Fukawa UDG', 'models/dro/player/characters1/toko_fukawa/c_arms/toko_fukawa_udg_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Toko Jack', 'models/dro/player/characters1/toko_fukawa/toko_fukawa_jack.mdl')
+player_manager.AddValidHands('Toko Jack', 'models/dro/player/characters1/toko_fukawa/c_arms/toko_fukawa_arms.mdl', 0, '00000000')
+
+player_manager.AddValidModel('Toko Jack UDG', 'models/dro/player/characters1/toko_fukawa/toko_fukawa_jack_udg.mdl')
+player_manager.AddValidHands('Toko Jack UDG', 'models/dro/player/characters1/toko_fukawa_udg/c_arms/toko_fukawa_udg_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Tsumugi Shirogane', 'models/dro/player/characters3/char14/char14.mdl')
+player_manager.AddValidHands('Tsumugi Shirogane', 'models/dro/player/characters3/char14/c_arms/char14_arms.mdl', 0, '00000000')
+
+
+player_manager.AddValidModel('Disguise', 'models/dro/player/disguise.mdl')
+player_manager.AddValidHands('Disguise', 'models/dro/player/disguise_arms.mdl', 0, '00000000')
+
+if SERVER then return end
+
+local syncTbl = {
+
+	['models/dro/player/characters1/char15/char15.mdl'] = function(ply, hands)
+
+
+		hands:SetBodygroup(1, ply:GetBodygroup(4))
+
+	end,
+
+	['models/dro/player/characters1/char3/char3.mdl'] = function(ply, hands)
+
+
+		hands:SetBodygroup(0, ply:GetBodygroup(3))
+
+	end,
+
+	['models/player/dewobedil/danganronpa/koichi_kizakura/default_p.mdl'] = function(ply, hands)
+
+
+		hands:SetSkin(ply:GetSkin())
+
+		hands:SetBodygroup(1 , ply:GetBodygroup(6))
+
+	end,
+
+	['models/dro/player/characters2/char12/char12.mdl'] = function(ply, hands)
+
+
+		hands:SetSkin(ply:GetSkin())
+
+	end,
+
+	['models/player/dewobedil/danganronpa/ryota_mitarai/default_p.mdl'] = function(ply, hands)
+
+
+		hands:SetSkin(ply:GetSkin())
+
+	end
+}
+
+hook.Add('PostDrawViewModel', 'DRO.SyncHandsModel', function(_vm, ply, weapon)
+
+	local syncFunc = syncTbl[ply:GetModel()]
+	if not syncFunc then return end
+
+	local hands = ply:GetHands()
+
+	if not IsValid(hands) then return end
+
+	if not (weapon.UseHands or not weapon:IsScripted()) then return end
+	syncFunc(ply, hands)
+
+end) 

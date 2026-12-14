@@ -1,0 +1,272 @@
+AddCSLuaFile()
+SIGNS = {}
+
+ENT.Type = "anim"
+ENT.Base = "base_gmodentity"
+
+ENT.PrintName = "Sign Display"
+ENT.Model = "models/hunter/plates/plate1x1.mdl"
+ENT.Category = "Sign"
+
+ENT.Editable = true
+ENT.Spawnable = false
+ENT.AdminOnly = true
+
+
+function ENT:SetupDataTables()
+	self:NetworkVar( "String", 0, "URL", { KeyName = "url", Edit = { type = "String", tite = "Url", order = 1, category = "Url", waitforenter = true } } )
+	
+	self:NetworkVar( "Int", 0, "Width", { KeyName = "width", Edit = { type = "Int", tite = "Entity Width", order = 1, category = "Entity", min = 0, max = GetConVar( "sign_max_width" ):GetInt() or 2048 } } )
+	self:NetworkVar( "Int", 1, "Height", { KeyName = "height", Edit = { type = "Int", tite = "Entity Height", order = 2, category = "Entity", min = 0, max = GetConVar( "sign_max_height" ):GetInt() or 2048 } } )
+	self:NetworkVar( "Int", 2, "SignID" )
+
+	self:NetworkVar( "Bool", 0, "Region", { KeyName = "region", Edit = { type = "Bool", tite = "Show Region", order = 1, category = "Region" } } )
+	
+	self:NetworkVar( "Float", 2, "RegionW", { KeyName = "w", Edit = { type = "Float", tite = "Region Width", order = 2, category = "Region", min = 0, max = GetConVar( "sign_max_width" ):GetInt() or 2048 } } )
+	self:NetworkVar( "Float", 3, "RegionH", { KeyName = "h", Edit = { type = "Float", tite = "Region Height", order = 3, category = "Region", min = 0, max = GetConVar( "sign_max_height" ):GetInt() or 2048 } } )
+
+	self:NetworkVar( "Float", 4, "RegionX", { KeyName = "x", Edit = { type = "Float", tite = "Region X", order = 4, category = "Region", min = 0, max = GetConVar( "sign_max_width" ):GetInt() or 2048 } } )
+	self:NetworkVar( "Float", 5, "RegionY", { KeyName = "y", Edit = { type = "Float", tite = "Region X", order = 5, category = "Region", min = 0, max = GetConVar( "sign_max_height" ):GetInt() or 2048 } } )
+end
+
+function ENT:Initialize()
+
+	if CLIENT then
+		self.loaded = 0
+	end
+
+	if self:GetHeight() <= 90 and self:GetWidth() <= 90 then self.Model = "models/hunter/plates/plate025x025.mdl"
+	elseif self:GetHeight() <= 180 and self:GetWidth() <= 180 then self.Model = "models/hunter/plates/plate05x05.mdl"
+	elseif self:GetHeight() <= 270 and self:GetWidth() <= 270 then self.Model = "models/hunter/plates/plate075x075.mdl" end
+
+	self:SetModel( self.Model )
+	
+	if CLIENT then return end
+
+	self:SetName( self.PrintName )
+
+	self:SetCollisionGroup( COLLISION_GROUP_WORLD )
+	self:PhysicsInit( SOLID_VPHYSICS )
+	self:SetMoveType( MOVETYPE_VPHYSICS )
+	self:SetSolid( SOLID_VPHYSICS )
+
+	self:DrawShadow( false )
+
+	local phys = self:GetPhysicsObject()
+
+	if IsValid( phys ) then
+		phys:EnableMotion( false )
+		phys:EnableDrag( false )
+		phys:EnableGravity( false )
+		phys:SetMass( 0 )
+		phys:Sleep()
+	end
+
+end
+
+function SignStopped( ply, ent )
+	if IsValid( ent ) and ent:GetClass() == "sign_entity" then 
+
+		local phys = ent:GetPhysicsObject()
+		if IsValid( phys ) then
+			phys:SetAngles( ent:GetAngles() )
+			phys:SetVelocity( Vector( 0, 0, 0 ) )
+			phys:SetVelocityInstantaneous( Vector( 0, 0, 0 ) )
+			phys:Sleep()
+		end
+	end
+end
+hook.Add( "PhysgunDrop", "sign_PhysgunDrop", SignStopped )
+
+if SERVER then return end
+
+local view, ang, scale, startX, startY, endX, endY, isImage, image, uid, values, width, height, sWidth, sHeight
+local imageTypes = { ".bmp", ".dib", ".jpg", ".jpeg", ".jpe", ".jfif", ".gif", ".tif", ".tiff", ".png" }
+local loadQueue, browser, refreshQueue = {}, nil, 0
+
+function ENT:QueueImage()
+	loadQueue[ self:EntIndex() ] = self
+
+	PopQueue()
+end
+
+function PopQueue()
+	if refreshQueue > CurTime() then return nil end
+	if table.Count( loadQueue ) == 0 then return nil end
+
+	for k, v in pairs( loadQueue ) do
+		if v != nil and IsValid( v ) and SIGNS[ util.CRC( v:GetURL() ) ] == nil then
+			CreateImage( v )
+			
+			return true
+		else
+			loadQueue[ k ] = nil
+		end
+	end
+end
+
+function CreateImage( ent )
+	if refreshQueue > CurTime() then return nil end
+	if ent == nil or not IsValid( ent ) then return nil end
+
+	uid = util.CRC( ent:GetURL() )
+	isImage = nil
+	refreshQueue = CurTime() + ( GetConVar( "sign_load_delay" ) != nil and GetConVar( "sign_load_delay" ):GetFloat() or 1 )
+	
+	for k, v in pairs( imageTypes ) do
+		if string.sub( ent:GetURL(), string.len( ent:GetURL() ) - ( string.len( v ) - 1 ) ) == v then
+			isImage = v
+		end
+	end
+	
+	if isImage != nil and ent:GetSignID() != 0 then
+		if not file.IsDir( "signs", "DATA" ) then file.CreateDir( "signs", "DATA" ) end
+		
+		if file.Exists( "signs/".. uid .. isImage, "DATA" ) then
+			if Material( "../data/signs/" .. uid .. isImage, "smooth" ) != nil and not Material( "../data/signs/" .. uid .. isImage, "smooth" ):IsError() then
+				SIGNS[ uid ] = Material( "../data/signs/" .. uid .. isImage, "smooth" )
+				loadQueue[ ent:EntIndex() ] = nil
+
+				return
+			end
+		else
+			http.Fetch( ent:GetURL(), function( body, len, headers, code ) 
+				if body == nil then return nil end
+				file.Write( "signs/".. uid .. isImage, body )
+
+				if Material( "../data/signs/" .. uid .. isImage, "smooth" ) != nil and not Material( "../data/signs/" .. uid .. isImage, "smooth" ):IsError() then
+					SIGNS[ uid ] = Material( "../data/signs/" .. uid .. isImage, "smooth" )
+					loadQueue[ ent:EntIndex() ] = nil
+
+					return
+				end
+				
+				file.Delete( "signs/".. uid .. isImage )
+			end, function( err ) 
+
+			end )
+		end
+	end
+	
+	if browser != nil and IsValid( browser ) then browser:Remove() end
+	browser = nil
+	
+	browser = vgui.Create( "DHTML" )
+	browser:SetSize( 1280, 720 )
+	browser:SetAlpha( 0 )
+	browser:SetMouseInputEnabled( false )
+	browser:SetKeyboardInputEnabled( false )
+	browser:SetScrollbars( false )
+	browser:OpenURL( ent:GetURL() )
+
+	browser.ConsoleMessage = function() end
+	browser.OnFinishLoadingDocument = function( s )
+		if ent != nil and IsValid( ent ) and ent:GetSignID() != 0 then
+			s:RunJavascript( string.format( [[GameDetails( %q, %q, %q, %q, %q, %q );]], GetHostName(), ent:GetURL(), game.GetMap(), game.MaxPlayers(), LocalPlayer():SteamID64(), gmod.GetGamemode().Name ) )
+			s:RunJavascript( string.format( [[PlayerDetails( %q, %q, %q, %q );]], LocalPlayer():Nick(), LocalPlayer():GetUserGroup(), ( type( DarkRP ) == "table" and LocalPlayer():getDarkRPVar( "money" ) or 0 ), team.GetName( LocalPlayer():Team() ) or "Unknown" ) )
+		end
+		
+		for i = 1, 5 do
+			timer.Simple( 0.5, function()
+				if s and IsValid( s ) and s:GetHTMLMaterial() != nil then
+					SIGNS[ uid ] = s:GetHTMLMaterial()
+
+					s:Remove()
+
+					return
+				end
+
+				if IsValid( ent ) then ent.loaded = ent.loaded + 1 end
+				if i >= 5 then s:Remove() end
+			end )
+		end
+	end
+	
+	scale = Vector( ent:GetWidth() / 15, ent:GetWidth() / 15, ent:GetHeight() / 15 )
+	ent:SetRenderBounds( -scale, scale )
+end
+
+function ViewDirection( pos, spos, dir )
+	view = ( ( pos.x - spos.x ) * dir.x ) + ( ( pos.y - spos.y ) * dir.y ) + ( ( pos.z - spos.z ) * dir.z ) 
+	
+	return ( view < 0 )
+end
+
+function ENT:Draw3D2D( pos, ang )
+	
+	image = SIGNS[ util.CRC( self:GetURL() ) ]
+
+	if image == nil then return nil end
+	
+	width = image:GetInt( "$realwidth" ) and image:GetInt( "$realwidth" ) or image:Width()
+	height = image:GetInt( "$realheight" ) and image:GetInt( "$realheight" ) or image:Height()
+	
+	startX = self:GetRegionX() / width
+	startY = self:GetRegionY() / height
+	
+	endX = startX + ( self:GetRegionW() / width )
+	endY = startY + ( self:GetRegionH() / height )
+	
+	sWidth = self:GetWidth() or 0
+	sHeight = self:GetHeight() or 0
+	
+	cam.Start3D2D( pos, ang, 0.13 )
+		render.PushFilterMin( TEXFILTER.ANISOTROPIC )
+		render.PushFilterMag( TEXFILTER.ANISOTROPIC )
+
+		if image != nil then
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial( image )
+
+			if self:GetRegion() then
+				surface.DrawTexturedRectUV( -(sWidth/2), -(sHeight/2), sWidth, sHeight, startX or 0, startY or 0, endX or 0, endY or 0 )
+			else
+				surface.DrawTexturedRect( -(sWidth/2), -(sHeight/2), sWidth, sHeight )
+			end
+		else
+			surface.GMOD_SetDrawColor(255, 255, 255, 50)
+			surface.DrawOutlinedRect( -(sWidth/2), -(sHeight/2), sWidth, sHeight )
+		end
+
+		scale = Vector( sWidth/2, sHeight/2, 1 )
+		if LocalPlayer() != nil and IsValid(LocalPlayer()) and LocalPlayer():GetActiveWeapon() != nil and IsValid(LocalPlayer():GetActiveWeapon()) and LocalPlayer():GetActiveWeapon():GetClass() != nil and LocalPlayer():GetActiveWeapon():GetClass() == "gmod_tool" then
+			if LocalPlayer():GetTool() != nil and IsValid(LocalPlayer():GetTool()) and LocalPlayer():GetTool().Mode != nil and ( LocalPlayer():GetTool().Mode == "remover" or LocalPlayer():GetTool().Mode == "sign" ) then
+			
+				if self.loaded >= 25 then
+					draw.SimpleTextOutlined( "Error, can't load", "DermaLarge", 0, 0, Color( 255, 0, 0, 150 ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, Color( 0, 0, 0, 100 ) )
+					
+					render.DrawWireframeBox( Vector( 0, 0, 0 ), Angle( 0, 0, 0 ), -scale, scale, Color( 255, 0, 0, 50 ) )
+				else
+					render.DrawWireframeBox( Vector( 0, 0, 0 ), Angle( 0, 0, 0 ), -scale, scale, LocalPlayer():GetTool().Mode == "sign" and Color( 0, 0, 255, 25 ) or Color( 255, 0, 0, 25 ) )
+				end
+			end
+		end
+
+		render.PopFilterMin()
+		render.PopFilterMag()
+	cam.End3D2D()
+end
+
+function ENT:Draw()
+	if self:GetPos():Distance( LocalPlayer():GetShootPos() ) < ( GetConVar( "sign_render_distance" ) != nil and GetConVar( "sign_render_distance" ):GetInt() or 2000 ) then
+		if self:GetURL() != nil and SIGNS[ util.CRC( self:GetURL() ) ] == nil and ( self.loaded != nil and self.loaded < 25 ) then self:QueueImage() end
+
+		ang = self:GetAngles()
+		pos = self:GetPos() + ang:Up()
+		camera = Angle( ang.p, ang.y, ang.r )
+
+
+		if ViewDirection( pos, LocalPlayer():GetShootPos(), ang:Up() ) then
+			self:Draw3D2D( pos, camera )
+		else
+			camera:RotateAroundAxis( camera:Right(), 180 )
+			self:Draw3D2D( pos, camera )
+		end
+	end
+
+	return true
+end
+
+function ENT:OnRemove()
+	if self.browser then self.browser:Remove() end
+end 

@@ -1,0 +1,794 @@
+classTrialPreparation = classTrialPreparation or {}
+
+local scaleW = droSystemUI.scaleW
+local scaleH = droSystemUI.scaleH
+local scaleHGetter = droSystemUI.scaleHGetter
+local scale = droSystemUI.scale
+local getScaledMaterialSize = droSystemUI.getScaledMaterialSize
+
+local function getChapterNo()
+    local chapterInfo = editors.chapters.GetCurrentChapterInfo()
+    if not chapterInfo then
+        return investigation.evidence.case
+    end
+    return chapterInfo.number
+end
+
+
+local function getChapterName()
+    local chapterInfo = editors.chapters.GetCurrentChapterInfo()
+    if not chapterInfo then
+        return LT('classTrial.preparation.myClassTrial')
+    end
+    return LT(chapterInfo.name)
+end
+
+
+
+
+
+dfont.Create('dro.classTrialPreparation.header', {
+    font = 'Montserrat Bold Italic',
+    extended = true,
+
+
+
+
+
+    size = scaleHGetter(88),
+    weight = 800,
+})
+
+dfont.Create('dro.classTrialPreparation.header.blur', {
+    font = 'Montserrat Bold Italic',
+    extended = true,
+    blursize = 6,
+    size = scaleHGetter(88),
+    weight = 800,
+})
+
+dfont.Create('dro.classTrialPreparation.chapterNo', {
+    font = 'Montserrat Bold Italic',
+    extended = true,
+    size = scaleHGetter(44),
+    weight = 800,
+})
+
+dfont.Create('dro.classTrialPreparation.chapterNo.blur', {
+    font = 'Montserrat Bold Italic',
+    extended = true,
+    blursize = 15,
+    size = scaleHGetter(44),
+    weight = 800,
+})
+
+dfont.Create('dro.classTrialPreparation.chapterName', {
+    font = 'Montserrat Italic',
+    extended = true,
+    size = scaleHGetter(44),
+    weight = 400,
+})
+
+dfont.Create('dro.classTrialPreparation.timer', {
+    font = 'Montserrat SemiBold',
+    extended = true,
+    size = scaleHGetter(50),
+    weight = 600,
+})
+
+dfont.Create('dro.classTrialPreparation.timer.blur', {
+    font = 'Montserrat SemiBold',
+    extended = true,
+    blursize = 1,
+    size = scaleHGetter(50),
+    weight = 600,
+})
+
+dfont.Create('dro.classTrialPreparation.playerCounter', {
+    font = 'Montserrat ExtraBold Italic',
+    extended = true,
+    size = scaleHGetter(47),
+    weight = 800,
+})
+
+dfont.Create('dro.classTrialPreparation.playerCounter.ready', {
+    font = 'Montserrat ExtraBold Italic',
+    extended = true,
+    size = scaleHGetter(120),
+    weight = 800,
+})
+
+dfont.Create('dro.classTrialPreparation.playerCounter.total', {
+    font = 'Montserrat SemiBold Italic',
+    extended = true,
+    size = scaleHGetter(80),
+    weight = 800,
+})
+
+local drawBlurredText = droNewUI.drawBlurredText
+local drawShadowText = droNewUI.drawShadowText
+
+local function canVote(ply)
+    if not ply:Alive() then
+        return false
+    end
+
+    if not drp.InGame(ply) then
+        return false
+    end
+
+    local charIndex = drp.systems.character.GetCharacter(ply)
+    local character = drp.systems.character.Get(charIndex)
+    if character.role ~= 'player' then
+        return false
+    end
+
+    return true
+end
+
+do
+    local PANEL = {
+        materials = {
+            bgDecoration = Material('dro/sprites/class_trial_preparation/menu_button/bg_decoration.png', 'smooth'),
+            splash = Material('dro/sprites/class_trial_public/splash2_small.png', 'smooth'),
+        }
+    }
+
+    AccessorFunc(PANEL, 'color', 'Color')
+    AccessorFunc(PANEL, 'disabledColor', 'DisabledColor')
+    AccessorFunc(PANEL, 'disabledTextColor', 'DisabledTextColor')
+    AccessorFunc(PANEL, 'hoverAnimSpeedMul', 'HoverAnimSpeedMul')
+    AccessorFunc(PANEL, 'bgColor', 'BackgroundColor')
+    AccessorFunc(PANEL, 'text', 'Text')
+
+    function PANEL:Init()
+        self.BaseClass.SetText(self, '')
+        self:SetHoverAnimSpeedMul(3)
+        self.animProgressRatio = 0
+    end
+
+    local gradientTex = surface.GetTextureID('gui/gradient')
+    function PANEL:PaintEnabled(w, h, drawColor)
+        self.animProgressRatio = math.Approach(
+            self.animProgressRatio,
+            self:IsHovered() and 1 or 0,
+            FrameTime() * self:GetHoverAnimSpeedMul())
+
+        local animProgressRatio = self.animProgressRatio
+        local bgColor = self:GetBackgroundColor()
+
+
+        local gradientW = w * 0.21
+        local restW = w - gradientW
+
+        surface.GMOD_SetDrawColor(bgColor.r, bgColor.g, bgColor.b, bgColor.a * (1 - animProgressRatio))
+        surface.DrawRect(0, 0, restW, h)
+        surface.SetTexture(gradientTex)
+        surface.DrawTexturedRect(restW, 0, gradientW, h)
+
+        local splash = self.materials.splash
+        local splashW, splashH = getScaledMaterialSize(splash)
+
+        local animRestW = restW * animProgressRatio
+        local old = DisableClipping(true)
+        surface.GMOD_SetDrawColor(drawColor.r, drawColor.g, drawColor.b, drawColor.a * animProgressRatio)
+        surface.DrawTexturedRect(animRestW, 0, gradientW, h)
+        surface.DrawRect(0, 0, animRestW, h)
+        surface.SetMaterial(splash)
+        surface.DrawTexturedRect(
+            (w - splashW) * animProgressRatio,
+            (h - splashH) / 2,
+            splashW,
+            splashH)
+        DisableClipping(old)
+
+        local bgDecoration = self.materials.bgDecoration
+        local bgDecorationW, bgDecorationH = getScaledMaterialSize(bgDecoration)
+        local bgDecorationOffsetX = scaleW(120)
+
+        surface.GMOD_SetDrawColor(255, 255, 255, 255 * animProgressRatio)
+        surface.SetMaterial(bgDecoration)
+        surface.DrawTexturedRect(
+            -bgDecorationOffsetX - bgDecorationW * (1 - animProgressRatio),
+            0,
+            bgDecorationW,
+            bgDecorationH)
+    end
+
+    function PANEL:Paint(w, h)
+        local enabled = self:IsEnabled()
+        local drawColor = enabled and
+            self:GetColor() or
+            self:GetDisabledColor()
+
+        if enabled then
+            self:PaintEnabled(w, h, drawColor)
+        end
+
+        draw.SimpleText(self:GetText(), 'dro.newUI.tileButton', scaleW(50), h/2, self:GetTextColor(), 0, TEXT_ALIGN_CENTER)
+
+        local startLineW = scaleW(8)
+        surface.SetDrawColor(drawColor)
+        surface.DrawRect(0, 0, startLineW, h)
+    end
+
+    function PANEL:ApplySchemeSettings()
+        if self:IsEnabled() then
+            self:SetTextColor(color_white)
+        else
+            self:SetTextColor(self:GetDisabledTextColor())
+        end
+
+        self:SetColor(Color(184, 33, 33, 255))
+        self:SetDisabledColor(Color(255, 255, 255, 40))
+        self:SetDisabledTextColor(self:GetDisabledColor())
+        self:SetBackgroundColor(Color(0, 0, 0, 255))
+    end
+
+    vgui.Register('dro.statuses.classTrialPreparation.menuButton', PANEL, 'DButton')
+end
+
+do
+    local PANEL = {}
+
+    AccessorFunc(PANEL, 'readyCount', 'ReadyCount')
+    AccessorFunc(PANEL, 'totalCount', 'TotalCount')
+
+    function PANEL:Init()
+        self:SetFont('dro.classTrialPreparation.playerCounter')
+        self:SetContentAlignment(4)
+        self:SetWrap(true)
+        self:SetText(LT('classTrial.preparation.playersReady'))
+
+        self:SetReadyCount(0)
+        self:UpdateTotalCount()
+    end
+
+    local totalText = '/%d'
+    local counterColor = Color(227, 180, 63, 255)
+    function PANEL:Paint(w, h)
+        local rightOff = scaleW(10)
+        local ready = tostring(self:GetReadyCount())
+        local total = totalText:format(self:GetTotalCount())
+        local counterW = rightOff
+        surface.SetFont('dro.classTrialPreparation.playerCounter.ready')
+        counterW = counterW + surface.GetTextSize(ready)
+        surface.SetFont('dro.classTrialPreparation.playerCounter.total')
+        counterW = counterW + surface.GetTextSize(total)
+
+        drawShadowText(total, 'dro.classTrialPreparation.playerCounter.total', w - rightOff, scaleH(20), counterColor, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+        drawShadowText(ready, 'dro.classTrialPreparation.playerCounter.ready', w - counterW, h/2, counterColor, 0, TEXT_ALIGN_CENTER)
+    end
+
+    local function countOnlineCharacters()
+        local online = 0
+        for _, ply in player.Iterator() do
+            if canVote(ply) then
+                online = online + 1
+            end
+        end
+
+        return online
+    end
+
+    function PANEL:UpdateTotalCount()
+        self:SetTotalCount(countOnlineCharacters())
+    end
+
+    vgui.Register('dro.statuses.classTrialPreparation.playerCounter', PANEL, 'DLabel')
+end
+
+do
+    local PANEL = {
+        materials = {
+            bg = Material('dro/sprites/class_trial_preparation/timer_bg.png', 'smooth'),
+            fg = Material('dro/sprites/class_trial_preparation/timer_fg.png', 'smooth'),
+        }
+    }
+
+    AccessorFunc(PANEL, 'countFrom', 'CountFrom')
+    AccessorFunc(PANEL, 'duration', 'Duration')
+
+    function PANEL:Init()
+        self:SetCountFrom(CurTime())
+        self:SetDuration(30)
+
+        self.nextTextCheck = 0
+        self.color = Color(255, 208, 107, 255)
+        self.arcColor = ColorAlpha(self.color, 180)
+    end
+
+    function PANEL:GetSecondsLeft()
+        return CurTime() - self:GetCountFrom()
+    end
+
+    function PANEL:GetRatio()
+        return self:GetSecondsLeft() / self:GetDuration()
+    end
+
+    function PANEL:PrecacheArcs(size, w, h)
+        local fgArcOffset = scaleH(2)
+        local fgArcThickness = scaleH(7)
+        local fgSize = size - fgArcOffset*2
+
+        self.fgArc = surface.PrecacheArcDRO(size/2, size/2, fgSize/2, fgArcThickness, 360, 0, 10)
+        self.fgArcDrawFunc = function()
+            draw.NoTexture()
+            surface.SetDrawColor(self.color)
+            surface.DrawArc(self.fgArc)
+        end
+
+        local bgArcOffset = scaleH(4)
+        local bgArcThickness = scaleH(2)
+        local bgSize = h - bgArcOffset*2 - bgArcThickness/2
+
+        self.bgArc = surface.PrecacheArcDRO(size/2, size/2, bgSize/2, bgArcThickness, 360, 0, 10)
+    end
+
+    function PANEL:Paint(w, h)
+        if not self.bgArc then
+            return
+        end
+
+        local text = tostring(math.Clamp(
+            self:GetDuration() - math.ceil(self:GetSecondsLeft()),
+            0,
+            self:GetDuration()))
+
+        draw.NoTexture()
+        surface.GMOD_SetDrawColor(255, 255, 255)
+
+        surface.DrawArc(self.bgArc)
+
+        local ratio = self:GetRatio()
+
+        if self.fgArcDrawFunc then
+            local function drawMask()
+                draw.CircleSegment(h/2, h/2, h/2, 0, 360*ratio, color_white)
+            end
+
+            draw.OutFillMask(drawMask, self.fgArcDrawFunc)
+        end
+
+        draw.SimpleText(text, 'dro.classTrialPreparation.timer.blur', w/2, h/2, self.color, 1, 1)
+        draw.SimpleText(text, 'dro.classTrialPreparation.timer', w/2, h/2, self.color, 1, 1)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self:PrecacheArcs(h, w, h)
+    end
+
+    vgui.Register('dro.statuses.classTrialPreparation.timer', PANEL, 'EditablePanel')
+end
+
+
+do
+    local PANEL = {
+        materials = {
+            bg = Material('dro/sprites/class_trial_preparation/bg.png', 'smooth'),
+            bottomBox = Material('dro/sprites/class_trial_preparation/bottom_box.png', 'smooth'),
+            upperBox = Material('dro/sprites/class_trial_preparation/upper_box.png', 'smooth'),
+            upperBoxDivider = Material('dro/sprites/class_trial_preparation/upper_box_divider.png', 'smooth'),
+            revolverDrum = Material('dro/sprites/class_trial_public/revolver_drum.png', 'smooth'),
+            readyButtonShadow = Material('dro/sprites/class_trial_preparation/ready_button_shadow.png', 'smooth'),
+            keyEnter = Material('dro/sprites/keys/enter.png', 'smooth'),
+        },
+    }
+
+    AccessorFunc(PANEL, 'animProgressTo', 'AnimProgressTo')
+
+    local blank = function() end
+    local buttonClickSound = 'lobby/button_click.mp3'
+
+    local menuButtons = {
+        {
+            text = LT('classTrial.preparationUi.skills'),
+            enabled = false,
+            doClick = blank,
+        },
+
+        {
+            text = LT('classTrial.preparationUi.evidence'),
+            enabled = true,
+            doClick = function()
+                investigation.screen.open()
+                ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+            end,
+        },
+
+        {
+            text = LT('classTrial.preparationUi.settings'),
+            enabled = false,
+            doClick = blank,
+        },
+    }
+
+    local function sendVoteAnswer(isActive)
+        ui.SoundPlaySingle(buttonClickSound, nil, escmenu.volume:get('effects'))
+        nethook.Start('drp.statuses.classTrialPreparation.vote')
+        net.WriteBool(isActive)
+        nethook.SendToServer()
+    end
+
+    local function soundDoClick(button)
+        ui.SoundPlaySingle(buttonClickSound, nil, escmenu.volume:get('effects'))
+        button:ButtonDataDoClick()
+    end
+
+    local notReadyHoverColor = Color(227, 180, 63, 255)
+    local readyHoverColor = Color(255, 208, 117, 255)
+
+    local function changeReadyButtonActive(button, isActive)
+        button.active = isActive
+
+        if isActive then
+            button:SetBackgroundMaterial(button.BG_YELLOW)
+            button:SetText(LT('classTrial.preparation.ready'))
+            button:SetHoverOutlineColor(readyHoverColor)
+        else
+            button:SetBackgroundMaterial(button.BG_RED)
+            button:SetText(LT('classTrial.preparation.notReady'))
+            button:SetHoverOutlineColor(notReadyHoverColor)
+        end
+
+        sendVoteAnswer(isActive)
+    end
+
+    local function initForceSkipButton(readyButton)
+        readyButton:SetText(LT('classTrial.preparation.start'))
+        readyButton:SetBottomText(LT('classTrial.preparationUi.now'))
+        readyButton:SetBottomFont(readyButton:GetFont())
+
+        function readyButton:DoClick()
+            nethook.Start('drp.statuses.classTrialPreparation.forceStart')
+            nethook.SendToServer()
+
+            ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        end
+    end
+
+    function PANEL:Init()
+        self.createTime = SysTime()
+        self.revolverRotation = 0
+        self.revolverRotatePerSecond = -30
+
+        self.readyButton = vgui.Create('dro.newUI.tileCheckButton', self)
+        self.readyButton:SetTileScale(0.75)
+        self.readyButton.DoClick = function(button)
+            changeReadyButtonActive(button, not button.active)
+            ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        end
+        changeReadyButtonActive(self.readyButton, false)
+        self.readyButton.InitForceSkipButton = initForceSkipButton
+
+        self.enterButtonHelp = vgui.Create('dro.newUI.controlsRow', self)
+        self.enterButtonHelp:SetText(LT('classTrial.preparation.enterReady'))
+
+        self.timer = vgui.Create('dro.statuses.classTrialPreparation.timer', self)
+        self.playerCounter = vgui.Create('dro.statuses.classTrialPreparation.playerCounter', self)
+
+        self.menuButtonsVLayout = vgui.Create('EditablePanel', self)
+        for i, buttonData in ipairs(menuButtons) do
+            local button = vgui.Create('dro.statuses.classTrialPreparation.menuButton', self.menuButtonsVLayout)
+            button:Dock(TOP)
+            button:SetText(buttonData.text)
+            button:SetEnabled(buttonData.enabled)
+            button.ButtonDataDoClick = buttonData.doClick
+            button.DoClick = soundDoClick
+        end
+
+        self.children = self:GetChildren()
+        for _, child in ipairs(self.children) do
+            child:SetPaintedManually(true)
+        end
+
+
+
+        self.animProgress = 0
+
+        local bgImage = self:Add('DRO.URLImage')
+        self.bgImage = bgImage
+        bgImage:SetPaintedManually(true)
+
+        local chapterInfo = editors.chapters.GetCurrentChapterInfo()
+        if chapterInfo and chapterInfo.background then
+            bgImage:SetImage(chapterInfo.background)
+        else
+            bgImage:SetImage('dro/sprites/class_trial_preparation/bg.png')
+        end
+
+        local me = LocalPlayer()
+        local clickDebounce = 0
+        hook.Add('PlayerButtonUp', self, function(_, ply, keyCode)
+            if ply ~= me then
+                return
+            end
+
+            if keyCode == KEY_ENTER or keyCode == KEY_PAD_ENTER then
+                local now = SysTime()
+                if clickDebounce > now then
+                    return
+                end
+
+                clickDebounce = now + 0.5
+                if self.readyButton:IsEnabled() then
+                    self.readyButton:DoClick()
+                end
+            end
+        end)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        local readyButtonW, readyButtonH = scale(255, 107)
+        local readyButtonOffX, readyButtonOffY = scale(72, 28)
+        self.readyButton:SetSize(readyButtonW, readyButtonH)
+        self.readyButton:SetPos(w - readyButtonW - readyButtonOffX, h - readyButtonH - readyButtonOffY)
+
+        local enterButtonOffX, enterButtonOffY = scale(72, 48)
+        self.enterButtonHelp:SetTall(scaleH(32))
+        self.enterButtonHelp:SizeToContentsX(0)
+        self.enterButtonHelp:SetPos(enterButtonOffX, h - self.enterButtonHelp:GetTall() - enterButtonOffY)
+        self.enterButtonHelp:SetControlsMaterial(self.materials.keyEnter)
+
+        local timerSize = scaleH(90)
+        local timerOffX, timerOffY = scale(72, 64)
+        self.timer:SetSize(timerSize, timerSize)
+        self.timer:SetPos(w - timerSize - timerOffX, timerOffY)
+
+        self.playerCounter:SetSize(scaleW(370), readyButtonH)
+
+        self.playerCounter:SetPos(
+            self.readyButton.x - self.playerCounter:GetWide() - scaleW(72),
+            self.readyButton.y)
+
+        local menuButtonW, menuButtonH = scale(885, 88)
+        local menuButtonOffset = scaleH(31)
+        for _, menuButton in ipairs(self.menuButtonsVLayout:GetChildren()) do
+            menuButton:SetTall(menuButtonH)
+            menuButton:DockMargin(0, 0, 0, menuButtonOffset)
+        end
+
+        local menuButtonCount = #menuButtons
+        local menuButtonsVLayoutH =
+            menuButtonH * menuButtonCount +
+            menuButtonOffset * (menuButtonCount-1)
+
+        self.menuButtonsVLayout:SetSize(menuButtonW, menuButtonsVLayoutH)
+        self.menuButtonsVLayout:SetPos(scale(88, 450))
+
+        self.bgImage:SetPos(0, 0)
+        self.bgImage:SetSize(w, h)
+    end
+
+    function PANEL:SetAnimProgressTo(to)
+        self.animProgressTo = to
+        self.animProgressChangeTime = SysTime()
+    end
+
+    function PANEL:UpdateAnimProgress()
+        local timeSinceChange = SysTime() - self.animProgressChangeTime
+        local animDurSecs = 0.6
+        local progress = math.Clamp(timeSinceChange / animDurSecs, 0, 1)
+
+        if self:GetAnimProgressTo() == 0 then
+            progress = 1 - progress
+        end
+
+        self.animProgress = Lerp(progress, 0, 1)
+    end
+
+    local headerText = LT('classTrial.preparationUi.header')
+
+    local chapterNameFormat = '"%s"'
+
+
+    function PANEL:Paint(w, h)
+        self:UpdateAnimProgress()
+
+        local animProgress = self.animProgress
+
+        local reversedAnimProgress = 1 - animProgress
+
+        surface.SetAlphaMultiplier((animProgress - 0.5) * 2)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+
+        self.bgImage:PaintManual()
+
+        local menuButtonsLineW = scaleW(4)
+        local menuButtonsVLayout = self.menuButtonsVLayout
+        if menuButtonsVLayout then
+            surface.GMOD_SetDrawColor(255, 255, 255, 3)
+            surface.DrawRect(menuButtonsVLayout.x, h * reversedAnimProgress, menuButtonsLineW, h)
+            surface.GMOD_SetDrawColor(255, 255, 255)
+        end
+
+        local upperBox = self.materials.upperBox
+        local upperBoxW, upperBoxH = getScaledMaterialSize(upperBox)
+        surface.SetMaterial(upperBox)
+        surface.DrawTexturedRect(0, 0, upperBoxW, upperBoxH)
+
+        local bottomBox = self.materials.bottomBox
+        local bottomBoxW, bottomBoxH = getScaledMaterialSize(bottomBox)
+        surface.SetMaterial(bottomBox)
+        surface.DrawTexturedRect(0, h - bottomBoxH, bottomBoxW, bottomBoxH)
+
+        local revolverDrum = self.materials.revolverDrum
+
+
+
+        local _, revolverDrumH = getScaledMaterialSize(revolverDrum)
+        local secondsSinceCreation = math.floor((SysTime() - self.createTime) / 2)
+        self.revolverRotation = Lerp(
+            FrameTime() * 5,
+            self.revolverRotation,
+            secondsSinceCreation * self.revolverRotatePerSecond)
+
+        surface.SetMaterial(revolverDrum)
+
+
+        local revolverDrumOffX, revolverDrumOffY = 37, 150
+        local revolverDrumX = w - revolverDrumH/2 + revolverDrumOffX
+        local revolverDrumY = h - revolverDrumH/2 + revolverDrumOffY
+
+        surface.DrawTexturedRectRotated(
+            revolverDrumX,
+            revolverDrumY + revolverDrumH * reversedAnimProgress,
+            revolverDrumH,
+            revolverDrumH,
+            self.revolverRotation)
+
+        local headerX, headerY = scale(72, 48)
+        local _, headerH = drawBlurredText(
+            headerText,
+            'dro.classTrialPreparation.header',
+            headerX - w * reversedAnimProgress,
+            headerY,
+            color_white)
+
+        local upperBoxDivider = self.materials.upperBoxDivider
+        local upperBoxDividerW, upperBoxDividerH = getScaledMaterialSize(upperBoxDivider)
+        surface.SetMaterial(upperBoxDivider)
+        surface.DrawTexturedRect(0, headerY + headerH + scaleH(14), upperBoxDividerW, upperBoxDividerH)
+
+        local subheaderY = headerY + headerH + scaleH(14)*2 + upperBoxDividerH
+        local chapterNoW = drawBlurredText(
+            LT('classTrial.preparationUi.chapterFormat', { number = getChapterNo() }),
+            'dro.classTrialPreparation.chapterNo',
+            headerX - w * reversedAnimProgress,
+            subheaderY,
+            color_white)
+
+        local markupObj = markup.Parse(('<font=%s>%s</font>'):format(
+            'dro.classTrialPreparation.chapterName',
+            chapterNameFormat:format(getChapterName())
+        ), scaleW(1440))
+        markupObj:Draw(
+            headerX + chapterNoW - w * reversedAnimProgress,
+            subheaderY
+        )
+
+        local readyButton = self.readyButton
+        if readyButton and readyButton:IsEnabled() then
+            local readyButtonShadow = self.materials.readyButtonShadow
+            local readyButtonShadowW, readyButtonShadowH = getScaledMaterialSize(readyButtonShadow)
+            local readyButtonX, readyButtonY = readyButton:GetPos()
+            local readyButtonW, readyButtonH = readyButton:GetSize()
+
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(readyButtonShadow)
+            surface.DrawTexturedRect(
+                readyButtonX - (readyButtonShadowW - readyButtonW) / 2,
+                readyButtonY - (readyButtonShadowH - readyButtonH) / 2,
+                readyButtonShadowW,
+                readyButtonShadowH)
+        end
+
+        local children = self.children
+        if not children then
+            surface.SetAlphaMultiplier(1)
+            return
+        end
+
+        for _, child in ipairs(children) do
+            child:PaintManual()
+        end
+        surface.SetAlphaMultiplier(1)
+    end
+
+    vgui.Register('dro.statuses.classTrialPreparation', PANEL, 'EditablePanel')
+end
+
+local disabledOutline = Color(68, 68, 68, 255)
+function classTrialPreparation.openUI()
+    classTrialPreparation.closeUI()
+
+    local ui = vgui.Create('dro.statuses.classTrialPreparation')
+    ui:SetSize(ScrW(), ScrH())
+    ui:SetAnimProgressTo(1)
+
+    gui.EnableScreenClicker(true)
+
+    local me = LocalPlayer()
+    if drp.IsMonokuma(me) then
+        ui.readyButton:InitForceSkipButton()
+    elseif not canVote(me) then
+        local button = ui.readyButton
+
+        button:SetEnabled(false)
+        button:SetBackgroundMaterial(button.BG_GRAY)
+        button:SetIdleOutlineColor(disabledOutline)
+        button:SetHoverOutlineColor(disabledOutline)
+    end
+
+    classTrialPreparation.ui = ui
+
+    _G.ui.SoundPlaySingle('dro/other/dro_sounds_preparation.ogg', nil, escmenu.volume:get('effects'))
+end
+
+function classTrialPreparation.closeUI()
+    local ui = classTrialPreparation.ui
+    if IsValid(ui) then
+        ui:SetAnimProgressTo(0)
+        timer.Simple(1, function()
+            if not IsValid(ui) then
+                return
+            end
+
+            ui:Remove()
+            if classTrialPreparation.ui == ui then
+                classTrialPreparation.ui = nil
+            end
+        end)
+
+        hook.Add('PostDrawHUD', ui, function()
+            surface.GMOD_SetDrawColor(0, 0, 0)
+            surface.DrawRect(0, 0, ScrW(), ScrH())
+        end)
+    end
+end
+
+nethook.Hook('drp.statuses.classTrialPreparation.status', function()
+
+    if net.ReadBool() then
+        drp.PlayTeleportAnimation()
+
+        timer.Simple(1, function()
+            if drp.IsGameStatus('class_trial_preparation') then
+                classTrialPreparation.openUI()
+            end
+        end)
+    else
+        classTrialPreparation.closeUI()
+    end
+
+end)
+
+nethook.Hook('drp.statuses.classTrialPreparation.vote', function()
+
+    if IsValid(classTrialPreparation.ui) then
+        local playerCounter = classTrialPreparation.ui.playerCounter
+
+        playerCounter:SetReadyCount(net.ReadUInt(8))
+        playerCounter:UpdateTotalCount()
+    end
+
+end)
+
+do
+    local tag = 'drop.statuses.classTrialPreparation.blockSpawnMenu'
+    local function blockOnMenu()
+        if IsValid(classTrialPreparation.ui) then
+            return false
+        end
+    end
+
+    hook.Add('SpawnMenuOpen', tag, blockOnMenu)
+    hook.Add('octoinv.canOpenMenu', tag, blockOnMenu)
+end
+
+hook.Add('HUDShouldDraw', '', function(elem)
+    if elem == 'octochat' and IsValid(classTrialPreparation.ui) then
+        return false
+    end
+end)
+ 

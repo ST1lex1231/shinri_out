@@ -1,0 +1,533 @@
+local function HasPermission()
+	return droAdmin.CL_HasPermission('Edit Game')
+end
+
+local function Save(data)
+	netstream.Heavy('drp.modules.editors.game.save', data)
+end
+
+editors.game = { }
+
+local clearIcon = "dro/icons/ui/icon_reset.png"
+local function addClearButtonToStatus(frame, status, key)
+	status:AddAction(clearIcon, function()
+		Derma_Query(
+			LT('editors.game.resetConfirm'),
+			LT('editors.common.confirm'),
+			LT('editors.common.ok'),
+			function()
+				frame:Remove()
+				netstream.Request("drp.modules.editors.game.clear", key):Then(function()
+					editors.game.Open()
+				end)
+			end,
+			LT('editors.common.cancel')
+		)
+	end, LT('editors.common.reset'))
+end
+
+local function getStatusIcon(id)
+	return "dro/icons/ui/status/" .. id .. ".png"
+end
+
+local colorOk = Color(255, 255, 255)
+local colorNotOk = Color(203, 35, 39)
+local colorOkSmall = Color(136, 136, 136)
+local color149 = Color(149, 149, 149)
+
+local function InitCharacterStatus(frame, data)
+	local status = frame:Add("DRO.Status")
+	status:SetTitle(LT('editors.game.characters'))
+	status:SetHeight(48)
+	status:Dock(TOP)
+	status:SetIcon(getStatusIcon("characters"), true)
+	status:DockMargin(24, 12, 24, 0)
+	status:SetDescription(LT('editors.game.charactersCount', { count = #data.characters }))
+	addClearButtonToStatus(frame, status, "characters")
+	status:AddAction("dro/sprites/hud/icons/gear.png", function()
+		local editor = editors.characters.Edit(data.characters)
+		if not IsValid(editor) then return end
+		local editor_OnRemove = editor.OnRemove or function() end
+		frame:Remove()
+		editor.OnRemove = function()
+			editor_OnRemove()
+			timer.Simple(0.1, editors.game.Open)
+		end
+	end, LT('editors.game.openCharactersEditor'), color149)
+end
+
+local function InitWhitelistStatus(frame, data)
+	local status = frame:Add("DRO.Status")
+	status:SetTitle(LT('editors.game.whitelist'))
+	status:SetHeight(48)
+	status:Dock(TOP)
+	status:SetIcon(getStatusIcon("whitelist"), true)
+	status:DockMargin(24, 12, 24, 0)
+
+	local playerCount = #data.players
+	status:SetDescription(LT('editors.game.playersCount', { count = playerCount }))
+	local isOk = playerCount > 0
+	status:SetIconColor(isOk and colorOk or colorNotOk)
+
+	addClearButtonToStatus(frame, status, "players")
+	status:AddAction("dro/sprites/hud/icons/gear.png", function()
+		frame:Remove()
+		local editor = editors.whitelist.Edit(data.players)
+		if not IsValid(editor) then return end
+		local editor_OnRemove = editor.OnRemove or function() end
+		frame:Remove()
+		editor.OnRemove = function()
+			editor_OnRemove()
+			timer.Simple(0.1, editors.game.Open)
+		end
+	end, LT('editors.game.openWhitelistEditor'), color149)
+end
+
+local function InitDupeStatus(frame, data)
+	local status = frame:Add("DRO.Status")
+	status:SetTitle(LT('editors.game.environment'))
+	status:SetHeight(48)
+	status:Dock(TOP)
+	status:SetIcon(getStatusIcon("dupe"), true)
+	status:DockMargin(24, 12, 24, 0)
+	addClearButtonToStatus(frame, status, "dupe")
+	netstream.Request("droDupe.fetchStats"):Then(function(stats)
+		local props = stats.props or stats.prop_physics or 0
+		local items = stats.items or stats.octoinv_item or 0
+		local evidence = stats.evidence or 0
+
+		status:SetDescription(LT('editors.game.environmentStats', {
+			props = props,
+			evidence = evidence,
+			items = items,
+		}))
+	end)
+end
+
+local positions = {
+	{ nameKey = 'editors.game.positions.lobby',
+		class = "dro_zone_lobby",
+	},
+
+	{ nameKey = 'editors.game.positions.admin',
+		class = "dro_zone_admin",
+	},
+
+	{ nameKey = 'editors.game.positions.gameStart',
+		class = "dro_zone_game",
+		extraClass = "dro_start_place",
+	},
+
+	{ nameKey = 'editors.game.positions.classTrial',
+		class = "dro_ct_place",
+		mainSpawnClass = "dro_ct_place_16",
+		extraClass = "dro_ct_place"
+	},
+}
+
+local function InitPositionStatus(frame, data)
+	local status = frame:Add("DRO.Status")
+	status:SetTitle(LT('editors.game.mapPositions'))
+	status:SetDescription(LT('editors.game.spawnZones'))
+	status:SetHeight(48)
+	status:Dock(TOP)
+	status:DockMargin(24, 12, 24, 0)
+	status:SetIcon(getStatusIcon("spots"), true)
+	addClearButtonToStatus(frame, status, "positions")
+
+	local refresh
+
+	local smallStatuses = {}
+	for i, posData in pairs(positions) do
+		local smallStatus = frame:Add("DRO.StatusSmall")
+		smallStatuses[i] = smallStatus
+
+		smallStatus:SetText(LT(posData.nameKey))
+		smallStatus:SetHeight(24)
+		smallStatus:Dock(TOP)
+		smallStatus:DockMargin(72, 0, 32, 0)
+
+		if posData.extraClass then
+			smallStatus:AddAction("entities/" .. posData.extraClass .. ".png", function()
+				RunConsoleCommand("gm_spawnsent", posData.extraClass)
+				timer.Simple(1, refresh)
+			end, LT('editors.common.spawn'), color149)
+		end
+
+		local spawnClass = posData.mainSpawnClass or posData.class
+		smallStatus:AddAction("entities/" .. spawnClass .. ".png", function()
+			RunConsoleCommand("gm_spawnsent", spawnClass)
+			timer.Simple(1, refresh)
+		end, LT('editors.common.spawn'), color149)
+
+		local action = smallStatus:AddAction(clearIcon, function()
+			Derma_Query(
+				LT('editors.game.resetConfirm'),
+				LT('editors.common.confirm'),
+				LT('editors.common.ok'),
+				function()
+					local classes = { spawnClass }
+					if posData.extraClass then classes[#classes + 1] = posData.extraClass end
+					netstream.Request("drp.modules.editors.game.positions.clear", classes):Then(function()
+						timer.Simple(1, refresh)
+					end)
+				end,
+				LT('editors.common.cancel')
+			)
+		end, LT('editors.common.reset'))
+		action.marginPercent = 0.12
+	end
+
+	refresh = function()
+		if not IsValid(status) then return end
+		local isOkAll = true
+		for i, posData in pairs(positions) do
+			local smallStatus = smallStatuses[i]
+			netstream.Request("droDupe.fetchCount", posData.class):Then(function(count)
+				if not IsValid(smallStatus) then return end
+				local isOk = count > 0
+				isOkAll = isOkAll and isOk
+				status:SetIconColor(isOkAll and colorOk or colorNotOk)
+				smallStatus:SetIconColor(isOk and colorOkSmall or colorNotOk)
+				smallStatus:SetIcon("dro/icons/ui/" .. (isOk and "ok" or "notok") .. ".png")
+			end)
+		end
+	end
+
+	refresh()
+end
+
+local function InitDoorStatus(frame, data)
+	local status = frame:Add("DRO.Status")
+	status:SetTitle(LT('editors.game.privateRooms'))
+	status:SetHeight(48)
+	status:Dock(TOP)
+	status:DockMargin(24, 12, 24, 0)
+	status:SetIcon(getStatusIcon("doors"), true)
+
+	netstream.Request("drp.maps.data"):Then(function(mapData)
+		local mapEntry = table.Find(mapData, { name = game.GetMap() }) or {}
+		local rooms = drp.systems.door.room.NormalizeConfig(mapEntry.roomDoors or {})
+		local doorCount = #rooms
+		local configured = doorCount > 0
+		if configured then
+			status:SetDescription(LT('editors.game.doorsConfigured', { count = doorCount }))
+		else
+			status:SetDescription(LT('editors.game.notConfigured'))
+			status:SetDescriptionColor(colorNotOk)
+			status:SetIconColor(colorNotOk)
+			status:SetTooltip(LT('editors.game.doorsTooltip'))
+			status:SetTooltipDelay(0)
+		end
+	end)
+
+	addClearButtonToStatus(frame, status, "doors")
+end
+
+local function InitOctoinvStatus(frame, data)
+	local status = frame:Add("DRO.Status")
+	status:SetTitle(LT('editors.game.crafting'))
+	status:SetHeight(48)
+	status:Dock(TOP)
+	status:DockMargin(24, 12, 24, 0)
+	status:SetIcon(getStatusIcon("crafts"), true)
+	local octoinv = data.octoinv or {}
+
+	local processes = 0
+	for workstation, options in pairs(octoinv.prods) do
+		processes = processes + #options
+	end
+	status:SetDescription(LT('editors.game.craftingStats', {
+		crafts = table.Count(octoinv.crafts or {}),
+		processes = processes,
+	}))
+
+	addClearButtonToStatus(frame, status, "octoinv")
+	status:AddAction("dro/sprites/hud/icons/gear.png", function()
+		frame:Remove()
+		local editor = editors.octoinv.Edit(octoinv)
+		if not IsValid(editor) then return end
+		local editor_OnRemove = editor.OnRemove or function() end
+		frame:Remove()
+		editor.OnRemove = function()
+			editor_OnRemove()
+			timer.Simple(0.1, editors.game.Open)
+		end
+	end, LT('editors.game.openCraftEditor'), color149)
+end
+
+local function InitAddonStatus(frame, data)
+	local status = frame:Add("DRO.Status")
+	status:SetTitle(LT('editors.game.addons'))
+	status:SetDescription()
+	status:SetHeight(48)
+	status:Dock(TOP)
+	status:DockMargin(24, 12, 24, 0)
+	status:SetIcon(getStatusIcon("addons"), true)
+
+	addClearButtonToStatus(frame, status, "addons")
+	status:AddAction("dro/sprites/hud/icons/gear.png", function()
+		RunConsoleCommand("workshop_manager_menu")
+		local editor = droWorkshopManager.main_menu
+		if not IsValid(editor) then return end
+		local editor_OnRemove = editor.OnRemove or function() end
+		frame:Remove()
+		editor.OnRemove = function()
+			editor_OnRemove()
+			timer.Simple(0.1, editors.game.Open)
+		end
+	end, LT('editors.game.openAddonManager'), color149)
+
+	netstream.Request("workshop_manager.AddonsList"):Then(function(addons)
+		if not IsValid(status) then return end
+		local count = 0
+		for _, addon in pairs(addons) do
+			if addon.status == droWorkshopManager.addon.status.MOUNTED then
+				count = count + 1
+			end
+		end
+		status:SetDescription(LT('editors.game.addonsCount', { count = count }))
+	end)
+end
+
+local function InitMusicStatus(frame, data)
+	local status = frame:Add("DRO.Status")
+	status:SetTitle(LT('editors.game.music'))
+	status:SetHeight(48)
+	status:Dock(TOP)
+	status:DockMargin(24, 12, 24, 0)
+	status:SetIcon(getStatusIcon("music"), true)
+	addClearButtonToStatus(frame, status, "music")
+	status:AddAction("dro/sprites/hud/icons/gear.png", function()
+		droMusicPlayer.OpenAdminUI()
+		frame:Remove()
+		hook.Add("droMusicPlayer.closed", "editors.game", function()
+			hook.Remove("droMusicPlayer.closed", "editors.game")
+			editors.game.Open()
+		end)
+	end, LT('editors.game.openMusicPlayer'), color149)
+
+	netstream.Request('droMusicPlayer.GetPlaylists'):Then(function(playlists)
+		if not IsValid(status) then return end
+
+		local playlistCount = 0
+		local trackCount = 0
+
+		for _, playlist in pairs(playlists) do
+			playlistCount = playlistCount + 1
+			trackCount = trackCount + (playlist.track_count or 0)
+		end
+
+		status:SetDescription(LT('editors.game.musicStats', {
+			playlists = playlistCount,
+			tracks = trackCount,
+		}))
+	end)
+end
+
+local function InitEditor(frame, data)
+	if not IsValid(frame) then return end
+
+	local titlePanel = frame:Add('DPanel')
+	titlePanel.m_bBackground = false
+	titlePanel:SetHeight(42)
+	titlePanel:Dock(TOP)
+	titlePanel:DockMargin(24, 24, 24, 0)
+
+	local backBtn = titlePanel:Add('DImageButton')
+	backBtn:SetWide(22)
+	backBtn:Dock(LEFT)
+	backBtn:DockMargin(0, 10, 18, 10)
+	backBtn:SetImage('dro/sprites/music_player/back.png')
+	backBtn:SetTooltip(LT('editors.common.back'))
+	function backBtn:DoClick()
+		editors.openMasterMenu()
+		frame:Remove()
+	end
+
+	local title = titlePanel:Add('DLabel')
+	title:SetText(LT('editors.game.editing'))
+	title:SetFont('droMusicPlayer.Title')
+	title:Dock(FILL)
+
+
+	local nameLabel = frame:Add("DLabel")
+	nameLabel:SetText(LT('editors.game.gameNameLabel'))
+    nameLabel:SetFont("droMusicPlayer.Text18")
+	nameLabel:SetHeight(24)
+	nameLabel:Dock(TOP)
+	nameLabel:DockMargin(24, 24, 24, 0)
+
+	local nameTextEntry = frame:Add("DRO.TextEntry")
+	nameTextEntry:SetValue(data.name or "")
+	nameTextEntry:SetPlaceholderText(LT('editors.game.gameNamePh'))
+	nameTextEntry:SetHeight(32)
+	nameTextEntry:Dock(TOP)
+	nameTextEntry:DockMargin(24, 12, 24, 0)
+	nameTextEntry:SetSideButton("dro/sprites/music_player/save.png", function()
+		local sideButton = nameTextEntry.SideButton
+		local name = nameTextEntry:GetValue()
+		local success = #name > 3
+		if success then
+			data.name = name
+			Save(data)
+		end
+		sideButton:SetTooltipDelay(0)
+		sideButton:SetTooltip(success and LT('editors.game.saved') or LT('editors.game.nameTooShort'))
+		timer.Simple(1, function()
+			if IsValid(sideButton) then
+				sideButton:SetTooltip(false)
+			end
+		end)
+	end)
+
+	local ownerId = data.ownerId or 0
+	local ownerId32 = util.SteamIDFrom64(ownerId)
+
+	local ownerLabel = frame:Add("DLabel")
+	ownerLabel:SetText(LT('editors.game.ownerLoading'))
+	ownerLabel:SetFont("droMusicPlayer.Text18")
+	ownerLabel:SetHeight(24)
+	ownerLabel:Dock(TOP)
+	ownerLabel:DockMargin(24, 12, 24, 12)
+	steamworks.RequestPlayerInfo( ownerId, function(name)
+		if not name or name == "" then
+			ownerLabel:SetText(LT('editors.game.ownerUnknown'))
+			return
+		end
+
+		ownerLabel:SetText(LT('editors.game.ownerFormat', { name = name, steamId = ownerId32 }))
+	end )
+
+	InitCharacterStatus(frame, data)
+	InitWhitelistStatus(frame, data)
+	InitDupeStatus(frame, data)
+	InitPositionStatus(frame, data)
+	InitDoorStatus(frame, data)
+	InitOctoinvStatus(frame, data)
+	InitAddonStatus(frame, data)
+	InitMusicStatus(frame, data)
+end
+
+function editors.game.Open()
+	if not HasPermission() then return end
+
+	local minHeight = 600
+
+	local frame = vgui.Create('DFrame')
+	frame:SetTitle(LT('editors.game.title'))
+	frame:SetSize(400, math.Clamp(ScrH() - 80, minHeight, 840))
+	frame:Center()
+	frame:MakePopup()
+	chat.EnableVoiceChatForPanel(frame)
+
+	frame:SetSizable(true)
+	frame:SetMinWidth(400)
+	frame:SetMinHeight(minHeight)
+	frame:SetScreenLock(true)
+
+	function frame:OnScreenSizeChanged(oldW, oldH, newW, newH)
+		local xPos, yPos = self:GetPos()
+		xPos = math.Clamp( xPos, 0, math.max(0, newW - self:GetWide()) )
+		yPos = math.Clamp( yPos, 0, math.max(0, newH - self:GetTall()) )
+		self:SetPos(xPos, yPos)
+		local wSize = math.min(self:GetWide(), newW)
+		local hSize = math.min(self:GetTall(), newH)
+		self:SetSize(wSize, hSize)
+	end
+
+	local scroll = frame:Add("DScrollPanel")
+	scroll:Dock(FILL)
+
+	local oldRemove = scroll.Remove
+	function scroll:Remove()
+		frame:Remove()
+	end
+
+	netstream.Request('drp.modules.editors.game.fetch'):Then(function(data)
+		InitEditor(scroll, data)
+	end)
+
+	return frame
+end
+
+netstream.Hook("drp.modules.editors.game.open", editors.game.Open)
+
+do
+	local openGameEditorOption = {
+		check = function() return droAdmin.CL_HasPermission('Edit Game') end,
+		text = 'cmenu.openGameWizard',
+		icon = 'dro/icons/color/Administrative Tools.png',
+		action = function() editors.game.Open() end,
+		order = 3,
+	}
+
+	hook.Add('DRO.CMenu.AddOptions', 'DRO.Editors.Game.Open', function(options)
+
+		table.insert(options, openGameEditorOption)
+
+	end)
+end
+
+local function InitLoader(frame, data)
+	local combobox = frame:Add("DRO.ComboBox")
+	combobox:Dock(FILL)
+	combobox:DockMargin(5, 5, 5, 5)
+	combobox:SetEnabled(false)
+	combobox.PlaceHolderText = LT('editors.game.noSavedGames')
+
+	if #data > 0 then
+		combobox.PlaceHolderText = LT('editors.game.selectGame')
+		for _, game in pairs(data) do
+			combobox:AddChoice(game.name, game.id)
+		end
+		combobox:SetEnabled(true)
+	end
+
+	local loadButton = octolib.button(frame, LT('editors.game.loadButton'), function()
+		if #data <= 0 then return end
+		Derma_Query(
+			LT('editors.game.loadConfirm'),
+			LT('editors.common.confirm'),
+			LT('editors.common.ok'),
+			function()
+				frame:Remove()
+				local name, id = combobox:GetSelected()
+				octolib.notify("hint", LT('editors.game.unloadingGame', { name = name }))
+				netstream.Request("drp.modules.editors.game.loader.load", id):Then(function(success)
+					octolib.notify(success and "hint" or "warning", success and LT('editors.game.loadDone') or LT('editors.game.loadError'))
+				end)
+			end,
+			LT('editors.common.cancel')
+		)
+	end)
+	loadButton:Dock(BOTTOM)
+	loadButton:DockMargin(5, 5, 5, 5)
+
+	if #data <= 0 then
+		loadButton:SetEnabled(false)
+	end
+end
+
+editors.game.loader = editors.game.loader or {}
+function editors.game.loader.Open()
+	if not HasPermission() then return end
+
+	local frame = vgui.Create('DFrame')
+	frame:SetTitle(LT('editors.game.title'))
+	frame:SetSize(256, 106)
+	frame:Center()
+	frame:MakePopup()
+    chat.EnableVoiceChatForPanel(frame)
+
+	netstream.Request('drp.modules.editors.game.loader.fetch'):Then(function(data)
+		InitLoader(frame, data)
+	end)
+
+	function frame:OnRemove()
+		RunConsoleCommand("master_editor")
+	end
+
+	return frame
+end
+ 

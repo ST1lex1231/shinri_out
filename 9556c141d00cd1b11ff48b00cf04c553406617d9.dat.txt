@@ -1,0 +1,845 @@
+
+
+local materials = {
+	back_button = Material('dro/sprites/inventory/back_button.png', 'smooth mips'),
+	recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+	slider_button = Material('dro/sprites/escmenu/slider_button.png', 'smooth'),
+	coin_with_shadow = Material('dro/sprites/hub/shop/coin_with_shadow.png', 'smooth mips'),
+	info = Material('dro/sprites/hub/icons/info.png', 'smooth'),
+}
+
+local paymentButtonColors = {
+	Monocoin = { dro.colors.FFD075, dro.colors.A38552 },
+	HopeFragments = { dro.colors.DAE6F3, dro.colors._777D83 },
+	DespairFragments = { dro.colors.DAE6F3, dro.colors._777D83 },
+}
+
+do
+
+	local PANEL = {}
+
+	PANEL.min = 1
+	PANEL.max = 2
+	PANEL.value = 1
+
+	local function knobPaint(self, w, h)
+
+		surface.SetDrawColor(dro.colors._4F1717)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(dro.colors._852727)
+		surface.DrawOutlinedRect(0, 0, w, h, math.max(droSystemUI.scaleH(2), 2))
+		surface.SetDrawColor(dro.colors.yellow)
+
+		local text = tostring(math.Round(self:GetParent():GetParent().value))
+
+		draw.SimpleText(text, 'Montserrat SemiBold 20', w / 2, h / 2, dro.colors.yellow, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+	end
+
+	function PANEL:Bind(key)
+
+		self.key = key
+		self.slider.Knob.control = self
+
+	end
+
+	function PANEL:SetMinMax(min, max)
+
+		self.min, self.max = min, max
+
+	end
+
+	function PANEL:SetNorm(norm)
+
+		self.norm = norm
+
+	end
+
+	function PANEL:SetOnUpdate(onUpdate)
+
+		self.onUpdate = onUpdate
+
+	end
+
+	function PANEL:Init()
+
+
+
+		local leftButton = self:Add('DButton')
+		self.leftButton = leftButton
+		leftButton:Dock(LEFT)
+		leftButton:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+		leftButton:SetWide(droSystemUI.scaleH(40))
+		leftButton:SetText('')
+
+		function leftButton:Paint(w, h)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(materials.slider_button)
+			surface.DrawTexturedRect(0, 0, w, h)
+
+		end
+
+		function leftButton.DoClick()
+
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			self.value = math.max(self.value - 1, self.min)
+
+		end
+
+		local rightButton = self:Add('DButton')
+		self.rightButton = rightButton
+		rightButton:Dock(RIGHT)
+		rightButton:DockMargin(droSystemUI.scaleH(8), 0, 0, 0)
+		rightButton:SetWide(droSystemUI.scaleH(40))
+		rightButton:SetText('')
+
+		function rightButton:Paint(w, h)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(materials.slider_button)
+			surface.DrawTexturedRectUV(0, 0, w, h, 1, 0, 0, 1)
+
+		end
+
+		function rightButton.DoClick()
+
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			self.value = math.min(self.value + 1, self.max)
+
+		end
+
+		local slider = self:Add('DSlider')
+		self.slider = slider
+		slider:Dock(FILL)
+
+		slider:SetTrapInside(true)
+		slider.Knob.Paint = knobPaint
+		slider.Knob:SetSize(droSystemUI.scaleH(60), droSystemUI.scaleH(40))
+
+		function slider:Paint(w, h)
+
+			local y = math.ceil((h - droSystemUI.scaleH(4)) / 2)
+			surface.GMOD_SetDrawColor(255, 255, 255, 255 * 0.02)
+			surface.DrawRect(0, y, w, h - y * 2)
+
+		end
+
+		function slider.Knob.DoClick()
+
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		end
+
+		slider.callOnUpdate = false
+
+		function slider.OnValueChanged(_, x)
+
+			local value = math.Round(self.value)
+
+			self.value = math.Round(Lerp(x, self.min, self.max))
+			if value ~= math.Round(self.value) then
+				inventory.PlayHoverSound()
+			end
+
+			self:OnValueChanged(self.value)
+
+		end
+
+		function slider.Think()
+
+			local editing = slider:IsEditing()
+
+			if editing and not self.editing then
+				self.editing = true
+			elseif not editing and self.editing then
+				self.editing = false
+				if self.onUpdate then
+					self.onUpdate(slider:GetSlideX())
+				end
+			end
+
+		end
+	end
+
+	function PANEL:OnValueChanged(value)
+
+	end
+
+	function PANEL:Think()
+
+		local value = (self.value - self.min) / (self.max - self.min)
+
+		if self.slider:GetSlideX() ~= value then
+			self.slider:SetSlideX(value)
+		end
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local hovered =
+			self:IsHovered() or
+			self.slider:IsHovered() or
+			self.slider.Knob:IsHovered() or
+			self.leftButton:IsHovered() or
+			self.rightButton:IsHovered()
+
+		if not hovered then return end
+
+		surface.SetDrawColor(dro.colors._191712)
+		surface.DrawRect(0, 0, w, h)
+
+		surface.SetDrawColor(dro.colors.yellow)
+		local th = math.max(droSystemUI.scaleH(2), 2)
+
+		local old = DisableClipping(true)
+		surface.DrawOutlinedRect(-th, -th, w + th * 2, h + th * 2, th)
+		DisableClipping(old)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.BuyItemModal.Slider', PANEL, 'EditablePanel')
+end
+
+
+
+local PANEL = {}
+
+droUI.InstallClickFunctions(PANEL)
+
+function PANEL:GetPurchaseCount()
+	if IsValid(self.countSlider) and self.countSlider:IsVisible() then
+		return self.countSlider.value or 1
+	end
+
+	return 1
+end
+
+function PANEL:RefreshPurchasePrices()
+	local data = self.data
+	if not data then return end
+
+	local count = self:GetPurchaseCount()
+	if data.paymentOptions and #data.paymentOptions > 1 and self.paymentColumns then
+		for _, column in ipairs(self.paymentColumns) do
+			if IsValid(column.priceRow) then
+				column.priceRow:InvalidateLayout(true)
+			end
+		end
+
+		return
+	end
+
+	if not IsValid(self.priceLabel) then return end
+	if not self.priceLabel:IsVisible() then return end
+
+	if data.isIrlMoney then
+		self.priceLabel:SetText(droShopUI.FormatIrlPrice(data.price * count, data.irlMoneyCurrency))
+	else
+		self.priceLabel:SetText(droShopUI.FormatProductPrice(data.price * count))
+	end
+end
+
+function PANEL:TryPurchase(balance_type, unitPrice)
+	if not IsValid(self.ownerHub) then
+		self:Remove()
+		return
+	end
+
+	ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+	local data = self.data
+	if data.isIrlMoney then
+		self:Remove()
+		return
+	end
+
+	self.innerCont:InvalidateChildren(true)
+
+	local count = self:GetPurchaseCount()
+	self:Remove()
+
+	if data.actionCallback then
+		data.actionCallback(count)
+		return
+	end
+
+	local price = unitPrice * count
+	local balance = droShopUI.GetBalance(balance_type)
+	local money_need = price - balance
+
+	local function success()
+		if data.beforePurchase then
+			data.beforePurchase()
+		end
+
+		if data.isBundle then
+			droShop.PurchaseBundle(data.productId, balance_type, count, data.purchaseCallback or droShopUI.OnPurchaseBundle)
+		end
+	end
+
+	if money_need <= 0 then
+		success()
+		return
+	end
+
+	if IsValid(droShopUI.modal) then
+		droShopUI.modal:Remove()
+	end
+
+	local modal = vgui.Create('dro_hub.ui.shop.NoMoneyModal')
+	droShopUI.modal = modal
+
+	if balance_type == 'Monocoin' then
+		modal:SetTitleText(LT('droHub.monogames.shinriCoins'))
+		modal:SetMarkupText('droHub.shop.buyModal.notEnoughMonocoin', {
+			need = money_need,
+			owned = balance,
+		})
+		modal:SetOnSuccess(function()
+			droHub.SwitchPage('shop', nil, nil, function(page)
+				page:GoToCoins()
+			end)
+		end)
+	elseif balance_type == 'HopeFragments' then
+		modal:SetTitleText(LT('droHub.shop.hopeFragmentsTitle'))
+		modal:SetMarkupText('droHub.shop.buyModal.notEnoughHope', {
+			need = money_need,
+			count = count,
+			name = data.title,
+		})
+		modal:SetNoChoice(true)
+	elseif balance_type == 'DespairFragments' then
+		modal:SetTitleText(LT('droHub.shop.despairFragmentsTitle'))
+		modal:SetMarkupText('droHub.shop.buyModal.notEnoughDespair', {
+			need = money_need,
+			count = count,
+			name = data.title,
+		})
+		modal:SetNoChoice(true)
+	end
+end
+
+function PANEL:ClearPaymentOptions()
+	if IsValid(self.paymentOptionsPanel) then
+		self.paymentOptionsPanel:Remove()
+	end
+
+	self.paymentOptionsPanel = nil
+	self.paymentColumns = nil
+end
+
+function PANEL:RebuildPaymentOptions(data)
+	self:ClearPaymentOptions()
+
+	local options = data.paymentOptions and droShopUI.SortPaymentOptionsForBuyModal(data.paymentOptions)
+	local multi = options and #options > 1 and not data.isIrlMoney and data.actionCallback == nil
+
+	if not multi then
+		self.buttonGroup:SetTall(droSystemUI.scaleH(48))
+		self.priceLabel:SetVisible(not (data.actionCallback ~= nil))
+		self.payButton:SetVisible(true)
+		return
+	end
+
+	local windowPanel = self
+
+	self.priceLabel:SetVisible(false)
+	self.payButton:SetVisible(false)
+	self.buttonGroup:SetTall(droSystemUI.scaleH(96))
+
+	local panel = self.buttonGroup:Add('EditablePanel')
+	self.paymentOptionsPanel = panel
+	panel:Dock(FILL)
+
+	self.paymentColumns = {}
+
+	for _, option in ipairs(options) do
+		local col = panel:Add('EditablePanel')
+		col:Dock(LEFT)
+		col.balance_type = option.balance_type
+		col.unitPrice = option.price_sale
+
+		local priceRow = col:Add('EditablePanel')
+		priceRow:Dock(TOP)
+		priceRow:SetTall(droSystemUI.scaleH(48))
+
+		function priceRow:Paint(w, h)
+			surface.GMOD_SetDrawColor(255, 255, 255, 1)
+			surface.DrawRect(0, 0, w, h)
+
+			local outline = math.max(droSystemUI.scaleH(2), 2)
+			surface.GMOD_SetDrawColor(255, 255, 255, 10)
+			surface.DrawOutlinedRect(0, 0, w, h, outline)
+
+			local iconSize = droSystemUI.scaleH(24)
+			local priceText = droShopUI.FormatPrice('%s', col.unitPrice * windowPanel:GetPurchaseCount())
+			surface.SetFont('Montserrat Bold 20')
+
+			local textW = surface.GetTextSize(priceText)
+			local gap = droSystemUI.scaleH(8)
+			local totalW = iconSize + gap + textW
+			local x = (w - totalW) * 0.5
+			local y = (h - iconSize) * 0.5
+
+			local balanceTypeMat = droShopUI.balanceTypeMaterials[col.balance_type]
+			if balanceTypeMat then
+				surface.SetMaterial(balanceTypeMat)
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.DrawTexturedRect(x, y, iconSize, iconSize)
+			end
+
+			draw.SimpleText(priceText, 'Montserrat Bold 20', x + iconSize + gap, h * 0.5, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
+
+		local buyButton = col:Add('dro.inv.button')
+		buyButton:Dock(FILL)
+		buyButton:SetSelected(true)
+		buyButton:SetFont('Montserrat Bold 20')
+		buyButton:SetText(octolib.upper(LT('droHub.shop.buy')))
+
+		local colors = paymentButtonColors[option.balance_type]
+		if colors then
+			buyButton.mainColor = colors[1]
+			buyButton.mainDarkColor = colors[2]
+		end
+
+		local balance_type = option.balance_type
+		local unitPrice = option.price_sale
+
+		function buyButton:DoClick()
+			windowPanel:TryPurchase(balance_type, unitPrice)
+		end
+
+		self.paymentColumns[#self.paymentColumns + 1] = {
+			priceRow = priceRow,
+		}
+	end
+
+	function panel:PerformLayout(w, h)
+		local children = self:GetChildren()
+		local count = #children
+		if count < 1 then return end
+
+		local gap = droSystemUI.scaleH(16)
+		local colW = math.floor((w - gap * (count - 1)) / count)
+
+		for i, child in ipairs(children) do
+			child:SetWide(colW)
+			child:DockMargin(0, 0, i < count and gap or 0, 0)
+		end
+	end
+end
+
+function PANEL:Init()
+
+	local windowPanel = self
+
+	self:SetText('')
+	self:SetCursor('arrow')
+
+
+	self.rarity = 'common'
+
+	self:SetAlpha(0)
+	self.framesToVisible = 6
+
+	local innerCont = self:Add('EditablePanel')
+	self.innerCont = innerCont
+	innerCont:SetWide(droSystemUI.scaleH(540))
+
+	function innerCont:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(dro.colors.yellow)
+		surface.DrawOutlinedRect(0, 0, w, h, 1)
+
+	end
+
+	innerCont:DockPadding(droSystemUI.scaleH(32), droSystemUI.scaleH(32), droSystemUI.scaleH(32), droSystemUI.scaleH(32))
+
+	local modalTitle = innerCont:Add('DLabel')
+	self.modalTitle = modalTitle
+	modalTitle:Dock(TOP)
+	modalTitle:DockMargin(0, 0, 0, droSystemUI.scaleH(32))
+	modalTitle:SetTall(droSystemUI.scaleH(29))
+	modalTitle:SetFont('Montserrat Bold 24')
+	modalTitle:SetTextColor(color_white)
+	modalTitle:SetVisible(false)
+
+	local topGroup = innerCont:Add('EditablePanel')
+	self.topGroup = topGroup
+	topGroup:Dock(TOP)
+	topGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(32))
+	topGroup:SetTall(droSystemUI.scaleH(176))
+
+	local topGroupIcon = topGroup:Add('EditablePanel')
+	self.topGroupIcon = topGroupIcon
+	topGroupIcon:Dock(LEFT)
+	topGroupIcon:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+	topGroupIcon:SetWide(droSystemUI.scaleH(176))
+	function topGroupIcon:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.recipe_bg_gradient)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+
+		local mat = self.mat
+		if mat then
+			local mw, mh = mat:GetInt("$realwidth") or mat:Width(), mat:GetInt("$realheight") or mat:Height()
+			surface.SetMaterial(mat)
+			local rx, ry, rw, rh = droSystemUI.fit(0, 0, w, h, mw, mh, 'out')
+			surface.DrawTexturedRect(rx, ry, rw, rh)
+		end
+
+		if windowPanel.rarity then
+			surface.SetDrawColor(droShopUI.rarity[windowPanel.rarity].color)
+			surface.DrawRect(0, h - droShopUI.Scale(4), w, droShopUI.Scale(4))
+		end
+
+		local old = DisableClipping(true)
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(-2, -2, w + 4, h + 4, 2)
+		DisableClipping(old)
+
+	end
+
+	local topGroupDesc = topGroup:Add('EditablePanel')
+	self.topGroupDesc = topGroupDesc
+	topGroupDesc:Dock(FILL)
+	topGroupDesc:DockPadding(droSystemUI.scaleH(16), droSystemUI.scaleH(14), droSystemUI.scaleH(16), droSystemUI.scaleH(14))
+	function topGroupDesc:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.recipe_bg_gradient)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		local old = DisableClipping(true)
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(-2, -2, w + 4, h + 4, 2)
+		DisableClipping(old)
+
+	end
+
+	local topGroupDescScroll = topGroupDesc:Add('dro.systemUI.scrollPanelThin')
+	self.topGroupDescScroll = topGroupDescScroll
+	topGroupDescScroll:Dock(FILL)
+	topGroupDescScroll:SetIsSquare(true)
+	topGroupDescScroll:SetBarColor(dro.colors.yellow)
+	topGroupDescScroll:SetRailColor(Color(0, 0, 0, 0))
+	topGroupDescScroll:SetBarWide(droSystemUI.scaleH(4))
+
+	local topGroupDescTitle = topGroupDescScroll:Add('DMarkup')
+	self.topGroupDescTitle = topGroupDescTitle
+	topGroupDescTitle:Dock(TOP)
+	topGroupDescTitle:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+	function topGroupDescTitle:SetMarkupText(text)
+
+		self:SetText(('<font=Montserrat Bold 18><color=255,255,255,255>%s</color></font>'):format(text))
+
+	end
+	topGroupDescTitle:SetMarkupText(LT('droHub.shop.titlePlaceholder'))
+
+	local topGroupDescText = topGroupDescScroll:Add('DMarkup')
+	self.topGroupDescText = topGroupDescText
+	topGroupDescText:Dock(TOP)
+	function topGroupDescText:SetMarkupText(text)
+
+		self:SetText(('<font=Montserrat Medium 16><color=255,255,255,100>%s</color></font>'):format(text))
+
+	end
+	topGroupDescText:SetMarkupText(LT('droHub.shop.descPlaceholder'))
+
+	local countHeader = innerCont:Add('EditablePanel')
+	self.countHeader = countHeader
+	countHeader:Dock(TOP)
+	countHeader:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+	countHeader:SetTall(droSystemUI.scaleH(25))
+	countHeader:SetVisible(false)
+
+	local countTitle = countHeader:Add('DLabel')
+	countTitle:Dock(LEFT)
+	countTitle:SetWide(droSystemUI.scaleH(270))
+	countTitle:SetText(LT('droHub.capsuleCases.selectAmount'))
+	countTitle:SetFont('Montserrat SemiBold 20')
+	countTitle:SetTextColor(color_white)
+
+	local availableLabel = countHeader:Add('DLabel')
+	self.availableLabel = availableLabel
+	availableLabel:Dock(RIGHT)
+	availableLabel:SetWide(droSystemUI.scaleH(180))
+	availableLabel:SetFont('Montserrat Medium 14')
+	availableLabel:SetTextColor(dro.colors.yellow)
+	availableLabel:SetContentAlignment(5)
+	function availableLabel:Paint(w, h)
+		surface.SetDrawColor(255, 255, 255, 4)
+		surface.DrawRect(0, 0, w, h)
+	end
+
+	local countSlider = innerCont:Add('dro_hub.ui.shop.BuyItemModal.Slider')
+	self.countSlider = countSlider
+	countSlider:Dock(TOP)
+	countSlider:DockMargin(0, 0, 0, droSystemUI.scaleH(32))
+	countSlider:SetTall(droSystemUI.scaleH(40))
+	function countSlider.OnValueChanged()
+		windowPanel:RefreshPurchasePrices()
+	end
+
+	local countHint = innerCont:Add('EditablePanel')
+	self.countHint = countHint
+	countHint:Dock(TOP)
+	countHint:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+	countHint:SetTall(droSystemUI.scaleH(40))
+	countHint:SetVisible(false)
+	function countHint:Paint(w, h)
+		surface.SetDrawColor(255, 255, 255, 3)
+		surface.DrawRect(0, 0, w, h)
+
+		local padding = droSystemUI.scaleH(8)
+		local iconSize = droSystemUI.scaleH(20)
+		local textColor = Color(255, 255, 255, 40)
+		surface.SetDrawColor(textColor)
+		surface.SetMaterial(materials.info)
+		surface.DrawTexturedRect(padding, (h - iconSize) / 2, iconSize, iconSize)
+
+		local x = padding + iconSize + droSystemUI.scaleH(8)
+		draw.SimpleText(self.hintText or '', 'Montserrat Medium 14', x, h / 2, textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		surface.SetFont('Montserrat Medium 14')
+		x = x + surface.GetTextSize(self.hintText or '')
+		draw.SimpleText(LT('droHub.capsuleCases.amount', { count = self.hintAmount or 0 }), 'Montserrat Medium 14', x, h / 2, Color(255, 208, 117), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+	local buttonGroup = innerCont:Add('EditablePanel')
+	self.buttonGroup = buttonGroup
+	buttonGroup:Dock(TOP)
+	buttonGroup:SetTall(droSystemUI.scaleH(48))
+	function buttonGroup:Paint(w, h)
+
+
+
+		local data = windowPanel.data
+		if data and data.actionCallback then return end
+		if data and data.paymentOptions and #data.paymentOptions > 1 then return end
+
+		surface.GMOD_SetDrawColor(255, 255, 255, 1)
+		surface.DrawRect(0, 0, w, h)
+
+		local outline = math.max(droSystemUI.scaleH(2), 2)
+		surface.GMOD_SetDrawColor(255, 255, 255, 10)
+		surface.DrawOutlinedRect(0, 0, w, h, outline)
+
+	end
+
+	local priceLabel = buttonGroup:Add('DLabel')
+	self.priceLabel = priceLabel
+	priceLabel:Dock(LEFT)
+	priceLabel:SetWide(droSystemUI.scaleH(238))
+	priceLabel:SetText('999')
+	priceLabel:SetFont('Montserrat Bold 20')
+	priceLabel:SetContentAlignment(5)
+	priceLabel:SetTextInset(droSystemUI.scaleH(24 + 8), -1)
+	priceLabel.isIrlMoney = false
+	function priceLabel:Paint(w, h)
+
+		if self.isIrlMoney or self.isFree then
+			return
+		end
+
+		surface.SetMaterial(droShopUI.balanceTypeMaterials.Monocoin)
+		local balanceTypeMat = droShopUI.balanceTypeMaterials[windowPanel.data.balance_type]
+		if balanceTypeMat then
+			surface.SetMaterial(balanceTypeMat)
+		end
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+
+		local pad = droSystemUI.scaleH(12)
+		local ox = (w - surface.GetTextSize(self:GetText())) / 2 - droSystemUI.scaleH(24 + 8)
+		surface.DrawTexturedRect(ox + pad, pad, h - pad * 2, h - pad * 2)
+
+	end
+
+	local cancelButton = buttonGroup:Add('dro.inv.button')
+	self.cancelButton = cancelButton
+	cancelButton:Dock(LEFT)
+	cancelButton:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+	cancelButton:SetWide(droSystemUI.scaleH(230))
+	cancelButton:SetText(LT('common.cancel'))
+	cancelButton:SetFont('Montserrat Bold 20')
+	cancelButton:SetVisible(false)
+	function cancelButton:DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		windowPanel:Remove()
+	end
+	function cancelButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local payButton = buttonGroup:Add('dro.inv.button')
+	self.payButton = payButton
+	payButton:Dock(FILL)
+	payButton:SetSelected(true)
+	payButton:SetText(octolib.upper(LT('common.confirm')))
+	payButton:SetFont('Montserrat Bold 20')
+	function payButton:DoClick()
+		local data = windowPanel.data
+		if not data then return end
+
+		windowPanel:TryPurchase(data.balance_type, data.price)
+	end
+
+	local closeButton = self:Add('DButton')
+	self.closeButton = closeButton
+	closeButton:SetDrawOnTop(true)
+	closeButton:SetText('')
+
+	function closeButton:DoClick()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		windowPanel:Remove()
+
+	end
+
+	function closeButton:Think()
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	function closeButton:Paint(w, h)
+
+		if self:IsHovered() then
+			surface.SetDrawColor(dro.colors.dark_yellow)
+		else
+			surface.SetDrawColor(dro.colors.yellow)
+		end
+
+		surface.SetMaterial(materials.back_button)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+	end
+
+	self:MakePopup()
+
+
+	self:InvalidateChildren(true)
+	self:InvalidateLayout(true)
+
+end
+
+function PANEL:SetData(data)
+
+	self.data = data
+	self.ownerHub = droHub.ui
+	self.topGroupIcon.mat = droShopUI.GetProductImageMaterial(data.icon)
+	self.topGroupDescTitle:SetMarkupText(data.title)
+	self.topGroupDescText:SetMarkupText(data.desc)
+	self.rarity = data.rarity
+
+	local isAction = data.actionCallback ~= nil
+	self.modalTitle:SetVisible(isAction)
+	self.modalTitle:SetText(data.modalTitle or '')
+	self.countHeader:SetVisible(isAction)
+	self.availableLabel:SetText(LT('droHub.capsuleCases.available', { count = data.availableCount or data.maxCount }))
+	self.countHint:SetVisible(isAction)
+	self.countHint.hintText = data.countHint or ''
+	self.countHint.hintAmount = data.countHintAmount or data.maxCount
+	self.priceLabel:SetVisible(not isAction)
+	self.cancelButton:SetVisible(isAction)
+	self.payButton:SetText(isAction and (data.confirmText or octolib.upper(LT('common.confirm'))) or octolib.upper(LT('common.confirm')))
+
+	self.priceLabel.isIrlMoney = data.isIrlMoney
+	self.priceLabel.isFree = not data.isIrlMoney and data.price == 0
+	if data.isIrlMoney or self.priceLabel.isFree then
+		self.priceLabel:SetTextInset(0, -1)
+	end
+
+	if data.isIrlMoney then
+		self.priceLabel:SetText(droShopUI.FormatIrlPrice(data.price, data.irlMoneyCurrency))
+	else
+		self.priceLabel:SetText(droShopUI.FormatProductPrice(data.price))
+	end
+
+	if data.maxCount > 1 then
+		self.countSlider:SetMinMax(1, data.maxCount)
+		self.countSlider.value = 1
+		self.countSlider:SetVisible(true)
+	else
+		self.countSlider.value = 1
+		self.countSlider:SetVisible(false)
+	end
+
+	self:RebuildPaymentOptions(data)
+	self:RefreshPurchasePrices()
+
+end
+
+function PANEL:OnKeyCodePressed(key)
+
+	if key == KEY_ESCAPE then
+		self:Remove()
+	end
+
+end
+
+function PANEL:Think()
+
+	if not IsValid(self.ownerHub) then
+		self:Remove()
+		return
+	end
+
+
+
+
+	self.framesToVisible = self.framesToVisible - 1
+	if self.framesToVisible == 0 then
+		self:SetAlpha(255)
+	end
+
+end
+
+function PANEL:OnRemove()
+
+	if droShopUI.modal == self then
+		droShopUI.modal = nil
+	end
+
+end
+
+function PANEL:PerformLayout(w, h)
+
+	self:SetPos(0, 0)
+	self:SetSize(ScrW(), ScrH())
+
+	self.innerCont:SizeToChildren(false, true)
+	self.innerCont:Center()
+
+	self.closeButton:SetSize(droSystemUI.scaleH(40), droSystemUI.scaleH(28))
+	self.closeButton:SetPos(
+		self.innerCont:GetX() + self.innerCont:GetWide() - droSystemUI.scaleH(20),
+		self.innerCont:GetY() - droSystemUI.scaleH(14)
+	)
+
+end
+
+function PANEL:DoClick()
+
+	ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	self:Remove()
+
+end
+
+function PANEL:Paint(w, h)
+
+	surface.GMOD_SetDrawColor(0, 0, 0, 130)
+	surface.DrawRect(0, 0, w, h)
+
+end
+
+vgui.Register('dro_hub.ui.shop.BuyItemModal', PANEL, 'EditablePanel') 

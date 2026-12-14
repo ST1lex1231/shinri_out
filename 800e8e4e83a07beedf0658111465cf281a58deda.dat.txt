@@ -1,0 +1,909 @@
+droMonogamesUI = droMonogamesUI or {}
+droMonogamesUI.banners = droMonogamesUI.banners or {}
+
+local AWAIT_BANNERS_ID = 'droMonogamesUI.AwaitBanners'
+local COUNTDOWN_SECONDS_THRESHOLD = 5 * 60
+local bannerServerTime
+local bannerServerCurTime
+local LETTERS_ITEM_BUNDLE_SLUG = 'cb_banner_transfer_letter'
+local LETTERS_ITEM_BUNDLE
+
+local function syncLettersItemBundleId()
+	if LETTERS_ITEM_BUNDLE then return end
+
+	local bundle = droShopUI.GetItemBundleBySlug(LETTERS_ITEM_BUNDLE_SLUG)
+
+	if bundle and bundle.prices.ingame['Monocoin'] then
+		LETTERS_ITEM_BUNDLE = bundle
+	end
+end
+
+function droMonogamesUI.GetServerTime()
+	if not bannerServerTime then return ServerUnixTime() end
+
+	return math.floor(bannerServerTime + CurTime() - bannerServerCurTime)
+end
+
+function droMonogamesUI.FormatTime(time)
+	time = math.max(0, math.floor(time))
+
+	local days = math.floor(time / (3600 * 24))
+	local hours = math.floor(time / 3600 - days * 24)
+	local minutes = math.floor(time / 60) % 60
+	local seconds = time % 60
+
+	if days > 0 then
+		return LT('droHub.monogames.time.daysHoursDot', { days = days, hours = hours })
+	end
+
+	if time > COUNTDOWN_SECONDS_THRESHOLD then
+		return LT('droHub.monogames.time.hoursMinutesDot', { hours = hours, minutes = minutes })
+	end
+
+	return LT('droHub.monogames.time.minutesSecondsDot', { minutes = minutes, seconds = seconds })
+end
+
+droMonogamesUI.categoryNames = {
+	[1] = 'droHub.monogames.itemTypes.charSkin',
+	[2] = 'droHub.monogames.itemTypes.gamePass',
+	[3] = 'droHub.monogames.itemTypes.portrait',
+	[4] = 'droHub.monogames.itemTypes.banner',
+	[5] = 'droHub.monogames.itemTypes.portraitSkin',
+	[6] = 'droHub.monogames.itemTypes.letter',
+	[7] = 'droHub.monogames.itemTypes.animation',
+	[8] = 'droHub.monogames.itemTypes.bonusCard',
+	[9] = 'droHub.monogames.itemTypes.monopadSkin',
+	gmod_monocoins = 'droHub.monogames.itemTypes.currency',
+}
+
+function droMonogamesUI.GetCategoryName(id)
+	local key = droMonogamesUI.categoryNames[id]
+	return key and LT(key) or id
+end
+
+
+
+
+
+
+
+
+
+
+function droMonogamesUI.GetTransferLetters()
+	return droShop.GetBalance('TransferLetters')
+end
+
+
+function droMonogamesUI.GetTransferLetterPrice()
+	return 160
+end
+
+
+function droMonogamesUI.GetHopeFragmentsPrice()
+	return 3
+end
+
+function droMonogamesUI.ShowResultsTest()
+	if not IsValid(droMonogamesUI.panel) then
+		return
+	end
+	droMonogamesUI.ShowResults({
+		success = true,
+		items = {
+			{dupePrice = 1000, items = {{ payload = 'mikan_chibi_1', group = 'avatar' }}},
+			{dupePrice = 1000, items = {{ payload = 'skin2_8_1', group = 'skin' }}},
+			{dupePrice = 1000, items = {{ payload = 'skin_1_2_2', group = 'skin' }}},
+			{dupePrice = 1000, items = {{ payload = 'cyberpunk_1', group = 'monopadSkin' }}},
+			{dupePrice = 1000, items = {{ payload = 'dance_ifudoudou', group = 'dance' }}},
+			{dupePrice = 1000, items = {{ payload = 'cyberpunk_1', group = 'frame' }, { payload = 'cyberpunk_1', group = 'banner' }}},
+			{dupePrice = 1000, items = {{ payload = '200', group = 'experienceCard' }}},
+			{dupePrice = 1000, items = {{ payload = 'edge_of_despair', group = 'frame' }, { payload = 'edge_of_despair', group = 'banner' }}},
+			{dupePrice = 1000, items = {{ payload = '1000', group = 'monocoins' }}},
+			{dupePrice = 1000, items = {{ payload = 'OFFICIAL', group = 'pass' }}},
+		},
+	})
+end
+
+local errorDesc = {
+	[droMonogames.ErrorType.UNKNOWN_ERROR] = 'droHub.monogames.errors.unknown',
+	[droMonogames.ErrorType.INVALID_ID] = 'droHub.monogames.errors.invalidId',
+	[droMonogames.ErrorType.ALREADY_ROLLING] = 'droHub.monogames.errors.alreadyRolling',
+	[droMonogames.ErrorType.DATABASE_ERROR] = 'droHub.monogames.errors.database',
+	MonogamesNotEnoughLettersException = 'droHub.monogames.errors.notEnoughLetters',
+}
+
+function droMonogamesUI.ShowResults(result)
+
+	if not result.success then
+		droHub.ThrowErrorModal(LT('droHub.monogames.talentSearchPrefix') .. LT(errorDesc[result.errorType]))
+		return
+	end
+
+	local resultItemList = {}
+
+	for _i, poolItem in ipairs(result.items) do
+		local itemData = poolItem.items[1]
+		local payload = itemData.payload
+
+		local itemShopData = droShopUI.GetItemByPayloadAndGroup(payload, itemData.group)
+		if not itemShopData then continue end
+
+		local item = {
+			type = payload:find('^skin') and 'skin' or 'item',
+			title = itemShopData.name,
+			subtitle = droMonogamesUI.GetCategoryName(itemShopData.categoryId),
+			rarity = itemShopData.rarity,
+			doubleReward = poolItem.dupePrice,
+			image = itemShopData.gacha_anim_image or itemShopData.image_url or 'image.png',
+			simpleAnim = itemShopData.simpleAnim,
+		}
+
+		if itemShopData.categoryId == 3 then
+			item.image = ('dro/sprites/user_decoration/avatar/%s.png'):format(payload)
+            item.outline = true
+            item.manyScale = 0.8
+		elseif itemShopData.categoryId == 7 then
+			local dance = droShopUI.FindDanceByShopId(payload)
+			if dance then
+				item.image = dance.icon
+				item.oneScale = 0.8
+				item.manyScale = 0.8
+			end
+		end
+
+		if itemData.group == 'frame' or itemData.group == 'banner' then
+            item.outline = true
+            item.manyScale = 0.8
+		end
+
+		table.insert(resultItemList, item)
+	end
+
+	if not IsValid(droMonogamesUI.panel) then
+
+		return
+	end
+
+	droMonogamesUI.panel:OnPullResult(resultItemList)
+
+end
+
+function droMonogamesUI.UpdatePulls()
+	if not IsValid(droMonogamesUI.panel) then
+		return
+	end
+
+	droMonogamesUI.panel:UpdatePulls()
+end
+
+function droMonogamesUI.BuyTransferLetters(amount, onSuccess)
+	local bundleId = 4
+	droShop.PurchaseBundle(bundleId, 'HopeFragments', amount, function(ok, itemId, count)
+		if ok then
+			onSuccess()
+		end
+	end)
+end
+
+hook.Add('DRO.Shop.OnExchangeFragments', 'monogamesPullExchange', function(ok)
+	if not ok then
+		droMonogamesUI.exchangePullCallback = nil
+		return
+	end
+
+	if droMonogamesUI.exchangePullCallback then
+		droMonogamesUI.exchangePullCallback()
+	end
+end)
+
+local function throwNoCoinsModal(coinsNeeded, ownedCoins)
+	local modal = vgui.Create('dro_hub.ui.shop.NoMoneyModal')
+	droMonogamesUI.modal = modal
+	modal:SetTitleText(LT('droHub.monogames.shinriCoins'))
+	modal:SetMarkupText('droHub.monogames.modals.notEnoughCoins', {
+		need = coinsNeeded,
+		owned = ownedCoins,
+	})
+	modal:SetOnSuccess(function()
+		droHub.SwitchPage('shop', nil, nil, function(page)
+			page:GoToCoins()
+		end)
+	end)
+end
+
+
+
+function droMonogamesUI.Pull(bannerId, count)
+	if not IsValid(droMonogamesUI.panel) then
+		return
+	end
+
+	if droMonogamesUI.pulledAt and CurTime() < droMonogamesUI.pulledAt + 1.5 then
+		return
+	end
+	droMonogamesUI.pulledAt = CurTime()
+
+	local function success()
+		droMonogamesUI.ResetHistoryCache()
+		droMonogames.RequestRoll(bannerId, count)
+	end
+
+	local lettersNeeded = count - droMonogamesUI.GetTransferLetters()
+	local hopeFragmentsNeed = lettersNeeded * droMonogamesUI.GetTransferLetterPrice()
+	if lettersNeeded > 0 then
+		if IsValid(droMonogamesUI.modal) then droMonogamesUI.modal:Remove() end
+
+		local ownedHope = droShop.GetBalance('HopeFragments')
+
+		if ownedHope >= hopeFragmentsNeed then
+			local modal = vgui.Create('dro_hub.ui.shop.NoMoneyModal')
+			droMonogamesUI.modal = modal
+			modal:SetTitleText(LT('droHub.monogames.admissionLetter'))
+			modal:SetMarkupText('droHub.monogames.modals.spendHope', {
+				hope = hopeFragmentsNeed,
+				letters = lettersNeeded,
+				ownedHope = ownedHope,
+			})
+			modal:SetOnSuccess(function()
+				droMonogamesUI.BuyTransferLetters(lettersNeeded, function()
+					success()
+				end)
+			end)
+		else
+			syncLettersItemBundleId()
+			if not LETTERS_ITEM_BUNDLE then
+				return droHub.ThrowErrorModal(LT'droHub.monogames.modals.errorFetchingLetterModal')
+			end
+
+			local lettersNeeded = count - droMonogamesUI.GetTransferLetters()
+			local coinsNeeded = droServices.cl.itemBundles.getEffectivePrice(LETTERS_ITEM_BUNDLE.prices.ingame['Monocoin']) * lettersNeeded
+			local ownedCoins = droShop.GetBalance('Monocoin')
+
+			if IsValid(droMonogamesUI.modal) then droMonogamesUI.modal:Remove() end
+
+			if coinsNeeded > ownedCoins then
+				throwNoCoinsModal(coinsNeeded, ownedCoins)
+			else
+				local modal = vgui.Create('dro_hub.ui.shop.NoMoneyModal')
+				droMonogamesUI.modal = modal
+				modal:SetTitleText(LT('droHub.monogames.admissionLetter'))
+				modal:SetMarkupText('droHub.monogames.modals.exchangeMonocoins', {
+					letters = lettersNeeded,
+					coins = coinsNeeded,
+					ownedCoins = ownedCoins,
+				})
+				modal:SetOnSuccess(function()
+					droShop.PurchaseBundle(LETTERS_ITEM_BUNDLE.id, 'Monocoin', lettersNeeded, function(purchased)
+						if purchased then
+							return success()
+						end
+
+						throwNoCoinsModal(coinsNeeded, ownedCoins)
+					end)
+				end)
+			end
+		end
+
+		return
+	end
+
+	success()
+end
+
+
+
+
+
+
+
+function droMonogamesUI.GetMainProducts()
+	local items = {}
+	local banners = droMonogamesUI.banners
+	if not banners then
+		return items
+	end
+
+	local now = droMonogamesUI.GetServerTime()
+
+	for id, data in pairs(banners) do
+		if now < data.startDate or now > data.endDate then continue end
+
+		local exclusiveItemName
+
+		if data.exclusiveItemCharId and data.exclusiveItemSkinId then
+			exclusiveItemName = drp.systems.character.GetSkinName(data.exclusiveItemCharId, data.exclusiveItemSkinId)
+		end
+
+		table.insert(items, {
+			id = id,
+			name = data.nameKey and LT(data.nameKey) or data.name,
+			startDate = data.startDate,
+			endDate = data.endDate,
+			type = data.type,
+			visualId = data.visualId,
+			exclusiveItemName = exclusiveItemName
+		})
+	end
+
+	table.sort(items, function(a, b)
+		if a.startDate == b.startDate then
+			return a.id < b.id
+		end
+
+		return a.startDate < b.startDate
+	end)
+
+	return items
+end
+
+
+
+
+
+
+
+
+function droMonogamesUI.GetSideProducts(bannerId)
+	local banners = droMonogamesUI.banners
+	if not banners then
+		return {}
+	end
+
+	local banner = banners[bannerId]
+	if not banner or not banner.sideProducts then
+		return {}
+	end
+
+	local items = {}
+	for _, data in ipairs(banner.sideProducts) do
+		table.insert(items, {
+			title = data.titleKey and LT(data.titleKey) or data.title or '',
+			image = data.image,
+			rarity = data.rarity,
+		})
+	end
+
+	return items
+end
+
+local categoryIdOrder = {
+	1,
+	9,
+	5,
+	'gmod_monocoins',
+	7,
+	2,
+	8,
+	3,
+}
+
+function droMonogamesUI.sortRewardsList(items)
+	table.sort(items, function(a, b)
+		local i = table.KeyFromValue(droShopUI.rarityList, a.rarity or 'common')
+		local j = table.KeyFromValue(droShopUI.rarityList, b.rarity or 'common')
+		if i ~= j then
+			return j < i
+		end
+
+		i = table.KeyFromValue(categoryIdOrder, a.categoryId or 0) or 1000
+		j = table.KeyFromValue(categoryIdOrder, b.categoryId or 0) or 1000
+		return i < j
+	end)
+end
+
+
+function droMonogamesUI.GetProductItems(awardItemList)
+	local items = {}
+
+	for _, awardItems in ipairs(awardItemList) do
+		local awardItem = awardItems[1]
+		local shopItem = droShopUI.GetItemByPayloadAndGroup(awardItem.payload, awardItem.group)
+		if not shopItem then
+			continue
+		end
+
+		local got = droMonogamesUI.IsItemObtained(awardItem.payload, awardItem.group)
+
+		local overrideData = droShopUI.overrideData[awardItem.payload]
+		if overrideData then
+			local uiItem = table.Copy(shopItem)
+			droShopUI.overrideProduct(uiItem, shopItem)
+			uiItem.categoryId = shopItem.categoryId
+			if got then
+				uiItem.chip = 'got'
+				uiItem.transparent = true
+			end
+			table.insert(items, uiItem)
+			continue
+		end
+
+		if shopItem.categoryId == 3 then
+			local matPath = ('dro/sprites/user_decoration/avatar/%s.png'):format(awardItem.payload)
+			local uiItem = {
+				id = shopItem.id,
+				name = shopItem.name,
+				subname = LT('droHub.shopUi.avatar'),
+				rarity = shopItem.rarity,
+				desc = shopItem.inGameDescription,
+				count = 1,
+				image_url = matPath,
+				preview = {{
+					type = 'material',
+					path = matPath,
+					scale = 0.5,
+					outline = true,
+				}},
+				outline = true,
+				categoryId = shopItem.categoryId,
+			}
+			if got then
+				uiItem.chip = 'got'
+				uiItem.transparent = true
+			end
+			table.insert(items, uiItem)
+			continue
+		end
+
+		local uiItem = {
+			id = shopItem.id,
+			name = shopItem.name,
+			subname = shopItem.subname,
+			rarity = shopItem.rarity,
+			desc = shopItem.inGameDescription or shopItem.desc,
+			count = 1,
+			image_url = shopItem.image_url,
+			preview = shopItem.preview or {},
+			categoryId = shopItem.categoryId,
+		}
+		if got then
+			uiItem.chip = 'got'
+			uiItem.transparent = true
+		end
+
+		if shopItem.categoryId == 7 then
+			local dance = droShopUI.FindDanceByShopId(shopItem.payload)
+			if dance then
+				uiItem.image_url = dance.icon
+				uiItem.preview = {{
+					type = 'model',
+					path = 'models/dro/player/characters2/char1/char1.mdl',
+					anim_name = dance.anim_name,
+					music = dance.music,
+					submodels = dance.submodels,
+					previewSound = dance.previewSound,
+					previewInterval = dance.previewInterval,
+				}}
+			end
+			uiItem.subname = LT('droHub.shopUi.animation')
+		end
+
+		droShopUI.overrideProduct(uiItem, shopItem)
+
+		table.insert(items, uiItem)
+	end
+
+	droMonogamesUI.sortRewardsList(items)
+
+	return items
+end
+
+function droMonogamesUI.IsItemObtained(payload, group)
+	if not droMonogamesUI.obtainedRewards then
+		return
+	end
+
+	return droMonogamesUI.obtainedRewards[group .. '.' .. payload]
+end
+
+function droMonogamesUI.RequestBanners()
+	nethook.Start('DRO.Hub.Monogames.GetAvalibleBanners')
+	net.SendToServer()
+end
+
+nethook.Hook('DRO.Hub.Monogames.GetAvalibleBanners', function()
+	bannerServerTime = net.ReadUInt(32)
+	bannerServerCurTime = CurTime()
+	local banners = net.ReadTable()
+
+	if IsValid(droMonogamesUI.panel) and droMonogamesUI.panel:IsBannerSwitchTestActive() then return end
+
+	droMonogamesUI.banners = banners
+	droMonogamesUI.bannersLoaded = true
+	hook.Run('DRO.Hub.Monogames.BannersUpdated', banners)
+	droMonogamesUI.SyncBannerAvailability(true)
+end)
+
+local AVAILABILITY_TIMER = 'droMonogamesUI.BannerAvailability'
+local AVAILABILITY_POLL_SECONDS = 60
+
+local function scheduleBannerCheck(delay, repetitions, callback)
+
+	timer.Remove(AVAILABILITY_TIMER)
+	timer.Create(AVAILABILITY_TIMER, math.max(delay, 0.25), repetitions, callback)
+
+end
+
+
+
+
+
+function droMonogamesUI.SyncBannerAvailability(confirmed)
+
+	if not droMonogamesUI.bannersLoaded then return end
+
+	local panel = droMonogamesUI.panel
+	if IsValid(panel) and panel:IsBannerSwitchTestActive() then return end
+
+	if not IsValid(droHub.ui) then
+		timer.Remove(AVAILABILITY_TIMER)
+		return
+	end
+
+	droHub.SendSignal('monogames_availability')
+
+	local products = droMonogamesUI.GetMainProducts()
+	local hub = droHub.ui
+	if #products == 0 and IsValid(hub) and hub.pages and hub.pages:GetCurrentKey() == 'monogames' then
+		local panel = droMonogamesUI.panel
+		if IsValid(panel) then
+			panel:FadeToHubMain()
+		else
+			droHub.SwitchPage('main')
+		end
+	end
+
+	if #products > 0 then
+		local endDate = products[1].endDate
+		for i = 2, #products do
+			if products[i].endDate < endDate then
+				endDate = products[i].endDate
+			end
+		end
+
+		scheduleBannerCheck(endDate - droMonogamesUI.GetServerTime() + 0.5, 1, function()
+			droMonogamesUI.SyncBannerAvailability(false)
+		end)
+		return
+	end
+
+	local now = droMonogamesUI.GetServerTime()
+	local nextStart
+	for _, data in pairs(droMonogamesUI.banners) do
+		if data.startDate > now and (not nextStart or data.startDate < nextStart) then
+			nextStart = data.startDate
+		end
+	end
+
+	if nextStart then
+		scheduleBannerCheck(nextStart - now + 0.25, 1, function()
+			droMonogamesUI.SyncBannerAvailability(true)
+		end)
+		return
+	end
+
+	if not confirmed then
+		droMonogamesUI.RequestBanners()
+	end
+
+	scheduleBannerCheck(AVAILABILITY_POLL_SECONDS, 0, function()
+		if not IsValid(droHub.ui) then
+			timer.Remove(AVAILABILITY_TIMER)
+			return
+		end
+
+		droMonogamesUI.RequestBanners()
+	end)
+
+end
+
+function droMonogamesUI.AwaitBanners(onLoaded)
+	if droMonogamesUI.bannersLoaded then
+		onLoaded()
+		return
+	end
+
+	droMonogamesUI.awaitBannerCallback = onLoaded
+	if droMonogamesUI.awaitingBanners then return end
+	droMonogamesUI.awaitingBanners = true
+
+	local function finish()
+		if not droMonogamesUI.awaitingBanners then return end
+		if not droMonogamesUI.bannersLoaded then return end
+
+		droMonogamesUI.awaitingBanners = false
+		hook.Remove('DRO.Hub.Monogames.BannersUpdated', AWAIT_BANNERS_ID)
+		timer.Remove(AWAIT_BANNERS_ID)
+
+		local callback = droMonogamesUI.awaitBannerCallback
+		droMonogamesUI.awaitBannerCallback = nil
+		if callback then
+			timer.Simple(0, callback)
+		end
+	end
+
+	hook.Add('DRO.Hub.Monogames.BannersUpdated', AWAIT_BANNERS_ID, finish)
+
+	local function request()
+		if droMonogamesUI.bannersLoaded then
+			finish()
+			return
+		end
+
+		droMonogamesUI.RequestBanners()
+	end
+
+	request()
+	timer.Create(AWAIT_BANNERS_ID, 5, 0, request)
+end
+
+hook.Add('DRO.Hub.OnOpened', 'droMonogamesUI', function()
+	droMonogamesUI.RequestBanners()
+end)
+
+function droMonogamesUI.GetModalInfo(product)
+	local exclusiveName = product and product.exclusiveItemName or 'Отчаянная Гяру'
+
+	local haveUltimate = false
+	local bannerId = product.id
+	local itemsList = droMonogames.RequestAwardItemListAsync(bannerId)
+	local itemsProducts = droMonogamesUI.GetProductItems(itemsList)
+
+	for _, item in ipairs(itemsProducts) do
+		if item.rarity == 'ultimate' then
+			haveUltimate = true
+		end
+	end
+
+	return haveUltimate and {
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16',
+			LT('droHub.monogames.event.intro1'),
+			LT('droHub.monogames.event.intro2'),
+			{color = dro.colors.yellow, exclusiveName},
+			'.'
+		},
+		{type = 'markup', color = color_white, font = 'Montserrat ExtraBold 20', LT('droHub.monogames.event.aboutTitle')},
+		{type = 'list_item', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.limitedDuration')},
+		{type = 'list_item', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.standardEvent')},
+		{type = 'markup', color = color_white, font = 'Montserrat ExtraBold 20', LT('droHub.monogames.event.searchTitle')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.chanceUltimate')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.chanceLegendary')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.chanceEpic')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.boostLegendary')},
+		{type = 'markup', color = color_white, font = 'Montserrat ExtraBold 20', LT('droHub.monogames.event.duplicatesTitle')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.despairShards')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.dupeUltimate')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.dupeLegendary')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.dupeEpic')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.dupeRare')},
+	}
+	or 
+	{
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16',
+			LT('droHub.monogames.event.intro1'),
+			LT('droHub.monogames.event.intro2'),
+			{color = dro.colors.yellow, exclusiveName},
+			'.'
+		},
+		{type = 'markup', color = color_white, font = 'Montserrat ExtraBold 20', LT('droHub.monogames.event.aboutTitle')},
+		{type = 'list_item', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.limitedDuration')},
+		{type = 'list_item', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.standardEvent')},
+		{type = 'markup', color = color_white, font = 'Montserrat ExtraBold 20', LT('droHub.monogames.event.searchTitle')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.chanceLegendary')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.chanceEpic')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.boostLegendary')},
+		{type = 'markup', color = color_white, font = 'Montserrat ExtraBold 20', LT('droHub.monogames.event.duplicatesTitle')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.despairShards')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.dupeLegendary')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.dupeEpic')},
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.event.dupeRare')},
+	}
+end
+
+droMonogamesUI.totalPages = droMonogamesUI.totalPages or 1
+function droMonogamesUI.GetGachaHistoryPages()
+	return droMonogamesUI.totalPages
+end
+
+function droMonogamesUI.ResetHistoryCache()
+	droMonogamesUI.historyCache = {}
+end
+
+function droMonogamesUI.RequestGachaHistory(page, onSuccess, onError)
+	droMonogamesUI.historyCache = droMonogamesUI.historyCache or {}
+	if droMonogamesUI.historyCache[page] then
+		onSuccess(droMonogamesUI.historyCache[page])
+		return
+	end
+
+	droServices.cl.monogames.getRollHistory({page = page, limit = 10}, function(history)
+		droMonogamesUI.totalPages = history.totalPages
+		droMonogamesUI.historyCache[page] = history
+		onSuccess(history)
+	end, function(errorData)
+		onError(errorData)
+	end)
+end
+
+
+
+function droMonogamesUI.ForamtGachaHistory(history)
+	local tbl = {type = 'table',
+		{header = true, LT('droHub.monogames.history.headerTalentType'), LT('droHub.monogames.history.headerTalents'), LT('droHub.monogames.history.headerEvent'), LT('droHub.monogames.history.headerTime')},
+	}
+
+	for _, item in ipairs(history.items) do
+		local rarity = item.talentRarity
+		local color = droShopUI.rarity[rarity].color
+
+		table.insert(tbl, {
+			item.talentType,
+			string.format(
+				'<color=%s,%s,%s>%s</color>',
+				color.r, color.g, color.b,
+				item.talent
+			),
+			item.banner,
+			droDate(item.utcObtainedAtUnix):ToString()
+		})
+	end
+
+	return {
+		{type = 'markup', color = dro.colors.FFFFFF5F, font = 'Montserrat Bold 16', LT('droHub.monogames.history.hint')},
+		tbl
+	}
+end
+
+function droMonogamesUI.IsChoseLegendaryItem(bannerId, payload, group)
+	droMonogamesUI.legItems = droMonogamesUI.legItems or {}
+	local legItem = droMonogamesUI.legItems[bannerId]
+	return legItem and legItem.payload == payload and legItem.group == group
+end
+
+function droMonogamesUI.ChooseLegendaryItem(bannerId, payload, group, callback)
+	droMonogamesUI.legItemCallback = callback
+
+	nethook.Start('ST.Hub.Monogames.ChooseReward')
+		net.WriteUInt(bannerId, droMonogames.BannersMaxBits)
+		net.WriteString(payload)
+		net.WriteString(group)
+	net.SendToServer()
+end
+
+nethook.Hook('ST.Hub.Monogames.ChooseReward', function()
+	local ok = net.ReadBool()
+	local bannerId = net.ReadUInt(droMonogames.BannersMaxBits)
+	local data = net.ReadTable()
+
+	if droMonogamesUI.legItemCallback then
+		if ok then
+			droMonogamesUI.legItems = droMonogamesUI.legItems or {}
+			droMonogamesUI.legItems[bannerId] = {payload = data.payload, group = data.group}
+		end
+		droMonogamesUI.legItemCallback(ok, data)
+		droMonogamesUI.legItemCallback = nil
+	end
+end)
+
+nethook.Hook('DRO.Hub.Monogames.InitLegendaryReward', function()
+	local data = net.ReadTable()
+	droMonogamesUI.legItems = data
+end)
+
+function droMonogamesUI.GetUIItem(payload, group)
+	local shopItem = droShopUI.GetItemByPayloadAndGroup(payload, group)
+	if not shopItem then
+		return
+	end
+
+	local overrideData = droShopUI.overrideData[payload]
+	if overrideData then
+		local uiItem = table.Copy(shopItem)
+		droShopUI.overrideProduct(uiItem, shopItem)
+		uiItem.categoryId = shopItem.categoryId
+		uiItem.payload = payload
+		uiItem.group = group
+		return uiItem
+	end
+
+	if shopItem.categoryId == 3 then
+		local matPath = ('dro/sprites/user_decoration/avatar/%s.png'):format(payload)
+		local uiItem = {
+			id = shopItem.id,
+			name = shopItem.name,
+			subname = LT('droHub.shopUi.avatar'),
+			payload = payload,
+			group = group,
+			rarity = shopItem.rarity,
+			desc = shopItem.inGameDescription,
+			count = 1,
+			image_url = matPath,
+			preview = {{
+				type = 'material',
+				path = matPath,
+				scale = 0.5,
+				outline = true,
+			}},
+			outline = true,
+			categoryId = shopItem.categoryId,
+		}
+		return uiItem
+	end
+
+	local uiItem = {
+		id = shopItem.id,
+		name = shopItem.name,
+		subname = shopItem.subname,
+		rarity = shopItem.rarity,
+		desc = shopItem.inGameDescription or shopItem.desc,
+		count = 1,
+		image_url = shopItem.image_url,
+		preview = shopItem.preview or {},
+		categoryId = shopItem.categoryId,
+		payload = payload,
+		group = group,
+	}
+
+	if shopItem.categoryId == 7 then
+		local dance = droShopUI.FindDanceByShopId(shopItem.payload)
+		if dance then
+			uiItem.image_url = dance.icon
+			uiItem.preview = {{
+				type = 'model',
+				path = 'models/dro/player/characters2/char1/char1.mdl',
+				anim_name = dance.anim_name,
+				music = dance.music,
+				submodels = dance.submodels,
+				previewSound = dance.previewSound,
+				previewInterval = dance.previewInterval,
+			}}
+		end
+		uiItem.subname = LT('droHub.shopUi.animation')
+	end
+
+	droShopUI.overrideProduct(uiItem, shopItem)
+
+	return uiItem
+end
+
+function droMonogamesUI.GetLegendaryItems(itemsByRarity)
+	local legItems = itemsByRarity.Legendary or {}
+
+	local items = {}
+
+	for _, awardItems in ipairs(legItems) do
+		local uiItem = droMonogamesUI.GetUIItem(awardItems[1].payload, awardItems[1].group)
+		table.insert(items, uiItem)
+	end
+
+	droMonogamesUI.sortRewardsList(items)
+
+	return items
+end
+
+function droMonogamesUI.ShouldLockButton(dataVal)
+	local season = droMonogamesUI.GetSeasonData and droMonogamesUI.GetSeasonData()
+	local shouldLockExpired = season and season.expires_at and droDate():ToUnix() >= season.expires_at
+	local shouldLockNoBanner = droMonogamesUI.bannersLoaded and #droMonogamesUI.GetMainProducts() == 0
+
+	if dataVal then
+		return not dataVal or shouldLockExpired or shouldLockNoBanner
+	end
+
+	return not drp.IsLobbyMode() or shouldLockExpired or shouldLockNoBanner
+end
+
+hook.Add('droHudSearchUI.Open', 'droMonogames', function()
+	if not IsValid(droHub.ui) then
+		return
+	end
+	local data = droHub.ui.pages:GetPageData('monogames')
+	if IsValid(data.page) then
+		data.page:GoToMainNow()
+	end
+end)
+
+netstream.Hook('droMonogamesUI.UpdateObtainedRewardsAsync', function(data)
+	droMonogamesUI.obtainedRewards = data
+end)
+ 

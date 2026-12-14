@@ -1,0 +1,791 @@
+local nextAgree
+local nextVote
+
+local requestVoteAcception do
+	local currentRequestPanel
+
+	local bgColor = Color(0, 0, 0, 255 * 0.8)
+	local borderColor = Color(255, 208, 117)
+
+	dfont.Create('dro.classTrial.nd.voteRequestButton', {
+		font = 'Montserrat Bold',
+		extended = true,
+		size = droSystemUI.scaleHGetter(30),
+		weight = 600,
+		antialias = true,
+	})
+
+	dfont.Create('dro.classTrial.nd.voteRequest', {
+		font = 'Montserrat Bold',
+		extended = true,
+		size = droSystemUI.scaleHGetter(46),
+		weight = 600,
+		antialias = true,
+	})
+
+	local function canvasPaint(canvas, w, h)
+		Derma_DrawBackgroundBlur(canvas, canvas.startTime)
+
+		surface.SetDrawColor(bgColor)
+		surface.DrawRect(0, 0, w, h)
+		draw.OutlineBox(0, 0, w, h, 1, borderColor)
+
+		draw.DrawText(
+			LT('classTrial.nonstopUi.proposeVote'),
+			'dro.classTrial.nd.voteRequest',
+			w/2,
+			droSystemUI.scaleH(46),
+			color_white,
+			TEXT_ALIGN_CENTER)
+	end
+
+	function requestVoteAcception(yesCallback)
+		local bgBlocker = vgui.Create('EditablePanel')
+		bgBlocker:SetSize(ScrW(), ScrH())
+		bgBlocker:MakePopup()
+
+		local w, h = droSystemUI.scaleH(612), droSystemUI.scaleH(306)
+
+		if IsValid(currentRequestPanel) then
+			return
+		end
+
+		local canvas = vgui.Create('EditablePanel', bgBlocker)
+		canvas:SetSize(w, h)
+		canvas:Center()
+		canvas.startTime = SysTime()
+		canvas.Paint = canvasPaint
+
+		local buttonW, buttonH = droSystemUI.scaleH(254), droSystemUI.scaleH(72)
+		local buttonOffsetX, buttonOffsetY = droSystemUI.scaleH(40), droSystemUI.scaleH(56)
+
+		local noButton = vgui.Create('dro.newUI.tileCheckButton', canvas)
+		noButton:SetSize(buttonW, buttonH)
+		noButton:SetPos(buttonOffsetX, h - buttonH -  buttonOffsetY)
+		noButton:SetText(LT('common.cancel'))
+		noButton:SetFont('dro.classTrial.nd.voteRequestButton')
+		noButton.DoClick = function()
+			bgBlocker:Remove()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		end
+
+		local yesButton = vgui.Create('dro.newUI.tileCheckButton', canvas)
+		yesButton:SetSize(buttonW, buttonH)
+		yesButton:SetPos(w - buttonW - buttonOffsetX, h - buttonH -  buttonOffsetY)
+		yesButton:SetBackgroundMaterial(yesButton.BG_RED)
+		yesButton:SetText(LT('classTrial.nonstopDebate.start'))
+		yesButton:SetFont('dro.classTrial.nd.voteRequestButton')
+		yesButton.DoClick = function()
+			bgBlocker:Remove()
+			if yesCallback then
+				yesCallback()
+			end
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		end
+
+		hook.Add('drp.gameStatusChanged', bgBlocker, function(bgBlocker)
+			bgBlocker:Remove()
+		end)
+
+		hook.Add('OnPauseMenuShow', bgBlocker, function()
+			bgBlocker:Remove()
+			return false
+		end)
+
+		currentRequestPanel = bgBlocker
+	end
+end
+
+do
+	local PANEL = {}
+
+	AccessorFunc(PANEL, 'bulletData', 'BulletData')
+
+	function PANEL:Init()
+		self.animProgress = 0
+		self.lastActiveChange = 0
+	end
+
+	function PANEL:GetBulletEnergyStr()
+		local bulletData = self:GetBulletData()
+		local energy = bulletData and bulletData.energy or '?'
+
+		return LT('classTrial.nonstopDebate.energyParen', { amount = energy })
+	end
+
+	local grad = surface.GetTextureID('gui/center_gradient')
+	local matBullet = Material('dro/sprites/class_trial_nd/bullet.png', 'smooth')
+
+	function PANEL:UpdateAnimProgress()
+		local delta = SysTime() - self.lastActiveChange
+		local progress = math.Clamp(delta / 0.5, 0, 1)
+
+		local from, to = 0, 1
+		if not self.active then
+			from, to = to, from
+		end
+
+		self.animProgress = Lerp(progress, from, to)
+	end
+
+	function PANEL:Paint(w, h)
+		local bulletData = self:GetBulletData()
+		if not bulletData then
+			return
+		end
+
+		if self.active then
+			surface.GMOD_SetDrawColor(245, 198, 107)
+			surface.DrawRect(0, 0, w, h)
+
+			local bulletW, bulletH = droSystemUI.scaleH(matBullet:Width()), droSystemUI.scaleH(matBullet:Height())
+			surface.SetMaterial(matBullet)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawTexturedRect(w - droSystemUI.scaleH(30), -(bulletH - h)/2, bulletW, bulletH)
+
+			if bulletData.energy then
+				local _, addy = draw.SimpleText(LT(bulletData.name), 'dro.classTrial.nd.drumBullet', w/2, 0, color_black, 1)
+				draw.SimpleText(self:GetBulletEnergyStr(), 'dro.classTrial.nd.drumBulletEnergy', w/2, addy * 0.8, color_black, 1)
+			else
+				draw.SimpleText(LT(bulletData.name), 'dro.classTrial.nd.drumBullet', w/2, h/2, color_black, 1, 1)
+			end
+		else
+			surface.SetTexture(grad)
+			surface.GMOD_SetDrawColor(0, 0, 0, 150)
+			surface.DrawTexturedRect(0, 0, w, h)
+
+			draw.SimpleText(LT(bulletData.name), 'dro.classTrial.nd.drumBullet', w/2, h/2, color_white, 1, 1)
+		end
+	end
+
+	function PANEL:SetActive(isActive)
+		self.active = isActive
+		self.lastActiveChange = SysTime()
+	end
+
+	vgui.Register('dro.classTrial.nonstopDebates.drum.bullet', PANEL, 'EditablePanel')
+end
+
+do
+	local PANEL = {}
+
+	AccessorFunc(PANEL, 'currentBulletID', 'CurrentBulletID')
+
+	function PANEL:Init()
+		self.canvas = vgui.Create('EditablePanel', self)
+
+		self:SetCurrentBulletID(1)
+	end
+
+	function PANEL:InitBullets(bulletsData)
+		self.bulletsCount = #bulletsData
+
+		local lineW, lineH = droSystemUI.scaleH(400), droSystemUI.scaleH(60)
+		local offset = droSystemUI.scaleH(10)
+
+		local totalBullets = {}
+		for i = 1, 3 do
+			table.Add(totalBullets, bulletsData)
+		end
+
+		for i, bulletData in pairs(totalBullets) do
+			local bullet = vgui.Create('dro.classTrial.nonstopDebates.drum.bullet', self.canvas)
+			bullet:SetSize(lineW, lineH)
+			bullet:SetPos(0, (lineH + offset) * (i - 1))
+			bullet:SetBulletData(bulletData)
+			bullet.i = i - 1
+		end
+
+		local rowsCount = #totalBullets
+		local height = lineH * rowsCount + offset * (rowsCount - 1)
+
+		self.canvas:SetTall(height)
+	end
+
+	function PANEL:GetBulletChildPos(i)
+		i = math.Clamp(i, 1, self.bulletsCount)
+
+		return self.bulletsCount - 1 + i
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.canvas:SetWide(w)
+	end
+
+	function PANEL:MoveToPrevBullet()
+		local nextBulletId = self:GetCurrentBulletID() - 1
+
+		if nextBulletId <= 0 then
+			nextBulletId = self.bulletsCount
+
+			local nextBulletChildId = self:GetBulletChildPos(nextBulletId)
+			local targetBullet = self.canvas:GetChild(nextBulletChildId)
+			self.canvas:SetPos(0, -targetBullet.y)
+		end
+
+		self:ProcessMove(nextBulletId)
+	end
+
+	function PANEL:MoveToNextBullet()
+		local nextBulletId = self:GetCurrentBulletID() + 1
+
+		if nextBulletId > self.bulletsCount then
+			nextBulletId = 1
+
+			local nextBulletChildId = self:GetBulletChildPos(nextBulletId)
+			local targetBullet = self.canvas:GetChild(nextBulletChildId - 2)
+			self.canvas:SetPos(0, -targetBullet.y)
+		end
+
+		self:ProcessMove(nextBulletId)
+	end
+
+	function PANEL:ProcessMove(nextBulletId)
+		local nextBulletChildId = self:GetBulletChildPos(nextBulletId)
+		local targetBullet = self.canvas:GetChild(nextBulletChildId - 1)
+
+		self.targetY = -targetBullet.y
+		self.prevY = self.canvas.y
+		self.lastSwitch = SysTime()
+		self:SetCurrentBulletID(nextBulletId)
+
+		local currentBulletChildId = self:GetBulletChildPos(self:GetCurrentBulletID())
+		for _, bullet in ipairs(self.canvas:GetChildren()) do
+			bullet:SetActive(bullet.i == currentBulletChildId)
+		end
+	end
+
+	function PANEL:Think()
+		if not self.prevY or not self.targetY then
+			return
+		end
+
+		local dur = SysTime() - (self.lastSwitch or 0)
+		local progress = math.Clamp(dur / 0.5, 0, 1)
+
+		self.canvas:SetPos(0, Lerp(progress, self.prevY, self.targetY))
+	end
+
+	vgui.Register('dro.classTrial.nonstopDebates.drum.bulletsSelector', PANEL, 'EditablePanel')
+end
+
+local PANEL = {
+	bullets = {
+		{
+			name = 'classTrial.nonstopUi.debate',
+
+			action = function()
+				crossDebate.OpenRebuttalMenu()
+			end,
+
+			customCheck = function()
+				local me = LocalPlayer()
+				local speaker = classTrial.GetCurrentSpeaker()
+
+				if not speaker then return false end
+				if classTrial.getParticipantCount(true) <= 1 then return false end
+				if IsValid(classTrial.voteProgressPanel) then return false end
+				if not classTrial.canParticipate(me, true, true) then return false end
+				if not classTrial.canParticipate(speaker.character, true, true) then return false end
+				if classTrial.GetPlayerEnergy(me) < 100 then return false end
+
+				local endTime = classTrial.getTimerDuration() - CurTime()
+				if endTime < 180 then return false end
+
+				return true
+			end
+		},
+
+		{
+			name = 'classTrial.nonstopUi.voting',
+			energy = 100,
+
+			action = function()
+				requestVoteAcception(function()
+					nethook.Start('ST.Statuses.ClassTrial.StartVote')
+					nethook.SendToServer()
+				end)
+			end,
+
+			customCheck = function(panel)
+				local me = LocalPlayer()
+
+				if classTrial.GetPlayerEnergy(me) < 100 then
+					return false, panel.NO_ACTION_ENERGY
+				end
+
+				if nextVote and nextVote > SysTime() then
+					return false
+				end
+
+				if IsValid(classTrial.voteProgressPanel) then
+					return false
+				end
+
+				if not drp.InGame(me) then
+					return false
+				end
+
+				return true
+			end
+		},
+
+		{
+			name = 'classTrial.nonstopUi.agree',
+			energy = 15,
+			action = function()
+				nethook.Start('ST.Statuses.ClassTrial.AgreeWithSpeaker')
+				nethook.SendToServer()
+
+				nextAgree = SysTime() + 5
+			end,
+
+			customCheck = function(panel)
+				local me = LocalPlayer()
+				local currentSpeaker = classTrial.GetCurrentSpeaker()
+				if not currentSpeaker or currentSpeaker.character == me:Character() then
+					return false
+				end
+
+				if classTrial.GetPlayerEnergy(me) < 15 then
+					return false, panel.NO_ACTION_ENERGY
+				end
+
+				if nextAgree and nextAgree > SysTime() then
+					return false
+				end
+
+				return true
+			end
+		},
+
+		{
+			name = 'classTrial.nonstopUi.interrupt',
+			energy = 50,
+
+			action = function()
+				nethook.Start('ST.Statuses.ClassTrial.Argue')
+				nethook.SendToServer()
+			end,
+
+			customCheck = function(panel)
+				if not classTrial.isArgueGloballyAvailable() then
+					return false
+				end
+
+				local me = LocalPlayer()
+				local currentSpeaker = classTrial.GetCurrentSpeaker()
+				if not currentSpeaker or currentSpeaker.character == me:Character() then
+					return false
+				end
+
+				if classTrial.GetPlayerEnergy(me) < 50 then
+					return false, panel.NO_ACTION_ENERGY
+				end
+
+				return true
+			end
+		}
+	},
+
+	NO_ACTION_FALLBACK = 0,
+	NO_ACTION_ENERGY = 1,
+
+	matArrow = Material('dro/sprites/class_trial_nd/arrow.png', 'smooth'),
+
+	modelDefaultAng = Angle(58.531, 137.592, 38.558)
+}
+
+dfont.Create('dro.classTrial.nd.drumBullet', {
+	font = 'Montserrat Bold Italic',
+	extended = true,
+	size = droSystemUI.scaleHGetter(34),
+	weight = 800,
+	antialias = true,
+})
+
+dfont.Create('dro.classTrial.nd.drumBulletEnergy', {
+	font = 'Montserrat Bold Italic',
+	extended = true,
+	size = droSystemUI.scaleHGetter(26),
+	weight = 800,
+	antialias = true,
+})
+
+AccessorFunc(PANEL, 'enabled', 'Enabled')
+
+function PANEL:Init()
+	local defaultAng = self.modelDefaultAng
+	self:SetEnabled(true)
+	self:SetModel('models/dro/other/other_ui_reel/other_UI_reel_ALT.mdl')
+
+	self:SetCamPos(Vector(330, 330, 330))
+	self:SetLookAt(Vector(10, 60, 55))
+	self:SetFOV(10)
+	self.Entity:SetAngles(defaultAng)
+	self.Entity:SetMaterial('models/dro/other/other_ui_reel/other_UI_reel_ALT')
+
+	self.lineModel1 = ClientsideModel('models/dro/other/other_ui_reel/other_UI_reel_Lines.mdl')
+	self.lineModel1:SetNoDraw(true)
+	self.lineModel1:SetAngles(defaultAng)
+
+	self.lineModel2 = ClientsideModel('models/dro/other/other_ui_reel/other_UI_reel_Lines.mdl')
+	self.lineModel2:SetNoDraw(true)
+	self.lineModel2:SetAngles(defaultAng)
+	self.lineModel2:SetPos(defaultAng:Up() * -15)
+
+	self.bulletsSelector = vgui.Create('dro.classTrial.nonstopDebates.drum.bulletsSelector', self)
+	self.bulletsSelector:SetPaintedManually(true)
+	self.bulletsSelector:InitBullets(self.bullets)
+	timer.Simple(0, function()
+		self.bulletsSelector:MoveToNextBullet()
+	end)
+
+	self.bulletsSelector:SetCurrentBulletID(2)
+
+	local lightColor = Color(240, 240, 240)
+
+	self:SetDirectionalLight(BOX_TOP, nil)
+	self:SetDirectionalLight(BOX_FRONT, lightColor)
+	self:SetDirectionalLight(BOX_RIGHT, lightColor)
+
+	hook.Add('PlayerButtonUp', self, function(drum, ply, key)
+
+		if not drum:GetParent():IsVisible() then return end
+		if not IsFirstTimePredicted() or ply ~= LocalPlayer() then return end
+
+		self:ProcessKey(key)
+
+	end)
+
+	self:AddControlButtons()
+
+	self.buttonSwitchEnd = SysTime()
+	self:DrumRotate(30)
+end
+
+
+function PANEL:AddControlButtons()
+	local upX, upY = droSystemUI.scaleH(325), droSystemUI.scaleH(88)
+	local downX, downY = droSystemUI.scaleH(397), droSystemUI.scaleH(360)
+
+	local buttonSize = droSystemUI.scaleH(64)
+
+	self.upButton = vgui.Create('DButton', self)
+	self.upButton:SetPos(upX, upY)
+	self.upButton:SetSize(buttonSize, buttonSize)
+	self.upButton:SetAlpha(0)
+	self.upButton.DoClick = function()
+		if not self:GetEnabled() then
+			return
+		end
+
+		self:SwitchBullet(-1)
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+	self.downButton = vgui.Create('DButton', self)
+	self.downButton:SetPos(downX, downY)
+	self.downButton:SetSize(buttonSize, buttonSize)
+	self.downButton:SetAlpha(0)
+	self.downButton.DoClick = function()
+		if not self:GetEnabled() then
+			return
+		end
+
+		self:SwitchBullet(1)
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+end
+
+function PANEL:GetRestBullets(id)
+	local prevBullet = id - 1
+	if prevBullet <= 0 then
+		prevBullet = #self.bullets
+	end
+
+	local nextBullet = id + 1
+	if nextBullet > #self.bullets then
+		nextBullet = 1
+	end
+
+	return prevBullet, nextBullet
+end
+
+function PANEL:LayoutEntity()
+	local lineAng1 = self.modelDefaultAng * 1
+	local lineAng2 = self.modelDefaultAng * 1
+
+	local inc = (CurTime() * 4) % 360
+
+	lineAng1:RotateAroundAxis(lineAng1:Up(), inc)
+	lineAng2:RotateAroundAxis(lineAng2:Up(), -inc)
+
+	self.lineModel1:SetAngles(lineAng1)
+	self.lineModel2:SetAngles(lineAng2)
+
+	if self.startDrumRot then
+		local dur = SysTime() - self.rotateStart
+		local progress = math.Clamp(dur / 0.5, 0, 1)
+
+		self.curDrumRot = Lerp(progress, self.startDrumRot, self.nextDrumRot)
+
+		local ang = self.modelDefaultAng * 1
+		ang:RotateAroundAxis(ang:Up(), self.curDrumRot)
+		self.Entity:SetAngles(ang)
+	end
+end
+
+function PANEL:DrumRotate(deg)
+	self.startDrumRot = self.startDrumRot or 0
+	self.nextDrumRot = self.nextDrumRot or 0
+	self.curDrumRot = self.curDrumRot or 0
+
+	self.startDrumRot = self.curDrumRot
+	self.nextDrumRot = self.nextDrumRot + deg
+
+	self.rotateStart = SysTime()
+end
+
+function PANEL:DrumRotateDown()
+	return self:DrumRotate(-60)
+end
+
+function PANEL:DrumRotateUp()
+	return self:DrumRotate(60)
+end
+
+function PANEL:DrawModel()
+	self.Entity:DrawModel()
+
+	local oldr, oldg, oldb = render.GetColorModulation()
+
+	render.SetColorModulation(195/255, 250/255, 254/255)
+	self.lineModel1:DrawModel()
+	self.lineModel2:DrawModel()
+
+	render.SetColorModulation(oldr, oldg, oldb)
+end
+
+function PANEL:PerformLayout(w, h)
+	local showBulletsHeight = 3
+	local lineW, lineH = droSystemUI.scaleH(400), droSystemUI.scaleH(60)
+	local offset = droSystemUI.scaleH(10)
+	local height = lineH * showBulletsHeight + offset * (showBulletsHeight - 1)
+
+	self.bulletsSelector:SetSize(lineW, height)
+end
+
+local mx = Matrix()
+
+do
+	local translationVec = Vector(0, 0, 0)
+	local angle = Angle(0, -15, 0)
+
+	function PANEL:DrawUI(w, h)
+		mx:Identity()
+		translationVec:SetUnpacked(droSystemUI.scaleH(175), droSystemUI.scaleH(218), 0)
+
+		local sx, sy = self:LocalToScreen(0, 0)
+		mx:Translate(translationVec)
+		mx:Translate(Vector(sx, sy, 0))
+		mx:Rotate(angle)
+		mx:Translate(-Vector(sx, sy, 0))
+
+		local lineW, lineH = droSystemUI.scaleH(400), droSystemUI.scaleH(60)
+		local offset = droSystemUI.scaleH(10)
+
+		cam.PushModelMatrix(mx, true)
+
+		self.bulletsSelector:PaintManual()
+
+		local matArrow = self.matArrow
+		local matArrowSize = droSystemUI.scaleH(matArrow:Height())
+
+		local lastInc = self.buttonSwitchLastInc or 0
+		local animMul = 1 - 0.3 * (1-self.animProgress)
+		local upArrowSize = matArrowSize * (lastInc < 0 and animMul or 1)
+		local downArrowSize = matArrowSize * (lastInc > 0 and animMul or 1)
+
+		surface.SetMaterial(matArrow)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.DrawTexturedRect(
+			(lineW - upArrowSize) / 2,
+			-upArrowSize - offset*2,
+			upArrowSize,
+			upArrowSize)
+
+		surface.DrawTexturedRectRotated(
+			lineW / 2,
+			lineH*3.5 + offset*3,
+			downArrowSize,
+			downArrowSize,
+			180)
+
+		cam.PopModelMatrix()
+	end
+end
+
+function PANEL:SwitchBullet(inc)
+	local curBulletId = self.bulletsSelector:GetCurrentBulletID()
+	local newBulletId = curBulletId + inc
+	local bulletCount = #self.bullets
+	if newBulletId <= 0 then
+		newBulletId = bulletCount
+	elseif newBulletId > bulletCount then
+		newBulletId = 1
+	end
+
+	if inc > 0 then
+		self:DrumRotateUp()
+		self.bulletsSelector:MoveToNextBullet()
+	else
+		self:DrumRotateDown()
+		self.bulletsSelector:MoveToPrevBullet()
+	end
+
+	ui.SoundPlaySingle('dro/class_trial/sfx_ui_revolver_swap.ogg', nil, escmenu.volume:get('effects'))
+
+	self.buttonSwitchEnd = SysTime() + 1
+	self.buttonSwitchLastInc = inc
+end
+
+function PANEL:DoBulletAction()
+	local curBulletId = self.bulletsSelector:GetCurrentBulletID()
+	local bulletData = self.bullets[curBulletId]
+	if not bulletData or not bulletData.action then
+		return
+	end
+
+	if bulletData.customCheck then
+		local can, err = bulletData.customCheck(self)
+		if not can then
+			ui.SoundPlaySingle('lobby/classtrial_bullet_empty.mp3', nil, escmenu.volume:get('effects'))
+			self:OnNoBulletAction(err or self.NO_ACTION_FALLBACK)
+
+			return
+		end
+	end
+
+	bulletData.action()
+	ui.SoundPlaySingle('dro/class_trial/sfx_ui_revolver_select.ogg', nil, escmenu.volume:get('effects'))
+end
+
+function PANEL:ProcessKey(key)
+	if not self:GetEnabled() then
+		return
+	end
+
+	if key == KEY_W or key == KEY_D or key == KEY_UP then
+		self:SwitchBullet(-1)
+	elseif key == KEY_S or key == KEY_A or key == KEY_DOWN then
+		self:SwitchBullet(1)
+	elseif key == KEY_G or key == KEY_E or (key == KEY_ENTER and not octochat.settings.openEnter) then
+		self:DoBulletAction()
+	end
+end
+
+function PANEL:OnMouseWheeled(scrollDelta)
+	if not self:GetEnabled() then
+		return
+	end
+
+	local sign = 0
+
+	if scrollDelta > 0 then
+		sign = 1
+	elseif scrollDelta < 0 then
+		sign = -1
+	end
+
+	self:SwitchBullet(-sign)
+end
+
+function PANEL:ProcessButtonSwitchAnim()
+	local timeSinceSwitch = self.buttonSwitchEnd - SysTime()
+	local totalAnimProgress = math.Clamp(timeSinceSwitch / 1, 0, 1)
+
+	if totalAnimProgress < 0.5 then
+		self.animProgress = math.ease.OutCubic(1 - droNewUI.getPartialProgress(totalAnimProgress, 0, 0.5))
+	else
+		self.animProgress = math.ease.InCubic(droNewUI.getPartialProgress(totalAnimProgress, 0.5, 1))
+	end
+end
+
+function PANEL:OnNoBulletAction(noActionEnum)
+
+end
+
+function PANEL:DoClick()
+	if not self:GetEnabled() then
+		return
+	end
+
+	local mousePos = Vector(gui.MouseX(), gui.MouseY(), 0)
+	local trMousePos = mx:GetInverse() * mousePos
+	local mx, my = trMousePos.x, trMousePos.y
+
+	local bsx, bsy = self:LocalToScreen(self.bulletsSelector:GetPos())
+	local bsw, bsh = self.bulletsSelector:GetSize()
+
+
+	local bx, by = bsx, bsy + bsh / 3
+	local bw, bh = bsw, bsh / 3
+
+	if mx >= bx and mx <= bx + bw and my >= by and my <= by + bh then
+		self:DoBulletAction()
+	end
+end
+
+function PANEL:Paint(w, h)
+	self:ProcessButtonSwitchAnim()
+
+	render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+	render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+	self:DrawUI(w, h)
+	render.PopFilterMin()
+	render.PopFilterMag()
+
+
+
+	if ( !IsValid( self.Entity ) ) then return end
+
+	local x, y = self:LocalToScreen( 0, 0 )
+
+	self:LayoutEntity( self.Entity )
+
+	local ang = self.aLookAngle
+	if ( !ang ) then
+		ang = ( self.vLookatPos - self.vCamPos ):Angle()
+	end
+
+
+	local dirVec = (self.vCamPos - self.Entity:GetPos()):GetNormalized():Cross(Vector(0, 0, 1))
+
+
+	cam.Start3D( self.vCamPos + dirVec * x * 0.3, ang, self.fFOV, 0, y, w, h, 5, self.FarZ )
+
+	render.SuppressEngineLighting( true )
+	render.SetLightingOrigin( self.Entity:GetPos() )
+	render.ResetModelLighting( self.colAmbientLight.r / 255, self.colAmbientLight.g / 255, self.colAmbientLight.b / 255 )
+	render.SetColorModulation( self.colColor.r / 255, self.colColor.g / 255, self.colColor.b / 255 )
+	render.SetBlend( ( self:GetAlpha() / 255 ) * ( self.colColor.a / 255 ) )
+
+	for i = 0, 6 do
+		local col = self.DirectionalLight[ i ]
+		if ( col ) then
+			render.SetModelLighting( i, col.r / 255, col.g / 255, col.b / 255 )
+		end
+	end
+
+	self:DrawModel()
+
+	render.SuppressEngineLighting( false )
+	cam.End3D()
+
+	self.LastPaint = RealTime()
+
+end
+
+vgui.Register('dro.classTrial.nonstopDebates.drum', PANEL, 'DModelPanel')
+ 

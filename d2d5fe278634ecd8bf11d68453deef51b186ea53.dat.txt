@@ -1,0 +1,448 @@
+local debugStartAtUnix = {}
+
+local function applyDebugStart(data)
+
+	if not data then
+		return
+	end
+
+	local slug = data.slug
+	if not slug then return end
+
+	local startUnix = debugStartAtUnix[slug]
+	if not startUnix then return end
+
+	data.startAtUnix = startUnix
+	data.startAt = tostring(startUnix)
+
+	local endUnix = tonumber(data.endAtUnix)
+	if endUnix and endUnix > 0 and startUnix >= endUnix then
+		endUnix = startUnix + 86400
+		data.endAtUnix = endUnix
+		data.endAt = tostring(endUnix)
+	end
+
+end
+
+local function applyService(slug, data)
+
+	if not data then
+		return
+	end
+
+	local id = data.slug or slug
+	if slug then
+		droCasebox.serviceBySlug[slug] = data
+	end
+
+	if data.slug then
+		droCasebox.serviceBySlug[data.slug] = data
+	end
+
+	applyDebugStart(data)
+	droCasebox.scheduleAvailability(id, data)
+
+end
+
+function droCasebox.applyLocalReceivedReward(slug, payload)
+
+	if not slug then return end
+	if not payload then return end
+
+	local service = droCasebox.getService(slug)
+	if not service then return end
+
+	local reward = payload.reward or {
+		dropType = droCasebox.DROP_ITEM,
+		slug = payload.rewardSlug
+	}
+
+	local key = droCasebox.getRewardKey(reward)
+	if key == '' then return end
+
+	local tbl = service.receivedRewards
+	if not istable(tbl) then
+		tbl = {}
+		service.receivedRewards = tbl
+	end
+
+	local add = reward.count or 1
+	for _, existing in ipairs(tbl) do
+		if droCasebox.getRewardKey(existing) == key then
+			existing.count = (existing.count or 1) + add
+			return
+		end
+	end
+
+	tbl[#tbl + 1] = {
+		dropType = reward.dropType or droCasebox.DROP_ITEM,
+		slug = reward.slug,
+		balanceType = reward.balanceType,
+		amount = reward.amount,
+		count = add
+	}
+
+end
+
+function droCasebox.fetchInfo(slug, callback)
+
+	droServices.cl.capsuleBox.get(slug,
+		function(data)
+			applyService(slug, data)
+			hook.Run('droCasebox.OnServiceUpdate', data and data.slug or slug, data)
+			if callback then
+				callback(data)
+			end
+		end,
+		function()
+			if callback then
+				callback()
+			end
+		end
+	)
+
+end
+
+local function notifyFetchAll(success, data, callback, errorCallback)
+
+	if success then
+		if callback then
+			callback(data)
+		end
+		return
+	end
+
+	if errorCallback then
+		errorCallback()
+		return
+	end
+
+	if callback then
+		callback()
+	end
+
+end
+
+function droCasebox.fetchAll(callback, errorCallback)
+
+	if droServices.cl.isTransportLost() then
+		notifyFetchAll(false, nil, callback, errorCallback)
+		return
+	end
+
+	if droCasebox.fetchAllInFlight then
+		local waiters = droCasebox.fetchAllWaiters or {}
+		droCasebox.fetchAllWaiters = waiters
+		waiters[#waiters + 1] = { callback = callback, errorCallback = errorCallback }
+		return
+	end
+
+	local now = CurTime()
+	if droCasebox.fetchAllAt and now - droCasebox.fetchAllAt < 30 then
+		if callback then
+			callback()
+		end
+		return
+	end
+
+	droCasebox.fetchAllInFlight = true
+	local generation = droCasebox.fetchAllGeneration or 0
+
+	local function dispatch(success, data)
+		if generation ~= (droCasebox.fetchAllGeneration or 0) then
+			return
+		end
+
+		droCasebox.fetchAllInFlight = false
+		local waiters = droCasebox.fetchAllWaiters
+		droCasebox.fetchAllWaiters = nil
+
+		notifyFetchAll(success, data, callback, errorCallback)
+
+		if waiters then
+			for _, waiter in ipairs(waiters) do
+				notifyFetchAll(success, data, waiter.callback, waiter.errorCallback)
+			end
+		end
+	end
+
+	droServices.cl.capsuleBox.getAll(
+		function(data)
+			if generation ~= (droCasebox.fetchAllGeneration or 0) then
+				return
+			end
+
+			if droServices.cl.isTransportLost() then
+				dispatch(false)
+				return
+			end
+
+			droCasebox.fetchAllAt = CurTime()
+
+			for _, info in ipairs(data or {}) do
+				applyService(info.slug, info)
+			end
+
+			hook.Run('droCasebox.OnServiceUpdate')
+			dispatch(true, data)
+		end,
+		function()
+			dispatch(false)
+		end
+	)
+
+end
+
+function droCasebox.clearAvailabilitySchedule(slug)
+
+	if not slug then
+		return
+	end
+
+	timer.Remove('droCasebox.start.' .. slug)
+	timer.Remove('droCasebox.end.' .. slug)
+
+end
+
+local function toDate(value)
+
+	if value == nil then return end
+	if value == '' then return end
+
+	local unix = tonumber(value)
+	if unix then
+		if unix <= 0 then
+			return
+		end
+
+		return droDate(unix)
+	end
+
+	if not isstring(value) then
+		return
+	end
+
+	return droDate(value)
+
+end
+
+local function serviceDate(data, unixKey, isoKey)
+
+	if not data then
+		return
+	end
+
+	return toDate(data[unixKey]) or toDate(data[isoKey])
+
+end
+
+function droCasebox.scheduleAvailability(slug, data)
+
+	droCasebox.clearAvailabilitySchedule(slug)
+
+	if not slug then return end
+	if not data then return end
+
+	local now = droDate()
+	local startsAt = serviceDate(data, 'startAtUnix', 'startAt')
+	if startsAt and now < startsAt then
+		timer.Create('droCasebox.start.' .. slug, startsAt:ToUnix() - now:ToUnix() + 0.25, 1, function()
+			hook.Run('droCasebox.OnServiceUpdate', slug, droCasebox.getService(slug))
+		end)
+	end
+
+	local endsAt = serviceDate(data, 'endAtUnix', 'endAt')
+	if endsAt and now < endsAt then
+		timer.Create('droCasebox.end.' .. slug, endsAt:ToUnix() - now:ToUnix() + 0.25, 1, function()
+			hook.Run('droCasebox.OnServiceUpdate', slug, droCasebox.getService(slug))
+		end)
+	end
+
+end
+
+function droCasebox.getService(slug)
+
+	return droCasebox.serviceBySlug[slug]
+
+end
+
+function droCasebox.getServiceForEvent(event)
+
+	local slug = droCasebox.getEventSlug(event)
+	if not slug then return end
+
+	return droCasebox.getService(slug)
+
+end
+
+function droCasebox.isEventStarted(event)
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return false
+	end
+
+	local startsAt = serviceDate(service, 'startAtUnix', 'startAt')
+	if not startsAt then
+		return true
+	end
+
+	return droDate() >= startsAt
+
+end
+
+function droCasebox.isEventExpired(event)
+
+	local endsAt = serviceDate(droCasebox.getServiceForEvent(event), 'endAtUnix', 'endAt')
+	if not endsAt then
+		return false
+	end
+
+	return droDate() >= endsAt
+
+end
+
+function droCasebox.isEventExhausted(event)
+
+	if not event then
+		return false
+	end
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return false
+	end
+
+	local hasItems = false
+	for _, group in pairs(droCasebox.getEventItems(event)) do
+		for _, item in ipairs(group.items or {}) do
+			hasItems = true
+			if droCasebox.isRewardAvailable(item, service) then
+				return false
+			end
+		end
+	end
+
+	return hasItems
+
+end
+
+function droCasebox.isEventAvailable(event)
+
+	if not event then
+		return false
+	end
+
+	if not droCasebox.isEventStarted(event) then
+		return false
+	end
+
+	if droCasebox.isEventExpired(event) then
+		return false
+	end
+
+
+
+
+
+	return true
+
+end
+
+function droCasebox.getAvailableEvents()
+
+	local events = {}
+	for _, event in ipairs(droCasebox.eventsData or {}) do
+		if droCasebox.isEventAvailable(event) then
+			events[#events + 1] = event
+		end
+	end
+
+	return events
+
+end
+
+function droCasebox.hasAvailableEvents()
+
+	return droCasebox.getAvailableEvents()[1] ~= nil
+
+end
+
+function droCasebox.isGamesLocked()
+
+	if not droCasebox.eventsReceived then
+		return false
+	end
+
+	return not droCasebox.hasAvailableEvents()
+
+end
+
+function droCasebox.closeGamesIfLocked()
+
+	if not droCasebox.isGamesLocked() then
+		return
+	end
+
+	if droCasebox.deferItemBind or droCasebox.rolling then
+		droCasebox.pendingCloseGames = true
+		return
+	end
+
+	if not IsValid(droHub.ui) then return end
+	if not droHub.ui.pages then return end
+	if droHub.ui.pages:GetCurrentKey() ~= 'caseboxgames' then return end
+
+	local function leave()
+		if not droCasebox.isGamesLocked() then return end
+		if not IsValid(droHub.ui) or not droHub.ui.pages then return end
+		if droHub.ui.pages:GetCurrentKey() ~= 'caseboxgames' then return end
+		droHub.SwitchPage('main')
+	end
+
+	if IsValid(droCasebox.rewardOverlay) then
+		timer.Simple(0.35, leave)
+		return
+	end
+
+	leave()
+
+end
+
+function droCasebox.getCompletedRolls(event)
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return 0
+	end
+
+	local completed = 0
+	for _, reward in ipairs(droCasebox.getReceivedList(service)) do
+		completed = completed + (reward.count or 1)
+	end
+
+	return completed
+
+end
+
+function droCasebox.debugScheduleStart(slug, delay)
+
+	local startUnix = droDate():AddSeconds(delay):ToUnix()
+	debugStartAtUnix[slug] = startUnix
+
+	local data = droCasebox.getService(slug)
+	if not data then
+		data = {
+			slug = slug,
+			receivedRewards = {},
+		}
+	end
+
+	data.slug = slug
+	applyService(slug, data)
+	hook.Run('droCasebox.OnServiceUpdate', slug, data)
+
+end
+
+hook.Add('droCasebox.OnUpdate', 'droCasebox.closeGames', droCasebox.closeGamesIfLocked)
+hook.Add('droCasebox.OnServiceUpdate', 'droCasebox.closeGames', droCasebox.closeGamesIfLocked) 

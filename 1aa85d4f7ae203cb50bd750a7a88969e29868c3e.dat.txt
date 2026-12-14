@@ -1,0 +1,360 @@
+AddCSLuaFile()
+
+ENT.Base            = 'base_gmodentity'
+ENT.PrintName		= 'Evidence'
+ENT.Category		= 'DRO'
+ENT.Spawnable		= false
+ENT.AdminOnly		= true
+ENT.Model			= Model('models/hunter/plates/plate.mdl')
+ENT.RenderGroup 	= RENDERGROUP_BOTH
+
+function ENT:SetupDataTables()
+
+
+	self:NetworkVar( 'String', 1, 'EvidenceName' )
+	self:NetworkVar( 'String', 2, 'EvidenceIcon' )
+	self:NetworkVar( 'String', 3, 'EvidenceIconBackground' )
+	self:NetworkVar( 'String', 4, 'EvidenceCategory' )
+	self:NetworkVar( 'Int', 4, 'EvidenceVisibility' )
+
+	if CLIENT then
+		self:NetworkVarNotify( 'EvidenceIcon', self.OnIconChanged )
+	end
+
+end
+
+if SERVER then
+
+	util.AddNetworkString('investigation.evidence.onRemove')
+
+
+	function ENT:Initialize()
+		self:SetModel( self.Model )
+		self:SetMoveType( MOVETYPE_VPHYSICS )
+		self:SetSolid( SOLID_VPHYSICS )
+		self:PhysicsInit( SOLID_VPHYSICS )
+		self:SetRenderMode( RENDERMODE_TRANSALPHA )
+		self:DrawShadow( false )
+		self:AddEFlags( EFL_FORCE_CHECK_TRANSMIT )
+		self.EvidenceText = self.EvidenceText or ''
+
+		local data = {
+			id     = self:GetCreationID(),
+			name   = self:GetEvidenceName(),
+			icon   = self:GetEvidenceIcon(),
+			background = self:GetEvidenceIconBackground(),
+			cate   = self:GetEvidenceCategory(),
+			disc   = self.EvidenceText,
+			time   = os.date( '%H:%M:%S' , os.time() ),
+			gtime  = time.GetFormatTime(),
+			type   = 'evidence_entity',
+		}
+
+		investigation.evidence.PushData(data)
+
+		net.Start('ST.Evidence.Data')
+			net.WriteTable(data)
+		net.Send(drp.GetMonos())
+
+		local phys = self:GetPhysicsObject()
+		if phys:IsValid() then
+			phys:EnableMotion( true )
+			phys:SetMass( 0.1 )
+			phys:Wake()
+		end
+	end
+
+	function ENT:UpdateTransmitState()
+		return TRANSMIT_ALWAYS
+	end
+end
+
+if CLIENT then
+
+	evidence = { }
+	evidence.shouldDraw = false
+	evidence.WallHack = false
+
+	investigation.visibility = investigation.visibility or {}
+
+	local material = Material( 'materials/circle.png' )
+	local evidColor = 0
+
+
+	local function GetVisibility( character )
+
+		local characterData = drp.systems.character.Get( character )
+
+		local multip = { 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5 }
+		local attent = characterData and math.Clamp(characterData.mindfulness or 5, 1, 10) or 5
+
+		local scrH = ScrH()
+		local visibility = {
+			{ fov = scrH * 0.09 * multip[attent], dist = 100 * multip[attent] },
+			{ fov = scrH * 0.10 * multip[attent], dist = 125 * multip[attent] },
+			{ fov = scrH * 0.13 * multip[attent], dist = 150 * multip[attent] },
+			{ fov = scrH * 0.15 * multip[attent], dist = 175 * multip[attent] },
+			{ fov = scrH * 0.17 * multip[attent], dist = 200 * multip[attent] },
+			{ fov = scrH * 0.20 * multip[attent], dist = 225 * multip[attent] },
+			{ fov = scrH * 0.23 * multip[attent], dist = 250 * multip[attent] },
+			{ fov = scrH * 0.25 * multip[attent], dist = 275 * multip[attent] },
+			{ fov = scrH * 0.27 * multip[attent], dist = 300 * multip[attent] },
+			{ fov = scrH * 0.30 * multip[attent], dist = 325 * multip[attent] },
+		}
+
+		return visibility
+	end
+
+
+	hook.Add( 'drp.loaded', 'investigation.setVisibility', function()
+		if not IsValid(LocalPlayer()) then
+			hook.Add( 'InitPostEntity', 'investigation.setVisibility', function()
+				local character = drp.systems.character.GetCharacter( LocalPlayer() )
+				investigation.visibility = GetVisibility( character )
+			end )
+			return
+		end
+		local character = drp.systems.character.GetCharacter( LocalPlayer() )
+		investigation.visibility = GetVisibility( character )
+	end)
+
+	hook.Add('drp.systems.character.playerChangedCharacter', 'investigation.visibility', function(ply, _, new)
+		if ply == LocalPlayer() then
+			investigation.visibility = GetVisibility( new )
+		end
+	end)
+
+
+	function ENT:Initialize()
+
+		local ply = LocalPlayer()
+
+
+		hook.Add('HUDPaint', 'ent.evid_' .. self:EntIndex(), function()
+
+			if not IsValid( self ) then return end
+			if not ply:InBuildMode() then return end
+
+			self:DrawBuildMode()
+
+		end)
+	end
+
+	local firstLastEntity = nil
+	local secondLastEntity = nil
+	local interpolation = 0
+	local shoudDraw = 0
+	local fraction = 0
+
+
+	function investigation.LoadingCircle( status, ent, lerptime )
+
+
+		if ent ~= nil then
+			secondLastEntity = firstLastEntity
+			firstLastEntity = ent
+		end
+
+		if firstLastEntity ~= secondLastEntity then
+			if IsValid( secondLastEntity ) then
+				secondLastEntity.shouldDrawCircle = false
+			end
+
+			interpolation = 0
+			fraction = 0
+		end
+
+
+		if not status then
+			if IsValid( firstLastEntity ) then
+				firstLastEntity.shouldDrawCircle = false
+			end
+
+			interpolation = 0
+			fraction = 0
+
+			return
+		end
+
+
+		if not IsValid( ent ) then return end
+
+
+		fraction = math.Clamp(fraction + 0.1 / lerptime, 0, 1)
+		if fraction == 0 then return end
+		interpolation = Lerp(fraction, -10, 360)
+
+		ent.shouldDrawCircle = true
+	end
+
+
+	function ENT:Draw()
+
+		if not closelook.isLooking and not LocalPlayer():InBuildMode() then return end
+
+		local posToScreen = self:GetPos():ToScreen()
+		if not posToScreen.visible then return end
+
+
+		local index = self:GetCreationID()
+
+		if investigation.HasEvidIdAndSaved(index) then
+			evidColor = 50
+		else
+			evidColor = 255
+		end
+
+
+
+		local evidVis = self:GetEvidenceVisibility()
+
+		if not investigation.visibility[evidVis] then return end
+
+		local visiDist = investigation.visibility[evidVis].dist
+		local visiFov  = investigation.visibility[evidVis].fov
+
+
+		if LocalPlayer():InBuildMode() then
+			visiDist = 8192
+			visiFov  = 1024
+		end
+
+
+		local dist = self:GetPos():Distance(LocalPlayer():GetPos())
+
+
+		local x, y = ScrW() / 2, ScrH() / 2
+		local length = math.abs( math.sqrt( math.pow( x - posToScreen.x, 2 ) + math.pow( y - posToScreen.y, 2 ) ) )
+
+
+		if dist > visiDist then return end
+		if length > visiFov then return end
+
+
+		local fadeDist = (math.max((visiDist - dist) / 100, 0) * 255)
+		local fadeFov = (math.max((visiFov - length) / 100, 0) * 1)
+
+
+		local anim = 0.3 + math.abs(math.sin(CurTime() * 1)) * 0.1
+
+
+		local position = self:LocalToWorld( self:OBBCenter() )
+		local angle = ( position - LocalPlayer():EyePos() ):Angle()
+		angle:RotateAroundAxis( angle:Right(), 90 )
+
+
+		cam.Start3D2D( position, angle, anim )
+
+			surface.GMOD_SetDrawColor(0, 0, 0, fadeDist * fadeFov)
+			surface.SetMaterial( material )
+			surface.DrawTexturedRectRotated( 0, 0, 11, 11, 90 )
+
+			surface.GMOD_SetDrawColor(evidColor, evidColor, evidColor, fadeDist * fadeFov)
+			surface.SetMaterial( material )
+			surface.DrawTexturedRectRotated( 0, 0, 10, 10, -90 )
+
+		cam.End3D2D()
+
+
+
+		if not self.shouldDrawCircle then return end
+		self:DrawCircle()
+
+	end
+
+
+	function ENT:DrawCircle()
+
+		local posToScreen = self:GetPos():ToScreen()
+		if not posToScreen.visible then return end
+
+
+
+		shoudDraw = 0
+
+
+		local evidVis = self:GetEvidenceVisibility()
+		local distance = self:GetPos():Distance(LocalPlayer():GetPos())
+		local visiDist = investigation.visibility[evidVis].dist
+
+		if LocalPlayer():InBuildMode() then visiDist = 8192 end
+
+		if distance > visiDist then return end
+
+
+		local fade = (math.max((visiDist - distance) / 100, 0) * 255)
+		local sizeAnim = 0.3 + math.abs(math.sin(CurTime() * 1)) * 0.1
+		local colorAnim = 1 + math.abs(math.sin(CurTime() * 3)) * 255
+
+
+		position = self:LocalToWorld( self:OBBCenter() )
+		angle = ( position - LocalPlayer():EyePos() ):Angle()
+		angle:RotateAroundAxis( angle:Right(), 90 )
+
+		cam.Start3D2D( position, angle, sizeAnim )
+
+
+			draw.Arc( 0, 0, 5.2, 5.2, 360, interpolation, 1, Color( 255, 255, colorAnim * 2, fade * shoudDraw))
+
+		cam.End3D2D()
+
+	end
+
+
+	function ENT:DrawBuildMode()
+
+		local posToScreen = self:GetPos():ToScreen()
+		if not posToScreen.visible then return end
+
+		cam.Start2D()
+		draw.NoTexture()
+			local distance = math.floor(self:GetPos():Distance(LocalPlayer():GetPos()))
+
+			draw.SimpleTextOutlined( self:GetEvidenceName(), 'DermaDefault', posToScreen.x + 15, posToScreen.y, color_white, nil, nil, 1, color_black )
+			draw.SimpleTextOutlined(LT('investigation.shared.distance', { distance = distance }), 'DermaDefault', posToScreen.x + 15, posToScreen.y + 15, color_white, nil, nil, 1, color_black )
+
+			surface.GMOD_SetDrawColor(255, 0, 0)
+			surface.DrawTexturedRectRotated( posToScreen.x, posToScreen.y, 25, 25, 0 )
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawTexturedRectRotated( posToScreen.x, posToScreen.y, 22, 22, 0 )
+
+			self.evidenceIconMat = self.evidenceIconMat or octolib.GetUIIconMaterial(self:GetEvidenceIcon())
+			surface.SetMaterial( self.evidenceIconMat )
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawTexturedRectRotated( posToScreen.x, posToScreen.y, 20, 20, 0 )
+		cam.End2D()
+
+	end
+
+	function ENT:OnIconChanged(_, _, v)
+		self.evidenceIconMat = octolib.GetUIIconMaterial(v)
+	end
+
+
+	function ENT:OnRemove(fullUpd)
+		if fullUpd then return end
+		hook.Remove('HUDPaint', 'ent.evid_' .. self:EntIndex() )
+	end
+
+	return
+end
+
+
+duplicator.RegisterEntityClass('evidence', function(ply, data)
+
+	local ent = ents.Create(data.Class)
+	if not IsValid(ent) then return end
+
+	duplicator.DoGeneric(ent, data)
+
+	ent.EvidenceText = data.EvidenceText
+
+	ent:Spawn()
+	ent:Activate()
+
+	duplicator.DoGenericPhysics(ent, ply, data)
+
+	return ent
+
+end, 'Data', 'EvidenceText') 

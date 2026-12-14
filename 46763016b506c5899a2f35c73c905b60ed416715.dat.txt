@@ -1,0 +1,334 @@
+droTemperature = droTemperature or {}
+
+droTemperature.envTemp = 36.6
+
+
+droTemperature.playerZones = droTemperature.playerZones or {}
+
+function droTemperature.getTemperature(ply)
+	local zones = droTemperature.playerZones[ply]
+
+	local mountPly = ply.mountPly or ply.beingCarriedBy
+	local ragdoll = ply:GetRagdoll()
+	if IsValid(ragdoll) then
+		zones = droTemperature.playerZones[ragdoll]
+		mountPly = ragdoll.mountPly or ragdoll.beingCarriedBy
+	end
+
+	if droHns.IsPlayerHidden(ply) then
+		mountPly = droHns.GetPlayerHideEnt(ply)
+	end
+
+	if mountPly then
+		zones = droTemperature.playerZones[mountPly]
+	end
+
+	if not zones then
+		return droTemperature.envTemp
+	end
+
+	local count = 0
+	local sum = 0
+	for ent in pairs(zones) do
+		if not IsValid(ent) then
+			zones[ent] = nil
+		else
+			count = count + 1
+			sum = sum + ent:GetTemperature()
+		end
+	end
+
+	if count == 0 then
+		return droTemperature.envTemp
+	end
+
+	return sum / count
+end
+
+function droTemperature.format(t)
+	if t > 0 then
+		return "+" .. t .. "°C"
+	end
+	return tostring(t) .. "°C"
+end
+
+if SERVER then
+	function droTemperature.startStun(ply)
+	    if ply.temperatureStunned or ply:IsStunRagdollized() then
+			return false
+		end
+
+        if ply.nextTemperatureStun and ply.nextTemperatureStun > CurTime() then
+            return false
+        end
+
+		ply.temperatureStunned = true
+
+        playerStun.startStun(ply, 3600, 'temperature')
+
+		if not ply:IsStunRagdollized() then
+			ply.temperatureStunned = false
+			return false
+		end
+
+        timer.Remove('player_stun.stunEnds_' .. ply:SteamID64())
+
+        timer.Simple(math.random(5, 10), function()
+	        if not IsValid(ply) or not ply:IsStunRagdollized() then return end
+			if drp.systems.life.IsSleeping(ply) then return end
+
+            qte.Start(ply, 'hold', 3600, {
+				key = '+jump',
+                parent = ply,
+                pos = Vector(0, 0, 64),
+                desc = LT('hud.bindTips.standUp'),
+				usebindtips = true,
+				name = 'temperatureStunQte',
+				holdtime = 5,
+
+                success = function()
+					if IsValid(ply) and ply:IsStunRagdollized() then
+						playerStun.stopStun(ply)
+					end
+                end,
+                failure = function() end,
+				think = function()
+					if drp.systems.life.IsSleeping(ply) then
+						qte.Fail(ply)
+						qte.Start(ply, '', 0, {})
+					end
+
+					if not ply:IsStunRagdollized()  then
+						return false
+					end
+				end,
+            })
+        end)
+
+		return true
+	end
+
+	local hypoMessage = 'Причина смерти: **Гипотермия**.\nПризнаки: Побледнение кожи, ригидность мышц.'
+	local hyperMessage = 'Причина смерти: **Тепловой удар**.\nПризнаки: Покраснение кожи, ожоги.'
+
+	local function isDoorClosed(door)
+		local doorClass = door:GetClass()
+		if doorClass == 'func_door' or doorClass == 'func_door_rotating' then
+			return door:GetInternalVariable('m_toggle_state') ~= 0
+		elseif doorClass == 'prop_door_rotating' then
+			return door:GetInternalVariable('m_eDoorState') == 0
+		end
+
+		return false
+	end
+
+	local function getPlayerZones(ply)
+		local zones = droTemperature.playerZones[ply]
+
+		local mountPly = ply.mountPly or ply.beingCarriedBy
+		local ragdoll = ply:GetRagdoll()
+		if IsValid(ragdoll) then
+			zones = droTemperature.playerZones[ragdoll]
+			mountPly = ragdoll.mountPly or ragdoll.beingCarriedBy
+		end
+
+		if droHns.IsPlayerHidden(ply) then
+			mountPly = droHns.GetPlayerHideEnt(ply)
+		end
+
+		if mountPly then
+			zones = droTemperature.playerZones[mountPly]
+		end
+
+		return zones
+	end
+
+	local function isPlayerInFreezerZone(ply, door)
+		local zones = getPlayerZones(ply)
+		if not zones then
+			return false
+		end
+
+		local doorPos = door:GetPos()
+		for ent in pairs(zones) do
+			if not IsValid(ent) then
+				zones[ent] = nil
+			elseif ent:GetTemperature() < droTemperature.envTemp and doorPos:DistToSqr(ent:GetPos()) < 500 * 500 then
+				return true
+			end
+		end
+
+		return false
+	end
+
+	function droTemperature.killPlayer(ply, isHypertermia, killer)
+		local doorClosedBy
+
+		local door = ents.FindByName('f1_storage_Freeze_door_inv')[1]
+		if
+			not isHypertermia and
+			IsValid(door) and
+			isDoorClosed(door) and
+			isPlayerInFreezerZone(ply, door)
+		then
+			local iceCapsuleSuicide = ply.droIceCapsuleSuicideUntil and CurTime() < ply.droIceCapsuleSuicideUntil
+			if not iceCapsuleSuicide then
+				doorClosedBy = door.closedBy
+			end
+		end
+
+		ply.droIceCapsuleSuicideUntil = nil
+
+		drp.systems.life.CustomKillPlayer(ply, {
+			RPName = ply:RPName(),
+			KillTypeAppend = LT(isHypertermia and 'zones.temperature.killAppend.heatstroke' or 'zones.temperature.killAppend.hypothermia'),
+			DeathDate = time.GetFormatTime(),
+			DoorClosedBy = doorClosedBy,
+			Killer = killer,
+			KillerSenseEffect = true,
+			adminMessage = {isHypertermia and 'hypertermia' or 'hypotermia'},
+			disableBlood = true,
+		})
+
+		hook.Run('droTemperature.PlayerKilled', ply, isHypertermia)
+	end
+
+	function droTemperature.GetData()
+		local data = {}
+		for _, ent in ents.Iterator() do
+			if not ent.perma and ent:GetClass() == 'dro_temperature_zone' then
+				table.insert(data, {
+					temperature = ent:GetTemperature(),
+					marker1 = ent.marker1,
+					marker2 = ent.marker2,
+				})
+			end
+		end
+		return data
+	end
+
+	function droTemperature.SetData(data)
+		data = data or {}
+
+		for _, ent in ents.Iterator() do
+			if not ent.perma and ent:GetClass() == 'dro_temperature_zone' then
+				ent:Remove()
+			end
+		end
+
+		for _, t in ipairs(data) do
+			local ent = ents.Create('dro_temperature_zone')
+			ent:Spawn()
+			ent:SetPos(t.marker1)
+			ent:SetMarkers(t.marker1, t.marker2)
+			ent:SetTemperature(t.temperature)
+			hook.Run('droTemperature.ZoneCreated', ent)
+		end
+	end
+
+	hook.Add('droTemperature.ZoneCreated', 'droTemperature', function(ent)
+		local pos = ent:GetPos()
+		local pos1, pos2 = ent:GetCollisionBounds()
+		pos1 = pos1 + pos
+		pos2 = pos2 + pos
+
+		nethook.Start('droTemperature.zoneCreated')
+			net.WriteInt(ent:EntIndex(), 32)
+			net.WriteVector(pos1)
+			net.WriteVector(pos2)
+			net.WriteFloat(ent:GetTemperature())
+			net.WriteBool(ent.perma)
+		net.Broadcast()
+	end)
+
+	hook.Add('EntityRemoved', 'droTemperature', function(ent)
+		if not IsValid(ent) or ent:GetClass() ~= 'dro_temperature_zone' then
+			return
+		end
+
+		nethook.Start('droTemperature.zoneDeleted')
+			net.WriteInt(ent:EntIndex(), 32)
+		net.Broadcast()
+	end)
+
+	hook.Add('PlayerFinishedLoading', 'droTemperature', function(ply)
+		local zones = {}
+
+		for _, ent in ipairs(ents.FindByClass('dro_temperature_zone')) do
+			local pos = ent:GetPos()
+			local pos1, pos2 = ent:GetCollisionBounds()
+			pos1 = pos1 + pos
+			pos2 = pos2 + pos
+			zones[ent:EntIndex()] = {
+				pos1 = pos1,
+				pos2 = pos2,
+				temp = ent:GetTemperature(),
+				perma = ent.perma,
+			}
+		end
+
+		nethook.Start('droTemperature.zonesSet')
+			net.WriteTable(zones)
+		net.Broadcast()
+	end)
+elseif CLIENT then
+	droTemperature.zones = droTemperature.zones or {}
+
+	local tempMaterial = Material('dro/sprites/inventory/status/icon_temperature2.png', 'smooth')
+
+	function droTemperature.drawZoneFrame(pos1, pos2, t, color)
+		render.DrawWireframeBox(pos1, angle_zero, vector_origin, pos2 - pos1, color)
+	end
+
+	function droTemperature.drawZoneIcon(pos1, pos2, t, perma, color)
+		color = color or color_white
+		local pos = ((pos1 + pos2) / 2):ToScreen()
+		surface.SetDrawColor(color)
+		surface.SetMaterial(tempMaterial)
+		local scale = 1.5
+		surface.DrawTexturedRect(pos.x - droSystemUI.scaleH(40 * scale), pos.y, droSystemUI.scaleH(40 * scale), droSystemUI.scaleH(24 * scale))
+		draw.DrawText(droTemperature.format(t), "Montserrat SemiBold 24", pos.x, pos.y, color)
+
+		if perma then
+			draw.DrawText(LT('gmodStools.temperatureZone.permanent'), "Montserrat Medium 14", pos.x, pos.y + droSystemUI.scaleH(30), color)
+		end
+	end
+
+	hook.Add('PreDrawHUD', 'droTemperature', function()
+		if not LocalPlayer():InBuildMode() then
+			return
+		end
+
+		cam.Start3D()
+		for _, data in SortedPairs(droTemperature.zones) do
+			droTemperature.drawZoneFrame(data.pos1, data.pos2, data.temp)
+		end
+		cam.End3D()
+
+		cam.Start2D()
+		for _, data in SortedPairs(droTemperature.zones) do
+			droTemperature.drawZoneIcon(data.pos1, data.pos2, data.temp, data.perma)
+		end
+		cam.End2D()
+	end)
+
+	nethook.Hook('droTemperature.zoneCreated', function()
+		local entIndex = net.ReadInt(32)
+		droTemperature.zones[entIndex] = {
+			pos1 = net.ReadVector(),
+			pos2 = net.ReadVector(),
+			temp = net.ReadFloat(),
+			perma = net.ReadBool(),
+		}
+	end)
+
+	nethook.Hook('droTemperature.zoneDeleted', function()
+		local entIndex = net.ReadInt(32)
+		droTemperature.zones[entIndex] = nil
+	end)
+
+	nethook.Hook('droTemperature.zonesSet', function()
+		droTemperature.zones = net.ReadTable()
+	end)
+end
+ 

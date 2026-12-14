@@ -1,0 +1,514 @@
+octolib.dataEditors = octolib.dataEditors or {}
+octolib.dataEditors.mainPanel = octolib.dataEditors.mainPanel or nil
+
+function octolib.addDataEditor(id, data)
+	octolib.dataEditors[id] = data
+end
+
+function octolib.openDataEditor(dataOrID)
+
+	local editor = istable(dataOrID) and dataOrID or octolib.dataEditors[dataOrID or '']
+	if not editor then return end
+	override = istable(override) and override or {}
+
+	local cache = {}
+
+	local f = vgui.Create 'DFrame'
+	f:SetSize(450, 500)
+	f:Center()
+	f:MakePopup()
+	f:SetTitle(override.name or editor.name or LT('octolib.dataEditor.defaultTitle'))
+    chat.EnableVoiceChatForPanel(f)
+	octolib.dataEditors.mainPanel = f
+
+	local mp = f:Add 'DPanel'
+	mp:Dock(FILL)
+	mp:DockMargin(0, 0, 0, 0)
+	mp:DockPadding(0, 0, 0, 0)
+	mp:SetPaintBackground(false)
+
+	local l = mp:Add 'DListView'
+	l:Dock(FILL)
+	local columns = override.columns or editor.columns or {{ field = '_id', name = 'ID' }}
+	for _, col in pairs(columns) do
+		local c = l:AddColumn(col.name)
+		if col.width then c:SetFixedWidth(col.width) end
+	end
+
+	local function updateList()
+		if not IsValid(l) then return end
+		l:Clear()
+		for id, row in pairs(cache) do
+			local data = octolib.imap(columns, function(v)
+				local val = row[v.field]
+				if v.display then
+					return v.display(row, val)
+				end
+				return val
+			end)
+			local line = l:AddLine(unpack(data))
+			line.rowID = id
+			line.row = row
+		end
+	end
+
+	local loadFunc = override.load or editor.load
+	local function load()
+		loadFunc(function(rows)
+			cache = rows
+			updateList()
+		end)
+	end
+
+	l:AddLine(LT('octolib.common.loading'))
+	load()
+
+	local editFunc = override.edit or editor.edit
+	local saveFunc = override.save or editor.save
+	local saveCheckFunc = override.saveCheck or editor.saveCheck
+	local exportFunc = override.export or editor.export
+	local exportAllFunc = override.exportAll or editor.exportAll
+	local importAllFunc = override.importAll or editor.importAll
+	local validateFunc = override.validate or editor.validate
+	local resetFunc = override.reset or editor.reset
+
+	local function trySave(id, data)
+		if not data then
+			return false
+		end
+
+		if saveCheckFunc then
+			local saveCache = saveCheckFunc(id, data, cache)
+			if saveCache == false then return false end
+		end
+
+		if data == 'remove' then
+			table.remove(cache, id)
+		else
+			cache[id] = data
+		end
+
+		saveFunc(id, data, cache)
+		updateList()
+
+		return true
+	end
+
+	local function edit(row, id)
+		editFunc(row, id, function(data)
+			data = data or 'remove'
+			trySave(id, data)
+		end)
+	end
+
+	function l:DoDoubleClick(i, line)
+		edit(line.row, line.rowID)
+	end
+
+	local formats = override.formats or editor.formats
+
+	local function cacheRows()
+
+		local rows = {}
+		for i = 1, #cache do
+			local row = cache[i]
+			if row then
+				rows[#rows + 1] = row
+			end
+		end
+
+		return rows
+
+	end
+
+	local function notifyExport(all)
+
+		local key = all and 'octolib.dataEditor.exportAllCopied' or 'octolib.dataEditor.exportCopied'
+		Derma_Message(LT(key), LT('octolib.common.success'), LT('octolib.common.understand'))
+
+	end
+
+	local function openFormatMenu(onPick)
+
+		local entries = {}
+		for _, format in ipairs(formats) do
+			entries[#entries + 1] = { format.name, nil, function()
+				onPick(format)
+			end }
+		end
+
+		octolib.menu(entries):Open()
+
+	end
+
+	local function exportAll()
+		if exportAllFunc then
+			exportAllFunc(cache)
+			return
+		end
+
+		if formats then
+			openFormatMenu(function(format)
+				SetClipboardText(format.exportAll(cacheRows()))
+				notifyExport(true)
+			end)
+			return
+		end
+
+		local parts = {}
+		for _, row in ipairs(cacheRows()) do
+			parts[#parts + 1] = pon.encode(row)
+		end
+
+		SetClipboardText(table.concat(parts, '\n'))
+		notifyExport(true)
+	end
+
+	local function rejectImport()
+
+		Derma_Message(LT('octolib.dataEditor.importDecodeFailed'), LT('octolib.common.error'), LT('octolib.common.understand'))
+
+	end
+
+	local function validatedRows(rows)
+
+		if not istable(rows) or rows[1] == nil then
+			return
+		end
+
+		local imported = {}
+		for i = 1, #rows do
+			local row = rows[i]
+			if validateFunc and not validateFunc(row) then
+				return
+			end
+
+			imported[#imported + 1] = row
+		end
+
+		if #imported < 1 then
+			return
+		end
+
+		return imported
+
+	end
+
+	local function applyImportAll(text, replaceExisting, format)
+		if importAllFunc then
+			importAllFunc(text, replaceExisting, cache, function(newCache)
+				cache = newCache
+				updateList()
+			end)
+			return true
+		end
+
+		local imported
+		if format then
+			imported = validatedRows(format.importAll(text))
+		else
+			imported = {}
+			for line in string.gmatch(text, '[^\r\n]+') do
+				line = string.Trim(line)
+				if line ~= '' then
+					local ok, data = pcall(pon.decode, line)
+					if not ok or (validateFunc and not validateFunc(data)) then
+						rejectImport()
+						return false
+					end
+					imported[#imported + 1] = data
+				end
+			end
+
+			if #imported < 1 then
+				imported = nil
+			end
+		end
+
+		if not imported then
+			rejectImport()
+			return false
+		end
+
+		local accepted = imported
+		if saveCheckFunc then
+			local base = replaceExisting and {} or cache
+			accepted = {}
+			for _, row in ipairs(imported) do
+				local preview = {}
+				for i = 1, #base do
+					preview[i] = base[i]
+				end
+
+				for i = 1, #accepted do
+					preview[#preview + 1] = accepted[i]
+				end
+
+				local saveCache = saveCheckFunc(#preview + 1, row, preview)
+				if saveCache ~= false then
+					accepted[#accepted + 1] = row
+				end
+			end
+
+			if #accepted < 1 then
+				return false
+			end
+		end
+
+		if replaceExisting then
+			cache = accepted
+		else
+			for _, row in ipairs(accepted) do
+				cache[#cache + 1] = row
+			end
+		end
+
+		saveFunc(1, cache[1], cache)
+		updateList()
+		return true
+	end
+
+	local function openImportAllFrame(format)
+		local fr = vgui.Create 'DFrame'
+		fr:SetSize(500, 400)
+		fr:Center()
+		fr:MakePopup()
+		fr:SetTitle(LT('octolib.dataEditor.importAllTitle'))
+		chat.EnableVoiceChatForPanel(fr)
+
+		local bp = fr:Add 'DPanel'
+		bp:Dock(BOTTOM)
+		bp:DockMargin(5, 0, 5, 5)
+		bp:SetTall(25)
+		bp:SetPaintBackground(false)
+
+		local replaceCb = octolib.checkBox(fr, LT('octolib.dataEditor.importAllReplace'))
+		replaceCb:Dock(BOTTOM)
+		replaceCb:DockMargin(5, 5, 5, 5)
+
+		local hint = octolib.label(fr, LT('octolib.dataEditor.importAllPrompt'))
+		hint:Dock(TOP)
+		hint:DockMargin(5, 5, 5, 0)
+
+		local entry = fr:Add 'DTextEntry'
+		entry:Dock(FILL)
+		entry:DockMargin(5, 5, 5, 5)
+		entry:SetMultiline(true)
+		entry:SetWrap(true)
+
+		local bCancel = octolib.button(bp, LT('octolib.common.cancel'), function()
+			fr:Close()
+		end)
+		bCancel:Dock(LEFT)
+		bCancel:SizeToContentsX(20)
+
+		local bApply = octolib.button(bp, LT('octolib.common.apply'), function()
+			if applyImportAll(string.Trim(entry:GetText()), replaceCb:GetChecked(), format) then
+				fr:Close()
+			end
+		end)
+		bApply:Dock(RIGHT)
+		bApply:SizeToContentsX(20)
+	end
+
+	local function exportRowEntry(line)
+
+		if formats then
+			local submenu = {}
+			for _, format in ipairs(formats) do
+				submenu[#submenu + 1] = { format.name, nil, function()
+					SetClipboardText(format.exportRow(line.row))
+					notifyExport(false)
+				end }
+			end
+
+			return { LT('octolib.common.export'), 'icon16/page_go.png', submenu }
+		end
+
+		return { LT('octolib.common.export'), 'icon16/page_go.png', function()
+			if exportFunc then
+				exportFunc(line)
+				return
+			end
+
+			SetClipboardText(pon.encode(line.row))
+			notifyExport(false)
+		end }
+
+	end
+
+	function l:OnRowRightClick(i, line)
+		octolib.menu({
+			{LT('octolib.common.edit'), 'icon16/pencil.png', function()
+				edit(line.row, line.rowID)
+			end},
+			exportRowEntry(line),
+			{LT('octolib.common.delete'), 'icon16/delete.png', function()
+				trySave(line.rowID, 'remove')
+			end},
+		}):Open()
+	end
+
+	local tp = mp:Add 'DPanel'
+	tp:Dock(TOP)
+	tp:DockMargin(0, 0, 0, 5)
+	tp:SetTall(25)
+	tp:SetPaintBackground(false)
+
+	local bp = mp:Add 'DPanel'
+	bp:Dock(BOTTOM)
+	bp:DockMargin(0, 5, 0, 0)
+	bp:SetTall(25)
+	bp:SetPaintBackground(false)
+
+	local newFunc = override.new or editor.new
+	local bNew = octolib.button(tp, LT('octolib.common.create'), function()
+		newFunc(function(data)
+			trySave(#cache + 1, data)
+		end)
+	end)
+	bNew:Dock(RIGHT)
+	bNew:DockMargin(5, 0, 0, 0)
+	bNew:SizeToContentsX(20)
+
+	local bRefresh = octolib.button(tp, LT('octolib.common.refresh'), load)
+	bRefresh:Dock(RIGHT)
+	bRefresh:SizeToContentsX(20)
+
+	local bImportAll = octolib.button(tp, LT('octolib.common.importAll'), function()
+		if not formats then
+			openImportAllFrame()
+			return
+		end
+
+		openFormatMenu(openImportAllFrame)
+	end)
+	bImportAll:Dock(LEFT)
+	bImportAll:DockMargin(0, 0, 5, 0)
+	bImportAll:SizeToContentsX(20)
+
+	local bExportAll = octolib.button(tp, LT('octolib.common.exportAll'), exportAll)
+	bExportAll:Dock(LEFT)
+	bExportAll:SizeToContentsX(20)
+
+	local function importRow(text, format)
+
+		local data
+		if format then
+			data = format.importRow(text)
+		else
+			local ok, decoded = pcall(pon.decode, text)
+			if ok then
+				data = decoded
+			end
+		end
+
+		if data and (not validateFunc or validateFunc(data)) then
+			return trySave(#cache + 1, data)
+		end
+
+		rejectImport()
+
+		return false
+
+	end
+
+	local function openImportRowFrame(format)
+
+		local fr = vgui.Create 'DFrame'
+		fr:SetSize(500, 400)
+		fr:Center()
+		fr:MakePopup()
+		fr:SetTitle(LT('octolib.devtools.importDataTitle'))
+		chat.EnableVoiceChatForPanel(fr)
+
+		local bp = fr:Add 'DPanel'
+		bp:Dock(BOTTOM)
+		bp:DockMargin(5, 0, 5, 5)
+		bp:SetTall(25)
+		bp:SetPaintBackground(false)
+
+		local hint = octolib.label(fr, LT('octolib.devtools.importDataPrompt'))
+		hint:Dock(TOP)
+		hint:DockMargin(5, 5, 5, 0)
+
+		local entry = fr:Add 'DTextEntry'
+		entry:Dock(FILL)
+		entry:DockMargin(5, 5, 5, 5)
+		entry:SetMultiline(true)
+		entry:SetWrap(true)
+
+		local bCancel = octolib.button(bp, LT('octolib.common.cancel'), function()
+			fr:Close()
+		end)
+		bCancel:Dock(LEFT)
+		bCancel:SizeToContentsX(20)
+
+		local bApply = octolib.button(bp, LT('octolib.common.apply'), function()
+			if importRow(string.Trim(entry:GetText()), format) then
+				fr:Close()
+			end
+		end)
+		bApply:Dock(RIGHT)
+		bApply:SizeToContentsX(20)
+
+	end
+
+	local bImport = octolib.button(bp, LT('octolib.common.importObject'), function()
+		local function ask(format)
+			if format then
+				openImportRowFrame(format)
+				return
+			end
+
+			Derma_StringRequest(LT('octolib.devtools.importDataTitle'), LT('octolib.devtools.importDataPrompt'), '', function(text)
+				importRow(text)
+			end)
+		end
+
+		if not formats then
+			ask()
+			return
+		end
+
+		openFormatMenu(ask)
+	end)
+	if resetFunc then
+		bp:SetTall(55)
+		bImport:Dock(TOP)
+		bImport:SetTall(25)
+		bImport:DockMargin(0, 0, 0, 5)
+
+		local bReset = octolib.button(bp, LT(editor.resetText or 'octolib.flex.resetEmotions'), function()
+			resetFunc(function(rows)
+				cache = rows or {}
+				updateList()
+			end)
+		end)
+		bReset:Dock(FILL)
+	else
+		bImport:Dock(FILL)
+	end
+
+	return {
+		frame = f,
+		panel = mp,
+		getCache = function()
+			return cache
+		end,
+	}
+
+end
+
+
+
+
+
+
+
+
+
+
+
+
+ 

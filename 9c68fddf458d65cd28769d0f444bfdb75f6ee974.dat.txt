@@ -1,0 +1,404 @@
+
+
+local ServicesGateway = droServices.cl._gateway or {
+    _logger = droLog.Logger('DRO.Services.Gateway'),
+}
+
+local healthCheckUI
+
+local USE_NATIVE_HTTP = boolEnv('GMOD_DRO_NATIVE_HTTP')
+
+
+local transport = include(USE_NATIVE_HTTP and 'cl_native.lua' or 'cl_html.lua')
+
+local function isServicesAuthorized()
+    return transport.isAuthorized and transport.isAuthorized()
+end
+
+
+local PREFERRED = include('cl_preferred_domain.lua')
+
+local transportLost = false
+local forcedDownUntil = 0
+
+function droServices.cl.isTransportForcedDown()
+    return forcedDownUntil > CurTime()
+end
+
+function droServices.cl.isTransportLost()
+    return transportLost
+end
+
+function droServices.cl.markTransportLost()
+    if transportLost then return end
+
+    transportLost = true
+    hook.Run('droServices.cl.onConnectionLost')
+end
+
+function droServices.cl.markTransportOk()
+    if droServices.cl.isTransportForcedDown() or not transportLost then return end
+
+    transportLost = false
+    hook.Run('droServices.cl.onConnectionRestored')
+end
+
+
+
+function droServices.cl.debugDropConnection(seconds)
+    forcedDownUntil = CurTime() + seconds
+    ServicesGateway._logger:Info('Debug drop: client disconnected from services for ', seconds, 's')
+    droServices.cl.markTransportLost()
+
+    timer.Create('DRO.Services.DebugDropConnection', seconds, 1, function()
+        forcedDownUntil = 0
+        ServicesGateway._logger:Info('Debug drop: client connection to services restored')
+        droServices.cl.markTransportOk()
+    end)
+end
+
+concommand.Add('dro_drop_services', function(ply, _, args)
+    if ply:GetUserGroup() ~= 'founder' then return end
+
+    local seconds = tonumber(args[1]) or 5
+    droServices.cl.debugDropConnection(seconds > 0 and seconds or 5)
+end)
+
+local healthCheckJS = [[
+    function HealthCheck(timeoutSec) {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', '/health/', true);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.timeout = timeoutSec * 1000;
+
+        xhr.onload = function() {
+            let ok = false;
+
+            try {
+                const data = JSON.parse(xhr.responseText);
+                ok = xhr.status === 200 && !!data && data.success === true;
+            } catch (e) {}
+
+            droServicesHealth.OnResult(ok, xhr.status);
+        };
+
+        xhr.onerror = function() { droServicesHealth.OnResult(false, 0); };
+        xhr.ontimeout = function() { droServicesHealth.OnResult(false, 0); };
+
+        xhr.send(null);
+    };
+]]
+
+
+local BASE_SERVICES_URL = 'https://api.shinri.red'
+local HTTP_TIMEOUT_SEC = 15
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+local function rejectIfClientApiForbidden(errorCallback)
+    if droServices.AllowsClientApi() then
+        return false
+    end
+
+    if errorCallback then
+        errorCallback({
+            code = 'GMOD_CLIENT_API_FORBIDDEN',
+            message = 'Client API is disabled on this server',
+        })
+    end
+
+    return true
+end
+
+
+
+
+
+
+local function doParametrizableRequest(method, pathname, params, callback, errorCallback)
+    if rejectIfClientApiForbidden(errorCallback) then
+        return
+    end
+
+    if droServices.cl.isTransportForcedDown() then
+        droServices.cl.markTransportLost()
+        if errorCallback then
+            errorCallback({ code = 'GMOD_HTTP_ERROR', message = 'Network failed' })
+        end
+        return
+    end
+
+    if not isServicesAuthorized() then
+        if errorCallback then
+            errorCallback({ code = 'GMOD_SERVICES_NOAUTH', message = 'Попробуйте позже' })
+        end
+        return
+    end
+
+    transport.request({
+        url = BASE_SERVICES_URL,
+        timeout = HTTP_TIMEOUT_SEC,
+        logger = ServicesGateway._logger,
+    }, method, pathname, params, function(data)
+        droServices.cl.markTransportOk()
+        if callback then callback(data) end
+    end, function(errorData)
+        if errorData.code == 'GMOD_HTTP_ERROR' or errorData.code == 'GMOD_SERVICES_UNAVAILABLE' then
+            droServices.cl.markTransportLost()
+        end
+        if errorCallback then errorCallback(errorData) end
+    end)
+end
+
+
+
+
+
+
+function ServicesGateway:Get(pathname, params, callback, errorCallback)
+    return doParametrizableRequest('GET', pathname, params, callback, errorCallback)
+end
+
+do
+    local cache = drolib.CacheTTL(100)
+
+
+
+
+
+    local function getCacheKey(pathname, params)
+        return pathname .. util.TableToJSON(params)
+    end
+
+
+
+
+
+
+
+    function ServicesGateway:GetCached(pathname, params, callback, errorCallback)
+        if rejectIfClientApiForbidden(errorCallback) then
+            return
+        end
+
+        local cacheKey = getCacheKey(pathname, params)
+        local cacheValue = cache[cacheKey]
+
+        if cacheValue and callback then
+            return callback(cacheValue)
+        end
+
+        local function _callback(data)
+            cache[cacheKey] = data
+
+            if callback then
+                return callback(data)
+            end
+        end
+
+        return doParametrizableRequest('GET', pathname, params, _callback, errorCallback)
+    end
+end
+
+
+
+
+
+
+function ServicesGateway:Post(pathname, params, callback, errorCallback)
+    return doParametrizableRequest('POST', pathname, params, callback, errorCallback)
+end
+
+
+function ServicesGateway:JoinPath(pathname)
+    return BASE_SERVICES_URL .. pathname
+end
+
+
+function ServicesGateway:SetToken(newToken)
+    self._logger:Info('Got new token')
+
+    if transport.prepare then
+        transport.prepare(BASE_SERVICES_URL, newToken, self._logger)
+    end
+end
+
+local HEALTHCHECK_GUARD_SEC = 4
+local HEALTHCHECK_GUARD_TIMER = 'DRO.Services.HealthCheck.Guard'
+local healthCheckGeneration = 0
+
+
+
+function ServicesGateway:SetBaseURLs(urls, checkHealth)
+    healthCheckGeneration = healthCheckGeneration + 1
+    local generation = healthCheckGeneration
+    timer.Remove(HEALTHCHECK_GUARD_TIMER)
+
+    local normalized = {}
+
+    for _, url in ipairs(urls) do
+        url = string.Trim(url):gsub('/+$', '')
+        if url ~= '' then
+            normalized[#normalized + 1] = url
+        end
+    end
+
+    local fallbackURL = normalized[1] or BASE_SERVICES_URL
+    normalized = PREFERRED.sortByPreferredDomain(normalized)
+
+    local logger = self._logger
+    local total = #normalized
+
+    if total == 0 then
+        logger:Warning('No base URLs provided, using default')
+    end
+
+    if IsValid(healthCheckUI) then
+        healthCheckUI:Remove()
+        healthCheckUI = nil
+    end
+
+
+    BASE_SERVICES_URL = normalized[1] or fallbackURL
+    local function selectURL(url)
+        BASE_SERVICES_URL = url
+        if isServicesAuthorized() and transport.prepareUrl then
+            transport.prepareUrl(url, logger)
+        end
+        hook.Run('droServices.cl.onApiInitialized', url)
+    end
+
+    if isServicesAuthorized() and transport.prepareUrl then
+        transport.prepareUrl(BASE_SERVICES_URL, logger)
+    end
+    if checkHealth == false or total == 0 then
+        selectURL(BASE_SERVICES_URL)
+        return
+    end
+
+    local function probe(index)
+        local url = normalized[index]
+
+        if not url then
+            logger:Warning('None of ', total, ' base URL(s) passed health check, using first URL')
+            healthCheckUI = nil
+            selectURL(fallbackURL)
+            return
+        end
+
+        logger:Info('Health checking base URL (', index, '/', total, '): ', url)
+
+        if USE_NATIVE_HTTP then
+            local finished = false
+
+            local function finish(ok, detail)
+                if finished or generation ~= healthCheckGeneration then return end
+                finished = true
+
+                if ok then
+                    BASE_SERVICES_URL = url
+                    logger:Info('Selected base URL: ', url, ' (native HTTP)')
+                    PREFERRED.rememberDomain(url)
+                    selectURL(url)
+                else
+                    logger:Warning(url, ' did not pass health check: ', detail, ', trying next')
+                    probe(index + 1)
+                end
+            end
+
+            local queued = HTTP({
+                url = url .. '/health/',
+                method = 'GET',
+                timeout = HEALTHCHECK_GUARD_SEC,
+                headers = {
+                    ['Accept'] = 'application/json',
+                },
+                success = function(code, body)
+                    local payload = util.JSONToTable(body)
+                    finish(code == 200 and payload and payload.success == true, 'HTTP ' .. code)
+                end,
+                failed = function(reason)
+                    finish(false, reason)
+                end,
+            })
+
+            if not queued then
+                finish(false, 'request could not be queued')
+            end
+
+            return
+        end
+
+        local ui = vgui.Create('DHTML', nil, 'DRO.Services.HealthCheck')
+        ui:SetAlpha(0)
+        ui:SetMouseInputEnabled(false)
+        healthCheckUI = ui
+
+        local finished = false
+
+        local function finish(ok, detail)
+            if finished or generation ~= healthCheckGeneration then return end
+            finished = true
+
+            timer.Remove(HEALTHCHECK_GUARD_TIMER)
+            if IsValid(ui) then
+                ui:Remove()
+            end
+
+            if ok then
+                BASE_SERVICES_URL = url
+                logger:Info('Selected base URL: ', url)
+                healthCheckUI = nil
+                PREFERRED.rememberDomain(url)
+                selectURL(url)
+            else
+                logger:Warning(url, ' did not pass health check: ', detail, ', trying next')
+                probe(index + 1)
+            end
+        end
+
+
+
+        ui:AddFunction('droServicesHealth', 'OnResult', function(ok, code)
+            finish(ok, 'HTTP ' .. code)
+        end)
+
+        function ui:OnFinishLoadingDocument(loadedURL)
+            if finished or generation ~= healthCheckGeneration then return end
+
+            if loadedURL:sub(-1) == '/' then
+                loadedURL = loadedURL:sub(1, -2)
+            end
+
+            if loadedURL ~= url then return end
+
+            self:QueueJavascript(healthCheckJS)
+            self:QueueJavascript(('HealthCheck(%d);'):format(HEALTHCHECK_GUARD_SEC))
+        end
+
+        ui:OpenURL(url)
+
+        timer.Create(HEALTHCHECK_GUARD_TIMER, HEALTHCHECK_GUARD_SEC, 1, function()
+            finish(false, 'timed out')
+        end)
+    end
+
+    probe(1)
+end
+
+droServices.cl._gateway = ServicesGateway
+ 

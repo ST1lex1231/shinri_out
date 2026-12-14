@@ -1,0 +1,416 @@
+local PANEL = {
+    materials = {
+        head_frame = Material('dro/sprites/inventory/char/head_frame.png', 'smooth'),
+        body_frame = Material('dro/sprites/inventory/char/body_frame.png', 'smooth'),
+        hands_frame = Material('dro/sprites/inventory/char/hands_frame.png', 'smooth'),
+        feet_frame = Material('dro/sprites/inventory/char/feet_frame.png', 'smooth'),
+        back_frame = Material('dro/sprites/inventory/char/back_frame.png', 'smooth'),
+
+        left_weapon_frame = Material('dro/sprites/inventory/char/left_weapon_frame.png', 'smooth'),
+        right_weapon_frame = Material('dro/sprites/inventory/char/right_weapon_frame.png', 'smooth'),
+
+        left_arrow = Material('dro/sprites/inventory/char/left_arrow.png', 'smooth'),
+        eye = Material('dro/sprites/inventory/char/eye.png', 'smooth'),
+        right_arrow = Material('dro/sprites/inventory/char/right_arrow.png', 'smooth'),
+
+        bg = Material('dro/sprites/inventory/char/char_bg.png', 'smooth'),
+    }
+}
+
+local colors = {
+    yellow = Color(255, 208, 117),
+    white = Color(255, 255, 255),
+    black = Color(0, 0, 0),
+    background = Color(13, 13, 13, 255),
+    frame_bg = Color(28, 28, 28, 255),
+    frame_outline = Color(61, 61, 61, 255),
+}
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetBackgroundColor(colors.frame_bg)
+        self:SetOutlineColor(colors.frame_outline)
+        self:SetHideMatOnItem(true)
+    end
+
+    vgui.Register('dro.inv.characterField.invBox', PANEL, 'dro.inv.gridScroll.invBox')
+end
+
+local function getModelCenter(s)
+    local model = ClientsideModel(s)
+    local min, max = model:GetRenderBounds()
+    model:Remove()
+    return (max + min) / 2
+end
+
+local function getModelSize(s)
+    local model = ClientsideModel(s)
+    local min, max = model:GetRenderBounds()
+    model:Remove()
+    return max - min
+end
+
+local screenEffectMaterial = CreateMaterial("charRenderMat" .. os.time(), "UnlitGeneric", {
+    ['$basetexture'] = render.GetScreenEffectTexture(1):GetName(),
+    ['$translucent'] = 1,
+    ['$color'] = '[1 1 1]',
+    ['$alpha'] = 1,
+})
+
+function PANEL:Init()
+    local charField = self
+
+    self.modelAngle = 0
+
+    local modelPanel = self:Add('DModelPanel')
+    self.modelPanel = modelPanel
+    modelPanel:Dock(FILL)
+    modelPanel:SetFOV(10)
+    modelPanel:SetAnimated(false)
+    modelPanel.flexes = {}
+    modelPanel.previewSubmodels = {}
+
+    function modelPanel:RemoveSubModels()
+        droAnims.RemovePreviewSubmodels(self.previewSubmodels, self:GetEntity())
+        self.previewSubmodels = {}
+    end
+
+    function modelPanel:SetCamData(zoomSize, zPosMul)
+        zoomSize = zoomSize or 300
+        zPosMul = zPosMul or 0.13
+
+        self:SetCamPos(Vector(zoomSize, 0, zoomSize * zPosMul))
+        self:SetLookAt(Vector(0, 0, zoomSize * zPosMul))
+    end
+
+    local modelPanel_SetModel = modelPanel.SetModel
+    function modelPanel:SetModel(s)
+        modelPanel_SetModel(self, s)
+        self:SetCamData()
+        self:SetSkin(0)
+    end
+
+	function modelPanel:PreDrawModel(ent)
+	    render.SuppressEngineLighting(true)
+		for i = 0, 5 do
+			render.SetModelLighting(i, 0, 0, 0)
+		end
+        render.SetLocalModelLights({{},{},{},{}})
+        render.SetLocalModelLights({
+
+			{dir = Vector(-1, 0, -1):GetNormalized(), type = MATERIAL_LIGHT_DIRECTIONAL, color = Vector(1, 1, 1) * 1.8},
+
+
+
+
+
+        })
+    end
+
+	function modelPanel:PostDrawModel(ent)
+		droAnims.DrawPreviewSubmodels(ent, self.previewSubmodels)
+	    render.SuppressEngineLighting(false)
+	end
+
+    function modelPanel:LayoutEntity(ent)
+        local x = gui.MouseX()
+        local dx = x - (self.mouseX or x)
+        self.mouseX = x
+        if self.capturing then
+            charField.modelAngle = charField.modelAngle + dx
+        end
+
+        ent:SetAngles(Angle(0, charField.modelAngle, 0))
+
+        octolib.flex.ApplyToEntity(ent, self.flexes)
+    end
+
+    function modelPanel:OnMousePressed(mousecode)
+        self:MouseCapture(true)
+        self.capturing = true
+    end
+    function modelPanel:OnMouseReleased(mousecode)
+        self:MouseCapture(false)
+        self.capturing = false
+    end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    local rotSpeed = 90
+
+    local larrowButton = self:Add('DImageButton')
+    self.larrowButton = larrowButton
+    larrowButton:SetMaterial(self.materials.left_arrow)
+    larrowButton:SetDoubleClickingEnabled(false)
+    function larrowButton:Think()
+        if self:IsDown() then
+            charField:StopResetAngle()
+            charField.modelAngle = charField.modelAngle - rotSpeed * FrameTime()
+        end
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local rarrowButton = self:Add('DImageButton')
+    self.rarrowButton = rarrowButton
+    rarrowButton:SetMaterial(self.materials.right_arrow)
+    rarrowButton:SetDoubleClickingEnabled(false)
+    function rarrowButton:Think()
+        if self:IsDown() then
+            charField:StopResetAngle()
+            charField.modelAngle = charField.modelAngle + rotSpeed * FrameTime()
+        end
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local eyeButton = self:Add('DImageButton')
+    self.eyeButton = eyeButton
+    eyeButton:SetMaterial(self.materials.eye)
+    function eyeButton:DoClick()
+        charField:ResetAngle()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function eyeButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    self:SetModelEntity(LocalPlayer())
+end
+
+function PANEL:ResetAngle()
+    self.resettingStartTime = SysTime()
+    self.resettingStartAngle = (self.modelAngle + 180) % 360 - 180
+end
+
+function PANEL:StopResetAngle()
+    self.resettingStartTime = nil
+end
+
+function PANEL:SetCamData(sizeNumber, zPosMul)
+    self.modelPanel:SetCamData(sizeNumber, zPosMul)
+end
+
+function PANEL:OnRemove()
+    self.modelPanel:RemoveSubModels()
+end
+
+function PANEL:SetSubModels(submodels)
+    local ent = self.modelPanel:GetEntity()
+    droAnims.RemovePreviewSubmodels(self.modelPanel.previewSubmodels, ent)
+    self.modelPanel.previewSubmodels = droAnims.CreatePreviewSubmodels(ent, submodels)
+end
+
+function PANEL:SetModelEntity(plyEnt)
+    self.plyEnt = plyEnt
+    self.model = plyEnt:GetModel()
+
+    local modelPanel = self.modelPanel
+
+    local bonemerges = plyEnt:GetBonemerges()
+    self.bonemergesCount = #bonemerges
+
+    modelPanel:SetModel(plyEnt:GetModel())
+    modelPanel:SetBonemerges(bonemerges)
+
+    local ent = modelPanel:GetEntity()
+
+    ent:SetSkin(plyEnt:GetSkin() or 0)
+
+    for k = 0, ent:GetNumBodyGroups() - 1 do
+        ent:SetBodygroup(k, plyEnt:GetBodygroup(k) or 0)
+    end
+
+    ent:SetMaterial(plyEnt:GetMaterial())
+    local matsCount = #plyEnt:GetMaterials()
+    for i = 0, matsCount - 1 do
+        ent:SetSubMaterial(i, plyEnt:GetSubMaterial(i))
+    end
+
+    local charField = self
+
+
+    modelPanel.flexes = {}
+    local curFlex = plyEnt.curFlex or 1
+    local myModelEmotes = plyEnt:GetEmoteFlexes()
+    if isnumber(curFlex) and curFlex > 1 then
+        modelPanel.flexes = myModelEmotes[curFlex - 1] and myModelEmotes[curFlex - 1].flexes or {}
+    end
+end
+
+function PANEL:Think()
+    if self.resettingStartTime then
+        self.modelAngle = self.resettingStartAngle * math.exp(-(SysTime() - self.resettingStartTime) * 5)
+        if math.abs(self.modelAngle) < 0.1 then
+            self.modelAngle = 0
+            self:StopResetAngle()
+        end
+    end
+
+    local plyEnt = self.plyEnt
+    if not plyEnt then
+        return
+    end
+    local model = plyEnt:GetModel()
+    local bonemergesCount = #plyEnt:GetBonemerges()
+    if model ~= self.model or bonemergesCount ~= self.bonemergesCount then
+        self:SetModelEntity(plyEnt)
+    end
+end
+
+function PANEL:AddItemFrames()
+    self.hasItemFrames = true
+
+    local headFrame = self:Add('dro.inv.characterField.invBox')
+    self.headFrame = headFrame
+    headFrame:SetMaterial(self.materials.head_frame)
+    headFrame.cell = 'head'
+
+    local bodyFrame = self:Add('dro.inv.characterField.invBox')
+    self.bodyFrame = bodyFrame
+    bodyFrame:SetMaterial(self.materials.body_frame)
+    bodyFrame.cell = 'body'
+
+    local handsFrame = self:Add('dro.inv.characterField.invBox')
+    self.handsFrame = handsFrame
+    handsFrame:SetMaterial(self.materials.hands_frame)
+    handsFrame.cell = 'hands'
+
+    local feetFrame = self:Add('dro.inv.characterField.invBox')
+    self.feetFrame = feetFrame
+    feetFrame:SetMaterial(self.materials.feet_frame)
+    feetFrame.cell = 'feet'
+
+    local backFrame = self:Add('dro.inv.characterField.invBox')
+    self.backFrame = backFrame
+    backFrame:SetMaterial(self.materials.back_frame)
+    backFrame.cell = 'back'
+
+    local lwepFrame = self:Add('dro.inv.characterField.invBox')
+    self.lwepFrame = lwepFrame
+    lwepFrame:SetMaterial(self.materials.left_weapon_frame)
+    lwepFrame.cell = 'lwep'
+
+    local rwepFrame = self:Add('dro.inv.characterField.invBox')
+    self.rwepFrame = rwepFrame
+    rwepFrame:SetMaterial(self.materials.right_weapon_frame)
+    rwepFrame.cell = 'rwep'
+
+    self.itemBoxes = {
+        head = headFrame,
+        body = bodyFrame,
+        hands = handsFrame,
+        feet = feetFrame,
+        back = backFrame,
+        lwep = lwepFrame,
+        rwep = rwepFrame,
+    }
+end
+
+function PANEL:SetItemsFromBag(bag)
+    if not self.hasItemFrames then
+        return
+    end
+
+    local itemByConstId = {}
+    for _, item in pairs(bag.items) do
+        itemByConstId[item.constId] = item
+    end
+
+    for cell, box in pairs(self.itemBoxes) do
+        local item = itemByConstId[bag.cellIds[cell]]
+        if item then
+            local itemPanel = vgui.Create('dro.inv.inventoryField.invItemPanel')
+            itemPanel:SetItem(item)
+            itemPanel:SetTooltipPanelOverride('dro.inv.itemTooltip')
+            itemPanel:EnableActions(false)
+            box:SetItemPanel(itemPanel)
+        end
+    end
+
+    self:InvalidateLayout()
+end
+
+function PANEL:PerformLayout(w, h)
+    local cxOffset = (w - droSystemUI.scaleH(400)) / 2
+    local lxOffset = w - droSystemUI.scaleH(400)
+    local tyOffset = h - droSystemUI.scaleH(680)
+
+    self.larrowButton:SetPos(cxOffset + droSystemUI.scaleH(120), tyOffset + droSystemUI.scaleH(583))
+    self.larrowButton:SetSize(droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+
+    self.rarrowButton:SetPos(cxOffset + droSystemUI.scaleH(280 - 64), tyOffset + droSystemUI.scaleH(583))
+    self.rarrowButton:SetSize(droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+
+    self.eyeButton:SetPos(cxOffset + droSystemUI.scaleH(176), tyOffset + droSystemUI.scaleH(595))
+    self.eyeButton:SetSize(droSystemUI.scaleH(48), droSystemUI.scaleH(40))
+
+    if not self.hasItemFrames then
+        return
+    end
+
+    self.headFrame:SetPos(droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+    self.headFrame:SetSize(droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+
+    self.bodyFrame:SetPos(droSystemUI.scaleH(24), droSystemUI.scaleH(96))
+    self.bodyFrame:SetSize(droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+
+    self.handsFrame:SetPos(droSystemUI.scaleH(24), droSystemUI.scaleH(168))
+    self.handsFrame:SetSize(droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+
+    self.feetFrame:SetPos(droSystemUI.scaleH(24), droSystemUI.scaleH(240))
+    self.feetFrame:SetSize(droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+
+    self.backFrame:SetPos(lxOffset + droSystemUI.scaleH(312), droSystemUI.scaleH(24))
+    self.backFrame:SetSize(droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+
+    self.lwepFrame:SetPos(droSystemUI.scaleH(24), tyOffset + droSystemUI.scaleH(560))
+    self.lwepFrame:SetSize(droSystemUI.scaleH(96), droSystemUI.scaleH(96))
+
+    self.rwepFrame:SetPos(lxOffset + droSystemUI.scaleH(280), tyOffset + droSystemUI.scaleH(560))
+    self.rwepFrame:SetSize(droSystemUI.scaleH(96), droSystemUI.scaleH(96))
+end
+
+function PANEL:Paint(w, h)
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    surface.SetMaterial(self.materials.bg)
+    surface.DrawTexturedRect(0, 0, w, h)
+end
+
+vgui.Register('dro.inv.characterField', PANEL, 'EditablePanel')
+ 

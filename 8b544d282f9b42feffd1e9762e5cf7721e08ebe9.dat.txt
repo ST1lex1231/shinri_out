@@ -1,0 +1,695 @@
+
+AddCSLuaFile()
+
+local function rb655_property_filter( filtor, ent, ply )
+	if ( type( filtor ) == "string" && filtor != ent:GetClass() ) then return false end
+	if ( type( filtor ) == "table" && !table.HasValue( filtor, ent:GetClass() ) ) then return false end
+	if ( type( filtor ) == "function" && !filtor( ent, ply ) ) then return false end
+
+	return true
+end
+
+function AddEntFunctionProperty( name, label, pos, filtor, func, icon )
+	if isstring(label) then label = LT(label) end
+	properties.Add( name, {
+		MenuLabel = label,
+		MenuIcon = icon,
+		Order = pos,
+		Filter = function( self, ent, ply )
+			if ( !IsValid( ent ) or !gamemode.Call( "CanProperty", ply, name, ent ) ) then return false end
+			if ( !rb655_property_filter( filtor, ent, ply ) ) then return false end
+			return true
+		end,
+		Action = function( self, ent )
+			self:MsgStart()
+				net.WriteEntity( ent )
+			self:MsgEnd()
+		end,
+		Receive = function( self, length, ply )
+			local ent = net.ReadEntity()
+
+			if ( !IsValid( ply ) or !IsValid( ent ) or !self:Filter( ent, ply ) ) then return false end
+
+			func( ent, ply )
+		end
+	} )
+end
+
+function AddEntFireProperty( name, label, pos, class, input, icon )
+	AddEntFunctionProperty( name, label, pos, class, function( e ) e:Fire( unpack( string.Explode( " ", input ) ) ) end, icon )
+end
+
+local ExplodeIcon = "icon16/bomb.png"
+local EnableIcon = "icon16/tick.png"
+local DisableIcon = "icon16/cross.png"
+local ToggleIcon = "icon16/arrow_switch.png"
+
+local SyncFuncs = {}
+
+SyncFuncs.prop_door_rotating = function( ent )
+	local intLocked = ent:GetInternalVariable('m_bLocked')
+	if ent:GetNWBool( "Locked" ) != intLocked then
+		ent:SetNWBool( "Locked", intLocked )
+	end
+
+	local state = ent:GetInternalVariable('m_eDoorState')
+	local bool = state == 0 or state == 3
+	if ent:GetNWBool( "Closed" ) != bool then
+		ent:SetNWBool( "Closed", bool )
+	end
+end
+SyncFuncs.func_door = function( ent )
+	local intLocked = ent:GetInternalVariable('m_bLocked')
+	if ent:GetNWBool( "Locked" ) != intLocked then
+		ent:SetNWBool( "Locked", intLocked )
+	end
+
+
+
+end
+SyncFuncs.func_door_rotating = function( ent )
+	local intLocked = ent:GetInternalVariable('m_bLocked')
+	if ent:GetNWBool( "Locked" ) != intLocked then
+		ent:SetNWBool( "Locked", intLocked )
+	end
+
+
+
+end
+SyncFuncs.prop_vehicle_jeep = function( ent )
+	local intLocked = ent:GetInternalVariable('VehicleLocked')
+	if ent:GetNWBool( "Locked" ) != intLocked then
+		ent:SetNWBool( "Locked", intLocked )
+	end
+
+	local intDriver = IsValid( ent:GetDriver() )
+	if ent:GetNWBool( "HasDriver" ) != intDriver then
+		ent:SetNWBool( "HasDriver", intDriver )
+	end
+
+	local intRadar = ent:GetInternalVariable('m_bRadarEnabled')
+	if ent:GetNWBool( "m_bRadarEnabled" ) != intRadar then
+		ent:SetNWBool( "m_bRadarEnabled", intRadar )
+	end
+end
+SyncFuncs.prop_vehicle_airboat = function( ent )
+	local intLocked = ent:GetInternalVariable('VehicleLocked')
+	if ent:GetNWBool( "Locked" ) != intLocked then
+		ent:SetNWBool( "Locked", intLocked )
+	end
+
+	local intDriver = IsValid( ent:GetDriver() )
+	if ent:GetNWBool( "HasDriver" ) != intDriver then
+		ent:SetNWBool( "HasDriver", intDriver )
+	end
+end
+
+
+
+
+SyncFuncs.func_tracktrain = function( ent )
+	local intDir = ent:GetInternalVariable('m_dir')
+	if ent:GetNWInt( "m_dir" ) != intDir then
+		ent:SetNWInt( "m_dir", intDir )
+	end
+
+	local intMoving = ent:GetInternalVariable('speed') != 0
+	if ent:GetNWBool( "m_moving" ) != intMoving then
+		ent:SetNWBool( "m_moving", intMoving )
+	end
+
+
+
+end
+
+timer.Create( "rb655_prop_sync", 1, 0, function()
+	if ( CLIENT ) then return end
+
+	local processed = {}
+	for id, ply in player.Iterator() do
+		local ent = ply:GetEyeTrace().Entity
+		if ( !IsValid( ent ) ) then continue end
+		if ( processed[ ent ] ) then continue end
+		local class = ent:GetClass()
+		if ( SyncFuncs[ class ] ) then
+			processed[ ent ] = true
+			SyncFuncs[ class ]( ent )
+		end
+	end
+end )
+
+local e = 0
+local dissolver
+function rb655_dissolve( ent )
+	local phys = ent:GetPhysicsObject()
+	if ( IsValid( phys ) ) then phys:EnableGravity( false ) end
+
+	ent:SetName( "rb655_dissolve" .. e )
+
+	if ( !IsValid( dissolver ) ) then
+		dissolver = ents.Create( "env_entity_dissolver" )
+		dissolver:SetPos( ent:GetPos() )
+		dissolver:Spawn()
+		dissolver:Activate()
+		dissolver:SetKeyValue( "magnitude", 100 )
+		dissolver:SetKeyValue( "dissolvetype", 0 )
+	end
+	dissolver:Fire( "Dissolve", "rb655_dissolve" .. e )
+
+	timer.Create( "rb655_ep_cleanupDissolved", 60, 1, function()
+		if ( IsValid( dissolver ) ) then dissolver:Remove() end
+	end )
+
+	e = e + 1
+end
+
+
+
+AddEntFireProperty( "rb655_door_open", 'sboxExtensions.props.rb655_door_open', 655, function( ent, ply )
+	if ( !ent:GetNWBool( "Closed" ) && ent:GetClass() == "prop_door_rotating" ) then return false end
+
+	return rb655_property_filter( { "prop_door_rotating", "func_door_rotating", "func_door" }, ent, ply )
+end, "Open", "icon16/door_open.png" )
+AddEntFireProperty( "rb655_door_close", 'sboxExtensions.props.rb655_door_close', 656, function( ent, ply )
+	if ( ent:GetNWBool( "Closed" ) && ent:GetClass() == "prop_door_rotating" ) then return false end
+
+	return rb655_property_filter( { "prop_door_rotating", "func_door_rotating", "func_door" }, ent, ply )
+end, "Close", "icon16/door.png" )
+local rb655_door_classes = { "prop_door_rotating", "func_door_rotating", "func_door", "prop_vehicle_jeep", "prop_vehicle_airboat", "prop_vehicle_prisoner_pod", "sent_ezdoor" }
+
+local function rb655_door_is_locked( ent )
+	if ( ent:GetClass() == "sent_ezdoor" ) then
+		return ent:GetLocked()
+	end
+
+	return ent:GetNWBool( "Locked" )
+end
+
+local function rb655_door_set_locked( ent, locked )
+	if ( ent:GetClass() == "sent_ezdoor" ) then
+		ent:SetLocked( locked )
+		return
+	end
+
+	ent:Fire( locked and "Lock" or "Unlock" )
+end
+
+AddEntFunctionProperty( "rb655_door_lock", 'sboxExtensions.props.rb655_door_lock', 657, function( ent, ply )
+	if ( rb655_door_is_locked( ent ) && ent:GetClass() != "prop_vehicle_prisoner_pod" ) then return false end
+
+	return rb655_property_filter( rb655_door_classes, ent, ply )
+end, function( e ) rb655_door_set_locked( e, true ) end, "icon16/lock.png" )
+AddEntFunctionProperty( "rb655_door_unlock", 'sboxExtensions.props.rb655_door_unlock', 658, function( ent, ply )
+	if ( !rb655_door_is_locked( ent ) && ent:GetClass() != "prop_vehicle_prisoner_pod" ) then return false end
+
+	return rb655_property_filter( rb655_door_classes, ent, ply )
+end, function( e ) rb655_door_set_locked( e, false ) end, "icon16/lock_open.png" )
+
+AddEntFireProperty( "rb655_func_movelinear_open", 'sboxExtensions.props.rb655_func_movelinear_open', 655, "func_movelinear", "Open", "icon16/arrow_right.png" )
+AddEntFireProperty( "rb655_func_movelinear_close", 'sboxExtensions.props.rb655_func_movelinear_close', 656, "func_movelinear", "Close", "icon16/arrow_left.png" )
+
+AddEntFireProperty( "rb655_func_tracktrain_StartForward", 'sboxExtensions.props.rb655_func_tracktrain_StartForward', 655, function( ent, ply )
+	if ( ent:GetNWInt( "m_dir" ) == 1 ) then return false end
+
+	return rb655_property_filter( "func_tracktrain", ent, ply )
+end, "StartForward", "icon16/arrow_right.png" )
+AddEntFireProperty( "rb655_func_tracktrain_StartBackward", 'sboxExtensions.props.rb655_func_tracktrain_StartBackward', 656, function( ent, ply )
+	if ( ent:GetNWInt( "m_dir" ) == -1 ) then return false end
+
+	return rb655_property_filter( "func_tracktrain", ent, ply )
+end, "StartBackward", "icon16/arrow_left.png" )
+
+AddEntFireProperty( "rb655_func_tracktrain_Stop", 'sboxExtensions.props.rb655_func_tracktrain_Stop', 658, function( ent, ply )
+	if ( !ent:GetNWBool( "m_moving" ) ) then return false end
+
+	return rb655_property_filter( "func_tracktrain", ent, ply )
+end, "Stop", "icon16/shape_square.png" )
+AddEntFireProperty( "rb655_func_tracktrain_Resume", 'sboxExtensions.props.rb655_func_tracktrain_Resume', 659, function( ent, ply )
+	if ( ent:GetNWInt( "m_moving" ) ) then return false end
+
+	return rb655_property_filter( "func_tracktrain", ent, ply )
+end, "Resume", "icon16/resultset_next.png" )
+
+
+AddEntFireProperty( "rb655_breakable_break", 'sboxExtensions.props.rb655_breakable_break', 655, function( ent, ply )
+	if ( ent:Health() < 1 ) then return false end
+
+	return rb655_property_filter( { "func_breakable", "func_physbox", "prop_physics", "func_pushable" }, ent, ply )
+end, "Break", ExplodeIcon )
+
+AddEntFunctionProperty( "rb655_dissolve", 'sboxExtensions.props.rb655_dissolve', 657, function( ent, ply )
+	if ( ent:GetModel() && ent:GetModel():StartWith( "*" ) ) then return false end
+	if ( ent:IsPlayer() ) then return false end
+
+	return true
+end, function( ent )
+	rb655_dissolve( ent )
+end, "icon16/wand.png" )
+
+AddEntFireProperty( "rb655_turret_toggle", 'sboxExtensions.props.rb655_turret_toggle', 655, { "npc_combine_camera", "npc_turret_ceiling", "npc_turret_floor" }, "Toggle", ToggleIcon )
+AddEntFireProperty( "rb655_self_destruct", 'sboxExtensions.props.rb655_self_destruct', 656, { "npc_turret_floor", "npc_helicopter" }, "SelfDestruct", ExplodeIcon )
+
+AddEntFunctionProperty( "rb655_turret_ammo_remove", 'sboxExtensions.props.rb655_turret_ammo_remove', 657, function( ent )
+	if ( bit.band( ent:GetSpawnFlags(), 256 ) == 256 ) then return false end
+	if ( ent:GetClass() == "npc_turret_floor" or ent:GetClass() == "npc_turret_ceiling" ) then return true end
+	return false
+end, function( ent )
+	ent:SetKeyValue( "spawnflags", bit.bor( ent:GetSpawnFlags(), 256 ) )
+	ent:Activate()
+end, "icon16/delete.png" )
+
+AddEntFunctionProperty( "rb655_turret_ammo_restore", 'sboxExtensions.props.rb655_turret_ammo_restore', 658, function( ent )
+	if ( bit.band( ent:GetSpawnFlags(), 256 ) == 0 ) then return false end
+	if ( ent:GetClass() == "npc_turret_floor" or ent:GetClass() == "npc_turret_ceiling" ) then return true end
+	return false
+end, function( ent )
+	ent:SetKeyValue( "spawnflags", bit.bxor( ent:GetSpawnFlags(), 256 ) )
+	ent:Activate()
+end, "icon16/add.png" )
+
+AddEntFunctionProperty( "rb655_turret_make_friendly", 'sboxExtensions.props.rb655_turret_make_friendly', 659, function( ent )
+	if ( bit.band( ent:GetSpawnFlags(), 512 ) == 512 ) then return false end
+	if ( ent:GetClass() == "npc_turret_floor" ) then return true end
+	return false
+end, function( ent )
+	ent:SetKeyValue( "spawnflags", bit.bor( ent:GetSpawnFlags(), SF_FLOOR_TURRET_CITIZEN ) )
+
+	ent:Activate()
+end, "icon16/user_green.png" )
+
+AddEntFunctionProperty( "rb655_turret_make_hostile", 'sboxExtensions.props.rb655_turret_make_hostile', 660, function( ent )
+	if ( bit.band( ent:GetSpawnFlags(), 512 ) == 0 ) then return false end
+	if ( ent:GetClass() == "npc_turret_floor" ) then return true end
+	return false
+end, function( ent )
+	ent:SetKeyValue( "spawnflags", bit.bxor( ent:GetSpawnFlags(), SF_FLOOR_TURRET_CITIZEN ) )
+	ent:Activate()
+end, "icon16/user_red.png" )
+
+AddEntFireProperty( "rb655_suitcharger_recharge", 'sboxExtensions.props.rb655_suitcharger_recharge', 655, "item_suitcharger", "Recharge", "icon16/arrow_refresh.png" )
+
+AddEntFireProperty( "rb655_manhack_jam", 'sboxExtensions.props.rb655_manhack_jam', 655, "npc_manhack", "InteractivePowerDown", ExplodeIcon )
+
+AddEntFireProperty( "rb655_scanner_mineadd", 'sboxExtensions.props.rb655_scanner_mineadd', 655, "npc_clawscanner", "EquipMine", "icon16/add.png" )
+AddEntFireProperty( "rb655_scanner_minedeploy", 'sboxExtensions.props.rb655_scanner_minedeploy', 656, "npc_clawscanner", "DeployMine", "icon16/arrow_down.png" )
+AddEntFireProperty( "rb655_scanner_disable_spotlight", 'sboxExtensions.props.rb655_scanner_disable_spotlight', 658, { "npc_clawscanner", "npc_cscanner" }, "DisableSpotlight", DisableIcon )
+
+
+
+AddEntFireProperty( "rb655_rollermine_selfdestruct", 'sboxExtensions.props.rb655_rollermine_selfdestruct', 655, "npc_rollermine", "InteractivePowerDown", ExplodeIcon )
+AddEntFireProperty( "rb655_rollermine_turnoff", 'sboxExtensions.props.rb655_rollermine_turnoff', 656, "npc_rollermine", "TurnOff", DisableIcon )
+AddEntFireProperty( "rb655_rollermine_turnon", 'sboxExtensions.props.rb655_rollermine_turnon', 657, "npc_rollermine", "TurnOn", EnableIcon )
+
+AddEntFireProperty( "rb655_helicopter_gun_on", 'sboxExtensions.props.rb655_helicopter_gun_on', 655, "npc_helicopter", "GunOn", EnableIcon )
+AddEntFireProperty( "rb655_helicopter_gun_off", 'sboxExtensions.props.rb655_helicopter_gun_off', 656, "npc_helicopter", "GunOff", DisableIcon )
+AddEntFireProperty( "rb655_helicopter_dropbomb", 'sboxExtensions.props.rb655_helicopter_dropbomb', 657, "npc_helicopter", "DropBomb", "icon16/arrow_down.png" )
+AddEntFireProperty( "rb655_helicopter_norm_shoot", 'sboxExtensions.props.rb655_helicopter_norm_shoot', 660, "npc_helicopter", "StartNormalShooting", "icon16/clock.png" )
+AddEntFireProperty( "rb655_helicopter_long_shoot", 'sboxExtensions.props.rb655_helicopter_long_shoot', 661, "npc_helicopter", "StartLongCycleShooting", "icon16/clock_red.png" )
+AddEntFireProperty( "rb655_helicopter_deadly_on", 'sboxExtensions.props.rb655_helicopter_deadly_on', 662, "npc_helicopter", "EnableDeadlyShooting", EnableIcon )
+AddEntFireProperty( "rb655_helicopter_deadly_off", 'sboxExtensions.props.rb655_helicopter_deadly_off', 663, "npc_helicopter", "DisableDeadlyShooting", DisableIcon )
+
+AddEntFireProperty( "rb655_gunship_OmniscientOn", 'sboxExtensions.props.rb655_gunship_OmniscientOn', 655, "npc_combinegunship", "OmniscientOn", EnableIcon )
+AddEntFireProperty( "rb655_gunship_OmniscientOff", 'sboxExtensions.props.rb655_gunship_OmniscientOff', 656, "npc_combinegunship", "OmniscientOff", DisableIcon )
+AddEntFireProperty( "rb655_gunship_BlindfireOn", 'sboxExtensions.props.rb655_gunship_BlindfireOn', 657, "npc_combinegunship", "BlindfireOn", EnableIcon )
+AddEntFireProperty( "rb655_gunship_BlindfireOff", 'sboxExtensions.props.rb655_gunship_BlindfireOff', 658, "npc_combinegunship", "BlindfireOff", DisableIcon )
+
+AddEntFireProperty( "rb655_alyx_HolsterWeapon", 'sboxExtensions.props.rb655_alyx_HolsterWeapon', 655, function( ent )
+	if ( !ent:IsNPC() or ent:GetClass() != "npc_alyx" or !IsValid( ent:GetActiveWeapon() ) ) then return false end
+	return true
+end, "HolsterWeapon", "icon16/gun.png" )
+AddEntFireProperty( "rb655_alyx_UnholsterWeapon", 'sboxExtensions.props.rb655_alyx_UnholsterWeapon', 656, "npc_alyx", "UnholsterWeapon", "icon16/gun.png" )
+AddEntFireProperty( "rb655_alyx_HolsterAndDestroyWeapon", "Holster And Destroy Weapon", 657, function( ent )
+	if ( !ent:IsNPC() or ent:GetClass() != "npc_alyx" or !IsValid( ent:GetActiveWeapon() ) ) then return false end
+	return true
+end, "HolsterAndDestroyWeapon", "icon16/gun.png" )
+
+AddEntFireProperty( "rb655_antlion_burrow", 'sboxExtensions.props.rb655_antlion_burrow', 655, { "npc_antlion" , "npc_antlion_worker" }, "BurrowAway", "icon16/arrow_down.png" )
+AddEntFireProperty( "rb655_barnacle_free", 'sboxExtensions.props.rb655_barnacle_free', 655, "npc_barnacle", "LetGo", "icon16/heart.png" )
+
+AddEntFireProperty( "rb655_zombine_suicide", 'sboxExtensions.props.rb655_zombine_suicide', 655, "npc_zombine", "PullGrenade", ExplodeIcon )
+AddEntFireProperty( "rb655_zombine_sprint", 'sboxExtensions.props.rb655_zombine_sprint', 656, "npc_zombine", "StartSprint", "icon16/flag_blue.png" )
+
+AddEntFireProperty( "rb655_thumper_enable", 'sboxExtensions.props.rb655_thumper_enable', 655, "prop_thumper", "Enable", EnableIcon )
+AddEntFireProperty( "rb655_thumper_disable", 'sboxExtensions.props.rb655_thumper_disable', 656, "prop_thumper", "Disable", DisableIcon )
+
+AddEntFireProperty( "rb655_dog_fetch_on", 'sboxExtensions.props.rb655_dog_fetch_on', 655, "npc_dog", "StartCatchThrowBehavior", "icon16/accept.png" )
+AddEntFireProperty( "rb655_dog_fetch_off", 'sboxExtensions.props.rb655_dog_fetch_off', 656, "npc_dog", "StopCatchThrowBehavior", "icon16/cancel.png" )
+
+AddEntFireProperty( "rb655_soldier_look_off", 'sboxExtensions.props.rb655_soldier_look_off', 655, "npc_combine_s", "LookOff", "icon16/user_green.png" )
+AddEntFireProperty( "rb655_soldier_look_on", 'sboxExtensions.props.rb655_soldier_look_on', 656, "npc_combine_s", "LookOn", "icon16/user_gray.png" )
+
+AddEntFireProperty( "rb655_citizen_wep_pick_on", 'sboxExtensions.props.rb655_citizen_wep_pick_on', 655, "npc_citizen", "EnableWeaponPickup", EnableIcon )
+AddEntFireProperty( "rb655_citizen_wep_pick_off", 'sboxExtensions.props.rb655_citizen_wep_pick_off', 656, "npc_citizen", "DisableWeaponPickup", DisableIcon )
+AddEntFireProperty( "rb655_citizen_panic", 'sboxExtensions.props.rb655_citizen_panic', 658, { "npc_citizen", "npc_alyx", "npc_barney" }, "SetReadinessPanic", "icon16/flag_red.png" )
+AddEntFireProperty( "rb655_citizen_panic_off", 'sboxExtensions.props.rb655_citizen_panic_off', 659, { "npc_citizen", "npc_alyx", "npc_barney" }, "SetReadinessHigh", "icon16/flag_green.png" )
+
+AddEntFireProperty( "rb655_camera_angry", 'sboxExtensions.props.rb655_camera_angry', 656, "npc_combine_camera", "SetAngry", "icon16/flag_red.png" )
+AddEntFireProperty( "rb655_combine_mine_disarm", 'sboxExtensions.props.rb655_combine_mine_disarm', 655, "combine_mine", "Disarm", "icon16/wrench.png" )
+
+AddEntFireProperty( "rb655_hunter_enable", 'sboxExtensions.props.rb655_hunter_enable', 655, "npc_hunter", "EnableShooting", EnableIcon )
+AddEntFireProperty( "rb655_hunter_disable", 'sboxExtensions.props.rb655_hunter_disable', 656, "npc_hunter", "DisableShooting", DisableIcon )
+
+AddEntFireProperty( "rb655_vortigaunt_enable", 'sboxExtensions.props.rb655_vortigaunt_enable', 655, "npc_vortigaunt", "EnableArmorRecharge", EnableIcon )
+AddEntFireProperty( "rb655_vortigaunt_disable", 'sboxExtensions.props.rb655_vortigaunt_disable', 656, "npc_vortigaunt", "DisableArmorRecharge", DisableIcon )
+
+AddEntFireProperty( "rb655_antlion_enable", 'sboxExtensions.props.rb655_antlion_enable', 655, { "npc_antlion", "npc_antlion_worker" }, "EnableJump", EnableIcon )
+AddEntFireProperty( "rb655_antlion_disable", 'sboxExtensions.props.rb655_antlion_disable', 656, { "npc_antlion", "npc_antlion_worker" }, "DisableJump", DisableIcon )
+AddEntFireProperty( "rb655_antlion_hear", 'sboxExtensions.props.rb655_antlion_hear', 657, { "npc_antlion", "npc_antlion_worker" }, "HearBugbait", EnableIcon )
+AddEntFireProperty( "rb655_antlion_ignore", 'sboxExtensions.props.rb655_antlion_ignore', 658, { "npc_antlion", "npc_antlion_worker" }, "IgnoreBugbait", DisableIcon )
+
+AddEntFireProperty( "rb655_antlion_grub_squash", 'sboxExtensions.props.rb655_antlion_grub_squash', 655, "npc_antlion_grub", "Squash", "icon16/bug.png" )
+
+AddEntFireProperty( "rb655_antlionguard_bark_on", 'sboxExtensions.props.rb655_antlionguard_bark_on', 655, "npc_antlionguard", "EnableBark", EnableIcon )
+AddEntFireProperty( "rb655_antlionguard_bark_off", 'sboxExtensions.props.rb655_antlionguard_bark_off', 656, "npc_antlionguard", "DisableBark", DisableIcon )
+
+AddEntFireProperty( "rb655_headcrab_burrow", 'sboxExtensions.props.rb655_headcrab_burrow', 655, "npc_headcrab", "BurrowImmediate", "icon16/arrow_down.png" )
+
+AddEntFireProperty( "rb655_strider_stand", 'sboxExtensions.props.rb655_strider_stand', 655, "npc_strider", "Stand", "icon16/arrow_up.png" )
+AddEntFireProperty( "rb655_strider_crouch", 'sboxExtensions.props.rb655_strider_crouch', 656, "npc_strider", "Crouch", "icon16/arrow_down.png" )
+AddEntFireProperty( "rb655_strider_break", 'sboxExtensions.props.rb655_strider_break', 657, { "npc_strider", "npc_clawscanner", "npc_cscanner" }, "Break", ExplodeIcon )
+
+
+AddEntFireProperty( "rb655_patrol_on", 'sboxExtensions.props.rb655_patrol_on', 660, { "npc_citizen", "npc_combine_s" }, "StartPatrolling", "icon16/flag_green.png" )
+AddEntFireProperty( "rb655_patrol_off", 'sboxExtensions.props.rb655_patrol_off', 661, { "npc_citizen", "npc_combine_s" }, "StopPatrolling", "icon16/flag_red.png" )
+
+AddEntFireProperty( "rb655_strider_aggressive_e", 'sboxExtensions.props.rb655_strider_aggressive_e', 658, "npc_strider", "EnableAggressiveBehavior", EnableIcon )
+AddEntFireProperty( "rb655_strider_aggressive_d", 'sboxExtensions.props.rb655_strider_aggressive_d', 659, "npc_strider", "DisableAggressiveBehavior", DisableIcon )
+
+AddEntFunctionProperty( "rb655_healthcharger_recharge", 'sboxExtensions.props.rb655_healthcharger_recharge', 655, "item_healthcharger", function( ent )
+	local n = ents.Create( "item_healthcharger" )
+	n:SetPos( ent:GetPos() )
+	n:SetAngles( ent:GetAngles() )
+	n:Spawn()
+	n:Activate()
+	n:EmitSound( "items/suitchargeok1.wav" )
+
+	undo.ReplaceEntity( ent, n )
+	cleanup.ReplaceEntity( ent, n )
+
+	ent:Remove()
+end, "icon16/arrow_refresh.png" )
+
+
+
+AddEntFunctionProperty( "rb655_vehicle_exit", 'sboxExtensions.props.rb655_vehicle_exit', 655, function( ent )
+	if ( ent:IsVehicle() && ent:GetNWBool( "HasDriver" ) ) then return true end
+	return false
+end, function( ent )
+	if ( !IsValid( ent:GetDriver() ) or !ent:GetDriver().ExitVehicle ) then return end
+	ent:GetDriver():ExitVehicle()
+end, "icon16/car.png" )
+
+AddEntFireProperty( "rb655_vehicle_radar", 'sboxExtensions.props.rb655_vehicle_radar', 655, function( ent )
+	if ( !ent:IsVehicle() or ent:GetClass() != "prop_vehicle_jeep" ) then return false end
+	if ( ent:LookupAttachment( "controlpanel0_ll" ) == 0 ) then return false end
+	if ( ent:LookupAttachment( "controlpanel0_ur" ) == 0 ) then return false end
+	if ( ent:GetNWBool( "m_bRadarEnabled", false ) ) then return false end
+	return true
+end, "EnableRadar", "icon16/application_add.png" )
+
+AddEntFireProperty( "rb655_vehicle_radar_off", 'sboxExtensions.props.rb655_vehicle_radar_off', 655, function( ent )
+	if ( !ent:IsVehicle() or ent:GetClass() != "prop_vehicle_jeep" ) then return false end
+
+
+	if ( !ent:GetNWBool( "m_bRadarEnabled", false ) ) then return false end
+	return true
+end, "DisableRadar", "icon16/application_delete.png" )
+
+AddEntFunctionProperty( "rb655_vehicle_enter", 'sboxExtensions.props.rb655_vehicle_enter', 656, function( ent )
+	if ( ent:IsVehicle() && !ent:GetNWBool( "HasDriver" ) ) then return true end
+	return false
+end, function( ent, ply )
+	ply:ExitVehicle()
+	ply:EnterVehicle( ent )
+end, "icon16/car.png" )
+
+AddEntFunctionProperty( "rb655_vehicle_add_gun", 'sboxExtensions.props.rb655_vehicle_add_gun', 657, function( ent )
+	if ( !ent:IsVehicle() ) then return false end
+	if ( ent:GetNWBool( "EnableGun", false ) ) then return false end
+	if ( ent:GetBodygroup( 1 ) == 1 ) then return false end
+	if ( ent:LookupSequence( "aim_all" ) > 0 ) then return true end
+	if ( ent:LookupSequence( "weapon_yaw" ) > 0 && ent:LookupSequence( "weapon_pitch" ) > 0 ) then return true end
+	return false
+end, function( ent )
+	ent:SetKeyValue( "EnableGun", "1" )
+	ent:Activate()
+
+	ent:SetBodygroup( 1, 1 )
+
+	ent:SetNWBool( "EnableGun", true )
+end, "icon16/gun.png" )
+
+
+
+AddEntFunctionProperty( "rb655_baloon_break", 'sboxExtensions.props.rb655_baloon_break', 655, "gmod_balloon", function( ent, ply )
+	local dmginfo = DamageInfo()
+	dmginfo:SetAttacker( ply )
+
+	ent:OnTakeDamage( dmginfo )
+end, ExplodeIcon )
+
+AddEntFunctionProperty( "rb655_dynamite_activate", 'sboxExtensions.props.rb655_dynamite_activate', 655, "gmod_dynamite", function( ent, ply )
+	ent:Explode( 0, ply )
+end, ExplodeIcon )
+
+
+AddEntFunctionProperty( "rb655_emitter_on", 'sboxExtensions.props.rb655_emitter_on', 655, function( ent )
+	if ( ent:GetClass() == "gmod_emitter" && !ent:GetOn() ) then return true end
+	return false
+end, function( ent, ply )
+	ent:SetOn( true )
+end, EnableIcon )
+
+AddEntFunctionProperty( "rb655_emitter_off", 'sboxExtensions.props.rb655_emitter_off', 656, function( ent )
+	if ( ent:GetClass() == "gmod_emitter" && ent:GetOn() ) then return true end
+	return false
+end, function( ent, ply )
+	ent:SetOn( false )
+end, DisableIcon )
+
+
+AddEntFunctionProperty( "rb655_lamp_on", 'sboxExtensions.props.rb655_lamp_on', 655, function( ent )
+	if ( ent:GetClass() == "gmod_lamp" && !ent:GetOn() ) then return true end
+	return false
+end, function( ent, ply )
+	ent:Switch( true )
+end, EnableIcon )
+
+AddEntFunctionProperty( "rb655_lamp_off", 'sboxExtensions.props.rb655_lamp_off', 656, function( ent )
+	if ( ent:GetClass() == "gmod_lamp" && ent:GetOn() ) then return true end
+	return false
+end, function( ent, ply )
+	ent:Switch( false )
+end, DisableIcon )
+
+
+AddEntFunctionProperty( "rb655_light_on", 'sboxExtensions.props.rb655_light_on', 655, function( ent )
+	if ( ent:GetClass() == "gmod_light" && !ent:GetOn() ) then return true end
+	return false
+end, function( ent, ply )
+	ent:SetOn( true )
+end, EnableIcon )
+
+AddEntFunctionProperty( "rb655_light_off", 'sboxExtensions.props.rb655_light_off', 656, function( ent )
+	if ( ent:GetClass() == "gmod_light" && ent:GetOn() ) then return true end
+	return false
+end, function( ent, ply )
+	ent:SetOn( false )
+end, DisableIcon )
+
+
+
+
+
+AddEntFireProperty( "rb655_func_rotating_forward", 'sboxExtensions.props.rb655_func_rotating_forward', 655, "func_rotating", "StartForward", "icon16/arrow_right.png" )
+AddEntFireProperty( "rb655_func_rotating_backward", 'sboxExtensions.props.rb655_func_rotating_backward', 656, "func_rotating", "StartBackward", "icon16/arrow_left.png" )
+AddEntFireProperty( "rb655_func_rotating_reverse", 'sboxExtensions.props.rb655_func_rotating_reverse', 657, "func_rotating", "Reverse", "icon16/arrow_undo.png" )
+AddEntFireProperty( "rb655_func_rotating_stop", 'sboxExtensions.props.rb655_func_rotating_stop', 658, "func_rotating", "Stop", "icon16/shape_square.png" )
+
+AddEntFireProperty( "rb655_func_platrot_up", 'sboxExtensions.props.rb655_func_platrot_up', 655, "func_platrot", "GoUp", "icon16/arrow_up.png" )
+AddEntFireProperty( "rb655_func_platrot_down", 'sboxExtensions.props.rb655_func_platrot_down', 656, "func_platrot", "GoDown", "icon16/arrow_down.png" )
+AddEntFireProperty( "rb655_func_platrot_toggle", 'sboxExtensions.props.rb655_func_platrot_toggle', 657, "func_platrot", "Toggle", ToggleIcon )
+
+AddEntFireProperty( "rb655_func_train_start", 'sboxExtensions.props.rb655_func_train_start', 655, "func_train", "Start", "icon16/arrow_right.png" )
+AddEntFireProperty( "rb655_func_train_stop", 'sboxExtensions.props.rb655_func_train_stop', 656, "func_train", "Stop", "icon16/arrow_left.png" )
+AddEntFireProperty( "rb655_func_train_toggle", 'sboxExtensions.props.rb655_func_train_toggle', 657, "func_train", "Toggle", ToggleIcon )
+
+
+
+AddEntFunctionProperty( "rb655_item_suit", 'sboxExtensions.props.rb655_item_suit', 655, function( ent, ply )
+	if ( ent:GetClass() != "item_suit" ) then return false end
+	if ( !ply:IsSuitEquipped() ) then return true end
+	return false
+end, function( ent, ply )
+	ent:Remove()
+	ply:EquipSuit()
+end, "icon16/user_green.png" )
+
+local CheckFuncs = {}
+CheckFuncs[ "item_ammo_pistol" ] = function( ply ) return ply:GetAmmoCount( "pistol" ) < 9999 end
+CheckFuncs[ "item_ammo_pistol_large" ] = function( ply ) return ply:GetAmmoCount( "pistol" ) < 9999 end
+CheckFuncs[ "item_ammo_smg1" ] = function( ply ) return ply:GetAmmoCount( "smg1" ) < 9999 end
+CheckFuncs[ "item_ammo_smg1_large" ] = function( ply ) return ply:GetAmmoCount( "smg1" ) < 9999 end
+CheckFuncs[ "item_ammo_smg1_grenade" ] = function( ply ) return ply:GetAmmoCount( "smg1_grenade" ) < 9999 end
+CheckFuncs[ "item_ammo_ar2" ] = function( ply ) return ply:GetAmmoCount( "ar2" ) < 9999 end
+CheckFuncs[ "item_ammo_ar2_large" ] = function( ply ) return ply:GetAmmoCount( "ar2" ) < 9999 end
+CheckFuncs[ "item_ammo_ar2_altfire" ] = function( ply ) return ply:GetAmmoCount( "AR2AltFire" ) < 9999 end
+CheckFuncs[ "item_ammo_357" ] = function( ply ) return ply:GetAmmoCount( "357" ) < 9999 end
+CheckFuncs[ "item_ammo_357_large" ] = function( ply ) return ply:GetAmmoCount( "357" ) < 9999 end
+CheckFuncs[ "item_ammo_crossbow" ] = function( ply ) return ply:GetAmmoCount( "xbowbolt" ) < 9999 end
+CheckFuncs[ "item_rpg_round" ] = function( ply ) return ply:GetAmmoCount( "rpg_round" ) < 9999 end
+CheckFuncs[ "item_box_buckshot" ] = function( ply ) return ply:GetAmmoCount( "buckshot" ) < 9999 end
+CheckFuncs[ "item_battery" ] = function( ply ) return ply:Armor() < 100 end
+CheckFuncs[ "item_healthvial" ] = function( ply ) return ply:Health() < 100 end
+CheckFuncs[ "item_healthkit" ] = function( ply ) return ply:Health() < 100 end
+CheckFuncs[ "item_grubnugget" ] = function( ply ) return ply:Health() < 100 end
+
+AddEntFunctionProperty( "rb655_pickupitem", 'sboxExtensions.props.rb655_pickupitem', 655, function( ent, ply )
+	if ( !table.HasValue( table.GetKeys( CheckFuncs ), ent:GetClass() ) ) then return false end
+	if ( CheckFuncs[ ent:GetClass() ]( ply ) ) then return true end
+	return false
+end, function( ent, ply )
+	ply:Give( ent:GetClass() )
+	ent:Remove()
+end, "icon16/user_green.png" )
+
+
+
+
+local passive = {
+	"npc_seagull", "npc_crow", "npc_piegon",  "monster_cockroach",
+	"npc_dog", "npc_gman", "npc_antlion_grub",
+
+	"monster_nihilanth",
+	"npc_turret_floor"
+}
+
+local friendly = {
+	"npc_monk", "npc_alyx", "npc_barney", "npc_citizen",
+	"npc_turret_floor", "npc_dog", "npc_vortigaunt",
+	"npc_kleiner", "npc_eli", "npc_magnusson", "npc_breen", "npc_mossman",
+	"npc_fisherman",
+	"monster_barney", "monster_scientist", "player"
+}
+
+local hostile = {
+	"npc_turret_ceiling", "npc_combine_s", "npc_combinegunship", "npc_combinedropship",
+	"npc_cscanner", "npc_clawscanner", "npc_turret_floor", "npc_helicopter", "npc_hunter", "npc_manhack",
+	"npc_stalker", "npc_rollermine", "npc_strider", "npc_metropolice", "npc_turret_ground",
+	"npc_cscanner", "npc_clawscanner", "npc_combine_camera",
+
+	"monster_human_assassin", "monster_human_grunt", "monster_turret", "monster_miniturret", "monster_sentry"
+}
+
+local monsters = {
+	"npc_antlion", "npc_antlion_worker", "npc_antlionguard", "npc_barnacle", "npc_fastzombie", "npc_fastzombie_torso",
+	"npc_headcrab", "npc_headcrab_fast", "npc_headcrab_black", "npc_headcrab_poison", "npc_poisonzombie", "npc_zombie", "npc_zombie_torso", "npc_zombine",
+	"monster_alien_grunt", "monster_alien_slave", "monster_babycrab", "monster_headcrab", "monster_bigmomma", "monster_bullchicken", "monster_barnacle",
+	"monster_alien_controller", "monster_gargantua", "monster_nihilanth", "monster_snark", "monster_zombie", "monster_tentacle", "monster_houndeye"
+}
+
+
+
+local NPCsThisWorksOn = {}
+local function RecalcUsableNPCs()
+
+
+	for _, class in pairs( friendly ) do NPCsThisWorksOn[ class ] = true end
+	for _, class in pairs( hostile ) do NPCsThisWorksOn[ class ] = true end
+	for _, class in pairs( monsters ) do NPCsThisWorksOn[ class ] = true end
+end
+RecalcUsableNPCs()
+
+
+function ExtProp_AddPassive( class ) table.insert( passive, class ) end
+function ExtProp_AddFriendly( class ) table.insert( friendly, class ) RecalcUsableNPCs() end
+function ExtProp_AddHostile( class ) table.insert( hostile, class ) RecalcUsableNPCs() end
+function ExtProp_AddMonster( class ) table.insert( monsters, class ) RecalcUsableNPCs() end
+
+local friendliedNPCs = {}
+local hostaliziedNPCs = {}
+local function SetRelationships( ent, tab, status )
+	for id, fnpc in pairs( tab ) do
+		if ( !IsValid( fnpc ) ) then table.remove( tab, id ) continue end
+		fnpc:AddEntityRelationship( ent, status, 999 )
+		ent:AddEntityRelationship( fnpc, status, 999 )
+	end
+end
+
+local function Rbt_ProcessOtherNPC( ent )
+	if ( table.HasValue( friendly, ent:GetClass() ) && !table.HasValue( hostaliziedNPCs, ent ) ) then
+		SetRelationships( ent, friendliedNPCs, D_LI )
+		SetRelationships( ent, hostaliziedNPCs, D_HT )
+	elseif ( table.HasValue( hostile, ent:GetClass() ) && !table.HasValue( friendliedNPCs, ent ) ) then
+		SetRelationships( ent, friendliedNPCs, D_HT )
+		SetRelationships( ent, hostaliziedNPCs, D_LI )
+	elseif ( table.HasValue( monsters, ent:GetClass() ) && !table.HasValue( friendliedNPCs, ent ) && !table.HasValue( hostaliziedNPCs, ent ) ) then
+		SetRelationships( ent, friendliedNPCs, D_HT )
+		SetRelationships( ent, hostaliziedNPCs, D_HT )
+	end
+end
+
+if ( SERVER ) then
+	hook.Add( "OnEntityCreated", "rb655_properties_friently/hostile", function( ent )
+		if ( ent:IsNPC() ) then Rbt_ProcessOtherNPC( ent ) end
+	end )
+end
+
+AddEntFunctionProperty( "rb655_make_friendly", 'sboxExtensions.props.rb655_make_friendly', 652, function( ent )
+	if ( ent:IsNPC() && !table.HasValue( passive, ent:GetClass() ) && NPCsThisWorksOn[ ent:GetClass() ] ) then return true end
+	return false
+end, function( ent )
+	table.insert( friendliedNPCs, ent )
+	table.RemoveByValue( hostaliziedNPCs, ent )
+
+
+	ent:Fire( "SetSquad", "" )
+
+
+	if ( ent:GetClass() == "npc_stalker" ) then
+		ent:SetSaveValue( "m_iPlayerAggression", 0 )
+	end
+
+
+	for id, class in pairs( friendly ) do ent:AddRelationship( class .. " D_LI 999" ) end
+	for id, class in pairs( monsters ) do ent:AddRelationship( class .. " D_HT 999" ) end
+	for id, class in pairs( hostile ) do ent:AddRelationship( class .. " D_HT 999" ) end
+
+	SetRelationships( ent, friendliedNPCs, D_LI )
+	SetRelationships( ent, hostaliziedNPCs, D_HT )
+
+	for id, oent in ents.Iterator() do
+		if ( oent:IsNPC() && oent != ent ) then Rbt_ProcessOtherNPC( oent ) end
+	end
+
+	ent:Activate()
+end, "icon16/user_green.png" )
+
+AddEntFunctionProperty( "rb655_make_hostile", 'sboxExtensions.props.rb655_make_hostile', 653, function( ent )
+	if ( ent:IsNPC() && !table.HasValue( passive, ent:GetClass() ) && NPCsThisWorksOn[ ent:GetClass() ] ) then return true end
+	return false
+end, function( ent )
+	table.insert( hostaliziedNPCs, ent )
+	table.RemoveByValue( friendliedNPCs, ent )
+
+
+	ent:Fire( "SetSquad", "" )
+
+
+	if ( ent:GetClass() == "npc_stalker" ) then
+		ent:SetSaveValue( "m_iPlayerAggression", 1 )
+	end
+
+
+	for id, class in pairs( hostile ) do ent:AddRelationship( class .. " D_LI 999" ) end
+	for id, class in pairs( monsters ) do ent:AddRelationship( class .. " D_HT 999" ) end
+	for id, class in pairs( friendly ) do ent:AddRelationship( class .. " D_HT 999" ) end
+
+	SetRelationships( ent, friendliedNPCs, D_HT )
+	SetRelationships( ent, hostaliziedNPCs, D_LI )
+
+	for id, oent in ents.Iterator() do
+		if ( oent:IsNPC() && oent != ent ) then Rbt_ProcessOtherNPC( oent ) end
+	end
+end, "icon16/user_red.png" )
+ 

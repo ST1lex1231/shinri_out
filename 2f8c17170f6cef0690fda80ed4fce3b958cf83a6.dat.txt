@@ -1,0 +1,1735 @@
+AddCSLuaFile()
+
+ENT.Base 			= "base_gmodentity"
+ENT.PrintName			= "Advanced Bonemerge Entity"
+
+ENT.Spawnable			= false
+ENT.AdminSpawnable		= false
+
+ENT.RenderGroup			= false
+
+
+
+
+function ENT:Initialize()
+
+	if SERVER then
+
+
+
+		if !self.AdvBone_BoneInfo then 
+			MsgN("ERROR: Adv Bonemerged model " .. self:GetModel() .. " doesn't have a boneinfo table! Something went wrong!") 
+			self:Remove() 
+			return
+		end
+
+		self:SetCollisionBounds(vector_origin,vector_origin)
+
+		self:SetTransmitWithParent(true)
+
+		return
+
+	end
+
+
+	self.AdvBone_BoneManips = self.AdvBone_BoneManips or {}
+
+	self:AddEffects(EF_BONEMERGE)
+	self:AddEffects(EF_BONEMERGE_FASTCULL)
+	self:SetLOD(0)
+	self:SetupBones()
+	self:InvalidateBoneCache()
+
+
+
+	if IsValid(self:GetParent()) then
+		local mins1, maxs1 = self:GetRenderBounds()
+		local mins2, maxs2 = self:GetParent():GetRenderBounds()
+		mins1.x = math.min(mins1.x,mins2.x)
+		mins1.y = math.min(mins1.y,mins2.y)
+		mins1.z = math.min(mins1.z,mins2.z)
+		maxs1.x = math.max(maxs1.x,maxs2.x)
+		maxs1.y = math.max(maxs1.y,maxs2.y)
+		maxs1.z = math.max(maxs1.z,maxs2.z)
+		self:SetRenderBounds(mins1, maxs1)
+	end
+
+
+	self.AdvBone_BoneHitBoxes = {}
+	for i = 0, self:GetHitboxSetCount() - 1 do
+		for j = 0, self:GetHitBoxCount(i) - 1 do
+			local id = self:GetHitBoxBone(j, i)
+			local min, max = self:GetHitBoxBounds(j, i)
+			if self.AdvBone_BoneHitBoxes[id] then
+				local min2 = self.AdvBone_BoneHitBoxes[id].min
+				local max2 = self.AdvBone_BoneHitBoxes[id].max
+				self.AdvBone_BoneHitBoxes[id].min = Vector(math.min(min.x,min2.x), math.min(min.y,min2.y), math.min(min.z,min2.z))
+				self.AdvBone_BoneHitBoxes[id].max = Vector(math.max(max.x,max2.x), math.max(max.y,max2.y), math.max(max.z,max2.z))
+			else
+				self.AdvBone_BoneHitBoxes[id] = {min = min, max = max}
+			end
+		end
+	end
+	self.SavedLocalHitBoxes = {}
+
+	self.LastBuildBonePositionsTime = 0
+	self.SavedBoneMatrices = {}
+	self.SavedLocalBonePositions = {}
+	self.LastBoneChangeTime = CurTime()
+
+	self:AddCallback("BuildBonePositions", self.BuildBonePositions)
+
+end
+
+if CLIENT then
+
+	function ENT:BuildBonePositions(bonecount)
+		if !IsValid(self) then return end
+		self.BuildBonePositions_HasRun = true
+		if !self.AdvBone_BoneInfo then return end
+
+		local parent = self:GetParent()
+		if !IsValid(parent) then return end
+		if parent.AttachedEntity then parent = parent.AttachedEntity end
+		parent:SetLOD(0)
+
+
+		local curtime = CurTime()
+		local skip = false
+		if self.LastBuildBonePositionsTime >= curtime then
+
+			skip = true
+		else
+			self.LastBuildBonePositionsTime = curtime
+
+
+
+
+			if self.LastBoneChangeTime + (FrameTime() * 10) < curtime then
+				if parent.AdvBone_LastParentBoneCheckTime and parent.AdvBone_LastParentBoneCheckTime >= curtime then
+
+					skip = true
+				else
+
+					local parbonecount = parent:GetBoneCount()
+					if parbonecount / 2 <= bonecount then
+						local parentbones = {}
+						for i = -1, parbonecount - 1 do
+							local matr = parent:GetBoneMatrix(i)
+							if ismatrix(matr) then
+
+								local t = matr:GetTranslation()
+								local a = matr:GetAngles()
+								parentbones[i] = {
+
+
+									[1] = math.Round(t.x),
+									[2] = math.Round(t.y),
+									[3] = math.Round(t.z),
+									[4] = math.Round(a.x),
+									[5] = math.Round(a.y),
+									[6] = math.Round(a.z),
+								}
+							end
+						end
+
+						if self.SavedParentBoneMatrices then
+							local ParentNoChange = true
+							for k, v in pairs (self.SavedParentBoneMatrices) do
+								if !parentbones[k] then
+									ParentNoChange = false
+								elseif ParentNoChange then
+									for k2, v2 in pairs (v) do
+										if ParentNoChange then
+											if v2 != parentbones[k][k2] then
+												ParentNoChange = false
+												break
+											end
+										else
+											break
+										end
+									end
+								end
+							end
+							if !ParentNoChange then
+								self.LastBoneChangeTime = curtime
+								self.SavedParentBoneMatrices = nil
+							else
+
+								skip = true
+								parent.AdvBone_LastParentBoneCheckTime = curtime
+							end
+						else
+							self.SavedParentBoneMatrices = parentbones
+						end
+						skip = true
+					end
+				end
+			else
+				self.SavedParentBoneMatrices = nil
+			end
+		end
+
+
+
+
+
+
+
+
+		if !self.HasDrawn then
+			self.LastBoneChangeTime = curtime
+		elseif skip then
+			if self.AdvBone_OriginMatrix then
+				local matr = self.AdvBone_OriginMatrix
+
+				self:SetPos(matr:GetTranslation())
+				self:SetAngles(self.AdvBone_Angs[-1] or matr:GetAngles())
+
+				self:SetRenderOrigin(matr:GetTranslation())
+				self:SetRenderAngles(self.AdvBone_Angs[-1] or matr:GetAngles())
+			end
+			for i = 0, bonecount - 1 do
+				if self.SavedBoneMatrices[i] and self:GetBoneName(i) != "__INVALIDBONE__" then
+					self:SetBoneMatrix(i, self.SavedBoneMatrices[i])
+				end
+			end
+			return
+		end
+
+
+
+
+
+		if !self.AdvBone_DefaultBoneOffsets then
+
+
+
+
+			if !self.csmodel then
+
+				self.csmodel = ents.CreateClientProp()
+				self.csmodel:SetModel(self:GetModel())
+
+				self.csmodel:SetPos(self:GetPos())
+				self.csmodel:SetAngles(self:GetAngles())
+				self.csmodel:SetMaterial("null")
+				self.csmodel:SetLOD(0)
+			end
+			self.csmodel:DrawModel()
+			self.csmodel:SetupBones()
+			self.csmodel:InvalidateBoneCache()
+			if self.csmodel and self.csmodel:GetBoneMatrix(0) == nil and self.csmodel:GetBoneMatrix(bonecount - 1) == nil then return end
+
+			local defaultboneoffsets = {}
+			local bonemins, bonemaxs = nil, nil
+			for i = 0, bonecount - 1 do
+				local newentry = {}
+				local ourmatr = self.csmodel:GetBoneMatrix(i)
+				local parentboneid = self.csmodel:GetBoneParent(i)
+				if parentboneid and parentboneid != -1 then
+
+					local parentmatr = self.csmodel:GetBoneMatrix(parentboneid)
+					if ourmatr == nil then return end
+					newentry["posoffset"], newentry["angoffset"] = WorldToLocal(ourmatr:GetTranslation(), ourmatr:GetAngles(), parentmatr:GetTranslation(), parentmatr:GetAngles())
+				else
+
+					ourmatr = self.csmodel:GetBoneMatrix(i)
+					if ourmatr != nil then
+						newentry["posoffset"], newentry["angoffset"] = WorldToLocal(ourmatr:GetTranslation(), ourmatr:GetAngles(), self.csmodel:GetPos(), self.csmodel:GetAngles())
+					end
+				end
+				if !newentry["posoffset"] then
+					newentry["posoffset"] = Vector(0,0,0)
+					newentry["angoffset"] = Angle(0,0,0)
+				end
+				table.insert(defaultboneoffsets, i, newentry)
+
+				if ourmatr then
+
+					local bonepos = WorldToLocal(ourmatr:GetTranslation(), Angle(), self.csmodel:GetPos(), self.csmodel:GetAngles())
+					if !bonemins and !bonemaxs then
+						bonemins = Vector()
+						bonemaxs = Vector()
+						bonemins:Set(bonepos)
+						bonemaxs:Set(bonepos)
+					else
+						bonemins.x = math.min(bonepos.x,bonemins.x)
+						bonemins.y = math.min(bonepos.y,bonemins.y)
+						bonemins.z = math.min(bonepos.z,bonemins.z)
+						bonemaxs.x = math.max(bonepos.x,bonemaxs.x)
+						bonemaxs.y = math.max(bonepos.y,bonemaxs.y)
+						bonemaxs.z = math.max(bonepos.z,bonemaxs.z)
+					end
+				end
+			end
+
+			self.AdvBone_DefaultBoneOffsets = defaultboneoffsets
+
+			if !self.AdvBone_BoneHitBoxes then
+
+				local modelmins, modelmaxs = self.csmodel:GetModelRenderBounds()
+
+
+				self.AdvBone_RenderBounds_Bloat = math.max(0, -(modelmins.x - bonemins.x), -(modelmins.y - bonemins.y), -(modelmins.z - bonemins.z), (modelmaxs.x - bonemaxs.x), (modelmaxs.y - bonemaxs.y), (modelmaxs.z - bonemaxs.z))
+			end
+
+
+			self.csmodeltoremove = self.csmodel
+			self.csmodel = nil
+		end
+
+
+
+
+
+
+
+
+
+
+		local mdlscl = math.Round(self:GetModelScale(),4)
+		local mdlsclvec = Vector(mdlscl,mdlscl,mdlscl)
+
+
+		local highestbonescale = 0
+		local bonemins, bonemaxs = nil, nil
+
+
+
+		self.AdvBone_Angs = {}
+
+
+		local BonesHaveChanged = false
+
+		for i = -1, bonecount - 1 do
+
+			local matr = nil
+			local targetboneid = parent:LookupBone(self.AdvBone_BoneInfo[i].parent)
+			if targetboneid then
+
+
+
+				local targetmatr = parent:GetBoneMatrix(targetboneid)
+				if targetmatr then
+
+					if parent.AdvBone_StaticPropMatrix and self.AdvBone_BoneInfo[i].parent == "static_prop" then
+
+
+						targetmatr:Set(parent.AdvBone_StaticPropMatrix)
+					end
+
+					matr = targetmatr
+
+					if (self.AdvBone_BoneInfo[i].scale == false) then
+
+						matr:SetScale(mdlsclvec)
+
+						if parent.AdvBone_Angs and parent.AdvBone_Angs[targetboneid] then
+
+							matr:SetAngles(parent.AdvBone_Angs[targetboneid])
+						end
+
+
+
+						local scalevec = parent:GetManipulateBoneScale(targetboneid)
+						local scalefix = false
+						if scalevec.x < 0.04 then scalevec.x = 0.05 scalefix = true end
+						if scalevec.y < 0.04 then scalevec.y = 0.05 scalefix = true end
+						if scalevec.z < 0.04 then scalevec.z = 0.05 scalefix = true end
+						if scalefix == true then parent:ManipulateBoneScale(targetboneid,scalevec) end
+					else
+
+						local matrscl = matr:GetScale()
+						if Vector(math.Round(matrscl.x,4), math.Round(matrscl.y,4), math.Round(matrscl.z,4)) != mdlsclvec then
+							if parent.AdvBone_Angs and parent.AdvBone_Angs[targetboneid] then
+
+								local angmatr = Matrix()
+								angmatr:SetAngles(parent.AdvBone_Angs[targetboneid])
+								angmatr:Rotate(self:GetManipulateBoneAngles(i))
+								self.AdvBone_Angs[i] = angmatr:GetAngles()
+								angmatr = nil
+							else
+
+								local angmatr = Matrix()
+								angmatr:Set(matr)
+								angmatr:SetScale(mdlsclvec)
+								angmatr:Rotate(self:GetManipulateBoneAngles(i))
+								self.AdvBone_Angs[i] = angmatr:GetAngles()
+								angmatr = nil
+							end
+						end
+					end
+
+					matr:Translate(self:GetManipulateBonePosition(i))
+					matr:Rotate(self:GetManipulateBoneAngles(i))
+				end
+
+			else
+
+
+
+				if i == -1 then
+
+					matr = Matrix()
+
+					if parent.AdvBone_OriginMatrix and self.AdvBone_BoneInfo[i].scale != false then
+						matr:Set(parent.AdvBone_OriginMatrix)
+					
+						matr:Translate(self:GetManipulateBonePosition(-1))
+						matr:Rotate(self:GetManipulateBoneAngles(-1))
+
+
+						local matrscl = matr:GetScale()
+						if Vector(math.Round(matrscl.x,4), math.Round(matrscl.y,4), math.Round(matrscl.z,4)) != mdlsclvec then
+
+							if parent.AdvBone_Angs and parent.AdvBone_Angs[-1] then
+								local angmatr = Matrix()
+								angmatr:SetAngles(parent.AdvBone_Angs[-1])
+								angmatr:Rotate(self:GetManipulateBoneAngles(-1))
+								self.AdvBone_Angs[i] = angmatr:GetAngles()
+								angmatr = nil
+							end
+						end
+					else
+						matr:SetTranslation(parent:GetPos())
+						if parent:IsPlayer() and !parent:InVehicle() then
+
+
+							local ang = parent:GetAngles()
+							ang.p = 0
+							matr:SetAngles(ang)
+						else
+							matr:SetAngles(parent:GetAngles())
+						end
+
+						matr:Scale(mdlsclvec)
+
+						matr:Translate(self:GetManipulateBonePosition(-1))
+						matr:Rotate(self:GetManipulateBoneAngles(-1))
+					end
+				else
+					local parentmatr = nil
+
+					local parentboneid = self:GetBoneParent(i)
+					if !parentboneid then parentboneid = -1 end
+					if parentboneid != -1 then
+
+						parentmatr = self:GetBoneMatrix(parentboneid)
+					else
+
+						parentmatr = Matrix()
+						parentmatr:Set(self.AdvBone_OriginMatrix)
+					end
+				
+					if parentmatr then
+						if (self.AdvBone_BoneInfo[i].scale != false) then
+
+							matr = parentmatr
+
+
+							local matrscl = matr:GetScale()
+							if Vector(math.Round(matrscl.x,4), math.Round(matrscl.y,4), math.Round(matrscl.z,4)) != mdlsclvec then
+								local angmatr = Matrix()
+								angmatr:SetAngles(self.AdvBone_Angs[parentboneid] or matr:GetAngles())
+								angmatr:Rotate(self.AdvBone_DefaultBoneOffsets[i]["angoffset"])
+								angmatr:Rotate(self:GetManipulateBoneAngles(i))
+								self.AdvBone_Angs[i] = angmatr:GetAngles()
+								angmatr = nil
+							end
+
+
+							matr:Translate(self.AdvBone_DefaultBoneOffsets[i]["posoffset"])
+						else
+
+							matr = Matrix()
+
+							matr:SetTranslation(parentmatr:GetTranslation())
+							matr:SetAngles(self.AdvBone_Angs[parentboneid] or parentmatr:GetAngles())
+
+							matr:SetScale(mdlsclvec)
+
+
+
+
+							local tr1 = parentmatr:GetTranslation()
+							parentmatr:Translate(self.AdvBone_DefaultBoneOffsets[i]["posoffset"])
+							local tr2 = parentmatr:GetTranslation()
+							local posoffsetscaled = WorldToLocal(tr2, Angle(), tr1, matr:GetAngles())
+							matr:Translate(posoffsetscaled / mdlscl)
+						end
+
+
+						matr:Translate(self:GetManipulateBonePosition(i))
+						matr:Rotate(self.AdvBone_DefaultBoneOffsets[i]["angoffset"])
+						matr:Rotate(self:GetManipulateBoneAngles(i))
+					end
+				end
+
+			end
+
+
+			if matr then
+
+
+				local scale = self:GetManipulateBoneScale(i)
+				if !self.AdvBone_Angs[i] and scale != Vector(1,1,1) then
+					self.AdvBone_Angs[i] = matr:GetAngles()
+				end
+
+				matr:Scale(scale)
+
+
+				if !self.AdvBone_BoneHitBoxes then
+					local ourscale = matr:GetScale()
+					highestbonescale = math.max(ourscale.x,ourscale.y,ourscale.z,highestbonescale)
+				end
+
+				if i == -1 then
+					self.AdvBone_OriginMatrix = matr
+
+
+					self:SetPos(matr:GetTranslation())
+					self:SetAngles(self.AdvBone_Angs[-1] or matr:GetAngles())
+
+					self:SetRenderOrigin(matr:GetTranslation())
+					self:SetRenderAngles(self.AdvBone_Angs[-1] or matr:GetAngles())
+				else
+
+					local bonepos = nil
+					local hitboxmin, hitboxmax = nil, nil
+					if !self.SavedLocalBonePositions[i] or !self.SavedBoneMatrices[i] or matr:GetTranslation() != self.SavedBoneMatrices[i]:GetTranslation() or matr:GetAngles() != self.SavedBoneMatrices[i]:GetAngles() then
+
+						bonepos = WorldToLocal(matr:GetTranslation(), Angle(), parent:GetPos(), parent:GetAngles())
+						if self.AdvBone_BoneHitBoxes[i] then
+
+							local scl = matr:GetScale()
+							local pmins = self.AdvBone_BoneHitBoxes[i].min * scl
+							local pmaxs = self.AdvBone_BoneHitBoxes[i].max * scl
+							local vects = {
+								pmins, Vector(pmaxs.x, pmins.y, pmins.z),
+								Vector(pmins.x, pmaxs.y, pmins.z), Vector(pmaxs.x, pmaxs.y, pmins.z),
+								Vector(pmins.x, pmins.y, pmaxs.z), Vector(pmaxs.x, pmins.y, pmaxs.z),
+								Vector(pmins.x, pmaxs.y, pmaxs.z), pmaxs,
+							}
+							for i = 1, #vects do
+								local wspos = LocalToWorld(vects[i], Angle(), matr:GetTranslation(), matr:GetAngles())
+								wspos = WorldToLocal(wspos, Angle(), parent:GetPos(), parent:GetAngles())
+								vects[i] = wspos
+							end
+							hitboxmin = Vector( math.min(vects[1].x, vects[2].x, vects[3].x, vects[4].x, 
+									vects[5].x, vects[6].x, vects[7].x, vects[8].x),
+									math.min(vects[1].y, vects[2].y, vects[3].y, vects[4].y, 
+									vects[5].y, vects[6].y, vects[7].y, vects[8].y),
+									math.min(vects[1].z, vects[2].z, vects[3].z, vects[4].z, 
+									vects[5].z, vects[6].z, vects[7].z, vects[8].z) )
+							hitboxmax = Vector( math.max(vects[1].x, vects[2].x, vects[3].x, vects[4].x, 
+									vects[5].x, vects[6].x, vects[7].x, vects[8].x),
+									math.max(vects[1].y, vects[2].y, vects[3].y, vects[4].y, 
+									vects[5].y, vects[6].y, vects[7].y, vects[8].y),
+									math.max(vects[1].z, vects[2].z, vects[3].z, vects[4].z, 
+									vects[5].z, vects[6].z, vects[7].z, vects[8].z) )
+							self.SavedLocalHitBoxes[i] = {min = hitboxmin, max = hitboxmax}
+						end
+						self.SavedLocalBonePositions[i] = bonepos
+					else
+
+						bonepos = self.SavedLocalBonePositions[i]
+						if self.SavedLocalHitBoxes[i] then
+							hitboxmin = self.SavedLocalHitBoxes[i].min
+							hitboxmax = self.SavedLocalHitBoxes[i].max
+						end
+					end
+
+					local function SetBoneMinsMaxs(vec)
+						if !bonemins and !bonemaxs then
+							bonemins = Vector()
+							bonemaxs = Vector()
+							bonemins:Set(vec)
+							bonemaxs:Set(vec)
+						else
+							bonemins.x = math.min(vec.x,bonemins.x)
+							bonemins.y = math.min(vec.y,bonemins.y)
+							bonemins.z = math.min(vec.z,bonemins.z)
+							bonemaxs.x = math.max(vec.x,bonemaxs.x)
+							bonemaxs.y = math.max(vec.y,bonemaxs.y)
+							bonemaxs.z = math.max(vec.z,bonemaxs.z)
+						end
+					end
+					if hitboxmin and hitboxmax then
+						SetBoneMinsMaxs(hitboxmin)
+						SetBoneMinsMaxs(hitboxmax)
+
+					else
+						SetBoneMinsMaxs(bonepos)
+					end
+						
+
+					if self:GetBoneName(i) != "__INVALIDBONE__" then
+						self:SetBoneMatrix(i,matr)
+
+						if !BonesHaveChanged and matr != self.SavedBoneMatrices[i] then
+
+								BonesHaveChanged = true
+
+
+
+
+
+
+
+
+
+
+
+
+						end
+						self.SavedBoneMatrices[i] = matr
+
+
+
+					end
+				end
+
+			end
+
+		end
+
+		self.AdvBone_RenderBounds_HighestBoneScale = highestbonescale
+		self.AdvBone_RenderBounds_BoneMins = bonemins
+		self.AdvBone_RenderBounds_BoneMaxs = bonemaxs
+
+
+		if BonesHaveChanged then
+			self.LastBoneChangeTime = curtime
+		end
+	end
+
+	function ENT:CalcAbsolutePosition(pos, ang)
+
+
+		if self.AdvBone_BoneInfo then
+			self.LastPos = self.LastPos or pos
+			self.LastAng = self.LastAng or ang
+			if pos != self.LastPos or ang != self.LastAng then
+
+				self.LastBoneChangeTime = CurTime()
+				self.LastPos = pos
+				self.LastAng = ang
+			end
+		end
+	end
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+if SERVER then 
+
+	util.AddNetworkString("AdvBone_EntBoneInfoTable_GetFromSv")
+	util.AddNetworkString("AdvBone_EntBoneInfoTable_SendToCl")
+
+
+
+	net.Receive("AdvBone_EntBoneInfoTable_GetFromSv", function(_, ply)
+		local ent = net.ReadEntity()
+		if !IsValid(ent) or !ent.AdvBone_BoneInfo then return end
+
+		net.Start("AdvBone_EntBoneInfoTable_SendToCl", true)
+			net.WriteEntity(ent)
+
+			net.WriteInt(table.Count(ent.AdvBone_BoneInfo), 9)
+			for key, entry in pairs (ent.AdvBone_BoneInfo) do
+				net.WriteInt(key, 9)
+
+				local parent = ent:GetParent()
+				if IsValid(parent) then
+					if parent.AttachedEntity then parent = parent.AttachedEntity end
+					net.WriteInt(parent:LookupBone( entry["parent"] ) or -1, 9)
+				else
+					net.WriteInt(-1, 9)
+				end
+				net.WriteBool(entry["scale"])
+			end
+		net.Send(ply)
+
+
+		ent.AdvBone_BoneManips_Sent = ent.AdvBone_BoneManips_Sent or {}
+		if ent.AdvBone_BoneManips and !ent.AdvBone_BoneManips_Sent[ply] then
+			for boneID, tab in pairs (ent.AdvBone_BoneManips) do
+				if tab.p then
+					net.Start("AdvBone_BoneManipPos_SendToCl")
+						net.WriteEntity(ent)
+						net.WriteInt(boneID, 9)
+						net.WriteVector(tab.p)
+					net.Send(ply)
+				end
+				if tab.a then
+					net.Start("AdvBone_BoneManipAng_SendToCl")
+						net.WriteEntity(ent)
+						net.WriteInt(boneID, 9)
+						net.WriteAngle(tab.a)
+					net.Send(ply)
+				end
+				if tab.s then
+					net.Start("AdvBone_BoneManipScale_SendToCl")
+						net.WriteEntity(ent)
+						net.WriteInt(boneID, 9)
+						net.WriteVector(tab.s)
+					net.Send(ply)
+				end
+			end
+			ent.AdvBone_BoneManips_Sent[ply] = true
+		end
+	end)
+
+end
+
+if CLIENT then
+
+
+	net.Receive("AdvBone_EntBoneInfoTable_SendToCl", function()
+		local ent = net.ReadEntity()
+		local parent = nil
+
+		if IsValid(ent) then
+			parent = ent:GetParent()
+			if IsValid(parent) then
+
+				if parent.AttachedEntity then parent = parent.AttachedEntity end
+				parent:DrawModel()
+				parent:SetupBones()
+			end
+		end
+
+		local count = net.ReadInt(9)
+		local tab = {}
+		for i = 1, count do
+			local key = net.ReadInt(9)
+
+
+
+			local parentstr = ""
+			local parentint = net.ReadInt(9)
+			if IsValid(ent) and IsValid(parent) then
+				parentstr = parent:GetBoneName(parentint)
+				if parentstr == "__INVALIDBONE__" then parentstr = "" end
+			end
+
+			tab[key] = {
+				["parent"] = parentstr,
+				["scale"] = net.ReadBool(),
+			}
+		end
+		
+		if IsValid(ent) and (IsValid(parent) or ent:GetClass() == "prop_animated") and !ent.AdvBone_BoneInfo_Received then
+
+
+
+
+
+
+
+			local keys = {}
+			for k, _ in pairs (tab) do
+				table.insert(keys, k)
+			end
+			if math.min(unpack(keys)) < -1 then
+				MsgN(ent, " (", ent:GetModel(), "): received garbage boneinfo table, not using") 
+				return
+			end
+			ent.AdvBone_BoneInfo = tab
+			ent.AdvBone_BoneInfo_Received = true
+			ent.LastBoneChangeTime = CurTime()
+		end
+	end)
+
+
+	function ENT:Think()
+
+
+
+
+		if (!self.BuildBonePositions_HasRun or engine.IsRecordingDemo()) and #self:GetCallbacks("BuildBonePositions") == 0 then
+			self:Initialize()
+			self.AdvBone_BoneInfo_Received = false
+		end
+
+		local parent = self:GetParent()
+
+		if not IsValid(parent) then
+			parent = self:GetInternalVariable('m_hNetworkMoveParent')
+			if IsValid(parent) then
+				self:SetParent(parent)
+			end
+		end
+
+		if !IsValid(parent) then parent = nil end
+		local curtime = CurTime()
+		if parent then
+			if parent.AttachedEntity then parent = parent.AttachedEntity end
+
+
+			if !self.AdvBone_BoneInfo_Received then
+				net.Start("AdvBone_EntBoneInfoTable_GetFromSv", true)
+					net.WriteEntity(self)
+				net.SendToServer()
+			end
+
+			if self:GetModelScale() != parent:GetModelScale() then
+				self:SetModelScale(parent:GetModelScale())
+			end
+
+
+
+			if parent.AdvBone_LastParentSetupBonesTime != curtime then
+				parent:SetLOD(0)
+				parent:SetupBones()
+				parent.AdvBone_LastParentSetupBonesTime = curtime
+			end
+		end
+
+
+		if self.csmodeltoremove then
+			self.csmodeltoremove:Remove()
+			self.csmodeltoremove = nil
+		end
+
+
+
+
+
+		local IsStaticProp = false
+		if self:GetBoneName(0) == "static_prop" then
+			IsStaticProp = true
+
+
+			if !self.AdvBone_RenderBounds_Bloat then
+				local modelmins, modelmaxs = self:GetModelRenderBounds()
+				self.AdvBone_RenderBounds_Bloat = math.max(0, -modelmins.x, -modelmins.y, -modelmins.z, modelmaxs.x, modelmaxs.y, modelmaxs.z) * 1.75
+				self.AdvBone_RenderBounds_BoneMins = Vector(0,0,0)
+				self.AdvBone_RenderBounds_BoneMaxs = Vector(0,0,0)
+			end
+
+
+			if !IsValid(self) then return end
+			if !self.AdvBone_BoneInfo then return end
+
+			if !parent then return end
+
+
+
+
+
+
+
+
+
+
+			local mdlscl = math.Round(self:GetModelScale(),4)
+			local mdlsclvec = Vector(mdlscl,mdlscl,mdlscl)
+
+
+
+			self.AdvBone_Angs = {}  
+
+
+			local matr = nil
+			local targetboneid = parent:LookupBone(self.AdvBone_BoneInfo[0].parent)
+			if targetboneid then
+
+
+
+				local targetmatr = parent:GetBoneMatrix(targetboneid)
+				if targetmatr then
+
+					if parent.AdvBone_StaticPropMatrix and self.AdvBone_BoneInfo[0].parent == "static_prop" then
+
+
+						targetmatr:Set(parent.AdvBone_StaticPropMatrix)
+					end
+
+					matr = targetmatr
+
+					if (self.AdvBone_BoneInfo[0].scale == false) then
+
+						matr:SetScale(mdlsclvec)
+
+						if parent.AdvBone_Angs and parent.AdvBone_Angs[targetboneid] then
+
+							matr:SetAngles(parent.AdvBone_Angs[targetboneid])
+						end
+
+
+
+						local scalevec = parent:GetManipulateBoneScale(targetboneid)
+						local scalefix = false
+						if scalevec.x < 0.04 then scalevec.x = 0.05 scalefix = true end
+						if scalevec.y < 0.04 then scalevec.y = 0.05 scalefix = true end
+						if scalevec.z < 0.04 then scalevec.z = 0.05 scalefix = true end
+						if scalefix == true then parent:ManipulateBoneScale(targetboneid,scalevec) end
+					else
+
+						local matrscl = matr:GetScale()
+						if Vector(math.Round(matrscl.x,4), math.Round(matrscl.y,4), math.Round(matrscl.z,4)) != mdlsclvec then
+							if parent.AdvBone_Angs and parent.AdvBone_Angs[targetboneid] then
+
+								local angmatr = Matrix()
+								angmatr:SetAngles(parent.AdvBone_Angs[targetboneid])
+								angmatr:Rotate(self:GetManipulateBoneAngles(0))
+								self.AdvBone_Angs[0] = angmatr:GetAngles()
+								self.AdvBone_Angs[-1] = angmatr:GetAngles()
+								angmatr = nil
+							else
+
+								local angmatr = Matrix()
+								angmatr:Set(matr)
+								angmatr:SetScale(mdlsclvec)
+								angmatr:Rotate(self:GetManipulateBoneAngles(0))
+								self.AdvBone_Angs[0] = angmatr:GetAngles()
+								self.AdvBone_Angs[-1] = angmatr:GetAngles()
+								angmatr = nil
+							end
+						end
+					end
+
+					matr:Translate(self:GetManipulateBonePosition(0))
+					matr:Rotate(self:GetManipulateBoneAngles(0))
+				end
+
+			else
+
+
+
+
+				matr = Matrix()
+
+				if parent.AdvBone_OriginMatrix and self.AdvBone_BoneInfo[0].scale != false then
+					matr:Set(parent.AdvBone_OriginMatrix)
+					
+					matr:Translate(self:GetManipulateBonePosition(0))
+					matr:Rotate(self:GetManipulateBoneAngles(0))
+
+
+					local matrscl = matr:GetScale()
+					if Vector(math.Round(matrscl.x,4), math.Round(matrscl.y,4), math.Round(matrscl.z,4)) != mdlsclvec then
+
+						if parent.AdvBone_Angs and parent.AdvBone_Angs[-1] then
+							local angmatr = Matrix()
+							angmatr:SetAngles(parent.AdvBone_Angs[-1])
+							angmatr:Rotate(self:GetManipulateBoneAngles(0))
+							self.AdvBone_Angs[0] = angmatr:GetAngles()
+							self.AdvBone_Angs[-1] = angmatr:GetAngles()
+							angmatr = nil
+						end
+					end
+				else
+					matr:SetTranslation(parent:GetPos())
+					if parent:IsPlayer() and !parent:InVehicle() then
+
+
+						local ang = parent:GetAngles()
+						ang.p = 0
+						matr:SetAngles(ang)
+					else
+						matr:SetAngles(parent:GetAngles())
+					end
+
+					matr:Scale(mdlsclvec)
+
+					matr:Translate(self:GetManipulateBonePosition(0))
+					matr:Rotate(self:GetManipulateBoneAngles(0))
+				end
+
+			end
+
+
+			if matr then
+
+
+				local scale = self:GetManipulateBoneScale(0)
+				if !self.AdvBone_Angs[0] and scale != Vector(1,1,1) then 
+					self.AdvBone_Angs[0] = matr:GetAngles()
+					self.AdvBone_Angs[-1] = matr:GetAngles()
+				end
+
+				matr:Scale(scale)
+
+				local ourscale = matr:GetScale()
+				self.AdvBone_RenderBounds_HighestBoneScale = math.max(ourscale.x,ourscale.y,ourscale.z)
+
+
+
+				self.AdvBone_StaticPropMatrix = Matrix()
+				self.AdvBone_StaticPropMatrix:Set(matr)
+				self.AdvBone_OriginMatrix = self.AdvBone_StaticPropMatrix
+
+
+				local matrscl = matr:GetScale()
+				if self.AdvBone_StaticPropUsedRenderMultiply or Vector(math.Round(matrscl.x,4),math.Round(matrscl.y,4),math.Round(matrscl.z,4)) != mdlsclvec then
+
+					matr:SetScale( Vector(ourscale.x / mdlscl, ourscale.y / mdlscl, ourscale.z / mdlscl) )
+
+
+					self:SetPos(matr:GetTranslation())
+					self:SetRenderOrigin(matr:GetTranslation())
+
+					matr:SetTranslation(vector_origin)
+					self:SetRenderAngles(angle_zero)
+					self:EnableMatrix("RenderMultiply", matr)
+
+
+
+					self:DestroyShadow()
+					self.AdvBone_StaticPropUsedRenderMultiply = true
+				else
+
+
+					self:SetPos(matr:GetTranslation())
+					self:SetAngles(self.AdvBone_Angs[-1] or matr:GetAngles())
+
+					self:SetRenderOrigin(matr:GetTranslation())
+					self:SetRenderAngles(self.AdvBone_Angs[-1] or matr:GetAngles())
+
+
+
+
+
+
+				end
+
+			end
+		end
+
+
+
+		if !parent or !self.AdvBone_RenderBounds_BoneMins or !self.AdvBone_RenderBounds_HighestBoneScale then return end
+		if IsStaticProp or !(self.LastBoneChangeTime + (FrameTime() * 10) < curtime) then
+			local bloat = nil
+			if self.AdvBone_RenderBounds_Bloat then
+				bloat = self.AdvBone_RenderBounds_Bloat * self.AdvBone_RenderBounds_HighestBoneScale
+				bloat = Vector(bloat, bloat, bloat)
+			end
+			local min, max = self.AdvBone_RenderBounds_BoneMins, self.AdvBone_RenderBounds_BoneMaxs
+			if !IsStaticProp then
+				local min2, max2 = parent:GetRenderBounds()
+
+				min, max = Vector(math.min(min.x,min2.x),math.min(min.y,min2.y),math.min(min.z,min2.z)), Vector(math.max(max.x,max2.x),math.max(max.y,max2.y),math.max(max.z,max2.z))
+			end
+			self:SetRenderBounds(min, max, bloat)
+
+
+
+
+
+			local focus = system.HasFocus()
+			if focus == nil or focus == true then
+				parent:UpdateShadow()
+			end
+		end
+
+
+		self:NextThink(curtime)
+
+
+	end
+
+
+	local AdvBone_IsSkyboxDrawing = false
+
+	hook.Add("PreDrawSkyBox", "AdvBone_IsSkyboxDrawing_Pre", function()
+		AdvBone_IsSkyboxDrawing = true
+	end)
+
+	hook.Add("PostDrawSkyBox", "AdvBone_IsSkyboxDrawing_Post", function()
+		AdvBone_IsSkyboxDrawing = false
+	end)
+
+	local function GetTopmostParentPlayer(ent)
+		local par = ent:GetParent()
+		if IsValid(par) then
+			if isplayer(par) then
+				return par
+			else
+				return GetTopmostParentPlayer(par)
+			end
+		end
+	end
+
+	function ENT:Draw(flag)
+
+
+		if flag == 0 then
+			return
+		end
+
+
+
+		if AdvBone_IsSkyboxDrawing and !self:GetNWBool("IsInSkybox") then return end
+
+
+
+
+		if !self.AdvBone_BoneInfo then return end
+
+		local par = self:GetParent()
+		local ply = GetTopmostParentPlayer(self)
+		local lply = LocalPlayer()
+
+		if ply == lply then
+			shoulddraw = lply:ShouldDrawLocalPlayer()
+			if !shoulddraw then
+				if !self.RemovedLocalplayerShadow then
+					self.RemovedLocalplayerShadow = true
+					self:DestroyShadow()
+				end
+				return
+			elseif shoulddraw and self.RemovedLocalplayerShadow then
+				self.RemovedLocalplayerShadow = nil
+				self:CreateShadow()
+			end
+		end
+
+		if IsValid(par) and par:GetClass() == "prop_ragdoll" and par:GetColor().a == 0 then
+			return
+		end
+
+		if not IsValid(ply) or not ply:IsPlayer() then
+			self.HasDrawn = true
+			self:DrawModel()
+			return
+		end
+
+		if not ply:Alive()
+			or ply:GetObserverMode() ~= OBS_MODE_NONE
+			or ply:HasNoClip()
+			or ply:GetColor().a == 0
+			or (ply.CloakFactor and ply.CloakFactor > 0)
+		then
+			return
+		end
+
+		self:DrawModel()
+		self.HasDrawn = true
+
+	end
+
+
+
+
+
+
+
+
+end
+
+
+
+
+if SERVER then
+
+
+
+	function ENT:Unmerge(ply)
+	
+		if !IsValid(self) then return end
+		if !self:GetBoneCount() then return end
+		local parent = self:GetParent()
+		if !IsValid(parent) then return end
+
+		local enttable = self.AdvBone_UnmergeInfo
+		if enttable then
+
+
+			local flexscalenew = self:GetFlexScale()
+			if enttable.FlexScale != flexscalenew then enttable.FlexScale = flexscalenew end
+			local flexnew = nil
+			for i = 0, self:GetFlexNum() do
+				local w = self:GetFlexWeight(i)
+				if w != 0 then
+					flexnew = flexnew or {}
+					flexnew[i] = w
+				end
+			end
+			if enttable.Flex != flexnew then enttable.Flex = flexnew end
+
+			if self.EntityMods and self.EntityMods.eyetarget then
+				local eyetargetnew = self.EntityMods.eyetarget
+				if !enttable.EntityMods then enttable.EntityMods = {} end
+				if enttable.EntityMods.eyetarget != eyetargetnew then enttable.EntityMods.eyetarget = table.Copy(eyetargetnew) end
+			end
+
+			local bg = self:GetBodyGroups()
+			local bgnew = nil
+			if bg then
+				for k, v in pairs(bg) do
+					if self:GetBodygroup(v.id) > 0 then
+						bgnew = bgnew or {}
+						bgnew[v.id] = self:GetBodygroup(v.id)
+					end
+				end
+			end
+			if enttable.BodyG != bgnew then enttable.BodyG = bgnew end
+
+			if enttable.Skin != self:GetSkin() then enttable.Skin = self:GetSkin() end
+
+
+
+
+			if enttable.PhysicsObjects then
+				for k, v in pairs (enttable.PhysicsObjects) do
+					if v.Frozen then
+						enttable.PhysicsObjects[k].Frozen = false
+					end
+				end
+			end
+
+			local dupedenttab, _ = duplicator.Paste(ply, {enttable}, {})
+			local newent = dupedenttab[1]
+			if !IsValid(newent) then return end
+
+
+			local target = newent
+			if newent.AttachedEntity then target = newent.AttachedEntity end
+
+
+
+
+
+			if !self.AdvBone_BoneInfo_IsDefault or newent:GetClass() == "prop_animated" then
+				newent.AdvBone_BoneInfo = self.AdvBone_BoneInfo
+			end
+
+
+			if newent:GetClass() == "prop_animated" then
+
+				newent.AdvBone_BoneInfo_IsDefault = self.AdvBone_BoneInfo_IsDefault
+			end
+
+
+			target.AdvBone_BoneManips = self.AdvBone_BoneManips
+			for i = -1, self:GetBoneCount() - 1 do
+				local p = self:GetManipulateBonePosition(i)
+				local a = self:GetManipulateBoneAngles(i)
+				local s = self:GetManipulateBoneScale(i)
+
+				if ( p != vector_origin ) then target:ManipulateBonePosition(i, p) end
+				if ( a != angle_zero ) then target:ManipulateBoneAngles(i, a) end
+				if ( s != Vector(1,1,1) ) then target:ManipulateBoneScale(i, s) end
+
+			end
+
+
+			newent:SetNWBool("DisableBeardFlexifier", self:GetNWBool("DisableBeardFlexifier"))
+
+			timer.Simple(0.1, function()
+				if !IsValid(newent) or !IsValid(ply) then return end
+				if !IsValid(parent) then newent:Remove() return end
+
+				local _, bboxtop1 = parent:GetRotatedAABB(parent:GetCollisionBounds())
+				local bboxtop2, _ = newent:GetRotatedAABB(newent:GetCollisionBounds())
+				local height = bboxtop1.z + -bboxtop2.z + parent:GetPos().z
+
+
+				if newent:GetPhysicsObjectCount() > 1 then
+					for i = 0, newent:GetPhysicsObjectCount() - 1 do
+						local phys = newent:GetPhysicsObjectNum(i)
+						phys:SetPos(Vector(parent:GetPos().x, parent:GetPos().y, height) + (phys:GetPos() - newent:GetPos()))
+						phys:Wake()
+						phys:EnableMotion(false)
+						ply:AddFrozenPhysicsObject(nil, phys)
+					end
+				end
+
+				newent:SetPos(Vector(parent:GetPos().x, parent:GetPos().y, height))
+				local phys = newent:GetPhysicsObject()
+				if IsValid(phys) then
+					phys:Wake()
+					phys:EnableMotion(false)
+					ply:AddFrozenPhysicsObject(nil, phys)
+				end
+			end)
+
+
+			local printname = newent:GetClass() or "Entity"
+			if newent.PrintName and newent.PrintName != "" then printname = tostring(newent.PrintName) end
+			if printname == "prop_ragdoll" then printname = "Ragdoll" end
+			if printname == "prop_physics" then printname = "Prop" end
+			if printname == "prop_effect" then printname = "Effect" end
+			undo.Create("SENT")
+				undo.SetPlayer(ply)
+				undo.AddEntity(newent)
+				undo.SetCustomUndoText("Undone Unmerged " .. printname)
+			undo.Finish("Unmerged " .. printname .. " (" .. newent:GetModel() .. ")")
+
+
+			local oldentconsts = constraint.GetTable(self)
+			for k, const in pairs (oldentconsts) do
+				if const.Entity then
+					if !(const.Type == "AdvBoneMerge" and const.Entity[1].Entity == parent and const.Entity[2].Entity == self) then
+
+						for key, val in pairs (const) do
+							if val == self then 
+								const[key] = newent
+
+							elseif (const.Type == "EasyBonemerge" or const.Type == "CompositeEntities_Constraint" or const.Type == "PartCtrl_Ent")
+							and isentity(val) and IsValid(val) and val:GetParent() == self then
+
+								if const.Type == "CompositeEntities_Constraint" then
+									val:SetParent(newent)
+								end
+								self:DontDeleteOnRemove(val)
+							end
+						end
+
+						local entstab = {}
+
+
+						for tabnum, tab in pairs (const.Entity) do
+							if tab.Entity and tab.Entity == self then 
+								const.Entity[tabnum].Entity = newent
+								const.Entity[tabnum].Index = newent:EntIndex()
+							end
+							entstab[const.Entity[tabnum].Index] = const.Entity[tabnum].Entity
+						end
+
+						if const.Type == "PartCtrl_Ent" and IsValid(const.Ent1) then
+							self:DontDeleteOnRemove(const.Ent1)
+
+							timer.Simple(0.1, function()
+								net.Start("PartCtrl_InfoTableUpdate_SendToCl")
+									net.WriteEntity(const.Ent1)
+								net.Broadcast()
+							end)
+						end
+
+
+						duplicator.CreateConstraintFromTable(const, entstab)
+					end
+				end
+			end
+
+			self:Remove()
+
+			return newent
+		end	
+
+	end
+
+
+	function ENT:Think()
+
+
+		local parent = self:GetParent()
+		if IsValid(parent) and parent.AdvBone_PlaceholderName then
+			parent:SetName("")
+			parent.AdvBone_PlaceholderName = nil
+		end
+
+
+
+
+		local skycamera = ents.FindByClass("sky_camera")
+		if istable(skycamera) then skycamera = skycamera[1] end
+		if IsValid(skycamera) then
+			local inskybox = self:TestPVS(skycamera)
+			if self:GetNWBool("IsInSkybox") != inskybox then
+				self:SetNWBool("IsInSkybox", inskybox)
+			end
+		end
+
+	end
+
+end
+
+
+
+
+if SERVER then
+
+
+	hook.Add("CreateEntityRagdoll", "AdvBone_CreateEntityRagdoll", function(oldent, rag)
+		local oldentconsts = constraint.GetTable(oldent)
+		for k, const in pairs (oldentconsts) do
+			if const.Entity then
+				if const.Type == "AdvBoneMerge" then
+
+					for key, val in pairs (const) do
+						if val == oldent then 
+							const[key] = rag
+						end
+					end
+
+					local entstab = {}
+
+
+					for tabnum, tab in pairs (const.Entity) do
+						if tab.Entity and tab.Entity == oldent then 
+							const.Entity[tabnum].Entity = rag
+							const.Entity[tabnum].Index = rag:EntIndex()
+						end
+						entstab[const.Entity[tabnum].Index] = const.Entity[tabnum].Entity
+					end
+
+
+					duplicator.CreateConstraintFromTable(const, entstab)
+				end
+			end
+		end
+	end)
+end
+
+
+
+
+duplicator.RegisterEntityClass("ent_advbonemerge", function(ply, data)
+
+	local dupedent = ents.Create("ent_advbonemerge")
+	if (!dupedent:IsValid()) then return false end
+
+
+
+	dupedent.AdvBone_BoneManips = {}
+	dupedent.AdvBone_BoneManips_DontNetwork = true
+
+
+	duplicator.DoGeneric(dupedent, data)
+	duplicator.DoGenericPhysics(dupedent, ply, data)
+
+	dupedent.AdvBone_BoneManips_DontNetwork = nil
+	dupedent.AdvBone_BoneInfo = data.AdvBone_BoneInfo
+	dupedent.AdvBone_BoneInfo_IsDefault = false
+
+
+
+	if dupedent.AdvBone_BoneInfo then
+		for i = -1, dupedent:GetBoneCount() - 1 do
+			if dupedent.AdvBone_BoneInfo[i] == nil and (dupedent:GetBoneName(i) != "__INVALIDBONE__" or i == -1) then
+
+				dupedent.AdvBone_BoneInfo[i] = {
+					parent = "",
+					scale = true,
+				}
+			end
+		end
+	end
+
+	local unmergeinfo = data.AdvBone_UnmergeInfo
+	dupedent.AdvBone_UnmergeInfo = unmergeinfo
+
+	dupedent:SetNWBool("DisableBeardFlexifier", data.DisableBeardFlexifier)
+
+	dupedent:Spawn()
+	dupedent:Activate()
+
+	return dupedent
+
+end, "Data")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+local meta = FindMetaTable("Entity")
+
+
+AdvBone_ResetBoneChangeTimeOnChildren = function(ent, networking)
+	if CLIENT then
+		for _, ent2 in pairs (ent:GetChildren()) do
+			if ent2.AdvBone_BoneManips then
+				ent2.LastBoneChangeTime = CurTime()
+				AdvBone_ResetBoneChangeTimeOnChildren(ent2)
+			end
+		end
+	elseif networking then
+
+
+
+		local time = CurTime()
+		ent.AdvBone_ResetBoneChangeTimeOnChildren_LastSent = ent.AdvBone_ResetBoneChangeTimeOnChildren_LastSent or time
+		if time > ent.AdvBone_ResetBoneChangeTimeOnChildren_LastSent then
+			ent.AdvBone_ResetBoneChangeTimeOnChildren_LastSent = time
+			net.Start("AdvBone_ResetBoneChangeTimeOnChildren_SendToCl", true)
+				net.WriteEntity(ent)
+			net.Broadcast()
+		end
+	end
+end
+
+if SERVER then
+	util.AddNetworkString("AdvBone_ResetBoneChangeTimeOnChildren_SendToCl")
+else
+	net.Receive("AdvBone_ResetBoneChangeTimeOnChildren_SendToCl", function()
+		local ent = net.ReadEntity()
+		if IsValid(ent) then
+			AdvBone_ResetBoneChangeTimeOnChildren(ent)
+		end
+	end)
+end
+
+
+local old_ManipulateBonePosition = meta.ManipulateBonePosition
+if old_ManipulateBonePosition then
+	function meta.ManipulateBonePosition(ent, boneID, pos, networking, ...)
+		if isentity(ent) and IsValid(ent) then
+			local networking2 = networking
+			if networking2 == nil then networking2 = true end
+
+			if ent.AdvBone_BoneManips then
+				if SERVER and networking2 and !ent.AdvBone_BoneManips_DontNetwork and pos != ent:GetManipulateBonePosition(boneID) then
+					net.Start("AdvBone_BoneManipPos_SendToCl")
+						net.WriteEntity(ent)
+						net.WriteInt(boneID, 9)
+						net.WriteVector(pos)
+					net.Broadcast()
+				end
+
+				ent.AdvBone_BoneManips[boneID] = ent.AdvBone_BoneManips[boneID] or {}
+				ent.AdvBone_BoneManips[boneID].p = pos
+				if CLIENT then ent.LastBoneChangeTime = CurTime() end
+			end
+			AdvBone_ResetBoneChangeTimeOnChildren(ent, networking2)
+		end
+		if !(ent:GetClass() == "ent_advbonemerge" or ent:GetClass() == "prop_animated") then
+			return old_ManipulateBonePosition(ent, boneID, pos, networking, ...)
+		end
+	end
+end
+
+if SERVER then
+	util.AddNetworkString("AdvBone_BoneManipPos_SendToCl")
+else
+	net.Receive("AdvBone_BoneManipPos_SendToCl", function()
+		local ent = net.ReadEntity()
+		local boneID = net.ReadInt(9)
+		local pos = net.ReadVector()
+
+		if IsValid(ent) then
+			ent:ManipulateBonePosition(boneID, pos)
+		end
+	end)
+end
+
+local old_GetManipulateBonePosition = meta.GetManipulateBonePosition
+if old_GetManipulateBonePosition then
+	function meta.GetManipulateBonePosition(ent, boneID, ...)
+		if isentity(ent) and IsValid(ent) and ent.AdvBone_BoneManips and ent.AdvBone_BoneManips[boneID] and ent.AdvBone_BoneManips[boneID].p then
+			return ent.AdvBone_BoneManips[boneID].p
+		else
+			return old_GetManipulateBonePosition(ent, boneID, ...)
+		end
+	end
+end
+
+
+
+
+
+local old_ManipulateBoneAngles = meta.ManipulateBoneAngles
+if old_ManipulateBoneAngles then
+	function meta.ManipulateBoneAngles(ent, boneID, ang, networking, ...)
+		if isentity(ent) and IsValid(ent) then
+			local networking2 = networking
+			if networking2 == nil then networking2 = true end
+
+			if ent.AdvBone_BoneManips then
+				if SERVER and networking2 and !ent.AdvBone_BoneManips_DontNetwork and ang != ent:GetManipulateBoneAngles(boneID) then
+					net.Start("AdvBone_BoneManipAng_SendToCl")
+						net.WriteEntity(ent)
+						net.WriteInt(boneID, 9)
+						net.WriteAngle(ang)
+					net.Broadcast()
+				end
+
+				ent.AdvBone_BoneManips[boneID] = ent.AdvBone_BoneManips[boneID] or {}
+				ent.AdvBone_BoneManips[boneID].a = ang
+				if CLIENT then ent.LastBoneChangeTime = CurTime() end
+			end
+			AdvBone_ResetBoneChangeTimeOnChildren(ent, networking2)
+		end
+		if !(ent:GetClass() == "ent_advbonemerge" or ent:GetClass() == "prop_animated") then
+			return old_ManipulateBoneAngles(ent, boneID, ang, networking, ...)
+		end
+	end
+end
+
+if SERVER then
+	util.AddNetworkString("AdvBone_BoneManipAng_SendToCl")
+else
+	net.Receive("AdvBone_BoneManipAng_SendToCl", function()
+		local ent = net.ReadEntity()
+		local boneID = net.ReadInt(9)
+		local ang = net.ReadAngle()
+
+		if IsValid(ent) then
+			ent:ManipulateBoneAngles(boneID, ang)
+		end
+	end)
+end
+
+local old_GetManipulateBoneAngles = meta.GetManipulateBoneAngles
+if old_GetManipulateBoneAngles then
+	function meta.GetManipulateBoneAngles(ent, boneID, ...)
+		if isentity(ent) and IsValid(ent) and ent.AdvBone_BoneManips and ent.AdvBone_BoneManips[boneID] and ent.AdvBone_BoneManips[boneID].a then
+			return ent.AdvBone_BoneManips[boneID].a
+		else
+			return old_GetManipulateBoneAngles(ent, boneID, ...)
+		end
+	end
+end
+
+
+
+
+
+local old_ManipulateBoneScale = meta.ManipulateBoneScale
+if old_ManipulateBoneScale then
+	function meta.ManipulateBoneScale(ent, boneID, scale, ...)
+		if isentity(ent) and IsValid(ent) then
+			if ent.AdvBone_BoneManips then
+
+				if SERVER and !ent.AdvBone_BoneManips_DontNetwork and scale != ent:GetManipulateBoneScale(boneID) then
+					net.Start("AdvBone_BoneManipScale_SendToCl")
+						net.WriteEntity(ent)
+						net.WriteInt(boneID, 9)
+						net.WriteVector(scale)
+					net.Broadcast()
+				end
+				
+				ent.AdvBone_BoneManips[boneID] = ent.AdvBone_BoneManips[boneID] or {}
+				ent.AdvBone_BoneManips[boneID].s = scale
+				if CLIENT then ent.LastBoneChangeTime = CurTime() end
+			end
+			AdvBone_ResetBoneChangeTimeOnChildren(ent, true)
+		end
+
+		if !(ent:GetClass() == "ent_advbonemerge" or (ent:GetClass() == "prop_animated" and ent:GetBoneName(boneID) != "static_prop")) then
+			return old_ManipulateBoneScale(ent, boneID, scale, ...)
+		end
+	end
+end
+
+if SERVER then
+	util.AddNetworkString("AdvBone_BoneManipScale_SendToCl")
+else
+	net.Receive("AdvBone_BoneManipScale_SendToCl", function()
+		local ent = net.ReadEntity()
+		local boneID = net.ReadInt(9)
+		local scale = net.ReadVector()
+
+		if IsValid(ent) then
+			ent:ManipulateBoneScale(boneID, scale)
+		end
+	end)
+end
+
+local old_GetManipulateBoneScale = meta.GetManipulateBoneScale
+if old_GetManipulateBoneScale then
+	function meta.GetManipulateBoneScale(ent, boneID, ...)
+		if isentity(ent) and IsValid(ent) and ent.AdvBone_BoneManips and ent.AdvBone_BoneManips[boneID] and ent.AdvBone_BoneManips[boneID].s then
+			return ent.AdvBone_BoneManips[boneID].s
+		else
+			return old_GetManipulateBoneScale(ent, boneID, ...)
+		end
+	end
+end
+
+
+
+
+
+local old_HasBoneManipulations = meta.HasBoneManipulations
+if old_HasBoneManipulations then
+	function meta.HasBoneManipulations(ent, ...)
+		if isentity(ent) and IsValid(ent) and ent.AdvBone_BoneManips then
+			return table.Count(ent.AdvBone_BoneManips) > 0
+		else
+			return old_HasBoneManipulations(ent, ...)
+		end
+	end
+end
+
+
+
+
+
+
+
+local meta = FindMetaTable("PhysObj")
+
+local old_SetAngles = meta.SetAngles
+if old_SetAngles then
+	function meta.SetAngles(physobj, angles, ...)
+		if IsValid(physobj) and physobj.GetEntity then
+			local ent = physobj:GetEntity()
+			if IsValid(ent) then
+				AdvBone_ResetBoneChangeTimeOnChildren(ent, true)
+			end
+		end
+		return old_SetAngles(physobj, angles, ...)
+	end
+end
+
+
+
+
+
+
+
+function ENT:OnEntityCopyTableFinish(data)
+
+	data.BoneManip = data.BoneManip or {}
+
+	local t = {}
+			
+	local s = self:GetManipulateBoneScale(-1)
+	local a = self:GetManipulateBoneAngles(-1)
+	local p = self:GetManipulateBonePosition(-1)
+			
+	if ( s != Vector(1, 1, 1) ) then t[ 's' ] = s end
+	if ( a != angle_zero ) then t[ 'a' ] = a end
+	if ( p != vector_origin ) then t[ 'p' ] = p end
+		
+	if ( table.Count( t ) > 0 ) then
+		data.BoneManip[-1] = t
+	end
+
+
+	data.AdvBone_BoneManips = nil
+
+
+
+	data.DisableBeardFlexifier = self:GetNWBool("DisableBeardFlexifier")
+
+end 

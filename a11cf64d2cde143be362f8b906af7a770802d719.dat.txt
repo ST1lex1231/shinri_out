@@ -1,0 +1,311 @@
+local materials = {
+    reward_one_bg = Material('dro/sprites/hub/monogames/reward_one_bg.jpg', 'smooth mips'),
+    revolver_one = Material('dro/sprites/hub/monogames/revolver_one.png', 'smooth mips'),
+    despair_shard = Material('dro/sprites/hub/monogames/despair_shard.png', 'smooth mips'),
+    dots = Material('dro/sprites/hub/monogames/dots.jpg', 'smooth'),
+    gradient_radial = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth mips'),
+    gradient = Material('vgui/gradient-d', 'smooth mips'),
+
+    reward_many_bg = Material('dro/sprites/hub/monogames/reward_many_bg.jpg', 'smooth mips'),
+    reward_many_overlay = Material('dro/sprites/hub/monogames/reward_many_overlay.jpg', 'smooth mips'),
+    revolver_many = Material('dro/sprites/hub/monogames/revolver_many.png', 'smooth mips'),
+    item_bg_pattern_wide = Material('dro/sprites/hub/monogames/item_bg_pattern_wide.png', 'smooth mips'),
+    close_button = Material('dro/sprites/hub/monogames/close_button.png', 'smooth'),
+
+    reward_many_item_legendary = Material('dro/sprites/hub/monogames/reward_many_item_legendary.png', 'smooth'),
+    reward_many_item_ultimate = Material('dro/sprites/hub/monogames/reward_many_item_ultimate.png', 'smooth'),
+}
+
+local glowMat = Material("gui/center_gradient")
+
+local rarityBg = {
+    legendary = materials.reward_many_item_legendary,
+    ultimate = materials.reward_many_item_ultimate,
+}
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetSize(droSystemUI.scaleH(480), droSystemUI.scaleH(280))
+    end
+
+
+    function PANEL:SetItem(item)
+        self.item = item
+        if not item then
+            return
+        end
+
+        local image = item.image
+        if item.imageType == 'graffiti' or (isstring(image) and string.StartsWith(image, 'http')) then
+            self.mat = droShopUI.GetProductImageMaterial(image)
+        end
+
+        if not self.mat or self.mat:IsError() then
+            self.mat = octolib.GetAdvancedMaterial(octolib.ResolveUIIconPath(image), 'UnlitGeneric', {
+                ["$translucent"] = 1,
+                ["$vertexcolor"] = 1,
+                ["$vertexalpha"] = 1,
+                ["$alphatest"] = 1,
+            }, 'droShopUI', 'smooth')
+        end
+    end
+
+    function PANEL:GetDoubleProgress()
+        local time = self:GetParent():GetParent():GetParent():GetTime()
+        return math.Clamp(math.Remap(time, 1.2, 1.4, 0, 1), 0, 1)
+    end
+
+    function PANEL:Paint(w, h)
+        local item = self.item
+        if not item then
+            return
+        end
+
+        DisableClipping(true)
+
+        local rarity = item.rarity or 'common'
+        local color = droShopUI.rarity[rarity].color
+
+        local bg = rarityBg[rarity]
+        if not bg then
+            surface.GMOD_SetDrawColor(0, 0, 0)
+            surface.DrawRect(0, 0, w, h)
+
+            surface.GMOD_SetDrawColor(color.r, color.g, color.b, 30)
+            surface.SetMaterial(materials.gradient)
+            surface.DrawTexturedRect(0, 0, w, h)
+
+            surface.GMOD_SetDrawColor(255, 255, 255)
+
+            surface.SetMaterial(materials.item_bg_pattern_wide)
+            surface.DrawTexturedRect(0, 0, w, h)
+        else
+            local old = DisableClipping(true)
+            local padx = droSystemUI.scaleH(20)
+            local pady = droSystemUI.scaleH(5)
+            surface.SetDrawColor(color)
+            surface.SetMaterial(glowMat)
+            surface.DrawTexturedRect(-padx, -pady, w + padx * 2, h + pady * 2)
+            draw.TexturedRectRotated(w / 2, h / 2, h + padx * 2, w + pady * 2, glowMat, 90, color, 0, 0)
+            DisableClipping(old)
+
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(bg)
+            surface.DrawTexturedRect(0, 0, w, h)
+        end
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(self.mat)
+
+        local pad = 0
+        if item.manyScale then
+            pad = h * (1 - item.manyScale) / 2
+        end
+        local px, py, pw, ph = droSystemUI.fit(pad, pad, w - pad * 2, h - pad * 2, h, h, 'in')
+        surface.DrawTexturedRect(px, py, pw, ph)
+        if item.outline then
+            surface.SetDrawColor(color)
+            surface.DrawOutlinedRect(px, py, pw, ph, 2)
+        end
+
+        surface.SetDrawColor(color)
+        if not bg then
+            local size = droSystemUI.scaleH(6, true)
+            surface.DrawRect(0, h - size, w, size)
+        else
+            local size = droSystemUI.scaleH(4, true)
+            surface.DrawOutlinedRect(0, 0, w, h, size)
+        end
+
+        local doubleProgress = self:GetDoubleProgress()
+        if item.doubleReward and doubleProgress > 0 then
+            local alpha = doubleProgress * 255
+
+            local font = 'Montserrat Bold 20'
+            surface.SetFont(font)
+
+            local t2 = 'x' .. item.doubleReward
+            local w2 = surface.GetTextSize(t2)
+            local w3 = droSystemUI.scaleH(24)
+
+            local fw = w2 + w3 + droSystemUI.scaleH(8)
+
+            local rw, rh = fw + droSystemUI.scaleH(32, true), droSystemUI.scaleH(43, true)
+            local x, y = (w - rw) / 2, droSystemUI.scaleH(102, true)
+            surface.SetDrawColor(ColorAlpha(dro.colors._161616, alpha))
+            surface.DrawRect(x, y, rw, rh)
+
+            surface.SetDrawColor(ColorAlpha(dro.colors.yellow, alpha))
+            surface.DrawOutlinedRect(x, y, rw, rh)
+
+            local white = ColorAlpha(color_white, alpha)
+            draw.SimpleText(t2, font, x + rw - w2 - droSystemUI.scaleH(16), y + rh / 2 - 1, white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+            surface.SetDrawColor(white)
+            surface.SetMaterial(materials.despair_shard)
+            surface.DrawTexturedRect(x + droSystemUI.scaleH(16), y + droSystemUI.scaleH(10), w3, w3)
+        end
+
+        local font = 'Montserrat Bold 16'
+        surface.SetFont(font)
+
+        local text = octolib.upper(item.subtitle or '')
+        local fw = surface.GetTextSize(text)
+
+        local rw, rh = fw + droSystemUI.scaleH(20, true), droSystemUI.scaleH(28, true)
+        local x, y = (w - rw) / 2, droSystemUI.scaleH(232, true)
+        surface.SetDrawColor(color)
+        surface.DrawRect(x, y, rw, rh)
+
+        surface.GMOD_SetDrawColor(0, 0, 0)
+        surface.DrawOutlinedRect(x, y, rw, rh)
+
+        draw.SimpleText(text, font, x + rw / 2, y + rh / 2 - 1, color_black, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+        DisableClipping(false)
+    end
+
+    vgui.Register('dro_hub.ui.monogames.MonogamesRewardManyItem', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+    local grid = self:Add('EditablePanel')
+    self.grid = grid
+    grid:SetPaintedManually(true)
+    grid:SetSize(ScrW() * 2, droSystemUI.scaleH(280) * 3 + droSystemUI.scaleH(33) * 2)
+    grid:NoClipping(true)
+    function grid:Paint(w, h)
+
+
+    end
+
+    local row1 = grid:Add('EditablePanel')
+    self.row1 = row1
+    row1:Dock(TOP)
+    row1:DockMargin(droSystemUI.scaleH(112), 0, 0, droSystemUI.scaleH(33))
+    row1:SetTall(droSystemUI.scaleH(280))
+
+    local row2 = grid:Add('EditablePanel')
+    self.row2 = row2
+    row2:Dock(TOP)
+    row2:DockMargin(0, 0, 0, droSystemUI.scaleH(33))
+    row2:SetTall(droSystemUI.scaleH(280))
+
+    local row3 = grid:Add('EditablePanel')
+    self.row3 = row3
+    row3:Dock(TOP)
+    row3:DockMargin(droSystemUI.scaleH(375), 0, 0, droSystemUI.scaleH(33))
+    row3:SetTall(droSystemUI.scaleH(280))
+
+    local items = {}
+    self.items = items
+
+    for _, t in ipairs({{row1, 3}, {row2, 4}, {row3, 3}}) do
+        for i = 1, t[2] do
+            local item = t[1]:Add('dro_hub.ui.monogames.MonogamesRewardManyItem')
+            item:Dock(LEFT)
+            item:DockMargin(0, 0, droSystemUI.scaleH(25), 0)
+            table.insert(items, item)
+        end
+    end
+
+    self.startTime = 0
+
+    local overButton = self:Add('DButton')
+    self.overButton = overButton
+    overButton:SetText('')
+    function overButton:Paint() end
+    function overButton.DoClick()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        self:SkipAll()
+    end
+    function overButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local closeButton = self:Add('dro_hub.ui.monogames.MonogamesRewardSkipButton')
+    self.closeButton = closeButton
+    closeButton.mat = materials.close_button
+end
+
+function PANEL:PerformLayout(w, h)
+    self.closeButton:SetPos(w - self.closeButton:GetWide() - droSystemUI.scaleH(64), droSystemUI.scaleH(52))
+    self.overButton:SetSize(w, h)
+end
+
+
+function PANEL:SetItems(items)
+    for i = 1, 10 do
+        self.items[i]:SetItem(items[i])
+    end
+end
+
+function PANEL:GetTime()
+    return CurTime() - self.startTime
+end
+
+function PANEL:Think()
+    local progress = math.Clamp(math.Remap(self:GetTime(), 0, 1, 0, 1), 0, 1)
+    local offset = (1 - math.ease.OutExpo(progress)) * self:GetWide()
+
+    self.row1:DockMargin(droSystemUI.scaleH(112) + offset, 0, 0, droSystemUI.scaleH(33))
+    self.row2:DockMargin(-offset, 0, 0, droSystemUI.scaleH(33))
+    self.row3:DockMargin(droSystemUI.scaleH(375) + offset, 0, 0, droSystemUI.scaleH(33))
+
+    self:InvalidateChildren(true)
+    self:InvalidateLayout(true)
+end
+
+function PANEL:PlayAnimation()
+    self.startTime = CurTime()
+
+    ui.SoundPlaySingle('dro/monogames/sound_rewards.ogg', nil, escmenu.volume:get('effects'))
+    self:SetVisible(true)
+
+    self.co = coroutine.running()
+    coroutine.yield()
+end
+
+function PANEL:SkipAll()
+    if self:GetTime() < 1 then
+        return
+    end
+    assert(coroutine.resume(self.co))
+end
+
+function PANEL:Paint(w, h)
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    surface.SetMaterial(materials.reward_many_bg)
+    surface.DrawTexturedRect(0, 0, w, h)
+
+    local size = droSystemUI.scaleH(1750)
+    draw.TexturedRectRotated(w / 2, h / 2, size, size, materials.revolver_many, -CurTime() * 60, color_white)
+
+    surface.SetMaterial(materials.reward_many_overlay)
+    surface.DrawTexturedRect(0, 0, w, h)
+
+    droNewUI.drawShadowText(LT('droHub.monogames.rewardsTitle'), 'Montserrat Bold 48', droSystemUI.scaleH(64), droSystemUI.scaleH(48), color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+    local mx = Matrix()
+    mx:Translate(Vector(-droSystemUI.scaleH(140), droSystemUI.scaleH(349), 0))
+    mx:Rotate(Angle(0, -15))
+
+    DisableClipping(true)
+    cam.PushModelMatrix(mx)
+    render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+    render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+    self.grid:PaintManual()
+    render.PopFilterMin()
+    render.PopFilterMag()
+    cam.PopModelMatrix()
+    DisableClipping(false)
+end
+
+vgui.Register('dro_hub.ui.monogames.MonogamesRewardMany', PANEL, 'EditablePanel')
+ 

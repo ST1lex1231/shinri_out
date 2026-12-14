@@ -1,0 +1,339 @@
+local materials = {
+	icons = {
+		check = Material('dro/sprites/hub/caseboxgames/icons/check.png', 'smooth')
+	},
+	blocks = {
+		ultimate = Material('dro/sprites/hub/caseboxgames/rarity/block/ultimate.png', 'smooth mips'),
+		legendary = Material('dro/sprites/hub/caseboxgames/rarity/block/legendary.png', 'smooth mips'),
+		epic = Material('dro/sprites/hub/caseboxgames/rarity/block/epic.png', 'smooth mips'),
+		rare = Material('dro/sprites/hub/caseboxgames/rarity/block/rare.png', 'smooth mips'),
+		overlay = Material('dro/sprites/hub/caseboxgames/rarity/block/overlay.png', 'smooth mips'),
+		stroke = Material('dro/sprites/hub/caseboxgames/rarity/block/stroke.png', 'smooth mips')
+	}
+}
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetText('')
+		self:SetKeyboardInputEnabled(false)
+		self.hoverScale = 0
+		self.scaleMatrix = Matrix()
+
+	end
+
+	function PANEL:BindEntry(event, entry, rarity, display)
+
+		self.event = event
+		self.entry = entry
+		self.tag = rarity
+		self.display = display
+		self.amount = display and display.amount
+		self.iconGroup = display and display.group
+
+		local path = display and display.iconPath
+		if display and display.group == 'skin' and display.shopItem then
+			local voteIcon = droCasebox.getSkinVoteSpriteIconPath(display.shopItem, display.shopItem.payload or entry.slug)
+			if voteIcon then
+				path = voteIcon
+			end
+		end
+
+		self.iconMat = path and droShopUI.GetProductImageMaterial(path) or nil
+		self:RefreshProgress()
+
+	end
+
+	function PANEL:RefreshProgress()
+
+		local entry = self.entry
+		local limit = entry and tonumber(entry.limit)
+		local slug = droCasebox.getEventSlug(self.event)
+		local received = 0
+
+		if slug and entry then
+			received = droCasebox.getReceivedCount(slug, entry)
+		end
+
+		if entry and droCasebox.playerHasUniqueReward(entry) then
+			limit = limit or 1
+			received = limit
+		end
+
+		self.limit = limit
+		self.received = received
+
+	end
+
+	function PANEL:ResetMotion()
+
+		self.hoverScale = 0
+		self.wasSelected = false
+		self.bounce = nil
+
+	end
+
+	function PANEL:IsExhausted()
+
+		return self.limit and (self.received or 0) >= self.limit
+
+	end
+
+	function PANEL:DrawBannerPreviewIcon(mat, x, y, w, h)
+
+		local texW = mat:GetInt('$realwidth') or mat:Width()
+		if texW < 1 then return end
+
+		local texH = mat:GetInt('$realheight') or mat:Height()
+		if texH < 1 then return end
+
+		render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+			render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(mat)
+
+				local scale = h / texH
+				local scaledW = texW * scale
+
+				if scaledW <= w then
+					surface.DrawTexturedRect(x + (w - scaledW) * 0.5, y, scaledW, h)
+					return
+				end
+
+				local visibleTexW = w / scale
+				local overflow = texW - visibleTexW
+				local u0 = overflow * 0.725 / texW
+				local u1 = u0 + visibleTexW / texW
+				surface.DrawTexturedRectUV(x, y, w, h, u0, 0, u1, 1)
+			render.PopFilterMin()
+		render.PopFilterMag()
+
+	end
+
+	function PANEL:DrawFrame(w, h)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.blocks[self.tag] or materials.blocks.rare)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+	end
+
+	function PANEL:DrawIcon(w, h)
+
+		if not self.iconMat then
+			return
+		end
+
+		local pad = droSystemUI.scaleH(10)
+		local iconX, iconY = pad, pad
+		local iconW, iconH = w - pad * 2, h - pad * 2
+
+		if self.iconGroup == 'frame' then
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(self.iconMat)
+			surface.DrawTexturedRect(iconX, iconY, iconW, iconH)
+			return
+		end
+
+		draw.FillMask(
+			function()
+				local radius = math.Round(droSystemUI.scaleH(8))
+				draw.RoundedBox2(radius, iconX, iconY, iconW, iconH, color_white)
+			end,
+			function()
+				if self.iconGroup == 'banner' then
+					self:DrawBannerPreviewIcon(self.iconMat, iconX, iconY, iconW, iconH)
+					return
+				end
+
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(self.iconMat)
+				surface.DrawTexturedRect(iconX, iconY, iconW, iconH)
+			end
+		)
+
+	end
+
+	function PANEL:DrawHover(w, h)
+
+		if not self:IsHovered() or self.selected then
+			return
+		end
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 128)
+		surface.SetMaterial(materials.blocks.overlay)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+	end
+
+	function PANEL:DrawSelected(w, h)
+
+		if not self.selected then
+			return
+		end
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.blocks.stroke)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+	end
+
+	function PANEL:DrawProgress(w, h)
+
+		if self:IsExhausted() then
+			return
+		end
+
+		if self.hideDropCounter then
+			if self.amount then
+				local pad = droSystemUI.scaleH(8)
+				draw.SimpleTextOutlined('x' .. self.amount, 'Montserrat Bold 26', w * 0.5, h - pad, dro.colors.FFFFFF, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, dro.colors._000000)
+			end
+			return
+		end
+
+		if self.limit then
+			local inset = droSystemUI.scaleH(10)
+			local dropsText = (self.received or 0) .. '/' .. self.limit
+
+			surface.SetFont('Montserrat Bold 16')
+			local textW = surface.GetTextSize(dropsText)
+			local chipPadX = droSystemUI.scaleH(10)
+			local chipH = droSystemUI.scaleH(28)
+			local chipW = textW + chipPadX * 2
+			local chipX = w - inset - chipW
+			local chipY = inset
+
+			draw.RoundedBox(chipH * 0.5, chipX, chipY, chipW, chipH, dro.colors._00000066)
+			draw.SimpleText(dropsText, 'Montserrat Bold 16', chipX + chipW * 0.5, chipY + chipH * 0.5, dro.colors.FFFFFF, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		if self.amount then
+			local pad = droSystemUI.scaleH(8)
+			draw.SimpleTextOutlined('x' .. self.amount, 'Montserrat Bold 26', w * 0.5, h - pad, dro.colors.FFFFFF, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, dro.colors._000000)
+		end
+
+	end
+
+	function PANEL:DrawExhausted(w, h)
+
+		if not self:IsExhausted() then
+			return
+		end
+
+		local checkSize = h * 0.5
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 220)
+		surface.SetMaterial(materials.blocks.overlay)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		surface.GMOD_SetDrawColor(dro.colors._44A820)
+		surface.SetMaterial(materials.icons.check)
+		surface.DrawTexturedRect((w - checkSize) * 0.5, (h - checkSize) * 0.5, checkSize, checkSize)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		if not self.loot then
+			return
+		end
+
+		local bounce = 0
+		if self.bounce and self.bounce < 1 then
+			bounce = math.sin(self.bounce * math.pi) * 0.04
+		end
+
+		local scale = 1 + self.hoverScale * 0.04 + bounce
+		local scaled = scale > 1.001
+
+		if scaled then
+			local cx, cy = self:LocalToScreen(w * 0.5, h * 0.5)
+			local matrix = self.scaleMatrix
+			matrix:Identity()
+			matrix:Translate(Vector(cx, cy, 0))
+			matrix:Scale(Vector(scale, scale, 1))
+			matrix:Translate(Vector(-cx, -cy, 0))
+			cam.PushModelMatrix(matrix, true)
+		end
+
+		local section = self:GetParent()
+		local canvas = IsValid(section) and section:GetParent()
+		local scroll = IsValid(canvas) and canvas:GetParent()
+		local scissored = false
+
+		if IsValid(scroll) then
+			local grow = (scaled or self.selected or self:IsHovered()) and math.ceil(math.max(w, h) * 0.04) or 0
+			local sx, sy = scroll:LocalToScreen(-grow, -grow)
+			local ex = sx + scroll:GetWide() + grow * 2
+			local ey = sy + scroll:GetTall() + grow
+			render.SetScissorRect(sx, sy, ex, ey, true)
+			scissored = true
+		end
+
+		local clipping = false
+		if scaled then
+			clipping = DisableClipping(true)
+		end
+
+		self:DrawFrame(w, h)
+		self:DrawIcon(w, h)
+		self:DrawProgress(w, h)
+		self:DrawHover(w, h)
+		self:DrawExhausted(w, h)
+		self:DrawSelected(w, h)
+
+		if scaled then
+			DisableClipping(clipping)
+		end
+
+		if scissored then
+			render.SetScissorRect(0, 0, 0, 0, false)
+		end
+
+		if scaled then
+			cam.PopModelMatrix()
+		end
+
+	end
+
+	function PANEL:Think()
+
+		local hoverTarget = (self.selected or self:IsHovered()) and 1 or 0
+		self.hoverScale = Lerp(math.min(RealFrameTime() * 20, 1), self.hoverScale, hoverTarget)
+
+		if self.selected and not self.wasSelected then
+			self.bounce = 0
+		end
+
+		self.wasSelected = self.selected
+
+		if self.bounce and self.bounce < 1 then
+			self.bounce = math.min(self.bounce + RealFrameTime() * 5, 1)
+		end
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	function PANEL:DoClick()
+
+		local parent = self:GetParent()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		while IsValid(parent) do
+			if parent.SelectEntry then
+				parent:SelectEntry(self.entry, self.tag)
+				return
+			end
+
+			parent = parent:GetParent()
+		end
+
+	end
+
+	vgui.Register('dro_hub.ui.caseboxgames.LootItem', PANEL, 'DButton')
+end 

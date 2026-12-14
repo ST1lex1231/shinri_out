@@ -1,0 +1,561 @@
+
+droAnims.entAnimators = droAnims.entAnimators or {}
+droAnims.animatingEnts = droAnims.animatingEnts or {}
+
+setmetatable(droAnims.animatingEnts, {__mode = 'k'})
+
+
+
+
+local function isSubmodelDetached(ply, subModel)
+	if not IsValid(subModel) then
+		return true
+	end
+
+	local data = subModel.droSubmodelData or {}
+	if data.animatorPreset and data.animatorPreset ~= '' then
+		return false
+	end
+
+	local parent = subModel:GetParent()
+	if not IsValid(parent) or parent ~= ply then
+		return true
+	end
+
+	return subModel:GetPos():Distance(ply:GetPos()) > 128
+end
+
+
+
+
+local function repairSubmodelAttach(ply, subModel)
+	if not IsValid(subModel) then return false end
+
+	local data = subModel.droSubmodelData or {}
+	if data.animatorPreset and data.animatorPreset ~= '' then
+		return false
+	end
+
+	if data.bone then
+		local boneId = ply:LookupBone(data.bone)
+		if not boneId then return false end
+
+		subModel:FollowBone(ply, boneId)
+	else
+		subModel:SetParent(ply, 0)
+		subModel:AddEffects(EF_BONEMERGE)
+		subModel:AddEffects(EF_BONEMERGE_FASTCULL)
+	end
+
+	subModel:SetLocalPos(data.pos or vector_origin)
+	subModel:SetLocalAngles(data.ang or angle_zero)
+
+	local parent = subModel:GetParent()
+	if not IsValid(parent) or parent ~= ply then
+		subModel:SetNoDraw(true)
+		return false
+	end
+
+	subModel:SetNoDraw(false)
+	return true
+end
+
+
+
+
+
+
+local function attachSubmodel(parent, modelData, opts)
+
+	opts = opts or {}
+
+	local subModel = ClientsideModel(modelData.model)
+	subModel:SetModelScale(modelData.scale or 1)
+	subModel.droSubmodelData = modelData
+
+	if modelData.animatorPreset and modelData.animatorPreset ~= '' then
+		subModel:SetNoDraw(true)
+
+		if not opts.preview then
+			droAnims.AddAnimatingEnt(parent, subModel, modelData.animatorPreset)
+		end
+
+		return subModel, modelData.animatorPreset
+	end
+
+	if modelData.bone then
+		if opts.preview then
+			subModel:SetNoDraw(true)
+		end
+
+		subModel:FollowBone(parent, parent:LookupBone(modelData.bone))
+		subModel:SetLocalPos(modelData.pos or vector_origin)
+		subModel:SetLocalAngles(modelData.ang or angle_zero)
+		subModel:Spawn()
+
+		return subModel
+	end
+
+	if opts.preview then
+		subModel:SetNoDraw(true)
+	end
+
+	subModel:SetParent(parent, 0)
+	subModel:SetLocalPos(modelData.pos or vector_origin)
+	subModel:SetLocalAngles(modelData.ang or angle_zero)
+	subModel:AddEffects(EF_BONEMERGE)
+	subModel:AddEffects(EF_BONEMERGE_FASTCULL)
+	subModel:Spawn()
+
+	if opts.preview then
+		parent.bms = parent.bms or {}
+		parent.bms[#parent.bms + 1] = subModel
+	end
+
+	return subModel
+
+end
+
+
+
+
+function droAnims.CreatePreviewSubmodels(parent, submodels)
+
+	local list = {}
+
+	if not submodels or not IsValid(parent) then
+		return list
+	end
+
+	for _, modelData in ipairs(submodels) do
+		local subModel, preset = attachSubmodel(parent, modelData, { preview = true })
+		list[#list + 1] = {
+			ent = subModel,
+			preset = preset,
+			bone = modelData.bone ~= nil,
+		}
+	end
+
+	return list
+
+end
+
+
+
+function droAnims.RemovePreviewSubmodels(list, parent)
+
+	if not list then return end
+
+	for _, item in ipairs(list) do
+		if IsValid(parent) and parent.bms then
+			for i = #parent.bms, 1, -1 do
+				if parent.bms[i] == item.ent then
+					table.remove(parent.bms, i)
+				end
+			end
+		end
+
+		SafeRemoveEntity(item.ent)
+	end
+
+end
+
+
+function droAnims.DrawPanelBonemerges(ent)
+
+	if not ent.bms then return end
+
+	for _, bmEnt in pairs(ent.bms) do
+		if not IsValid(bmEnt) then continue end
+
+		local c = bmEnt:GetColor()
+		render.SetBlend(c.a / 255)
+		render.SetColorModulation(c.r / 255, c.g / 255, c.b / 255)
+
+		bmEnt:DrawModel()
+
+		render.SetColorModulation(1, 1, 1)
+		render.SetBlend(1)
+	end
+
+end
+
+
+
+function droAnims.DrawPreviewSubmodels(parent, list)
+
+	if not list or not IsValid(parent) then return end
+
+	for _, item in ipairs(list) do
+		local subModel = item.ent
+		if not IsValid(subModel) then continue end
+
+		local preset = item.preset
+		if preset then
+			local animator = droAnims.entAnimators[preset]
+			if not animator then continue end
+
+			animator(parent, subModel)
+			subModel:DrawModel()
+		elseif item.bone then
+			parent:SetupBones()
+			subModel:SetupBones()
+			subModel:DrawModel()
+		end
+	end
+
+end
+
+function droAnims.AddAnimatingEnt(ply, ent, name)
+    droAnims.animatingEnts[ply] = droAnims.animatingEnts[ply] or {}
+
+    if IsValid(droAnims.animatingEnts[ply][name]) then
+        droAnims.animatingEnts[ply][name]:Remove()
+    end
+
+    droAnims.animatingEnts[ply][name] = ent
+end
+
+function droAnims.AttachAnimationSubmodels(ply, submodels)
+
+	if not submodels or not ply.droAnimation then return end
+
+	local createdModels = ply.droAnimation[6]
+	if createdModels then
+		for _i, subModel in ipairs(createdModels) do
+			SafeRemoveEntity(subModel)
+		end
+	end
+
+	createdModels = {}
+
+	for _i, modelData in ipairs(submodels) do
+		local subModel = attachSubmodel(ply, modelData)
+
+		table.insert(createdModels, subModel)
+	end
+
+	ply.droAnimation[6] = createdModels
+
+end
+
+function droAnims.RemoveAnimationSubmodels(ply)
+
+	local createdModels = ply.droAnimation and ply.droAnimation[6]
+	if createdModels then
+		for _i, subModel in ipairs(createdModels) do
+			SafeRemoveEntity(subModel)
+		end
+		ply.droAnimation[6] = nil
+	end
+
+	local entsData = droAnims.animatingEnts[ply]
+	if not entsData then return end
+
+	for _name, animEnt in pairs(entsData) do
+		SafeRemoveEntity(animEnt)
+	end
+
+	droAnims.animatingEnts[ply] = nil
+
+end
+
+hook.Add('EntityRemoved', 'droAnims.submodels', function(ent, fullUpdate)
+
+	if fullUpdate or not ent:IsPlayer() then return end
+
+	droAnims.RemoveAnimationSubmodels(ent)
+
+end)
+
+hook.Add('octolib.newDormantState', 'droAnims.submodelsPVS', function(ply, dormant)
+
+	local createdModels = ply.droAnimation and ply.droAnimation[6]
+	if not createdModels then return end
+
+	for _i, subModel in ipairs(createdModels) do
+		if not IsValid(subModel) then continue end
+
+		local data = subModel.droSubmodelData or {}
+		if data.animatorPreset and data.animatorPreset ~= '' then continue end
+
+		subModel:SetNoDraw(dormant)
+	end
+
+end)
+
+hook.Add('PostPlayerDraw', 'droAnims.submodelsRepair', function(ply)
+
+	local createdModels = ply.droAnimation and ply.droAnimation[6]
+	if not createdModels then return end
+
+	for _i, subModel in ipairs(createdModels) do
+		if not IsValid(subModel) then continue end
+		if not isSubmodelDetached(ply, subModel) then continue end
+
+		repairSubmodelAttach(ply, subModel)
+	end
+
+end)
+
+hook.Add('PostPlayerDraw', 'droAnims.animatingEnts', function(ply)
+    local entsData = droAnims.animatingEnts[ply]
+    if not entsData then
+        return
+    end
+
+    for name, ent in pairs(entsData) do
+        if not IsValid(ent) then
+            entsData[name] = nil
+            continue
+        end
+
+        droAnims.entAnimators[name](ply, ent)
+        ent:DrawModel()
+    end
+end)
+
+hook.Add('Think', 'droAnims.submodelsDetachHide', function()
+
+	for _, ply in player.Iterator() do
+		local createdModels = ply.droAnimation and ply.droAnimation[6]
+		if not createdModels then continue end
+
+		for _i, subModel in ipairs(createdModels) do
+			if not IsValid(subModel) then continue end
+			if isSubmodelDetached(ply, subModel) and not subModel:GetNoDraw() then
+				subModel:SetNoDraw(true)
+			end
+		end
+	end
+
+end)
+
+
+
+
+
+local function GetBonePosAndAng(ent, bone)
+    local boneId = ent:LookupBone(bone)
+
+
+    local matrix = ent:GetBoneMatrix(boneId)
+    if not matrix then
+        return ent:GetPos(), angle_zero
+    end
+
+    return matrix:GetTranslation(), matrix:GetAngles()
+end
+
+
+
+
+function droAnims.entAnimators.AfkBanner(ply, ent)
+    local mat = ply:GetBoneMatrix(ply:LookupBone("ValveBiped.Bip01_R_Hand"))
+    if not mat then return end
+
+    local rightHandPos, rightHandAng = GetBonePosAndAng(ply, "ValveBiped.Bip01_R_Hand")
+    local leftHandPos, leftHandAng = GetBonePosAndAng(ply, "ValveBiped.Bip01_L_Hand")
+
+    local rightFingerPos, leftFingerPos = rightHandPos, leftHandPos
+    if ply:LookupBone("ValveBiped.Bip01_R_Finger2") then
+
+        rightFingerPos = GetBonePosAndAng(ply, "ValveBiped.Bip01_R_Finger2")
+        leftFingerPos = GetBonePosAndAng(ply, "ValveBiped.Bip01_L_Finger2")
+    else
+
+        rightFingerPos = rightHandPos + rightHandAng:Forward() * 2
+        leftFingerPos = leftHandPos + leftHandAng:Forward() * 2
+    end
+
+    local fingerVec = leftFingerPos - rightFingerPos
+
+    local handSize = (rightHandPos - rightFingerPos):Length()
+
+    local rightHandPosMiddle = rightFingerPos + fingerVec:GetNormalized() * 0.4 * handSize
+    local leftHandPosMiddle = leftFingerPos - fingerVec:GetNormalized() * 0.4 * handSize
+
+    local handsMiddleVec = (rightHandPosMiddle + leftHandPosMiddle) / 2
+
+    local handsVec = leftHandPosMiddle - rightHandPosMiddle
+
+    local avgUp = (-rightHandAng:Up() + leftHandAng:Up()) / 2
+    local avgForward = handsVec:Cross(avgUp)
+
+    local up = avgForward:Cross(handsVec)
+    local ang = avgForward:AngleEx(up)
+    ang:RotateAroundAxis(avgForward, 180)
+    ang:RotateAroundAxis(ang:Right(), 180)
+
+    ent:SetPos(handsMiddleVec)
+    ent:SetAngles(ang)
+    ent:SetModelScale(handsVec:Length() * 0.052)
+    ent:SetupBones()
+end
+
+do
+
+
+	local function isFemaleAnimSubmodel(ent)
+		local subMods = ent.GetSubModels and ent:GetSubModels()
+		return subMods and subMods[1] and subMods[1].name == 'models/f_anm.mdl' or false
+	end
+
+
+
+
+
+	local function getHeightScaleFactor(ent, isFemale)
+		local mdl = ClientsideModel(ent:GetModel(), RENDERGROUP_BOTH)
+		mdl:SetNoDraw(true)
+
+		local seq = mdl:LookupSequence('drive_pd')
+		if seq <= 0 then seq = mdl:LookupSequence('reference') end
+		if seq < 0 then seq = 0 end
+
+		mdl:ResetSequence(seq)
+		mdl:SetCycle(0)
+		mdl:SetupBones()
+
+		local foot = mdl:LookupBone('ValveBiped.Bip01_R_Foot')
+		local head = mdl:LookupBone('ValveBiped.Bip01_Head1')
+		local baseline = isFemale and 58.49235534668 or 60.565292358398
+		local hup = baseline
+
+		if foot and head then
+			hup = mdl:GetBonePosition(foot):Distance(mdl:GetBonePosition(head))
+		end
+
+		SafeRemoveEntity(mdl)
+
+		return 1 + math.Round(hup - baseline, 3) * 0.02
+	end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	local function getBoneAttachTransform(ply, params)
+		local boneId = ply:LookupBone(params.attm)
+		if not boneId then return end
+
+		local position, angles = ply:GetBonePosition(boneId)
+		angles:RotateAroundAxis(angles:Forward(), params.ang_p)
+		angles:RotateAroundAxis(angles:Right(), params.ang_y)
+		angles:RotateAroundAxis(angles:Up(), params.ang_r)
+
+		local modelScale = ply:GetModelScale()
+		local pos = position + (
+			angles:Forward() * params.pos_fo * modelScale +
+			angles:Right() * params.pos_ri * modelScale +
+			angles:Up() * params.pos_up * modelScale
+		)
+
+		return pos, angles
+	end
+
+
+
+	local function getBaskIsleBaseAttach(modelData)
+		modelData = modelData or {}
+
+		local pos = modelData.pos or Vector(2.5, -0.6, 2)
+		local ang = modelData.ang or Angle(170, -15, 10)
+
+		return {
+			attm = modelData.bone or 'ValveBiped.Bip01_R_Hand',
+			pos_fo = pos.x,
+			pos_ri = pos.y,
+			pos_up = pos.z,
+			ang_p = ang.p,
+			ang_y = ang.y,
+			ang_r = ang.r,
+			size = modelData.scale or 1,
+		}
+	end
+
+
+
+
+
+
+	local function applyBaskIsleScaledAttach(ply, base)
+		local isFemale = isFemaleAnimSubmodel(ply)
+		local hupf = getHeightScaleFactor(ply, isFemale)
+
+		local attach = table.Copy(base)
+		attach.pos_fo = (base.pos_fo) * hupf
+		attach.pos_ri = (isFemale and 1.5 or base.pos_ri) * hupf
+		attach.pos_up = (base.pos_up) * hupf
+
+		return attach, base.size * hupf
+	end
+
+
+
+	function droAnims.entAnimators.BaskIsleLoupe(ply, ent)
+		if not ent.droBaskIsleInit then
+			ent.droBaskIsleInit = true
+
+			local base = getBaskIsleBaseAttach(ent.droSubmodelData)
+			local attach, targetSize = applyBaskIsleScaledAttach(ply, base)
+
+			ent.droBaskIsleAttach = attach
+			ent.droBaskIsleTargetSize = targetSize
+		end
+
+		local attach = ent.droBaskIsleAttach
+
+		local pos, ang = getBoneAttachTransform(ply, attach)
+		if not pos then return end
+
+		ent:SetPos(pos)
+		ent:SetAngles(ang)
+		ent:SetModelScale(ent.droBaskIsleTargetSize * ply:GetModelScale())
+		ent:SetupBones()
+	end
+end
+
+
+function droAnims.DrawBonesDebug(ent)
+    render.SetColorMaterial()
+
+    for i = 0, ent:GetBoneCount() - 1 do
+        local matrix = ent:GetBoneMatrix(i)
+        if not matrix then continue end
+
+        local bonePos = matrix:GetTranslation()
+        local parentBone = ent:GetBoneParent(i)
+        render.DrawSphere(bonePos, 0.3, 8, 8, color_white)
+
+        if parentBone then
+            local mParent = ent:GetBoneMatrix(parentBone)
+            if mParent then
+                local parentPos = mParent:GetTranslation()
+                render.DrawLine(bonePos, parentPos, color_white, true)
+            end
+        end
+    end
+end
+
+
+
+
+
+
+
+
+
+
+
+ 

@@ -1,0 +1,567 @@
+include('cl_inv.lua')
+
+local convar = CreateConVar('dro_dev', '0', FCVAR_UNREGISTERED + FCVAR_USERINFO)
+local dro_conts_convar = CreateConVar('dro_conts', '0', bit.bor(FCVAR_UNREGISTERED))
+local developer_convar = GetConVar('developer')
+local gmod_mcore_convar = GetConVar('gmod_mcore_test')
+local cl_threaded_bone_setup_convar = GetConVar('cl_threaded_bone_setup')
+local r_threaded_particles_convar = GetConVar('r_threaded_particles')
+local r_queued_ropes_convar = GetConVar('r_queued_ropes')
+local mat_queue_mode_convar = GetConVar('mat_queue_mode')
+
+surface.CreateFont('dro_dev_overlay.title', {
+	font = 'PT Sans',
+	extended = true,
+	size = 18,
+	weight = 600,
+	antialias = true,
+})
+
+surface.CreateFont('dro_dev_overlay.text', {
+	font = 'Montserrat',
+	extended = true,
+	size = 15,
+	weight = 300,
+	antialias = true,
+})
+
+local font            = 'dro_dev_overlay.text'
+local bg_color        = Color(0, 0, 0, 196)
+local title_font      = 'dro_dev_overlay.title'
+local title_h         = 20
+local text_h          = 18
+local block_gasp      = 15
+
+local colgroupNames   = {
+	[COLLISION_GROUP_NONE] = 'COLLISION_GROUP_NONE',
+	[COLLISION_GROUP_DEBRIS] = 'COLLISION_GROUP_DEBRIS',
+	[COLLISION_GROUP_DEBRIS_TRIGGER] = 'COLLISION_GROUP_DEBRIS_TRIGGER',
+	[COLLISION_GROUP_INTERACTIVE_DEBRIS] = 'COLLISION_GROUP_INTERACTIVE_DEBRIS',
+	[COLLISION_GROUP_INTERACTIVE] = 'COLLISION_GROUP_INTERACTIVE',
+	[COLLISION_GROUP_PLAYER] = 'COLLISION_GROUP_PLAYER',
+	[COLLISION_GROUP_BREAKABLE_GLASS] = 'COLLISION_GROUP_BREAKABLE_GLASS',
+	[COLLISION_GROUP_VEHICLE] = 'COLLISION_GROUP_VEHICLE',
+	[COLLISION_GROUP_PLAYER_MOVEMENT] = 'COLLISION_GROUP_PLAYER_MOVEMENT',
+	[COLLISION_GROUP_NPC] = 'COLLISION_GROUP_NPC',
+	[COLLISION_GROUP_IN_VEHICLE] = 'COLLISION_GROUP_IN_VEHICLE',
+	[COLLISION_GROUP_WEAPON] = 'COLLISION_GROUP_WEAPON',
+	[COLLISION_GROUP_VEHICLE_CLIP] = 'COLLISION_GROUP_VEHICLE_CLIP',
+	[COLLISION_GROUP_PROJECTILE] = 'COLLISION_GROUP_PROJECTILE',
+	[COLLISION_GROUP_DOOR_BLOCKER] = 'COLLISION_GROUP_DOOR_BLOCKER',
+	[COLLISION_GROUP_PASSABLE_DOOR] = 'COLLISION_GROUP_PASSABLE_DOOR',
+	[COLLISION_GROUP_DISSOLVING] = 'COLLISION_GROUP_DISSOLVING',
+	[COLLISION_GROUP_PUSHAWAY] = 'COLLISION_GROUP_PUSHAWAY',
+	[COLLISION_GROUP_NPC_ACTOR] = 'COLLISION_GROUP_NPC_ACTOR',
+	[COLLISION_GROUP_NPC_SCRIPTED] = 'COLLISION_GROUP_NPC_SCRIPTED',
+	[COLLISION_GROUP_WORLD] = 'COLLISION_GROUP_WORLD',
+	[LAST_SHARED_COLLISION_GROUP] = 'LAST_SHARED_COLLISION_GROUP',
+}
+
+local rendergroupName = {
+	[RENDERGROUP_STATIC_HUGE] = 'RENDERGROUP_STATIC_HUGE',
+	[RENDERGROUP_OPAQUE_HUGE] = 'RENDERGROUP_OPAQUE_HUGE',
+	[RENDERGROUP_STATIC] = 'RENDERGROUP_STATIC',
+	[RENDERGROUP_OPAQUE] = 'RENDERGROUP_OPAQUE',
+	[RENDERGROUP_TRANSLUCENT] = 'RENDERGROUP_TRANSLUCENT',
+	[RENDERGROUP_BOTH] = 'RENDERGROUP_BOTH',
+	[RENDERGROUP_VIEWMODEL] = 'RENDERGROUP_VIEWMODEL',
+	[RENDERGROUP_VIEWMODEL_TRANSLUCENT] = 'RENDERGROUP_VIEWMODEL_TRANSLUCENT',
+	[RENDERGROUP_OPAQUE_BRUSH] = 'RENDERGROUP_OPAQUE_BRUSH',
+	[RENDERGROUP_OTHER] = 'RENDERGROUP_OTHER',
+}
+
+local errorInfo = {
+	sv_count = 0,
+	sv_last_time = -1,
+	sv_last_from = '???',
+	cl_count = 0,
+	cl_last_time = -1,
+	cl_last_from = NULL,
+	sh_last_time = 0,
+}
+
+local animInfo = {
+	name = 'idle',
+	seq = -1,
+}
+
+local formatElapsedTime
+do
+	function formatElapsedTime(seconds)
+		if seconds == -1 then return LT('devtools.overlay.time.never') end
+		seconds = CurTime() - seconds
+
+		local parts = {}
+		local hours = math.floor(seconds / 3600)
+		local minutes = math.floor((seconds % 3600) / 60)
+		local secs = seconds % 60
+
+		if hours > 0 then
+			parts[#parts + 1] = LT('devtools.overlay.time.hours', { count = hours })
+		end
+		if minutes > 0 then
+			parts[#parts + 1] = LT('devtools.overlay.time.minutes', { count = minutes })
+		end
+		if secs > 0 then
+			parts[#parts + 1] = LT('devtools.overlay.time.seconds', { count = math.floor(secs) })
+		end
+
+		return LT('devtools.overlay.time.ago', { parts = table.concat(parts, ' ') })
+	end
+end
+
+nethook.Hook('dro_dev.errors', function()
+	local isSV = net.ReadBool()
+
+	if isSV then
+		errorInfo.sv_count = errorInfo.sv_count + 1
+		errorInfo.sv_last_time = CurTime()
+		errorInfo.sv_last_from = net.ReadString()
+	else
+		errorInfo.cl_count = errorInfo.cl_count + 1
+		errorInfo.cl_last_time = CurTime()
+		errorInfo.cl_last_from = net.ReadPlayer()
+	end
+
+	errorInfo.sh_last_time = CurTime()
+end)
+
+nethook.Hook('dro_dev.anim', function()
+
+	animInfo.name = net.ReadString()
+	animInfo.seq = net.ReadInt(32)
+
+end)
+
+
+
+
+local icon_cache = {}
+local function drawText(icon, txt, y, rightSide, big, color)
+	color = color or color_white
+	local x = rightSide and ScrW() - (big and 10 or 15) or (big and 10 or 15)
+	local cfont = big and title_font or font
+	if icon then
+		local icon_x = x
+		local icon_y = y + (16 - text_h) / 2
+
+		if rightSide then
+			surface.SetFont(cfont)
+			local x_scale = surface.GetTextSize(txt)
+
+			icon_x = x - x_scale - 18
+		end
+
+		icon_cache[icon] = icon_cache[icon] or octolib.GetUIIconMaterial(icon)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(icon_cache[icon])
+		surface.DrawTexturedRect(icon_x, icon_y, 16, 16)
+
+		if not rightSide then
+			x = x + 18
+		end
+	end
+	draw.SimpleText(txt, cfont, x + 1, y + 1, color_black, rightSide and TEXT_ALIGN_RIGHT or TEXT_ALIGN_LEFT)
+	draw.SimpleText(txt, cfont, x, y, color, rightSide and TEXT_ALIGN_RIGHT or TEXT_ALIGN_LEFT)
+end
+
+local y_left = 0
+local y_right = 0
+local function drawBlock(info, rightSide, minXSize)
+	if #info == 0 then return end
+
+	minXSize = minXSize or 0
+
+	local y_scale = title_h
+	for i = 2, #info do
+		y_scale = y_scale + text_h
+	end
+	y_scale = y_scale + block_gasp
+
+	surface.SetFont(title_font)
+	local x_scale = surface.GetTextSize(info[1])
+
+	surface.SetFont(font)
+	for i = 2, #info do
+		local w
+		if istable(info[i]) then
+			w = surface.GetTextSize(info[i][2]) + 5
+			if info[i][1] then
+				w = w + 18
+			end
+		else
+			w = surface.GetTextSize(info[i]) + 5
+		end
+		if w > x_scale then
+			x_scale = w
+		end
+	end
+
+	x_scale = math.max(minXSize, x_scale)
+
+
+	if not rightSide and y_left + y_scale >= ScrH() then
+		rightSide = true
+	end
+
+	local y = rightSide and y_right or y_left
+
+
+	local x = rightSide and ScrW() - 5 or 5
+	draw.RoundedBox(4, rightSide and x - x_scale - 10 or x, y, x_scale + 10, y_scale - block_gasp + 2, bg_color)
+
+
+	drawText(nil, info[1], y, rightSide, true)
+	y = y + title_h
+
+
+	for i = 2, #info do
+		if istable(info[i]) then
+			drawText(info[i][1], info[i][2], y, rightSide, nil, info[i][3])
+		else
+			drawText(nil, info[i], y, rightSide)
+		end
+		y = y + text_h
+	end
+
+	y = y + block_gasp
+	if rightSide then
+		y_right = y
+	else
+		y_left = y
+	end
+
+	return x_scale
+end
+
+local function parseVectorAngle(data)
+	return string.format('%s, %s, %s', math.Round(data.x), math.Round(data.y), math.Round(data.z))
+end
+
+local function parseDistance(distance, meters)
+	if meters then
+		distance = drolib.UnitsToMeters(distance)
+	end
+
+	return math.Round(distance, 2)
+end
+
+local function threaded_render_check()
+	local gmod_mcore_enabled = gmod_mcore_convar:GetBool()
+	local cl_threaded_bone_setup_enabled = cl_threaded_bone_setup_convar:GetBool()
+	local r_threaded_particles_enabled = r_threaded_particles_convar:GetBool()
+	local r_queued_ropes_enabled = r_queued_ropes_convar:GetBool()
+	local mat_queue_mode_enabled = mat_queue_mode_convar:GetInt() == 2
+
+	if gmod_mcore_enabled and cl_threaded_bone_setup_enabled and r_threaded_particles_enabled
+		and r_queued_ropes_enabled and mat_queue_mode_enabled
+	then
+		return LT('devtools.overlay.threadedRender.on')
+	end
+
+	if gmod_mcore_enabled or cl_threaded_bone_setup_enabled or r_threaded_particles_enabled
+		or r_queued_ropes_enabled or mat_queue_mode_enabled
+	then
+		return LT('devtools.overlay.threadedRender.partial')
+	end
+
+	return LT('devtools.overlay.threadedRender.off')
+end
+
+local function limitColor(v, max)
+	local yellow_start = math.Round(max * .8)
+	local red_start = math.Round(max * .9)
+
+	if v > yellow_start then
+		local redness = math.Clamp((red_start - v) / (red_start - yellow_start), 0, 1)
+		return Color(255, 255 * redness, 0)
+	end
+
+	return nil
+end
+
+
+
+
+local curTrack = ''
+hook.Add('droMusicPlayer.play', 'DRO.DevOverlay.Info', function(path)
+	curTrack = path ~= '' and path or ''
+end)
+
+
+
+
+local invMergeCount = 0
+local invItemsCount = 0
+
+local noChapter = {
+	number = 'common.loading',
+	name = 'common.loading',
+}
+
+local curFPS = 0
+local matAlert = Material('icon16/error.png')
+local function paintOverlay()
+	if not convar:GetBool() and not LocalPlayer():InBuildMode() then return end
+	if not droAdmin.CL_CanUseMonomenu() then return end
+
+	y_right = 35
+	y_left = 35
+	if developer_convar:GetBool() then
+		y_left = 85
+	end
+
+	local ply = LocalPlayer()
+	local lookTrace = ply:GetEyeTraceNoCursor()
+
+
+	do
+		local timesOfDay = time.TimesOfDay()
+		local timesOfDayKey = 'devtools.overlay.timeOfDay.night'
+		if timesOfDay == time.DAWN then
+			timesOfDayKey = 'devtools.overlay.timeOfDay.dawn'
+		elseif timesOfDay == time.DAY then
+			timesOfDayKey = 'devtools.overlay.timeOfDay.day'
+		elseif timesOfDay == time.DUST then
+			timesOfDayKey = 'devtools.overlay.timeOfDay.dusk'
+		end
+
+		drawBlock({
+			LT('devtools.overlay.game.title'),
+			LT('devtools.overlay.game.status', { status = drolib.GetStatusName() }),
+			LT('devtools.overlay.game.time', {
+				time = time.GetFormatTime(),
+				timeOfDay = LT(timesOfDayKey),
+			}),
+			LT('devtools.overlay.game.statusTime', { time = time.GetFormatTime(drp.GetGameStatusTime()) }),
+			LT('devtools.overlay.game.music', { name = netvars.GetNetVar('droMusicPlayer.currentPlayList.name', '?') }),
+			LT('devtools.overlay.game.track', {
+				track = curTrack ~= '' and curTrack or LT('devtools.overlay.trackMissing'),
+			}),
+		}, true, 210)
+
+		local chapterInfo = editors.chapters.GetCurrentChapterInfo() or noChapter
+		drawBlock({
+			LT('devtools.overlay.chapter.title'),
+			LT('devtools.overlay.chapter.number', { number = chapterInfo.number }),
+			LT('devtools.overlay.chapter.name', { name = chapterInfo.name }),
+			LT('devtools.overlay.chapter.round', { round = investigation.evidence.case }),
+		}, true, 100)
+
+		local uniqueprops = gvars.Get('DRO_Dev.PropCache', 0)
+		local allents = ents.GetAll()
+		local edictents = gvars.Get('DRO_Dev.EntsEdict', 0)
+		local pvsents = 0
+		for i, ent in pairs(allents) do
+			if not ent:IsDormant() then
+				pvsents = pvsents + 1
+			end
+		end
+		drawBlock({
+			LT('devtools.overlay.environment.title'),
+			LT('devtools.overlay.environment.entitiesClient', { current = #allents, max = '16384' }),
+			LT('devtools.overlay.environment.entitiesServer', { current = gvars.Get('DRO_Dev.Ents', 0), max = '16384' }),
+			{ nil, LT('devtools.overlay.environment.entitiesShared', { current = edictents, max = '8192' }), limitColor(edictents, 8192) },
+			LT('devtools.overlay.environment.entitiesPvs', { current = pvsents, max = '16384' }),
+			{ nil, LT('devtools.overlay.environment.uniqueModels', { current = uniqueprops, max = '4096' }), limitColor(uniqueprops, 4096) },
+			LT('devtools.overlay.environment.fingerprintsNearby', { count = droFingerprints.nearEntitiesCount }),
+			LT('devtools.overlay.environment.fingerprintsDrawn', { count = droFingerprints.nearEntitiesCountDrawn }),
+		}, true)
+
+		if droAutoGames.IsAutoGame() then
+			drawBlock({
+				LT('devtools.overlay.autogame.title'),
+				LT('devtools.overlay.autogame.active', {
+					value = droAutoGames.IsAutoGame() and 'common.yes' or 'common.no',
+				}),
+				LT('devtools.overlay.autogame.event', {
+					event = droGameEvents.GetActiveEvent() or 'common.no',
+				}),
+			}, true)
+		end
+
+		local ent = lookTrace.Entity
+		if IsValid(ent) then
+			local colgroup = colgroupNames[ent:GetCollisionGroup()] or ent:GetCollisionGroup()
+			local rengroup = rendergroupName[ent:GetRenderGroup()] or ent:GetRenderGroup()
+
+			local clAnimNum = ent:GetSequence()
+			clAnimNum = clAnimNum or -1
+			local clAnimName = ent:GetSequenceName(clAnimNum)
+
+			droDevTools.RequestEntityName(ent)
+
+			local plyPos = ply:GetPos()
+			local entPos = ent:GetPos()
+			local entAng = ent:GetAngles()
+			local distance = plyPos:Distance(entPos)
+
+			drawBlock({
+				LT('devtools.overlay.entity.title'),
+				LT('devtools.overlay.entity.class', { value = ent:GetClass() }),
+				LT('devtools.overlay.entity.name', { value = droDevTools.GetEntityName(ent) }),
+				LT('devtools.overlay.entity.entIndex', { value = ent:EntIndex() }),
+				LT('devtools.overlay.entity.parent', { value = tostring(ent:GetParent()) }),
+				LT('devtools.overlay.entity.model', { value = ent:GetModel() }),
+				LT('devtools.overlay.entity.position', { value = parseVectorAngle(entPos) }),
+				LT('devtools.overlay.entity.angle', { value = parseVectorAngle(entAng) }),
+				LT('devtools.overlay.entity.distanceUnits', { value = parseDistance(distance, false) }),
+				LT('devtools.overlay.entity.distanceMeters', { value = parseDistance(distance, true) }),
+				LT('devtools.overlay.entity.collisionGroup', { value = colgroup }),
+				LT('devtools.overlay.entity.renderGroup', { value = rengroup }),
+				LT('devtools.overlay.entity.animationClient', { name = clAnimName, seq = clAnimNum }),
+				LT('devtools.overlay.entity.owner', { owner = ent:GetPPOwnerNick() }),
+			}, true)
+		end
+	end
+
+
+	local FRT = FrameTime()
+	curFPS = Lerp(FRT, curFPS, 1 / FRT)
+
+	if droDevTools.IsDevMode() then
+		drawBlock({
+			LT('devtools.overlay.performance.title'),
+			LT('devtools.overlay.performance.fps', { value = math.Round(curFPS) }),
+			LT('devtools.overlay.performance.frameTime', { value = math.Round(FRT, 5) }),
+			LT('devtools.overlay.performance.tickRate', { value = math.Round(1 / engine.TickInterval()) }),
+			LT('devtools.overlay.performance.ping', { value = ply:Ping(), country = system.GetCountry() }),
+			LT('devtools.overlay.performance.threadedRender', { value = threaded_render_check() }),
+		})
+
+		local bot_count = #player.GetBots()
+		local bot_text = bot_count > 0 and LT('devtools.overlay.server.bots', { count = bot_count }) or ''
+		local discord_connected = gvars.Get('DiscordSocket.Connected', false)
+		drawBlock({
+			LT('devtools.overlay.server.title'),
+			LT('devtools.overlay.server.name', { value = GetHostName() }),
+			LT('devtools.overlay.server.version', { value = GAMEMODE.Version }),
+			LT('devtools.overlay.server.git', { value = gvars.Get('DRO.Git_Branch', '???') }),
+			LT('devtools.overlay.server.map', { value = game.GetMap() }),
+			LT('devtools.overlay.server.players', {
+				current = player.GetCount(),
+				max = game.MaxPlayers(),
+				bots = bot_text,
+			}),
+			LT('devtools.overlay.server.discord', {
+				status = discord_connected and 'devtools.overlay.server.connected' or 'devtools.overlay.server.notConnected',
+			}),
+			LT('devtools.overlay.server.uptime', { time = time.GetFormatTime(CurTime()) }),
+			LT('devtools.overlay.server.date', { value = os.date('%d.%m.%Y, %X', os.time()) }),
+		})
+
+		local gitInfo = gvars.Get('DRO.Git_Info')
+		if gitInfo then
+			drawBlock({
+				LT('devtools.overlay.gitInfo.title'),
+				LT('devtools.overlay.gitInfo.branch', { value = gitInfo.branch or '-' }),
+				LT('devtools.overlay.gitInfo.hash', { value = gitInfo.hash or '-' }),
+				LT('devtools.overlay.gitInfo.comment', { value = gitInfo.comment or '-' }),
+				LT('devtools.overlay.gitInfo.author', { value = gitInfo.authorName or '-' }),
+				LT('devtools.overlay.gitInfo.time', {
+					value = gitInfo.authorTime and os.date('%d.%m.%Y, %X', gitInfo.authorTime) or '-',
+				}),
+			})
+		end
+
+		local charID = drp.systems.character.GetCharacter(ply)
+		local rankData = ply:DROGetRankData()
+		local speed = ply:GetVelocity():Length()
+		local speed2D = ply:GetVelocity():Length2D()
+		local clAnimNum = ply:GetSequence()
+		clAnimNum = clAnimNum or -1
+		local clAnimName = ply:GetSequenceName(clAnimNum)
+
+		drawBlock({
+			LT('devtools.overlay.player.title'),
+			LT('devtools.overlay.player.nick', { value = ply:DRONick() }),
+			LT('devtools.overlay.player.steam', { name = ply:Name(), steamId = ply:SteamID() }),
+			LT('devtools.overlay.player.entIndex', { value = ply:EntIndex() }),
+			LT('devtools.overlay.player.rank', { printName = rankData.print_name, name = rankData.name }),
+			LT('devtools.overlay.player.character', { name = ply:RPName(), id = charID }),
+			LT('devtools.overlay.player.model', { value = ply:GetModel() }),
+			LT('devtools.overlay.player.position', { value = parseVectorAngle(ply:GetPos()) }),
+			LT('devtools.overlay.player.lookPosition', { value = parseVectorAngle(lookTrace.HitPos) }),
+			LT('devtools.overlay.player.speed', { speed = math.floor(speed), horizontal = math.floor(speed2D) }),
+			LT('devtools.overlay.player.eyeAngles', { value = parseVectorAngle(ply:EyeAngles()) }),
+			LT('devtools.overlay.player.animationServer', { name = animInfo.name, seq = animInfo.seq }),
+			LT('devtools.overlay.player.animationClient', { name = clAnimName, seq = clAnimNum }),
+			LT('devtools.overlay.player.health', { value = ply:Health() }),
+			LT('devtools.overlay.player.stamina', { value = ('%0.2f'):format(drp.systems.life.GetParam('stamina', 100)) }),
+			LT('devtools.overlay.player.hunger', { value = ('%0.2f'):format(drp.systems.life.GetParam('hunger', 100)) }),
+			LT('devtools.overlay.player.sleepiness', { value = ('%0.2f'):format(drp.systems.life.GetParam('sleepiness', 100)) }),
+			LT('devtools.overlay.player.temperature', { value = ('%0.2f'):format(drp.systems.life.GetParam('temperature', 100)) }),
+		})
+
+		drawBlock({
+			LT('devtools.overlay.system.title'),
+			LT('devtools.overlay.system.resolution', { value = ScrW() .. 'x' .. ScrH() }),
+			LT('devtools.overlay.system.architecture', { value = jit.arch }),
+		})
+
+		local y = y_left - 3
+		local x = 250
+		local fromLast = errorInfo.cl_last_from
+		local doErrWarn = errorInfo.sh_last_time > (CurTime() - 5)
+
+		if doErrWarn then
+			bg_color:SetUnpacked(0, 0, 0, 180 - math.sin(SysTime() * 5) * 100)
+		end
+		local scale = drawBlock({
+			LT('devtools.overlay.errors.title'),
+			LT('devtools.overlay.errors.serverCount', { count = errorInfo.sv_count }),
+			LT('devtools.overlay.errors.serverLast', { time = formatElapsedTime(errorInfo.sv_last_time) }),
+			LT('devtools.overlay.errors.serverLastFrom', { source = errorInfo.sv_last_from }),
+			LT('devtools.overlay.errors.clientCount', { count = errorInfo.cl_count }),
+			LT('devtools.overlay.errors.clientLast', { time = formatElapsedTime(errorInfo.cl_last_time) }),
+			LT('devtools.overlay.errors.clientLastFrom', {
+				source = IsValid(fromLast) and (fromLast:Nick() .. '|' .. fromLast:SteamID()) or '???',
+			}),
+		})
+		bg_color:SetUnpacked(0, 0, 0, 180)
+
+		if doErrWarn then
+			surface.SetMaterial(matAlert)
+			surface.GMOD_SetDrawColor(255, 255, 255, 150 + math.sin(SysTime() * 30) * 100)
+			surface.DrawTexturedRect(scale - 20, y + 6, 32, 32)
+		end
+
+		local invsCount = 0
+		local contsCount = 0
+		local itemsCount = 0
+		for entId, inv in pairs(octoinv.invs) do
+			invsCount = invsCount + 1
+			for contId, cont in pairs(inv) do
+				contsCount = contsCount + 1
+				for _, item in pairs(cont.items) do
+					itemsCount = itemsCount + 1
+				end
+			end
+		end
+
+		drawBlock({
+			LT('devtools.overlay.containers.title'),
+			LT('devtools.overlay.containers.counts', { invs = invsCount, conts = contsCount, items = itemsCount }),
+			LT('devtools.overlay.containers.onScreen', { count = invItemsCount }),
+			LT('devtools.overlay.containers.mergeSteps', { count = invMergeCount }),
+		})
+	end
+end
+
+local function paintConts()
+	if not dro_conts_convar:GetBool() then return end
+	if not droAdmin.CL_CanUseMonomenu() then return end
+
+	invMergeCount, invItemsCount = devInvOverlay.Paint()
+end
+
+hook.Add('HUDPaint', 'DRO.DevOverlay.Draw', function()
+	paintOverlay()
+	paintConts()
+end)
+
+hook.Add('InitPostEntity', 'DRO.DevTools.ResetAdminConvars', function()
+	RunConsoleCommand('dro_dev', '0')
+	RunConsoleCommand('dro_conts', '0')
+end) 

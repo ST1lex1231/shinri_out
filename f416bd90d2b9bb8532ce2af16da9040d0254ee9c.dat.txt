@@ -1,0 +1,398 @@
+local LEVELVAR_CURRENT = 0
+local LEVELVAR_EXP_NEXT = 1
+local LEVELVAR_EXP_CURRENT = 2
+
+local AvatarImage do
+	local PANEL = {}
+
+	droUI.InstallClickFunctions(PANEL)
+
+	function PANEL:Init()
+
+		self:SetCursor('hand')
+
+	end
+
+	function PANEL:SetAvatarMaterial(mat)
+
+		self.AvatarMat = mat
+
+	end
+
+	function PANEL:SetAvatarID(avatarId)
+
+		self.AvatarMat = DROUser.GetAvatarMaterial(avatarId)
+
+	end
+
+	local defMat = Material('dro/sprites/hub/user_decoration/default.png', 'smooth')
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(self.AvatarMat or defMat)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+	end
+
+	function PANEL:DoClick()
+
+		self:GetParent():DoClick()
+
+	end
+
+	function PANEL:DoRightClick()
+
+		self:GetParent():DoRightClick()
+
+	end
+
+	AvatarImage = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+local levelBar do
+	local PANEL = {}
+
+	AccessorFunc(PANEL, 'maxExp', 'MaxExp')
+	AccessorFunc(PANEL, 'exp', 'Exp')
+
+	function PANEL:Init()
+
+		self:SetExp(450)
+		self:SetMaxExp(1500)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(255, 255, 255, 10)
+		surface.DrawRect(0, 0, w, h)
+
+		local exp = self:GetExp()
+		local maxExp = self:GetMaxExp()
+		local mul = math.Clamp(exp / maxExp, 0, 1)
+
+		surface.GMOD_SetDrawColor(255, 208, 117)
+		surface.DrawRect(0, 0, w * mul, h)
+
+	end
+
+	levelBar = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+local profileInfo do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		do
+			local nameLabel = self:Add('dro.crossDebate.extendedLabel')
+			nameLabel:Dock(TOP)
+			nameLabel:SetFont('Montserrat SemiBold 14')
+			nameLabel:SetText(LT('common.username'))
+			nameLabel:SetDrawShadow(true)
+			self.nameLabel = nameLabel
+		end
+
+		do
+			local secondRow = self:Add('EditablePanel')
+			secondRow:Dock(TOP)
+			secondRow:DockMargin(0, -2, 0, 0)
+			self.secondRow = secondRow
+		end
+
+		do
+			local levelLabel = self.secondRow:Add('dro.crossDebate.extendedLabel')
+			levelLabel:Dock(LEFT)
+			levelLabel:SetFont('Montserrat Regular 14')
+			levelLabel:SetText(LT('droHub.header.levelFormat', { level = 1 }))
+			levelLabel:SetTextColor(Color(255, 255, 255, 80))
+			levelLabel:SetDrawShadow(true)
+			self.levelLabel = levelLabel
+		end
+
+		do
+			local xpBonus = self.secondRow:Add('EditablePanel')
+			xpBonus:Dock(LEFT)
+			xpBonus:DockMargin(0, 1, 0, 0)
+			xpBonus:SetWide(droSystemUI.scaleH(33))
+			function xpBonus:Paint(w, h)
+				if not droShopInvUI.HasExperienceBonus() then
+					return
+				end
+
+				h = droSystemUI.scaleH(16, true)
+				surface.SetDrawColor(dro.colors._4E9339)
+				surface.DrawRect(0, 0, w, h)
+				draw.SimpleText('XP+', 'Montserrat ExtraBold 12', w / 2, 0, color_white, TEXT_ALIGN_CENTER)
+			end
+			self.xpBonus = xpBonus
+		end
+
+		do
+			local bar = self:Add(levelBar)
+			bar:Dock(TOP)
+			bar:DockMargin(0, droSystemUI.scaleH(2), 0, 0)
+			bar:SetTall(2)
+			self.bar = bar
+		end
+
+	end
+
+	function PANEL:SetNickname(nickname)
+
+		self.nameLabel:SetText(nickname)
+		self.nameLabel:SizeToContents()
+
+	end
+
+	function PANEL:UpdateInfo(exp, expMax)
+
+		self:SetNickname(LocalPlayer():DRONick())
+		self.levelLabel:SetText(LT('droHub.header.levelFormat', { level = LocalPlayer():GetLevelVar(LEVELVAR_CURRENT) }))
+		self.levelLabel:SizeToContentsX()
+		self.bar:SetExp(exp)
+		self.bar:SetMaxExp(expMax)
+
+		self.secondRow:SetTall(self.nameLabel:GetTall())
+
+	end
+
+	function PANEL:SizeToContents()
+
+		local nickWide = self.nameLabel:GetTextSize()
+		local levelWide = self.levelLabel:GetTextSize()
+		self:SetWide(math.max(nickWide, levelWide, droSystemUI.scaleH(139)))
+
+	end
+
+	profileInfo = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+local markerMat = Material('dro/sprites/newui/dot24.png', 'smooth')
+local grip = Material('dro/sprites/hud2/quests/quest_icon_bg_white.png', 'smooth')
+
+
+local PANEL = {}
+
+droUI.InstallClickFunctions(PANEL)
+
+function PANEL:Init()
+
+	do
+		local avatar = self:Add(AvatarImage)
+		avatar:Dock(LEFT)
+		self.avatar = avatar
+	end
+
+	do
+		local info = self:Add(profileInfo)
+		info:Dock(FILL)
+		info:DockMargin(droSystemUI.scaleH(16), droSystemUI.scaleH(7), 0, 0)
+		info:SetMouseInputEnabled(false)
+		self.info = info
+	end
+
+	droHub.InstallTooltip(self, function(pnl, canvas, tooltip)
+
+		local text = pnl.markupText or 'Sometime I dream about cheese'
+
+		local expText = canvas:Add('DMarkup')
+		expText:Dock(FILL)
+		expText:DockMargin(8, 4, 8, 4)
+		expText:SetUnlimitWide()
+		expText:SetText(text)
+		canvas.expText = expText
+
+		canvas:SetWide(expText.markup:GetWidth() + 16)
+		canvas:SetTall(expText.markup:GetHeight() + 8)
+
+		tooltip:SetOutlineSize(2)
+
+	end, self.avatar)
+
+	self:RefreshClickable()
+
+	hook.Add('gvars.varSynced', self, function(_, key)
+
+		if key ~= 'st.serverType' then
+			return
+		end
+
+		self:RefreshClickable()
+
+	end)
+
+	hook.Add('droLevels.InfoUpdated', self, function()
+
+		self:UpdateInfo()
+
+	end)
+
+end
+
+function PANEL:SizeToContents()
+
+	self:SetWide(self.avatar:GetWide() + 16 + self.info:GetWide())
+
+end
+
+function PANEL:UpdateInfo()
+
+	local exp = LocalPlayer():GetLevelVar(LEVELVAR_EXP_CURRENT)
+	local maxExp = LocalPlayer():GetLevelVar(LEVELVAR_EXP_NEXT)
+
+	local info = self.info
+	info:UpdateInfo(exp, maxExp)
+	info:SizeToContents()
+	self:SizeToContents()
+
+	self.avatar:SetAvatarMaterial(LocalPlayer():GetAvatarMaterial())
+
+	self.markupText = LT('droHub.header.expMarkup', { current = exp, max = maxExp })
+
+end
+
+function PANEL:PerformLayout(_w, h)
+
+	self.avatar:SetWide(h)
+
+end
+
+function PANEL:RefreshClickable()
+
+	local allowed = droServices.AllowsClientApi()
+	local cursor = allowed and 'hand' or 'arrow'
+
+	self:SetCursor(cursor)
+	if IsValid(self.avatar) then
+		self.avatar:SetCursor(cursor)
+	end
+
+end
+
+function PANEL:DoClick()
+
+	if not droServices.AllowsClientApi() then
+		return
+	end
+
+	local m = vgui.Create('dro.newUI.menu')
+	m:SetPos(droSystemUI.scaleH(8), self:GetTall() + droSystemUI.scaleH(8))
+	m:SetItemSize(droSystemUI.scaleH(52))
+	m:SetFont('Montserrat SemiBold 18')
+	m.minWidth = droSystemUI.scaleH(370)
+	hook.Add('DRO.Hub.OnClosed', m, self.Remove)
+
+	m:AddChoice(LT('droHub.header.changeAvatar'), nil, function()
+
+		vgui.Create('dro_hub.ui.header.ChangeAvatarModal')
+
+	end)
+
+	m:AddChoice(LT('droHub.header.changeNickname'), nil, function()
+
+		vgui.Create('dro_hub.ui.header.ChangeNicknameModal')
+
+	end)
+
+	m:AddChoice(LT('droHub.header.enterPromocode'), nil, function()
+
+		vgui.Create('dro_hub.ui.header.PromocodeModal')
+
+	end)
+
+	m:AddChoice(LT('droHub.header.inventory'), nil, function()
+
+		droHub.SwitchPage('shopinv')
+
+	end)
+
+	local achievementsBtn = m:AddChoice(LT('achievements.ui.title'), nil, function() droHub.SwitchPage('achievements') end)
+	function achievementsBtn:PaintOver(w, h)
+		if not droAchievements.canClaimRewards() then
+			return
+		end
+
+		surface.SetDrawColor(dro.colors.E23838)
+		surface.SetMaterial(markerMat)
+
+		local size = math.floor(h * 0.34)
+		local pad = math.floor((h - size) / 2)
+		size = h - pad * 2
+
+		surface.DrawTexturedRect(w - size - pad, pad, size, size)
+	end
+
+	if drp.IsLobbyMode() or droAutoGames.IsAutoGame() then
+		local dailyBtn = m:AddChoice(LT('droHub.header.dailies'), nil, function() droDaily.openMenu() end)
+		function dailyBtn:PaintOver(w, h)
+			if not droDaily.canClaimRewards() then
+				return
+			end
+
+			surface.SetDrawColor(dro.colors.E23838)
+			surface.SetMaterial(markerMat)
+
+			local size = math.floor(h * 0.34)
+			local pad = math.floor((h - size) / 2)
+			size = h - pad * 2
+
+			surface.DrawTexturedRect(w - size - pad, pad, size, size)
+		end
+	end
+
+	local levelBtn = m:AddChoice(LT('droHub.header.contenderLevel'), nil, function() droHub.SwitchPage('level_rewards') end)
+	function levelBtn:PaintOver(w, h)
+		if not droLevelRewardsUI.GetAllClaimableRewardItems() then
+			return
+		end
+
+		surface.SetDrawColor(dro.colors.E23838)
+		surface.SetMaterial(markerMat)
+
+		local size = math.floor(h * 0.34)
+		local pad = math.floor((h - size) / 2)
+		size = h - pad * 2
+
+		surface.DrawTexturedRect(w - size - pad, pad, size, size)
+	end
+
+end
+
+function PANEL:DoRightClick()
+
+	self:DoClick()
+
+end
+
+function PANEL:PaintOver(w, h)
+
+	local pages = IsValid(droHub.ui) and droHub.ui.pages
+	if pages and pages:GetCurrentKey() == droCapsuleCases.hubPageKey then
+		return
+	end
+
+	if not (droLevelRewardsUI.GetAllClaimableRewardItems() or droDaily.canClaimRewards() or droAchievements.canClaimRewards()) then
+		return
+	end
+
+	local old = DisableClipping(true)
+
+	surface.SetDrawColor(dro.colors.E23838)
+
+	local rx, ry = droSystemUI.scaleH(16, true), droSystemUI.scaleH(74, true)
+	local rw, rh = droSystemUI.scaleH(242, true), droSystemUI.scaleH(30, true)
+	surface.DrawRect(rx, ry, rw, rh)
+
+	local size = droSystemUI.scaleH(14, true)
+	local rx1, ry1 = rx + rw / 2 - size / 2, ry - size / 2
+	surface.SetMaterial(grip)
+	surface.DrawTexturedRect(rx1, ry1, size, size)
+
+	draw.SimpleText(LT('droHub.header.rewardsAvailable'), 'Montserrat SemiBold 20', rx + rw / 2, ry + rh / 2 - 1, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+	DisableClipping(old)
+
+end
+
+vgui.Register('DRO.Hub.Profile', PANEL, 'EditablePanel') 

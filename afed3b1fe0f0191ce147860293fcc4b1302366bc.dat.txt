@@ -1,0 +1,755 @@
+
+local PANEL = {}
+
+local INFO_BUTTON = {
+	x = 1212,
+	y = 37,
+	size = 56,
+}
+
+local NOTIFICATION_W = 482
+local NOTIFICATION_H = 78
+local NOTIFICATION_Y = 19
+local NOTIFICATION_DURATION = 4
+local NOTIFICATION_ICON_X = 34
+local NOTIFICATION_ICON_SIZE = 30
+local NOTIFICATION_TEXT_GAP = 12
+local NOTIFICATION_FONT = 'Roboto Medium 16'
+local NOTIFICATION_ENTER_DURATION = 0.2
+local NOTIFICATION_EXIT_DURATION = 0.18
+
+local INFO_CALLOUTS = {
+	{ key = 'chats', x = 125.5, y = 157.96, w = 340, h = 210 },
+	{ key = 'notes', x = 505.5, y = 157.96, w = 340, h = 210 },
+	{ key = 'dataLoading', x = 885.5, y = 157.96, w = 340, h = 210 },
+	{ key = 'future', x = 125.5, y = 408.04, w = 340, h = 210 },
+	{ key = 'future', x = 505.5, y = 408.04, w = 340, h = 210 },
+	{ key = 'tasks', x = 885.5, y = 408.04, w = 340, h = 210 },
+}
+
+local INFO_TEXT_W = 267.662
+local INFO_FONT = 'Roboto Medium 26'
+local INFO_LINE_H = 26
+local TOOLTIP_W = 188.564
+local TOOLTIP_TEXT_W = 172.564
+local TOOLTIP_PADDING = 8
+local TOOLTIP_LINE_H = 26
+local TOOLTIP_TEXT_OFFSET_Y = 3
+local TOOLTIP_CURSOR_OFFSET_Y = 38
+local TOOLTIP_SCREEN_MARGIN = 8
+
+local function scale(v)
+
+	return droSystemUI.scaleH(v)
+
+end
+
+
+
+
+
+local function wrapText(text, font, maxWidth)
+
+	surface.SetFont(font)
+
+	local lines = {}
+	local line = ''
+
+	for _, word in ipairs(string.Explode(' ', tostring(text or ''))) do
+		local candidate = line == '' and word or line .. ' ' .. word
+
+		if line ~= '' and surface.GetTextSize(candidate) > maxWidth then
+			lines[#lines + 1] = line
+			line = word
+		else
+			line = candidate
+		end
+	end
+
+	lines[#lines + 1] = line
+
+	return lines
+
+end
+
+local Notification do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetMouseInputEnabled(false)
+		self:SetKeyboardInputEnabled(false)
+		self:SetVisible(false)
+		self.text = ''
+		self.shownAt = 0
+		self.hideAt = 0
+		self.restingX = 0
+		self.restingY = 0
+
+	end
+
+
+
+	function PANEL:ShowMessage(text, duration)
+
+		self.text = tostring(text or '')
+		self.shownAt = SysTime()
+		self.hideAt = self.shownAt + NOTIFICATION_ENTER_DURATION + (duration or NOTIFICATION_DURATION)
+		self:SetAlpha(255)
+		self:SetVisible(true)
+
+	end
+
+
+
+	function PANEL:SetRestingPos(x, y)
+
+		self.restingX = x
+		self.restingY = y
+		self:UpdateAnimation(SysTime())
+
+	end
+
+
+	function PANEL:UpdateAnimation(now)
+
+		if not self:IsVisible() then
+			self:SetPos(self.restingX, self.restingY)
+			return
+		end
+
+		local slide = 0
+
+		if now < self.shownAt + NOTIFICATION_ENTER_DURATION then
+			local progress = math.Clamp(
+				(now - self.shownAt) / NOTIFICATION_ENTER_DURATION,
+				0,
+				1
+			)
+			local eased = 1 - (1 - progress) ^ 2
+			slide = 1 - eased
+		elseif now >= self.hideAt then
+			local progress = math.Clamp(
+				(now - self.hideAt) / NOTIFICATION_EXIT_DURATION,
+				0,
+				1
+			)
+			slide = progress ^ 2
+
+			if progress >= 1 then
+				self:SetVisible(false)
+			end
+		end
+
+		local slideOffset = self.restingY + self:GetTall()
+		self:SetPos(
+			self.restingX,
+			self.restingY - slideOffset * slide
+		)
+
+	end
+
+	function PANEL:Think()
+
+		self:UpdateAnimation(SysTime())
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local skin = monoui.GetSkin()
+		local colors = skin.colors.root
+		local radius = scale(16)
+
+		droMonopad.uiDraw.roundedLinearGradient(
+			self,
+			radius,
+			0,
+			0,
+			w,
+			h,
+			colors.notificationStart,
+			colors.notificationEnd,
+			176.63
+		)
+		droMonopad.uiDraw.roundedOutline(self, radius, 0, 0, w, h, colors.notificationBorder)
+
+		local iconSize = scale(NOTIFICATION_ICON_SIZE)
+		local iconX = scale(NOTIFICATION_ICON_X)
+		local iconY = (h - iconSize) / 2
+		surface.SetMaterial(skin.materials.message.ctxClose2)
+		surface.SetDrawColor(colors.notificationIcon)
+		surface.DrawTexturedRect(iconX, iconY, iconSize, iconSize)
+
+		draw.SimpleText(
+			self.text,
+			NOTIFICATION_FONT,
+			iconX + iconSize + scale(NOTIFICATION_TEXT_GAP),
+			h / 2,
+			colors.notificationText,
+			TEXT_ALIGN_LEFT,
+			TEXT_ALIGN_CENTER
+		)
+
+	end
+
+	Notification = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+local InfoCallout do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetMouseInputEnabled(false)
+		self:SetKeyboardInputEnabled(false)
+		self.text = ''
+		self.lines = {}
+		self.layoutW = 0
+
+	end
+
+
+	function PANEL:SetCalloutText(text)
+
+		self.text = tostring(text or '')
+		self.lines = {}
+		self.layoutW = 0
+		self:InvalidateLayout()
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		if w <= 0 then return end
+
+		self.lines = wrapText(self.text, INFO_FONT, w)
+		self.layoutW = w
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		if self.layoutW ~= w and w > 0 then
+			self.lines = wrapText(self.text, INFO_FONT, w)
+			self.layoutW = w
+		end
+
+		local colors = monoui.GetSkin().colors.info
+		local lineH = scale(INFO_LINE_H)
+		local textH = #self.lines * lineH
+		local y = (h - textH) / 2
+
+		for i, line in ipairs(self.lines) do
+			draw.SimpleText(
+				line,
+				INFO_FONT,
+				w / 2,
+				y + (i - 1) * lineH,
+				colors.text,
+				TEXT_ALIGN_CENTER,
+				TEXT_ALIGN_TOP
+			)
+		end
+
+	end
+
+	InfoCallout = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+local InfoOverlay do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetMouseInputEnabled(true)
+		self:SetKeyboardInputEnabled(false)
+		self.callouts = {}
+
+		for _, data in ipairs(INFO_CALLOUTS) do
+			local label = vgui.CreateFromTable(InfoCallout, self, 'DRO.Monopad.InfoCallout')
+			label:SetCalloutText(LT('monopad.menu.info.' .. data.key))
+			self.callouts[#self.callouts + 1] = label
+		end
+
+		local closeButton = self:Add('DRO.Monopad.Button')
+		self.closeButton = closeButton
+		closeButton:SetText('')
+		closeButton:SetPaintBackground(false)
+		function closeButton:DoClick()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			self:GetParent():GetParent():ToggleInfo()
+		end
+		function closeButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		for i, data in ipairs(INFO_CALLOUTS) do
+			self.callouts[i]:SetPos(
+				scale(data.x + (data.w - INFO_TEXT_W) / 2),
+				scale(data.y)
+			)
+			self.callouts[i]:SetSize(scale(INFO_TEXT_W), scale(data.h))
+		end
+
+		self.closeButton:SetPos(scale(INFO_BUTTON.x), scale(INFO_BUTTON.y))
+		self.closeButton:SetSize(scale(INFO_BUTTON.size), scale(INFO_BUTTON.size))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local skin = monoui.GetSkin()
+		local infoColors = skin.colors.info
+
+		surface.SetDrawColor(infoColors.overlay)
+		surface.DrawRect(0, 0, w, h)
+
+		for _, data in ipairs(INFO_CALLOUTS) do
+			draw.RoundedBox(scale(32), scale(data.x), scale(data.y), scale(data.w), scale(data.h), infoColors.tile)
+		end
+
+	end
+
+	function PANEL:OnMousePressed()
+
+	end
+
+	InfoOverlay = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+local Tooltip do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetMouseInputEnabled(false)
+		self:SetKeyboardInputEnabled(false)
+		self:SetVisible(false)
+		self.lines = {}
+
+	end
+
+
+	function PANEL:SetTooltipText(text)
+
+		self.lines = wrapText(text, 'Roboto Medium 14', scale(TOOLTIP_TEXT_W))
+		self:SetSize(
+			scale(TOOLTIP_W),
+			scale(TOOLTIP_PADDING * 2 + #self.lines * TOOLTIP_LINE_H)
+		)
+
+	end
+
+	function PANEL:Think()
+
+		if not self:IsVisible() then return end
+
+		local cursorX, cursorY = monoui.GetCursorPos()
+		local parent = self:GetParent()
+		local x = cursorX - self:GetWide() / 2
+		local y = cursorY + scale(TOOLTIP_CURSOR_OFFSET_Y)
+		local margin = scale(TOOLTIP_SCREEN_MARGIN)
+
+		self:SetPos(
+			math.Clamp(x, margin, parent:GetWide() - self:GetWide() - margin),
+			math.Clamp(y, margin, parent:GetTall() - self:GetTall() - margin)
+		)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local colors = monoui.GetSkin().colors.tooltip
+		local radius = scale(16)
+
+		draw.RoundedBox(radius, scale(1), scale(1), w, h, colors.shadow)
+		draw.RoundedBox(radius, 0, 0, w, h, colors.background)
+		droMonopad.uiDraw.roundedOutline(self, radius, 0, 0, w, h, colors.border)
+
+		for i, line in ipairs(self.lines) do
+			draw.SimpleText(
+				line,
+				'Roboto Medium 14',
+				w / 2,
+				scale(TOOLTIP_PADDING + TOOLTIP_TEXT_OFFSET_Y + (i - 1) * TOOLTIP_LINE_H),
+				colors.text,
+				TEXT_ALIGN_CENTER,
+				TEXT_ALIGN_TOP
+			)
+		end
+
+	end
+
+	Tooltip = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+
+
+
+local function isDescendantOf(pnl, parent)
+
+	while IsValid(pnl) do
+		if pnl == parent then return true end
+		pnl = pnl:GetParent()
+	end
+
+	return false
+
+end
+
+
+
+local function getInputCaret(input)
+
+	if isnumber(input.Caret) then return input.Caret end
+	if input.GetCaretPos then return input:GetCaretPos() end
+
+end
+
+
+
+local function setInputCaret(input, caret)
+
+	if not isnumber(caret) then return end
+
+	if isnumber(input.Caret) then
+		local maxCaret = istable(input.Content) and #input.Content or caret
+		input.Caret = math.Clamp(caret, 0, maxCaret)
+		if input.ScrollCaretIntoView then
+			input:ScrollCaretIntoView()
+		end
+	elseif input.SetCaretPos then
+		input:SetCaretPos(caret)
+	end
+
+end
+
+
+
+local function getInputSelection(input)
+
+	if isnumber(input.Selection) then return input.Selection end
+
+end
+
+
+
+local function setInputSelection(input, selection)
+
+	if not istable(input.Content) then return end
+
+	input.Selection = isnumber(selection)
+		and math.Clamp(selection, 0, #input.Content)
+		or nil
+
+end
+
+function PANEL:Init()
+	self.bgMat = monoui.GetSkin().materials.root.backgroundLogo
+
+	local menu = self:Add('DRO.Monopad.Menu')
+	self.menu = menu
+
+	local header = self:Add('DRO.Monopad.Header')
+	self.header = header
+	header:Dock(TOP)
+	header:SetTall(droSystemUI.scaleH(130))
+	header:SetTitle()
+
+	local tabContainer = self:Add('EditablePanel')
+	self.tabContainer = tabContainer
+	tabContainer:Dock(FILL)
+	tabContainer:DockMargin(droSystemUI.scaleH(24), 0, droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+	tabContainer:SetVisible(false)
+
+	local notification = vgui.CreateFromTable(Notification, self, 'DRO.Monopad.Notification')
+	self.notification = notification
+	notification:SetZPos(90)
+
+	local tooltip = vgui.CreateFromTable(Tooltip, self, 'DRO.Monopad.Tooltip')
+	self.tooltip = tooltip
+	tooltip:SetZPos(95)
+
+	local infoOverlay = vgui.CreateFromTable(InfoOverlay, self, 'DRO.Monopad.InfoOverlay')
+	self.infoOverlay = infoOverlay
+	infoOverlay:SetVisible(false)
+	infoOverlay:SetZPos(100)
+
+	self.tabClasses = {
+		notes = 'DRO.Monopad.Tabs.Notes',
+		materials = 'EditablePanel',
+		book = 'EditablePanel',
+		message = 'DRO.Monopad.Tabs.Message',
+		dataLoading = 'DRO.Monopad.Tabs.DataLoading',
+		assignments = 'DRO.Monopad.Tabs.Assignments',
+		monoshop = 'EditablePanel',
+		cards = 'EditablePanel',
+		map = 'EditablePanel',
+		mystery = 'EditablePanel',
+	}
+	self.tabs = {}
+	self.preservedTabInputs = {}
+end
+
+function PANEL:LayoutInfo()
+
+	if not IsValid(self.infoOverlay) then return end
+
+	local w, h = self:GetSize()
+
+	self.infoOverlay:SetSize(w, h)
+
+end
+
+function PANEL:LayoutNotification()
+
+	if not IsValid(self.notification) then return end
+
+	local width = scale(NOTIFICATION_W)
+	self.notification:SetSize(width, scale(NOTIFICATION_H))
+	self.notification:SetRestingPos((self:GetWide() - width) / 2, scale(NOTIFICATION_Y))
+
+end
+
+function PANEL:OnSizeChanged()
+
+	self:LayoutInfo()
+	self:LayoutNotification()
+
+end
+
+
+
+function PANEL:ShowNotification(text, duration)
+
+	if not IsValid(self.notification) then return end
+
+	self.notification:ShowMessage(text, duration)
+	self:LayoutNotification()
+	self.notification:MoveToFront()
+	if IsValid(self.infoOverlay) then
+		self.infoOverlay:MoveToFront()
+	end
+
+end
+
+
+
+function PANEL:ShowTooltip(text, owner)
+
+	if not IsValid(self.tooltip) or self.infoVisible then return end
+
+	self.tooltipOwner = owner
+	self.tooltip:SetTooltipText(text)
+	self.tooltip:SetVisible(true)
+	self.tooltip:Think()
+	self.tooltip:MoveToFront()
+	if IsValid(self.infoOverlay) then
+		self.infoOverlay:MoveToFront()
+	end
+
+end
+
+
+function PANEL:HideTooltip(owner)
+
+	if not IsValid(self.tooltip) then return end
+	if owner ~= nil and self.tooltipOwner ~= owner then return end
+
+	self.tooltipOwner = nil
+	self.tooltip:SetVisible(false)
+
+end
+
+
+function PANEL:SetInfoVisible(visible)
+
+	visible = visible and self.activeTabId == nil
+	self.infoVisible = visible
+	self:HideTooltip()
+	self:LayoutInfo()
+	self.infoOverlay:SetVisible(visible)
+
+end
+
+function PANEL:ToggleInfo()
+
+	self:SetInfoVisible(not self.infoVisible)
+
+end
+
+
+
+function PANEL:PreserveActiveTabInput(input)
+
+	self.preservedTabInputs = self.preservedTabInputs or {}
+
+	local id = self.activeTabId
+	local tab = id and self.tabs[id]
+	if not IsValid(tab) then return false end
+
+	input = IsValid(input) and input or monoui.ActiveInput
+	if not IsValid(input) or not isDescendantOf(input, tab) then
+		self.preservedTabInputs[id] = nil
+		return false
+	end
+
+	self.preservedTabInputs[id] = {
+		input = input,
+		caret = getInputCaret(input),
+		selection = getInputSelection(input),
+	}
+
+	return true
+
+end
+
+
+
+function PANEL:RestoreTabInput(id)
+
+	self.preservedTabInputs = self.preservedTabInputs or {}
+
+	local preserved = self.preservedTabInputs[id]
+	if not preserved then return false end
+
+	local tab = self.tabs[id]
+	local input = preserved.input
+	if not IsValid(tab) or not IsValid(input) or not isDescendantOf(input, tab) then
+		self.preservedTabInputs[id] = nil
+		return false
+	end
+
+	monoui.SetActiveInput(input)
+	setInputCaret(input, preserved.caret)
+	setInputSelection(input, preserved.selection)
+
+	return true
+
+end
+
+
+function PANEL:UpdateTabVisibility(activeId)
+
+	for _, child in ipairs(self.tabContainer:GetChildren()) do
+		child:SetVisible(activeId ~= nil and child.id == activeId)
+	end
+
+end
+
+function PANEL:GoHome()
+	self:PreserveActiveTabInput(monoui.BlurredInput)
+	monoui.BlurredInput = nil
+
+	self.activeTabId = nil
+	self.activeTabTitle = nil
+	self:HideTooltip()
+	self.header:SetTall(droSystemUI.scaleH(130))
+	self.header:SetTitle()
+	self.menu:SetVisible(true)
+	self:UpdateTabVisibility(nil)
+	self.tabContainer:SetVisible(false)
+	self.bgMat = monoui.GetSkin().materials.root.backgroundLogo
+end
+
+function PANEL:GetTab(id)
+	local tab = self.tabs and self.tabs[id]
+	if IsValid(tab) then return tab end
+
+	local class = self.tabClasses and self.tabClasses[id]
+	if not class then return end
+
+	tab = self.tabContainer:Add(class)
+	tab:Dock(FILL)
+	tab.id = id
+	tab:SetVisible(false)
+	self.tabs[id] = tab
+
+	return tab
+end
+
+function PANEL:GoTab(title, id)
+	if not droMonopad.IsTabEnabled(id) then
+		return
+	end
+
+	self:SetInfoVisible(false)
+	self:HideTooltip()
+
+	if self.activeTabId and self.activeTabId ~= id then
+		self:PreserveActiveTabInput()
+	end
+
+	self.tabContainer:SetVisible(false)
+	self:UpdateTabVisibility(nil)
+	local activeTab = self:GetTab(id)
+	if not IsValid(activeTab) then return end
+
+	self.activeTabId = id
+	self.activeTabTitle = title
+	self.header:SetTall(droSystemUI.scaleH(110))
+	self.header:SetTitle(title)
+	self.menu:SetVisible(false)
+	self:UpdateTabVisibility(id)
+	self.tabContainer:SetVisible(true)
+	self.bgMat = monoui.GetSkin().materials.root.background
+
+	if IsValid(activeTab) and activeTab.OnTabShown then
+		activeTab:OnTabShown()
+	end
+
+	if self:RestoreTabInput(id) then return end
+
+	if IsValid(activeTab) and activeTab.FocusDefaultInput then
+		timer.Simple(0, function()
+			if not IsValid(self) or self.activeTabId ~= id then return end
+			if not IsValid(activeTab) then return end
+
+			activeTab:FocusDefaultInput()
+		end)
+	end
+end
+
+function PANEL:Think()
+
+	if not self.activeTabId then return end
+	if droMonopad.IsTabEnabled(self.activeTabId) then return end
+
+	self:GoHome()
+
+end
+
+local meta = FindMetaTable( "Panel" )
+
+meta.OrigIsHovered = meta.OrigIsHovered or meta.IsHovered
+
+local function IsHovered(self)
+	if monoui.IsCursorEnabled and not monoui.IsCursorEnabled() then
+		return false
+	end
+
+	return self._monopadHovered or meta.OrigIsHovered(self)
+end
+
+function PANEL:Paint(w, h)
+	local colors = monoui.GetSkin().colors.root
+	surface.SetDrawColor(colors.image)
+	surface.SetMaterial(self.bgMat)
+	surface.DrawTexturedRect(0, 0, w, h)
+
+	meta.IsHovered = IsHovered
+end
+
+function PANEL:PaintOver(w, h)
+	meta.IsHovered = meta.OrigIsHovered
+end
+
+vgui.Register('DRO.Monopad.Root', PANEL, 'EditablePanel')
+
+monoui.TestUiHotReload()
+ 

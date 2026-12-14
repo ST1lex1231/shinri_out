@@ -1,0 +1,412 @@
+function droPullbox.canRoll()
+
+	return droPullbox.getRemainingRewardCount() > 0
+
+end
+
+function droPullbox.requestRoll()
+
+	if droPullbox.rolling or droPullbox.spinning then return end
+	if not droPullbox.canRoll() then return end
+
+	local slug = droPullbox.activeEvent.slug
+	if not slug then return end
+
+	droPullbox.rolling = true
+	droPullbox.lockHub()
+
+	nethook.Start('droPullbox.roll')
+		net.WriteString(slug)
+	nethook.SendToServer()
+
+end
+
+function droPullbox.getSpinOrder()
+
+	local pan = droPullbox.mainPanel
+	if not IsValid(pan) then return {} end
+
+	local itemsCont = pan.itemsCont
+	if not IsValid(itemsCont) then return {} end
+
+	local rows = droPullbox.userInterface.sizeList.item.rows
+	local order = {}
+
+	for i = 1, rows do
+		local left = itemsCont.leftItems[i]
+		if IsValid(left) and left.itemKey ~= '' and not left.itemReceived then
+			order[#order + 1] = left
+		end
+	end
+
+	for i = rows, 1, -1 do
+		local right = itemsCont.rightItems[i]
+		if IsValid(right) and right.itemKey ~= '' and not right.itemReceived then
+			order[#order + 1] = right
+		end
+	end
+
+	return order
+
+end
+
+function droPullbox.releaseSpinHop()
+
+	local item = droPullbox.spinHopItem
+	droPullbox.spinHopItem = nil
+
+	if IsValid(item) then
+		item.hopHold = nil
+	end
+
+end
+
+function droPullbox.stopRollSpin()
+
+	droPullbox.spinning = false
+	droPullbox.spin = nil
+
+	hook.Remove('Think', 'droPullbox.rollSpin')
+	droPullbox.unlockHub()
+	droPullbox.releaseSpinHop()
+
+	if not IsValid(droPullbox.rewardOverlay) then
+		droPullbox.setAudioDuck(false)
+	end
+
+end
+
+local function buildSpinHopTimes(cfg, itemCount, winnerIndex)
+
+	local duration = cfg.duration
+	local times = {}
+	local t = 0
+
+	while t < duration do
+		times[#times + 1] = t
+
+		local delay = cfg.delayMin
+		local progress = t / duration
+		if progress >= cfg.fastUntil then
+			local u = (progress - cfg.fastUntil) / (1 - cfg.fastUntil)
+			delay = Lerp(math.ease.InCubic(u), cfg.delayMin, cfg.delayMax)
+		end
+
+		t = t + delay
+	end
+
+	local add = (winnerIndex - (#times % itemCount)) % itemCount
+	for _ = 1, add do
+		times[#times + 1] = times[#times] + cfg.delayMax * 0.5
+	end
+
+	local last = times[#times]
+	if last > 0 then
+		local scale = duration / last
+		for i = 1, #times do
+			times[i] = times[i] * scale
+		end
+	end
+
+	return times
+
+end
+
+function droPullbox.thinkRollSpin()
+
+	local spin = droPullbox.spin
+	if not spin then
+		droPullbox.stopRollSpin()
+		return
+	end
+
+	local nextTime = spin.hopTimes[spin.step + 1]
+	if not nextTime or CurTime() < spin.startAt + nextTime then
+		return
+	end
+
+	spin.step = spin.step + 1
+	local item = spin.order[((spin.step - 1) % #spin.order) + 1]
+	local lastHop = spin.step >= #spin.hopTimes
+
+	if IsValid(item) then
+		item:PlayHop(lastHop)
+		if lastHop then
+			droPullbox.spinHopItem = item
+		end
+	end
+
+	if not lastHop then
+		return
+	end
+
+	local onDone = spin.onDone
+	local hold = droPullbox.userInterface.sizeList.spin.endHold
+	hook.Remove('Think', 'droPullbox.rollSpin')
+	droPullbox.spin = nil
+
+	timer.Simple(hold, function()
+		droPullbox.spinning = false
+		droPullbox.unlockHub()
+
+		if onDone then
+			onDone()
+		else
+			droPullbox.releaseSpinHop()
+			if not IsValid(droPullbox.rewardOverlay) then
+				droPullbox.setAudioDuck(false)
+			end
+		end
+	end)
+
+end
+
+function droPullbox.playRollSpin(payload, onDone)
+
+	local order = droPullbox.getSpinOrder()
+	local winnerIndex
+
+	local winnerKey = droPullbox.getRewardKey(payload.reward or { slug = payload.rewardSlug })
+	for i, item in ipairs(order) do
+		if IsValid(item) and (item.itemKey == winnerKey or (payload.rewardSlug and item.itemSlug == payload.rewardSlug)) then
+			winnerIndex = i
+			break
+		end
+	end
+
+	if not winnerIndex or #order <= 1 then
+		if onDone then
+			onDone()
+		end
+		return
+	end
+
+	local sizeSpin = droPullbox.userInterface.sizeList.spin
+
+	droPullbox.spinning = true
+	droPullbox.lockHub()
+	droPullbox.setAudioDuck(true)
+	droPullbox.playSound('dro/pullbox/metal_roll.ogg', true)
+
+	droPullbox.spin = {
+		order = order,
+		hopTimes = buildSpinHopTimes(sizeSpin, #order, winnerIndex),
+		startAt = CurTime(),
+		step = 0,
+		onDone = onDone
+	}
+
+	hook.Add('Think', 'droPullbox.rollSpin', droPullbox.thinkRollSpin)
+
+end
+
+function droPullbox.skipRewardOverlay()
+
+	local overlay = droPullbox.rewardOverlay
+	if not IsValid(overlay) then
+		return
+	end
+
+	local rewardPanel = overlay.rewardPanel
+	if not IsValid(rewardPanel) or not rewardPanel.Skip or not rewardPanel.co then
+		return
+	end
+
+	local over = rewardPanel.overButton
+	if over and over.skipAllowedAt and CurTime() < over.skipAllowedAt then
+		return
+	end
+
+	rewardPanel:Skip()
+
+end
+
+function droPullbox.showRollResult(payload)
+
+	local reward = payload.reward or { dropType = droPullbox.DROP_ITEM, slug = payload.rewardSlug }
+	local display = droPullbox.getRewardDisplay(reward)
+	if not display then
+		droPullbox.releaseSpinHop()
+		droPullbox.setAudioDuck(false)
+		droPullbox.updateAccess()
+		return
+	end
+
+	local oldOverlay = droPullbox.rewardOverlay
+	droPullbox.rewardOverlay = nil
+
+	if IsValid(oldOverlay) then
+		oldOverlay:Remove()
+	end
+
+	local overlay = vgui.Create('EditablePanel')
+	droPullbox.rewardOverlay = overlay
+	overlay:SetPos(0, 0)
+	overlay:SetSize(ScrW(), ScrH())
+	overlay:SetZPos(32767)
+	overlay:MakePopup()
+	overlay:SetKeyboardInputEnabled(true)
+
+	function overlay:OnRemove()
+		if droPullbox.rewardOverlay ~= self then
+			return
+		end
+
+		droPullbox.rewardOverlay = nil
+		droPullbox.releaseSpinHop()
+		droPullbox.setAudioDuck(false)
+		droPullbox.updateAccess()
+	end
+
+	local rewardPanel = overlay:Add('dro_hub.ui.monogames.MonogamesRewardOne')
+	overlay.rewardPanel = rewardPanel
+	rewardPanel:SetPos(0, 0)
+	rewardPanel:SetSize(overlay:GetSize())
+	rewardPanel:SetVisible(false)
+	rewardPanel.closeButton:SetVisible(false)
+	rewardPanel.overButton.skipCooldown = rewardPanel.introDur
+
+	local fade = overlay:Add('dro.systemUI.Fade')
+	fade:SetPos(0, 0)
+	fade:SetSize(overlay:GetSize())
+	fade:SetZPos(1)
+	fade:SetDrawOnTop(true)
+
+	local group = display.group
+	local rarity = payload.rarity or (display.shopItem and display.shopItem.rarity)
+	local image = display.overlayPath or display.iconPath
+	local shopItem = display.shopItem
+
+	local isLetter = group == 'letter'
+		or (shopItem and (shopItem.applyType == 'transfer_letter' or shopItem.payload == 'transferLetter'))
+		or (reward.slug == 'transfer_letter' or payload.rewardSlug == 'transfer_letter')
+
+	if isLetter then
+		image = 'dro/sprites/hub/shop/item_enrollment_letter.png'
+	end
+
+	coroutine.wrap(function()
+		droPullbox.setAudioDuck(true)
+		fade:FadeAsync(true, 0.3)
+		fade:Fade(false, 0.3)
+
+		if not IsValid(rewardPanel) then
+			if IsValid(overlay) then
+				overlay:Remove()
+			end
+			return
+		end
+
+		rewardPanel:SetResult({
+			type = group == 'skin' and 'skin' or 'item',
+			image = image,
+			imageType = group,
+			payload = display.shopItem and display.shopItem.payload,
+			rarity = rarity,
+			title = octolib.upper(display.name),
+			subtitle = droShopUI.GetRarityName(rarity)
+		}, false)
+
+		rewardPanel.closeButton:SetVisible(false)
+		rewardPanel.skipRewardSound = true
+		droPullbox.playSound('dro/pullbox/metal_appear.ogg', true)
+		rewardPanel:PlayAnimation()
+
+		if not IsValid(fade) then
+			if IsValid(overlay) then
+				overlay:Remove()
+			end
+			return
+		end
+
+		fade:FadeAsync(true, 0.3)
+		rewardPanel:Remove()
+		fade:Fade(false, 0.3)
+
+		timer.Simple(0.3, function()
+			if IsValid(overlay) then
+				overlay:Remove()
+			end
+		end)
+	end)()
+
+end
+
+concommand.Add('dro_pullbox_spin', function(ply, _, args)
+
+	if not droDevTools.AuthorizedPlayers[ply:SteamID64()] then
+		print('dro_pullbox_spin: not authorized')
+		return
+	end
+
+	if droPullbox.spinning then
+		print('dro_pullbox_spin: already spinning')
+		return
+	end
+
+	local order = droPullbox.getSpinOrder()
+	if #order == 0 then
+		print('dro_pullbox_spin: open the pullbox tab first')
+		return
+	end
+
+	local slug = args[1]
+	if slug == '' then
+		slug = nil
+	end
+
+	if not slug then
+		local item = order[math.random(#order)]
+		slug = IsValid(item) and item.itemSlug
+	end
+
+	if not slug or slug == '' then
+		print('dro_pullbox_spin: no item slug')
+		return
+	end
+
+	print('dro_pullbox_spin: ' .. slug)
+	droPullbox.playRollSpin({ rewardSlug = slug })
+
+end)
+
+concommand.Add('dro_pullbox_reward', function(ply, _, args)
+
+	if not droDevTools.AuthorizedPlayers[ply:SteamID64()] then
+		print('dro_pullbox_reward: not authorized')
+		return
+	end
+
+	local slug = args[1]
+	if slug == '' then
+		slug = nil
+	end
+
+	if not slug then
+		local event = droPullbox.getActiveIngame()
+		local all = {}
+
+		for _, item in ipairs(event and event.items or {}) do
+			local itemSlug = item.slug or item.balanceType
+			if itemSlug and itemSlug ~= '' then
+				all[#all + 1] = itemSlug
+			end
+		end
+
+		if #all == 0 then
+			print('dro_pullbox_reward: no item slug')
+			return
+		end
+
+		slug = all[math.random(#all)]
+	end
+
+	if not slug or slug == '' then
+		print('dro_pullbox_reward: no item slug')
+		return
+	end
+
+	print('dro_pullbox_reward: ' .. slug)
+	droPullbox.showRollResult({ rewardSlug = slug })
+
+end) 

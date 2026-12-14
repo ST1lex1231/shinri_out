@@ -1,0 +1,1133 @@
+local materials = {
+	right_bg = Material('dro/sprites/hub/results/right_bg.png', 'smooth'),
+	level_up_icon = Material('dro/sprites/hub/results/level_up_icon.png', 'smooth'),
+	new_reward_icon = Material('dro/sprites/hub/results/new_reward_icon.png', 'smooth'),
+	reward_x = Material('dro/sprites/hub/results/reward_x.png', 'smooth'),
+	gradient = Material('vgui/gradient-l'),
+}
+
+local eventNames = {
+	participation_in_a_game = 'droHub.gameResults.participation',
+	victory = 'droHub.gameResults.victory',
+	peaceful_victory = 'droHub.gameResults.peacefulVictory',
+	kill = 'droHub.gameResults.kill',
+	silent_kill = 'droHub.gameResults.silentKill',
+	killer_victory = 'droHub.gameResults.killerVictory',
+	day_victory = 'droHub.gameResults.dayVictory',
+	voting_for_killer = 'droHub.gameResults.voteKiller',
+	found_evidence = 'droHub.gameResults.foundEvidence',
+	found_evidence_small = 'droHub.gameResults.foundEvidenceSmall',
+	first_corpse_detect = 'droHub.gameResults.firstCorpse',
+	round_alive = 'droHub.gameResults.roundsAlive',
+	suicide = 'droHub.gameResults.suicide',
+}
+
+local playTime
+
+nethook.Hook('gameResults.TimeSpend', function()
+	playTime = net.ReadString()
+end)
+
+
+
+local function resolveEventTitle(title)
+	local key = eventNames[title]
+	if key then
+		return LT(key)
+	end
+
+	local bonusPercent = title:match('^bonus_card_(%d+)$')
+	if bonusPercent then
+		return LT('droHub.gameResults.bonusCard', { percent = bonusPercent })
+	end
+
+	return LT(title)
+end
+
+local function getChapterName()
+	local roundOffset = drp.GetGameStatus() == 'end_game' and 0 or -1
+	local chapterInfo = editors.chapters.GetCurrentChapterInfo(roundOffset)
+
+	return chapterInfo and LT(chapterInfo.name) or '?'
+end
+
+local function getChapterInfo()
+	local roundOffset = drp.GetGameStatus() == 'end_game' and 0 or -1
+	local chapterInfo = editors.chapters.GetCurrentChapterInfo(roundOffset)
+
+	return LT('scoreboard.chapterFormat', {number = (chapterInfo or {}).number or 0, name = drolib.GetStatusName()})
+end
+
+local function paintResultsSlantedPanel(w, h)
+	surface.GMOD_SetDrawColor(0, 0, 0, 255 * 0.64)
+
+	local pad = math.floor(droSystemUI.scaleH(16))
+	surface.DrawRect(pad, 0, w - pad, h)
+	surface.DrawRect(0, pad, pad, h - pad)
+	draw.NoTexture()
+	surface.DrawPoly({
+		{ x = pad, y = 0 },
+		{ x = pad, y = pad },
+		{ x = 0, y = pad },
+	})
+end
+
+local function paintResultsRibbonPanel(w, h, color, alpha)
+
+	local r, g, b = color:Unpack()
+	surface.GMOD_SetDrawColor(r, g, b, 255 * (alpha or 0.64))
+
+	local w1 = math.floor(w / 2)
+	local w2 = w - w1
+	local pad = math.floor(droSystemUI.scaleH(16))
+
+	surface.DrawRect(pad, 0, w1 - pad, h)
+	surface.DrawRect(0, pad, pad, h - pad)
+	draw.NoTexture()
+	surface.DrawPoly({
+		{ x = pad, y = 0 },
+		{ x = pad, y = pad },
+		{ x = 0, y = pad },
+	})
+
+	surface.SetMaterial(materials.gradient)
+	surface.DrawTexturedRect(w1, 0, w2, h)
+
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetFOV(10)
+
+	end
+
+	function PANEL:UpdateCamera()
+
+		local ent = self:GetEntity()
+		if not IsValid(ent) then return end
+
+		local headBoneMat = ent:GetBoneMatrix(ent:LookupBone('ValveBiped.Bip01_Head1'))
+		if not headBoneMat then return end
+
+		local headPos = headBoneMat:GetTranslation().z
+
+		local zoomSize = 300
+		local camHeight = 0.85
+
+		self:SetCamPos(Vector(zoomSize, 0, camHeight * headPos))
+		self:SetLookAt(Vector(0, 0, camHeight * headPos))
+
+	end
+
+	function PANEL:LayoutEntity(ent)
+
+		self:UpdateCamera()
+		self:RunAnimation()
+
+	end
+
+	function PANEL:PreDrawModel(ent)
+		render.SuppressEngineLighting(true)
+		for i = 0, 5 do
+			render.SetModelLighting(i, 0, 0, 0)
+		end
+		render.SetLocalModelLights({{},{},{},{}})
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+		render.SetLocalModelLights({
+			{dir = Vector(-1, 0, -1):GetNormalized(), type = MATERIAL_LIGHT_DIRECTIONAL, color = Vector(1, 1, 1) * 1.8},
+		})
+	end
+
+	function PANEL:PostDrawModel(ent)
+		render.SuppressEngineLighting(false)
+	end
+
+	vgui.Register('dro_hub.ui.results.Results.Model', PANEL, 'DModelPanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.levelProgress = 0.2
+
+	function PANEL:Init()
+
+		self:DockPadding(droSystemUI.scaleH(24), droSystemUI.scaleH(12), droSystemUI.scaleH(24), droSystemUI.scaleH(12))
+		self:SetTall(droSystemUI.scaleH(132))
+
+		local avatar = self:Add('DImage')
+		self.avatar = avatar
+		avatar:Dock(LEFT)
+		avatar:DockMargin(0, 0, droSystemUI.scaleH(24), 0)
+		avatar:SetWide(droSystemUI.scaleH(108))
+		avatar:SetMaterial(LocalPlayer():GetAvatarMaterial())
+
+		local rightCont = self:Add('EditablePanel')
+		self.rightCont = rightCont
+		rightCont:Dock(FILL)
+		rightCont:DockPadding(0, droSystemUI.scaleH(8), 0, 0)
+
+		local nameLabel = rightCont:Add('DLabel')
+		self.nameLabel = nameLabel
+		nameLabel:Dock(TOP)
+		nameLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+		nameLabel:SetTall(droSystemUI.scaleH(24))
+		nameLabel:SetFont('Montserrat SemiBold 20')
+		nameLabel:SetText(LT('common.username'))
+		nameLabel:SizeToContentsX()
+
+		local levelLabel = rightCont:Add('DLabel')
+		self.levelLabel = levelLabel
+		levelLabel:Dock(TOP)
+		levelLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(4))
+		levelLabel:SetTall(droSystemUI.scaleH(22))
+		levelLabel:SetFont('Montserrat SemiBold 18')
+		levelLabel:SetTextColor(dro.colors.yellow)
+		levelLabel:SetText(LT('droHub.header.levelFormat', { level = 1 }))
+		levelLabel:SizeToContentsX()
+
+		local progressBar = rightCont:Add('EditablePanel')
+		self.progressBar = progressBar
+		progressBar:Dock(TOP)
+		progressBar:DockMargin(0, 0, 0, droSystemUI.scaleH(4))
+		progressBar:SetTall(droSystemUI.scaleH(8))
+		function progressBar.Paint(_, w, h)
+
+			surface.GMOD_SetDrawColor(255, 255, 255, 10)
+			surface.DrawRect(0, 0, w, h)
+			surface.SetDrawColor(dro.colors.yellow)
+			surface.DrawRect(0, 0, w * self.levelProgress, h)
+
+		end
+
+		local xpGroup = rightCont:Add('EditablePanel')
+		self.xpGroup = xpGroup
+		xpGroup:Dock(TOP)
+		xpGroup:SetTall(droSystemUI.scaleH(22))
+
+		local xpLeftLabel = xpGroup:Add('DLabel')
+		self.xpLeftLabel = xpLeftLabel
+		xpLeftLabel:Dock(LEFT)
+		xpLeftLabel:DockMargin(0, 0, droSystemUI.scaleH(4), 0)
+		xpLeftLabel:SetTall(droSystemUI.scaleH(22))
+		xpLeftLabel:SetFont('Montserrat SemiBold 18')
+		xpLeftLabel:SetText('234 565')
+		xpLeftLabel:SetTextColor(dro.colors.white)
+		xpLeftLabel:SizeToContentsX()
+
+		local xpMiddleLabel = xpGroup:Add('DLabel')
+		self.xpMiddleLabel = xpMiddleLabel
+		xpMiddleLabel:Dock(LEFT)
+		xpMiddleLabel:DockMargin(0, 0, droSystemUI.scaleH(4), 0)
+		xpMiddleLabel:SetTall(droSystemUI.scaleH(22))
+		xpMiddleLabel:SetFont('Montserrat SemiBold 18')
+		xpMiddleLabel:SetText('/')
+		xpMiddleLabel:SetTextColor(Color(255, 255, 255, 20))
+		xpMiddleLabel:SizeToContentsX()
+
+		local xpRightLabel = xpGroup:Add('DLabel')
+		self.xpRightLabel = xpRightLabel
+		xpRightLabel:Dock(LEFT)
+		xpRightLabel:DockMargin(0, 0, droSystemUI.scaleH(4), 0)
+		xpRightLabel:SetTall(droSystemUI.scaleH(22))
+		xpRightLabel:SetFont('Montserrat SemiBold 18')
+		xpRightLabel:SetText('400 000')
+		xpRightLabel:SetTextColor(Color(255, 255, 255, 20))
+		xpRightLabel:SizeToContentsX()
+
+	end
+
+	function PANEL:SetData(data)
+
+		self.exp = data.exp
+		self.expAdd = data.expAdd
+
+		self.nameLabel:SetText(data.name)
+		self.nameLabel:SizeToContentsX()
+
+		self:SetProgress(0)
+		self.baseLevel = self.level
+
+	end
+
+	function PANEL:SetProgress(progress)
+
+		local exp = math.floor(Lerp(progress, self.exp, self.exp + self.expAdd))
+
+		local lvl, curExp, totalExp = droLevels.expToLevel(exp)
+		self.level = lvl
+
+		self.levelLabel:SetText(LT('droHub.header.levelFormat', { level = lvl }))
+		self.levelLabel:SizeToContentsX()
+		self.xpLeftLabel:SetText(droLevels.formatXp(curExp))
+		self.xpLeftLabel:SizeToContentsX()
+		self.xpRightLabel:SetText(droLevels.formatXp(totalExp))
+		self.xpRightLabel:SizeToContentsX()
+		self.levelProgress = curExp / totalExp
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		paintResultsSlantedPanel(w, h)
+
+	end
+
+	vgui.Register('dro_hub.ui.results.Results.Player', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.startTime = 0
+
+	function PANEL:Init()
+
+		self:DockPadding(droSystemUI.scaleH(24), droSystemUI.scaleH(12), droSystemUI.scaleH(24), droSystemUI.scaleH(12))
+		self:SetTall(droSystemUI.scaleH(68))
+
+		local titleLabel = self:Add('DLabel')
+		self.titleLabel = titleLabel
+		titleLabel:Dock(TOP)
+		titleLabel:SetTall(droSystemUI.scaleH(16))
+		titleLabel:SetFont('Montserrat ExtraBold Italic 12')
+		titleLabel:SetText(LT('droHub.gameResults.expGained'))
+		titleLabel:SizeToContentsX()
+
+		local valueLabel = self:Add('DLabel')
+		self.valueLabel = valueLabel
+		valueLabel:Dock(TOP)
+		valueLabel:SetTall(droSystemUI.scaleH(28))
+		valueLabel:SetFont('Montserrat ExtraBold Italic 20')
+		valueLabel:SetText('+22 457')
+		valueLabel:SetTextColor(dro.colors.yellow)
+		valueLabel:SizeToContentsX()
+
+	end
+
+	function PANEL:SetData(title, value)
+
+		self.titleLabel:SetText(octolib.upper(resolveEventTitle(title)))
+		self.titleLabel:SizeToContentsX()
+		self.value = value
+		self:SetValue(value)
+
+	end
+
+	function PANEL:SetValue(value)
+
+		self.valueLabel:SetText((value > 0 and '+' or '') .. droLevels.formatXp(value))
+		self.valueLabel:SizeToContentsX()
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 255 * 0.64)
+
+		local pad = math.floor(droSystemUI.scaleH(16))
+		surface.DrawRect(pad, 0, w - pad, h)
+		surface.DrawRect(0, pad, pad, h - pad)
+		draw.NoTexture()
+		surface.DrawPoly({
+			{x = pad, y = 0},
+			{x = pad, y = pad},
+			{x = 0, y = pad},
+		})
+
+	end
+
+	vgui.Register('dro_hub.ui.results.Results.XpGot', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.bgColor = dro.colors._5B3A96
+	PANEL.bgAlpha = 0.64
+
+	function PANEL:Init()
+
+		self:DockPadding(droSystemUI.scaleH(16), 0, droSystemUI.scaleH(16), 0)
+		self:SetTall(droSystemUI.scaleH(40))
+
+		local titleLabel = self:Add('DLabel')
+		self.titleLabel = titleLabel
+		titleLabel:Dock(FILL)
+		titleLabel:SetFont('Montserrat ExtraBold Italic 12')
+		titleLabel:SetText('')
+		titleLabel:SetTextColor(color_transparent)
+		function titleLabel:Paint(w, h)
+
+			droNewUI.drawShadowText(self:GetText(), self:GetFont(), 0, h / 2, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 2, 2)
+			return true
+
+		end
+
+	end
+
+	function PANEL:ComputeContentWidth(titleText)
+
+		surface.SetFont('Montserrat ExtraBold Italic 12')
+		local textW = surface.GetTextSize(titleText)
+		local padX = droSystemUI.scaleH(16) + droSystemUI.scaleH(16)
+
+		return padX + textW
+
+	end
+
+	function PANEL:SetCurrency(currency)
+
+		self.bgColor = currency.color or dro.colors._5B3A96
+		self.bgAlpha = currency.alpha or 0.75
+
+		local amount = math.floor(currency.amount or 0)
+		local title = LT(currency.text or '', { count = amount })
+
+		self.titleLabel:SetText(title)
+		self.contentWidth = self:ComputeContentWidth(title)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		paintResultsRibbonPanel(w, h, self.bgColor, self.bgAlpha)
+
+	end
+
+	vgui.Register('dro_hub.ui.results.Results.GivenCurrency', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.startTime = 0
+	PANEL.color = dro.colors._49963A
+	PANEL.alpha = 0.64
+
+	function PANEL:Init()
+
+		self:DockPadding(droSystemUI.scaleH(16), 0, droSystemUI.scaleH(8), 0)
+		self:SetTall(droSystemUI.scaleH(40))
+
+		local icon = self:Add('DImage')
+		self.icon = icon
+		icon:Dock(LEFT)
+		icon:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+		icon:SetWide(droSystemUI.scaleH(40))
+		icon:SetMaterial(materials.level_up_icon)
+
+		local titleLabel = self:Add('DLabel')
+		self.titleLabel = titleLabel
+		titleLabel:Dock(FILL)
+		titleLabel:SetFont('Montserrat ExtraBold Italic 12')
+		titleLabel:SetText(LT('droHub.gameResults.levelUp'))
+		titleLabel:SetTextColor(color_transparent)
+		function titleLabel:Paint(w, h)
+
+			droNewUI.drawShadowText(self:GetText(), self:GetFont(), 0, h / 2, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 2, 2)
+
+		end
+
+		local valueLabel = self:Add('DLabel')
+		self.valueLabel = valueLabel
+		valueLabel:Dock(RIGHT)
+		valueLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(3))
+		valueLabel:SetFont('Montserrat ExtraBold Italic 24')
+		valueLabel:SetText('2')
+		valueLabel:SizeToContentsX()
+		valueLabel:SetTextColor(color_transparent)
+		function valueLabel:Paint(w, h)
+
+			droNewUI.drawShadowText(self:GetText(), self:GetFont(), 0, h / 2, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 2, 2)
+
+		end
+
+		local reward_x = self:Add('DImage')
+		self.reward_x = reward_x
+		reward_x:Dock(RIGHT)
+		reward_x:DockMargin(0, droSystemUI.scaleH(6), 0, droSystemUI.scaleH(6))
+		reward_x:SetWide(droSystemUI.scaleH(14))
+		reward_x:SetMaterial(materials.reward_x)
+
+	end
+
+	function PANEL:SetText(text)
+
+		self.titleLabel:SetText(octolib.upper(text))
+
+	end
+
+	function PANEL:SetMaterial(mat)
+
+		self.icon:SetMaterial(mat)
+
+	end
+
+	function PANEL:SetCount(count)
+
+		self.valueLabel:SetText(tostring(count))
+		self.valueLabel:SizeToContentsX()
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local r, g, b = self.color:Unpack()
+		surface.GMOD_SetDrawColor(r, g, b, 255 * self.alpha)
+
+		local w1 = math.floor(w / 2)
+		local w2 = w - w1
+
+		local pad = math.floor(droSystemUI.scaleH(16))
+		surface.DrawRect(pad, 0, w1 - pad, h)
+		surface.DrawRect(0, pad, pad, h - pad)
+		draw.NoTexture()
+		surface.DrawPoly({
+			{x = pad, y = 0},
+			{x = pad, y = pad},
+			{x = 0, y = pad},
+		})
+
+		surface.SetMaterial(materials.gradient)
+		surface.DrawTexturedRect(w1, 0, w2, h)
+
+	end
+
+	vgui.Register('dro_hub.ui.results.Results.RewardGot', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:DockPadding(droSystemUI.scaleH(24), droSystemUI.scaleH(12), droSystemUI.scaleH(24), droSystemUI.scaleH(12))
+		self:SetTall(droSystemUI.scaleH(46))
+
+		local titleLabel = self:Add('DLabel')
+		self.titleLabel = titleLabel
+		titleLabel:Dock(LEFT)
+		titleLabel:SetTall(droSystemUI.scaleH(16))
+		titleLabel:SetFont('Montserrat Bold 18')
+		titleLabel:SetText(LT('droHub.gameResults.returnMenu'))
+		titleLabel:SizeToContentsX()
+
+		local valueLabel = self:Add('DLabel')
+		self.valueLabel = valueLabel
+		valueLabel:Dock(RIGHT)
+		valueLabel:SetTall(droSystemUI.scaleH(28))
+		valueLabel:SetFont('Montserrat Bold 18')
+		valueLabel:SetText('5:00')
+		valueLabel:SetTextColor(dro.colors.yellow)
+		valueLabel:SizeToContentsX()
+
+	end
+
+	function PANEL:SetTime(_time)
+
+		self.valueLabel:SetText(time.GetFormatTime(_time, 'm:s'))
+		self.valueLabel:SizeToContentsX()
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 255 * 0.64)
+
+		local pad = math.floor(droSystemUI.scaleH(16))
+		surface.DrawRect(pad, 0, w - pad, h)
+		surface.DrawRect(0, pad, pad, h - pad)
+		draw.NoTexture()
+		surface.DrawPoly({
+			{x = pad, y = 0},
+			{x = pad, y = pad},
+			{x = 0, y = pad},
+		})
+
+	end
+
+	vgui.Register('dro_hub.ui.results.BottomTimer', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+PANEL.animStartTime = math.huge
+PANEL.fadeStartTime = 0
+
+
+PANEL.animState = 'wait'
+
+function PANEL:Init()
+
+	local sw, sh = ScrW(), ScrH()
+
+
+
+	self:SetSize(sw, sh)
+	self:Center()
+	self:MakePopup()
+
+	local leftCont = self:Add('dro_hub.ui.results.Results.Model')
+	self.leftCont = leftCont
+	function leftCont:PerformLayout(w, h)
+
+		local dw = sh
+		self:SetPos((sw - sh * 1920 / 1080) * 0.3, 0)
+		self:SetSize(dw, sh)
+
+	end
+	leftCont:SetModel(LocalPlayer():GetModel())
+	leftCont:UpdateCamera()
+	leftCont:DrawModel()
+	leftCont:SetMouseInputEnabled(false)
+
+	local rightCont = self:Add('EditablePanel')
+	self.rightCont = rightCont
+	function rightCont:Paint(w, h)
+
+		surface.SetMaterial(materials.right_bg)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+	end
+	function rightCont:PerformLayout(w, h)
+
+		local dw = sh * 1018 / 1080
+		self:SetPos(sw - dw + math.max(sh * 1920 / 1080 - sw, 0) / 2, 0)
+		self:SetSize(dw, sh)
+
+	end
+
+	local rightInner = self:Add('EditablePanel')
+	self.rightInner = rightInner
+	rightInner:Dock(RIGHT)
+	rightInner:SetWide(droSystemUI.scaleH(760))
+	rightInner:DockMargin(droSystemUI.scaleH(194), droSystemUI.scaleH(64), droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+	rightInner:DockPadding(0, droSystemUI.scaleH(200), 0, 0)
+	function rightInner:PerformLayout(w, h)
+
+
+		self:SetWide(sh * 760 / 1080 - math.max(sh * 1920 / 1080 - sw, 0) * 0.3)
+
+	end
+
+
+
+
+
+	local data = droResultsUI.getData()
+
+	local playerSection = rightInner:Add('EditablePanel')
+	self.playerSection = playerSection
+	playerSection:Dock(TOP)
+	playerSection:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+	function playerSection:PerformLayout(w, h)
+
+		if not IsValid(self.resultsRoot) then return end
+		self.resultsRoot:LayoutPlayerSection(w, h)
+
+	end
+	playerSection.resultsRoot = self
+
+	local playerPanel = playerSection:Add('dro_hub.ui.results.Results.Player')
+	self.playerPanel = playerPanel
+	playerPanel:SetTall(droSystemUI.scaleH(132))
+	playerPanel:SetData(data)
+
+	self:SyncGivenCurrency()
+
+	hook.Add('droResultsUI.givenCurrencyUpdated', self, function()
+		if IsValid(self) then
+			self:SyncGivenCurrency()
+		end
+	end)
+
+	local listCont = rightInner:Add('EditablePanel')
+	self.listCont = listCont
+	listCont:Dock(FILL)
+	listCont:DockPadding(droSystemUI.scaleH(132), 0, 0, 0)
+
+	local xpGotCont = listCont:Add('EditablePanel')
+	xpGotCont:Dock(TOP)
+	xpGotCont:SetTall(droSystemUI.scaleH(68))
+	xpGotCont:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+	self.xpGotCont = xpGotCont
+
+	self.xpGotLabels = {}
+	local expEvents = {}
+	local order = {}
+	if data.expEvents then
+		for _, entry in ipairs(data.expEvents) do
+			local comment = entry.comment or 'droHub.gameResults.expGained'
+			if not expEvents[comment] then
+				table.insert(order, comment)
+				expEvents[comment] = 0
+			end
+			expEvents[comment] = expEvents[comment] + entry.amount
+		end
+	else
+		local expGainedKey = 'droHub.gameResults.expGained'
+		table.insert(order, expGainedKey)
+		expEvents[expGainedKey] = data.expAdd
+	end
+
+	local expOffset = 2
+	local fadeDur = 0.3
+	local currentStartTime = expOffset
+
+	for _, comment in ipairs(order) do
+		local amount = expEvents[comment]
+		local xpGotLabel = xpGotCont:Add('dro_hub.ui.results.Results.XpGot')
+		xpGotLabel:Dock(FILL)
+		xpGotLabel:SetData(comment, amount)
+		xpGotLabel:SetAlpha(0)
+		xpGotLabel:SetVisible(false)
+
+		xpGotLabel.animInStart = currentStartTime
+		xpGotLabel.countStart = xpGotLabel.animInStart + fadeDur
+		xpGotLabel.countDur = amount / 1000
+		xpGotLabel.animOutStart = xpGotLabel.countStart + xpGotLabel.countDur
+		xpGotLabel.animEnd = xpGotLabel.animOutStart + fadeDur
+
+		currentStartTime = xpGotLabel.animEnd
+		table.insert(self.xpGotLabels, xpGotLabel)
+	end
+	self.fullExpDur = currentStartTime
+
+	local levelGot = listCont:Add('dro_hub.ui.results.Results.RewardGot')
+	self.levelGot = levelGot
+	levelGot:Dock(TOP)
+	levelGot:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+	levelGot:SetText(LT('droHub.gameResults.levelGot'))
+	levelGot:SetMaterial(materials.level_up_icon)
+	levelGot:SetCount(1)
+	levelGot:SetVisible(false)
+
+	self.rewardPanels = {}
+	for i, entry in ipairs(data.rewards) do
+		if entry.type == 'reward' then
+			local rewardGot = listCont:Add('dro_hub.ui.results.Results.RewardGot')
+			self.rewardGot = rewardGot
+			rewardGot:Dock(TOP)
+			rewardGot:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+			rewardGot:SetText(LT('droHub.gameResults.newReward'))
+			rewardGot:SetMaterial(materials.new_reward_icon)
+			rewardGot:SetCount(entry.count)
+			rewardGot.color = dro.colors.FFD075
+			rewardGot:SetAlpha(0)
+			table.insert(self.rewardPanels, rewardGot)
+		end
+	end
+
+	local bottomCont = rightInner:Add('EditablePanel')
+	self.bottomCont = bottomCont
+	bottomCont:Dock(BOTTOM)
+	bottomCont:SetTall(droSystemUI.scaleH(56))
+
+	local upperCont = rightInner:Add('EditablePanel')
+	self.upperCont = upperCont
+	upperCont:Dock(TOP)
+	upperCont:SetTall(droSystemUI.scaleH(56))
+
+	local nextButton = bottomCont:Add('dro.newUI.tileCheckButton')
+	self.nextButton = nextButton
+	nextButton:Dock(RIGHT)
+	nextButton:SetWide(droSystemUI.scaleH(256))
+	nextButton:SetTileScale(0.8)
+	nextButton:SetBackgroundMaterial(nextButton.BG_RED)
+	nextButton:SetText(LT('common.next'))
+	nextButton:SetFont('Montserrat Bold 20')
+	function nextButton.Think(this)
+
+		inventory.ThinkPlayHoverSound(this)
+
+
+	end
+	function nextButton.DoClick()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		if self.animState == 'wait' then
+			self:PlayAnimation()
+		elseif self.animState == 'play' then
+			self:SkipAnimation()
+		elseif self.animState == 'done' then
+			self.rightInner:SetVisible(false)
+			self.rightInnerAll:SetVisible(true)
+		end
+
+	end
+
+	local rightInnerAll = self:Add('EditablePanel')
+	self.rightInnerAll = rightInnerAll
+	rightInnerAll:Dock(RIGHT)
+	rightInnerAll:SetWide(droSystemUI.scaleH(850))
+	rightInnerAll:DockMargin(droSystemUI.scaleH(104), droSystemUI.scaleH(40), droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+	function rightInnerAll:PerformLayout(w, h)
+
+
+		self:SetWide(sh * 850 / 1080 - math.max(sh * 1920 / 1080 - sw, 0) * 0.3)
+
+	end
+
+
+
+
+	rightInnerAll:SetVisible(false)
+
+	local playersPanel = rightInnerAll:Add('DRO.Scoreboard.PlayerList')
+	playersPanel:Dock(FILL)
+	playersPanel:SetEndGameState(true)
+	playersPanel:UpdatePlayerList()
+	self.playersPanel = playersPanel
+
+	upperCont = rightInnerAll:Add('EditablePanel')
+	self.upperCont = upperCont
+	upperCont:Dock(TOP)
+	upperCont:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+	upperCont:SetTall(droSystemUI.scaleH(72))
+	function upperCont.PerformLayout(_, w, h)
+
+		self.upperContLeft:SetWide((w / 2) + droSystemUI.scaleW(48))
+		self.upperContRight:SetWide(w / 2)
+
+	end
+
+	local upperContLeft = upperCont:Add('EditablePanel')
+	self.upperContLeft = upperContLeft
+	upperContLeft:Dock(LEFT)
+	upperContLeft:SetTall(droSystemUI.scaleH(40))
+	function upperContLeft:Paint(w, h)
+
+		draw.SimpleText(getChapterName(), 'Montserrat Bold 24', 0, h + droSystemUI.scaleH(-28), dro.colors.yellow, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+		draw.SimpleText(getChapterInfo(), 'Montserrat Bold 20', 0, h, dro.colors.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+
+	end
+
+	local upperContRight = upperCont:Add('EditablePanel')
+	self.upperContRight = upperContRight
+	upperContRight:Dock(RIGHT)
+	upperContRight:SetTall(droSystemUI.scaleH(40))
+
+	local playTimeText = upperContRight:Add('DMarkup')
+	self.playTimeText = playTimeText
+	playTimeText:Dock(BOTTOM)
+	playTimeText:SetTextAlign(TEXT_ALIGN_RIGHT)
+	playTimeText:SetXAlign(TEXT_ALIGN_RIGHT)
+	function playTimeText:SetMarkupText(text, time)
+
+		self:SetText(('<font=Montserrat Bold 20><color=200,200,200,255>%s</color> %s</font>'):format(text, time))
+
+	end
+	playTimeText:SetMarkupText(LT('droHub.gameResults.gameTime'), playTime)
+
+	bottomCont = rightInnerAll:Add('EditablePanel')
+	self.bottomCont = bottomCont
+	bottomCont:Dock(BOTTOM)
+	bottomCont:DockMargin(0, droSystemUI.scaleH(24), 0, 0)
+	bottomCont:SetTall(droSystemUI.scaleH(56))
+
+	local timerPanel = bottomCont:Add('dro_hub.ui.results.BottomTimer')
+	self.timerPanel = timerPanel
+	timerPanel:Dock(LEFT)
+	timerPanel:DockMargin(0, droSystemUI.scaleH(5), 0, droSystemUI.scaleH(5))
+	timerPanel:SetWide(droSystemUI.scaleH(390))
+
+	nextButton = bottomCont:Add('dro.newUI.tileCheckButton')
+	self.nextButton = nextButton
+	nextButton:Dock(RIGHT)
+	nextButton:SetWide(droSystemUI.scaleH(256))
+	nextButton:SetTileScale(0.8)
+	nextButton:SetBackgroundMaterial(nextButton.BG_RED)
+	nextButton:SetText(LT('droHub.gameResults.toMenu'))
+	nextButton:SetFont('Montserrat Bold 20')
+	function nextButton.Think(this)
+
+		inventory.ThinkPlayHoverSound(this)
+
+	end
+	function nextButton.DoClick()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+
+
+		droResultsUI.connectToHub()
+
+	end
+
+	self:PlayAnimation()
+	self:FadeIn()
+
+end
+
+function PANEL:PlayAnimation()
+
+	self.animState = 'play'
+	self.animStartTime = SysTime()
+
+end
+
+function PANEL:ResetAnimation()
+
+	self.animState = 'wait'
+	self.animStartTime = math.huge
+
+end
+
+function PANEL:SkipAnimation()
+
+	self.animState = 'done'
+	self.animStartTime = -math.huge
+
+end
+
+function PANEL:Think()
+
+	local playerPanel = self.playerPanel
+
+	local animTime = SysTime() - self.animStartTime
+	local fadeDur = 0.3
+
+	local totalExpCounted = 0
+	local anyCounting = false
+	local lastLabel = self.xpGotLabels[#self.xpGotLabels]
+
+	for _, label in ipairs(self.xpGotLabels) do
+		local alpha = 0
+		local labelProgress = 0
+
+		if animTime < label.animInStart then
+			label:SetVisible(false)
+		elseif animTime < label.countStart then
+			label:SetVisible(true)
+			alpha = (animTime - label.animInStart) / fadeDur
+		elseif animTime < label.animOutStart then
+			label:SetVisible(true)
+			alpha = 1
+			labelProgress = (animTime - label.countStart) * 1000
+			anyCounting = true
+		elseif animTime < label.animEnd then
+			label:SetVisible(true)
+			alpha = 1 - (animTime - label.animOutStart) / fadeDur
+			labelProgress = label.value
+		else
+			label:SetVisible(false)
+			labelProgress = label.value
+		end
+
+		label:SetAlpha(alpha * 255)
+		label:SetValue(math.max(0, label.value - labelProgress))
+		totalExpCounted = totalExpCounted + labelProgress
+	end
+
+	local expProgress = playerPanel.expAdd > 0 and (totalExpCounted / playerPanel.expAdd) or 1
+	if self.animState == 'done' then expProgress = 1 end
+	playerPanel:SetProgress(expProgress)
+
+	local exp_gain_sound = 'dro/results/sound_gainxp_short.ogg'
+	self.nextExpGainSound = self.nextExpGainSound or 0
+	if anyCounting and self.nextExpGainSound < CurTime() then
+		self.nextExpGainSound = CurTime() + 0.142
+		ui.SoundPlaySingle(exp_gain_sound, nil, escmenu.volume:get('effects'))
+	end
+
+	local marginProgress = 0
+	if lastLabel then
+		marginProgress = math.Clamp((animTime - lastLabel.animOutStart) / fadeDur, 0, 1)
+	elseif self.animState == 'done' then
+		marginProgress = 1
+	end
+	self.xpGotCont:DockMargin(0, -marginProgress * (self.xpGotCont:GetTall() + droSystemUI.scaleH(16)), 0, droSystemUI.scaleH(16))
+
+	local lvlAdd = playerPanel.level - playerPanel.baseLevel
+	if lvlAdd == 0 then
+		self.levelChangedAt = math.huge
+	elseif self.levelChangedAt == math.huge then
+		self.levelChangedAt = animTime
+	end
+
+	self.levelupSoundPlayed = self.levelupSoundPlayed or 0
+	local levelup_sound = 'dro/results/sound_levelup.ogg'
+	if self.levelupSoundPlayed ~= lvlAdd then
+		self.levelupSoundPlayed = lvlAdd
+		ui.SoundPlaySingle(levelup_sound, nil, escmenu.volume:get('effects'))
+	end
+
+	self.levelGot:SetAlpha(math.Clamp((animTime - self.levelChangedAt) / fadeDur, 0, 1) * 255)
+	self.levelGot:SetVisible(lvlAdd ~= 0)
+	self.levelGot:SetCount(lvlAdd)
+
+	local rewardDelay = 0.5
+	for i, pnl in ipairs(self.rewardPanels) do
+		local alpha = math.Clamp((animTime - (i - 1) * rewardDelay - self.fullExpDur) / fadeDur, 0, 1)
+		pnl:SetAlpha(alpha * 255)
+
+		self.rewardSoundPlayed = self.rewardSoundPlayed or 0
+		local levelup_sound = 'dro/results/sound_reward_new.ogg'
+		if self.rewardSoundPlayed < i and alpha > 0 then
+			self.rewardSoundPlayed = i
+			ui.SoundPlaySingle(levelup_sound, nil, escmenu.volume:get('effects'))
+		end
+	end
+
+	if self.animState == 'play' and animTime > self.fullExpDur + #self.rewardPanels * rewardDelay then
+		self.animState = 'done'
+	end
+
+	self.timerPanel:SetTime(droResultsUI.getTimeToMenu())
+
+	self:InvalidateChildren(true)
+
+end
+
+function PANEL:OnRemove()
+
+	hook.Remove('droResultsUI.givenCurrencyUpdated', self)
+
+end
+
+function PANEL:LayoutPlayerSection(w, h)
+
+	local playerH = droSystemUI.scaleH(132)
+	local currencyH = droSystemUI.scaleH(40)
+	local gap = droSystemUI.scaleH(8)
+	local y = 0
+
+	if IsValid(self.givenCurrencyPanel) then
+		local panelW = self.givenCurrencyPanel.contentWidth or droSystemUI.scaleH(280)
+		panelW = math.min(panelW, w)
+		self.givenCurrencyPanel:SetPos(w - panelW, y)
+		self.givenCurrencyPanel:SetSize(panelW, currencyH)
+		y = y + currencyH + gap
+	end
+
+	if IsValid(self.playerPanel) then
+		self.playerPanel:SetPos(0, y)
+		self.playerPanel:SetSize(w, playerH)
+	end
+
+end
+
+function PANEL:SyncGivenCurrency()
+
+	if not IsValid(self.playerSection) then return end
+	if not IsValid(self.playerPanel) then return end
+
+	if IsValid(self.givenCurrencyPanel) then
+		self.givenCurrencyPanel:Remove()
+		self.givenCurrencyPanel = nil
+	end
+
+	local playerH = droSystemUI.scaleH(132)
+	local currencyH = droSystemUI.scaleH(40)
+	local gap = droSystemUI.scaleH(8)
+	local currency = droResultsUI.givenCurrency
+
+	if currency and (currency.amount or 0) > 0 then
+		local panel = self.playerSection:Add('dro_hub.ui.results.Results.GivenCurrency')
+		panel:SetTall(currencyH)
+		panel:SetCurrency(currency)
+		panel:SetMouseInputEnabled(false)
+		self.givenCurrencyPanel = panel
+		self.playerSection:SetTall(playerH + currencyH + gap)
+	else
+		self.playerSection:SetTall(playerH)
+	end
+
+	self.playerSection:InvalidateLayout(true)
+
+end
+
+function PANEL:FadeIn()
+
+	self.fadeStartTime = SysTime()
+
+end
+
+function PANEL:SkipFade()
+
+	self.fadeStartTime = 0
+
+end
+
+local screenEffectMaterial = CreateMaterial('resultsCharRenderMat', 'UnlitGeneric', {
+	['$basetexture'] = render.GetScreenEffectTexture(1):GetName(),
+	['$translucent'] = 1,
+	['$color'] = '[1 1 1]',
+	['$alpha'] = 1,
+})
+
+local rt0 = render.GetScreenEffectTexture(0)
+
+function PANEL:Paint(w, h)
+
+	local startTime = self.fadeStartTime
+	local progress = math.min((SysTime() - startTime) * 5, 1)
+	self.alpha = progress
+
+	if self.alpha > 0.99 then
+		self.alpha = 1
+		return
+	end
+
+	local effectRt = screenEffectMaterial:GetTexture('$basetexture')
+
+	render.UpdateScreenEffectTexture(0)
+
+	render.PushRenderTarget(effectRt)
+	render.Clear(0, 0, 0, 255, true, true)
+	render.DrawTextureToScreen(rt0)
+	render.PopRenderTarget()
+
+	render.PushRenderTarget(effectRt)
+
+end
+
+function PANEL:PaintOver(w, h)
+
+
+
+
+	if self.alpha == 1 then
+		return
+	end
+
+	render.PopRenderTarget()
+
+	screenEffectMaterial:SetFloat('$alpha', self.alpha)
+
+	render.SetMaterial(screenEffectMaterial)
+	render.DrawScreenQuad()
+
+end
+
+vgui.Register('dro_hub.ui.results.Results', PANEL, 'EditablePanel')
+
+DroHudResultsHotReload() 

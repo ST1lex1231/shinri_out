@@ -1,0 +1,1855 @@
+editors.characters = editors.characters or {}
+
+include('cl_vgui_filebrowser.lua')
+include('cl_vgui_filebrowser_url.lua')
+include('cl_scrum_offset.lua')
+include('cl_ct_z_offset.lua')
+
+local assetName = {
+	{ id = 'ct_argue', name = LT('editors.characters.assetTypes.ctArgue') },
+	{ id = 'ct_objection', name = LT('editors.characters.assetTypes.ctObjection') },
+	{ id = 'ct_hudico', name = LT('editors.characters.assetTypes.ctHudIco') },
+	{ id = 'ct_sprite', name = LT('editors.characters.assetTypes.ctSprite') },
+	{ id = 'ct_spriteico', name = LT('editors.characters.assetTypes.ctSpriteIco') },
+	{ id = 'dead', name = LT('editors.characters.assetTypes.dead') },
+	{ id = 'hud_ico', name = LT('editors.characters.assetTypes.hudIco') },
+	{ id = 'sprite_white', name = LT('editors.characters.assetTypes.spriteWhite') },
+	{ id = 'pixel_sprite', name = LT('editors.characters.assetTypes.pixelSprite') },
+	{ id = 'pixel_ico', name = LT('editors.characters.assetTypes.pixelIco') },
+	{ id = 'vote_ico', name = LT('editors.characters.assetTypes.voteIco') },
+	{ id = 'vote_sprite', name = LT('editors.characters.assetTypes.voteSprite') },
+	{ id = 'scrum_sprite', name = LT('editors.characters.assetTypes.scrumSprite') },
+}
+
+local scrumOffsetEditorPanel
+local classTrialZOffsetEditorPanel
+
+local assetCustomLogic = {}
+
+assetCustomLogic['scrum_sprite'] = {
+	idToSideData = {
+		[1] = {},
+		[2] = {isVoice = true},
+		[3] = {isRight = true},
+		[4] = {isRight = true, isVoice = true}
+	},
+
+	fillMenu = function(menu, asset, value)
+		local sideSub, sideOpt = menu:AddSubMenu(LT('editors.characters.sideMenu'))
+		sideOpt:SetIcon(octolib.icon16('arrow_refresh'))
+
+		sideSub:AddOption(LT('editors.characters.sideLeft'), function()
+			value.isRight = nil
+		end):SetIcon(octolib.icon16('arrow_right'))
+
+		sideSub:AddOption(LT('editors.characters.sideRight'), function()
+			value.isRight = true
+		end):SetIcon(octolib.icon16('arrow_left'))
+
+		local voiceSub, voiceOpt = menu:AddSubMenu(LT('editors.characters.voiceMenu'))
+		voiceOpt:SetIcon(octolib.icon16('sound'))
+
+		voiceSub:AddOption(LT('editors.characters.voiceSilent'), function()
+			value.isVoice = nil
+		end):SetIcon(octolib.icon16('bullet_red'))
+
+		voiceSub:AddOption(LT('editors.characters.voiceSpeaking'), function()
+			value.isVoice = true
+		end):SetIcon(octolib.icon16('bullet_green'))
+	end,
+
+	imagePaintOver = function(self, w, h)
+		draw.WordBox(4, 10, 10, self.value.isRight and LT('editors.characters.sideRight') or LT('editors.characters.sideLeft'), 'DermaDefault', color_black, color_white)
+		draw.WordBox(4, 10, 30, self.value.isVoice and LT('editors.characters.voiceSpeaking') or LT('editors.characters.voiceSilent'), 'DermaDefault', color_black, color_white)
+	end,
+
+	customSave = function(sprites, charAssets)
+		if #sprites == 0 then
+			charAssets['scrum_sprite'] = {}
+			return
+		end
+
+		local leftIdle, leftVoice
+		local rightIdle, rightVoice
+
+		for i, v in ipairs(sprites) do
+			if v.isRight then
+				if v.isVoice then
+					rightVoice = i
+				else
+					rightIdle = i
+				end
+			elseif v.isVoice then
+				leftVoice = i
+			else
+				leftIdle = i
+			end
+		end
+
+		charAssets['scrum_sprite'] = {
+			sprites[leftIdle].path,
+			sprites[leftVoice or leftIdle].path,
+			sprites[rightIdle or leftIdle].path,
+			sprites[rightVoice or rightIdle or leftVoice or leftIdle].path,
+		}
+	end,
+
+
+	customLoad = function(tempdata, sprites)
+		local data = {
+			id = 'scrum_sprite',
+			name = LT('editors.characters.assetTypes.scrumSprite')
+		}
+
+		if table.IsEmpty(sprites) then
+			tempdata[#tempdata + 1] = data
+			return
+		end
+
+		for _, path in ipairs(sprites) do
+			local newI = #data + 1
+			local newEntry = {
+				path = path
+			}
+
+			table.Merge(newEntry, assetCustomLogic.scrum_sprite.idToSideData[math.Clamp(newI, 0, 4)])
+			data[newI] = newEntry
+		end
+
+		tempdata[#tempdata + 1] = data
+	end,
+
+	customAutoLoad = function(data, sprites)
+		for _, path in ipairs(sprites) do
+			local newI = #data + 1
+			local newEntry = {
+				path = path
+			}
+
+			table.Merge(newEntry, assetCustomLogic.scrum_sprite.idToSideData[math.Clamp(newI, 0, 4)])
+
+			data[newI] = newEntry
+		end
+	end,
+
+	customAddAssets = function(id, assets, path)
+		local assetN = string.Split( path, '/' )
+		assetN = string.StripExtension(assetN[#assetN])
+
+		local newI = #assets[id] + 1
+		local newEntry = {
+			path = path
+		}
+
+		table.Merge(newEntry, assetCustomLogic.scrum_sprite.idToSideData[math.Clamp(newI, 0, 4)])
+		assets[id][newI] = newEntry
+	end
+}
+
+local selectedMat = 'model_color'
+local selectedColor = Color(255, 208, 117)
+local circleMat = Material('dro/sprites/char_editor/grey.png')
+local circleMat0 = Material('dro/sprites/char_editor/no.png')
+local circleMatSelected = Material('dro/sprites/char_editor/yellow.png')
+
+local mouseLeftMat = Material('dro/icons/ui/mouse/left.png')
+local mouseRightMat = Material('dro/icons/ui/mouse/right.png')
+local mouseWheelMat = Material('dro/icons/ui/mouse/wheel.png')
+
+local subMatsBGColor = Color(64,64,95,191)
+local subMatsFGColor = Color(0,127,0,191)
+
+local function HasPermission()
+	return droAdmin.CL_HasPermission('Edit Characters')
+end
+
+local function save(data)
+	netstream.Heavy('drp.modules.editors.characters.save', data)
+end
+
+local function AssetsAddFrame(frame)
+	local panel, main = octolib.overlay(frame, 'DPanel', true)
+
+	panel:Dock(FILL)
+	panel:DockMargin(20, 45, 20, 20)
+
+	local topPanel = panel:Add('DPanel')
+	topPanel:SetHeight(42)
+	topPanel:Dock(TOP)
+	topPanel:DockMargin(24, 24, 24, 24)
+	topPanel:SetPaintBackground(false)
+
+	local title = topPanel:Add('DLabel')
+	title:SetText(LT('editors.characters.wizard'))
+	title:SetFont('droMusicPlayer.Title')
+	title:Dock(FILL)
+
+	local fileBrowser = panel:Add('dro.editors.characters.FileBrowser')
+	fileBrowser:Dock(FILL)
+
+	local bottomPanel = panel:Add('DPanel')
+	bottomPanel:Dock(BOTTOM)
+	bottomPanel:DockMargin(10, 10, 10, 10)
+	bottomPanel:SetTall(25)
+	bottomPanel:SetPaintBackground(false)
+
+	local buttonFile = bottomPanel:Add('droMusicPlayer.Button')
+	buttonFile:SetText(LT('editors.common.ok'))
+	buttonFile:SetFont('droMusicPlayer.Text16')
+	buttonFile:Dock(RIGHT)
+	buttonFile:DockMargin(24, 0, 0, 0)
+	buttonFile:SetWide(96)
+	buttonFile.DoClick = function()
+		local paths = fileBrowser:GetSelected()
+		if not paths or table.IsEmpty(paths) then
+			return main:Remove()
+		end
+
+		local temp = {}
+
+		for _, v in pairs(paths) do
+			local assetN = string.Split( v, '/' )
+			assetN = string.Split( assetN[#assetN], '.' )
+			assetN = assetN[1]
+			assetN = string.Split( assetN, '_' )
+
+			if assetN[3] and tonumber(assetN[3]) then
+				temp[tonumber(assetN[3])] = v
+			else
+				table.insert(temp,v)
+			end
+		end
+
+		frame.AddAssets(panel, temp, function()
+			main:Remove()
+		end)
+	end
+
+	local buttonAuto = bottomPanel:Add('droMusicPlayer.Button')
+	buttonAuto:SetText(LT('editors.common.auto'))
+	buttonAuto:SetFont('droMusicPlayer.Text16')
+	buttonAuto:Dock(RIGHT)
+	buttonAuto:DockMargin(24, 0, 0, 0)
+	buttonAuto:SetWide(96)
+	buttonAuto.DoClick = function()
+		if not fileBrowser:GetCurrentFolder() then
+			return main:Remove()
+		end
+
+		local temp = drp.systems.character.GetAssetsFromFoulder(fileBrowser:GetCurrentFolder())
+		for k, v in pairs(frame.dataT.assets) do
+			local customLogic = assetCustomLogic[v.id]
+
+			for i, j in pairs(temp) do
+				if v.id == i then
+					if customLogic and customLogic.customAutoLoad then
+						customLogic.customAutoLoad(v, j)
+					else
+						for k, l in pairs(j) do
+							v[k] = {path = l}
+						end
+					end
+				end
+			end
+		end
+		main:Remove()
+		frame.assetlistView:Rebuild()
+	end
+
+	local buttonCancel = bottomPanel:Add('droMusicPlayer.Button')
+	buttonCancel:SetText(LT('editors.common.cancel'))
+	buttonCancel:SetFont('droMusicPlayer.Text16')
+	buttonCancel:Dock(RIGHT)
+	buttonCancel:DockMargin(24, 0, 0, 0)
+	buttonCancel:SetWide(96)
+	buttonCancel.DoClick = function()
+		main:Remove()
+	end
+
+	local loadingBar = bottomPanel:Add('DProgress')
+	loadingBar:Dock(FILL)
+	loadingBar:DockMargin(10, 7, 0, 7)
+	loadingBar:SetVisible(false)
+
+	panel.loadingBar = loadingBar
+end
+
+local function UrlAssetsAddFrame(frame, data)
+	local panel, main = octolib.overlay(frame, 'DPanel', true)
+
+	panel:Dock(FILL)
+	panel:DockMargin(20, 45, 20, 20)
+
+	local topPanel = panel:Add('DPanel')
+	topPanel:SetHeight(42)
+	topPanel:Dock(TOP)
+	topPanel:DockMargin(24, 24, 24, 24)
+	topPanel:SetPaintBackground(false)
+
+	local title = topPanel:Add('DLabel')
+	title:SetText(LT('editors.characters.wizard'))
+	title:SetFont('droMusicPlayer.Title')
+	title:Dock(FILL)
+
+
+	local fileBrowser
+
+	local urlPanel = panel:Add('DPanel')
+	urlPanel:Dock(FILL)
+
+	local urlLabel = urlPanel:Add('DLabel')
+	urlLabel:SetText(LT('music_player.urlAddress'))
+	urlLabel:SetFont('droMusicPlayer.Text18')
+	urlLabel:Dock(TOP)
+	urlLabel:DockMargin(10, 5, 10, 0)
+	urlLabel:SetZPos(-2)
+
+	local urlEntry = urlPanel:Add('droMusicPlayer.TextEntry')
+	urlEntry:SetFont('droMusicPlayer.Text16')
+	urlEntry:SetHeight(24)
+	urlEntry:Dock(TOP)
+	urlEntry:DockMargin(10, 11, 10, 5)
+	urlEntry:SetZPos(-1)
+	function urlEntry:OnFocusChanged(gained)
+		if gained or self.loading then return end
+		self.loading = true
+
+		octolib.notify('hint', LT('editors.characters.processingUrl'))
+		local url = webUrl.FixUrl(self:GetValue())
+		fileBrowser:Clear()
+
+		webUrl.GetWebFolder( url, function(data)
+			self.loading = false
+
+			data = data or {{
+				url = url,
+				name = url,
+			}}
+
+			fileBrowser:SetData(url, data)
+		end, {'png', 'jpg'}, true )
+	end
+
+
+	fileBrowser = urlPanel:Add('dro.editors.characters.FileBrowserURL')
+	fileBrowser:Dock(FILL)
+
+	local bottomPanel = panel:Add('DPanel')
+	bottomPanel:Dock(BOTTOM)
+	bottomPanel:DockMargin(10, 10, 10, 10)
+	bottomPanel:SetTall(25)
+	bottomPanel:SetPaintBackground(false)
+
+
+	local buttonFile = bottomPanel:Add('droMusicPlayer.Button')
+	buttonFile:SetText(LT('editors.common.ok'))
+	buttonFile:SetFont('droMusicPlayer.Text16')
+	buttonFile:Dock(RIGHT)
+	buttonFile:DockMargin(24, 0, 0, 0)
+	buttonFile:SetWide(96)
+	buttonFile.DoClick = function()
+		local paths = fileBrowser:GetSelected()
+		if not paths or table.IsEmpty(paths) then
+			return main:Remove()
+		end
+
+		frame.AddAssets(panel, paths, function()
+			main:Remove()
+		end)
+	end
+
+	local buttonAuto = bottomPanel:Add('droMusicPlayer.Button')
+	buttonAuto:SetText(LT('editors.common.auto'))
+	buttonAuto:SetFont('droMusicPlayer.Text16')
+	buttonAuto:Dock(RIGHT)
+	buttonAuto:DockMargin(24, 0, 0, 0)
+	buttonAuto:SetWide(96)
+	buttonAuto.DoClick = function()
+		local paths = fileBrowser:GetFilesInSelectedFolder()
+		paths = octolib.map(paths, function(path)
+			return {path.name, path.url}
+		end)
+
+		local temp = drp.systems.character.GetAssetsFromURL(paths)
+
+		for k, v in pairs(frame.dataT.assets) do
+			for i, j in pairs(temp) do
+				if v.id ~= i then continue end
+
+				for k, l in pairs(j) do
+					v[k] = {path = l}
+				end
+			end
+		end
+		main:Remove()
+		frame.assetlistView:Rebuild()
+	end
+
+	local buttonCancel = bottomPanel:Add('droMusicPlayer.Button')
+	buttonCancel:SetText(LT('editors.common.cancel'))
+	buttonCancel:SetFont('droMusicPlayer.Text16')
+	buttonCancel:Dock(RIGHT)
+	buttonCancel:DockMargin(24, 0, 0, 0)
+	buttonCancel:SetWide(96)
+	buttonCancel.DoClick = function()
+		main:Remove()
+	end
+
+	local loadingBar = bottomPanel:Add('DProgress')
+	loadingBar:Dock(FILL)
+	loadingBar:DockMargin(10, 7, 0, 7)
+	loadingBar:SetVisible(false)
+
+	panel.loadingBar = loadingBar
+end
+
+local function AssetsFrame(data, save)
+	local charAssets = {}
+
+	local dataT = {}
+	dataT.assets = table.Copy(assetName)
+
+	local frame = vgui.Create('DFrame')
+	frame:SetSize(880, 820)
+	frame:Center()
+	frame:SetTitle(LT('editors.characters.assetsEditorTitle'))
+	frame:MakePopup()
+    chat.EnableVoiceChatForPanel(frame)
+	editors.AddToLayer(frame)
+	frame.dataT = dataT
+
+	local topPanel = frame:Add('DPanel')
+	topPanel:SetHeight(42)
+	topPanel:Dock(TOP)
+	topPanel:DockMargin(24, 24, 24, 24)
+	topPanel:SetPaintBackground(false)
+
+	local title = topPanel:Add('DLabel')
+	title:SetText(LT('editors.characters.assetsEditorTitle'))
+	title:SetFont('droMusicPlayer.Title')
+	title:Dock(FILL)
+
+
+	local bottomPanel = frame:Add('DPanel')
+	bottomPanel:SetHeight(42)
+	bottomPanel:Dock(BOTTOM)
+	bottomPanel:DockMargin(24, 0, 24, 24)
+	function bottomPanel:Paint(w, h)
+		surface.GMOD_SetDrawColor(39, 17, 19)
+		surface.DrawLine(0, 0, w, 0)
+		surface.DrawLine(0, 1, w, 1)
+	end
+
+	local saveBtn = bottomPanel:Add('droMusicPlayer.Button')
+	saveBtn:SetText(LT('editors.common.save'))
+	saveBtn:SetFont('droMusicPlayer.Text16')
+	saveBtn:Dock(RIGHT)
+	saveBtn:DockMargin(20, 16, 0, 0)
+	saveBtn:SetSize(96, 28)
+
+	local clearBtn = bottomPanel:Add('droMusicPlayer.Button')
+	clearBtn:SetText(LT('editors.characters.clear'))
+	clearBtn:SetFont('droMusicPlayer.Text16')
+	clearBtn:Dock(RIGHT)
+	clearBtn:DockMargin(20, 16, 0, 0)
+	clearBtn:SetSize(96, 28)
+
+
+	local bodyPanel = frame:Add('DPanel')
+	bodyPanel:Dock(FILL)
+
+	bodyPanel:SetPaintBackground(false)
+
+	local assetsList = bodyPanel:Add('DScrollPanel')
+	assetsList:Dock(LEFT)
+	assetsList:DockMargin(5, 0, 5, 0)
+	assetsList:SetWide(390)
+	assetsList.btns = {}
+
+	function assetsList:Paint(w, h)
+		surface.GMOD_SetDrawColor(39, 17, 19)
+		surface.DrawLine(w - 1, 0, w - 1, h)
+		surface.DrawLine(w - 2, 0, w - 2, h)
+	end
+
+	function assetsList:Recount()
+		for id, btn in pairs(self.btns) do
+			local asset = table.Find(dataT.assets, { id = id })
+			if not asset then
+				btn.count = 0
+				return
+			end
+
+			btn.count = #asset
+		end
+	end
+
+	local addSprPanel = bodyPanel:Add('DPanel')
+	addSprPanel:SetPaintBackground(false)
+	addSprPanel:Dock(TOP)
+	addSprPanel:DockMargin(5, 0, 5, 8)
+	addSprPanel:SetHeight(48)
+	addSprPanel:InvalidateLayout(true)
+
+	local addSprite = addSprPanel:Add('droMusicPlayer.Button')
+	addSprite:SetText(LT('editors.characters.addSprites'))
+	addSprite:SetFont('droMusicPlayer.Text18')
+	addSprite:SetImage('dro/sprites/music_player/add.png')
+	addSprite:Dock(LEFT)
+	addSprite:DockMargin(0, 0, 5, 0)
+	addSprite:SetWide(220)
+	function addSprite:DoClick()
+		AssetsAddFrame(frame, data)
+	end
+
+	local addSpriteURL = addSprPanel:Add('droMusicPlayer.Button')
+	addSpriteURL:SetText(LT('editors.characters.addSpritesUrl'))
+	addSpriteURL:SetFont('droMusicPlayer.Text18')
+	addSpriteURL:SetImage('dro/sprites/music_player/add.png')
+	addSpriteURL:Dock(FILL)
+	function addSpriteURL:DoClick()
+		UrlAssetsAddFrame(frame, data)
+	end
+
+	local assetlistViewScroll = bodyPanel:Add('DScrollPanel')
+	assetlistViewScroll:Dock(FILL)
+	assetlistViewScroll:DockMargin(5, 0, 5, 0)
+
+	local assetlistView = assetlistViewScroll:Add('DGrid')
+	assetlistView:Dock(TOP)
+	assetlistView:SetCols(3)
+	assetlistView:SetColWide(128 + 24)
+	assetlistView:SetRowHeight(153 + 24)
+	assetlistView.current = dataT.assets[1].id
+	frame.assetlistView = assetlistView
+
+	function assetlistView:Rebuild()
+		self:Clear()
+
+		local asset = table.Find(dataT.assets, { id = self.current })
+		if not asset then return end
+
+		for index, value in ipairs(asset) do
+			local but = vgui.Create('DButton')
+			but:SetSize(128, 153)
+			but.index = index
+			function but:Paint() return true end
+			self:AddItem(but)
+
+			local img = but:Add('DRO.URLImage')
+			img:Dock(TOP)
+			img:DockMargin(0, 0, 0, 6)
+			img:SetSize(128, 128)
+			img:SetImage(value.path)
+			img:SetMouseInputEnabled(false)
+			img:SetImageBorder(8)
+			img.value = value
+
+			local customLogic = assetCustomLogic[self.current]
+			if customLogic and customLogic.imagePaintOver then
+				img.PaintOver  = customLogic.imagePaintOver
+			end
+
+			function img:IsDrawOverlay()
+				return but:IsDown() or but:IsHovered()
+			end
+
+			local label = but:Add('DLabel')
+			label:Dock(FILL)
+			label:SetMouseInputEnabled(false)
+			label:SetFont('droMusicPlayer.Text16')
+			label:SetContentAlignment(5)
+
+			if webUrl.IsWebUrl(value.path) then
+				label:SetText(LT('editors.characters.webSprite'))
+			else
+				label:SetText( string.GetFileFromFilename(value.path) )
+			end
+
+			function but:DoClick()
+				local menu = DermaMenu()
+
+				menu:AddOption(value.path, function()
+					SetClipboardText(value.path)
+					chat.AddText(LT('editors.characters.pathCopied'))
+				end):SetIcon( octolib.icon16('folder') )
+
+				menu:AddSpacer()
+
+				menu:AddOption(LT('editors.common.delete'), function()
+					local asset = table.Find(dataT.assets, { id = assetlistView.current })
+					if not asset then return end
+
+					asset[but.index] = nil
+
+					local id = asset.id
+					local name = asset.name
+
+					asset.id = nil
+					asset.name = nil
+
+					table.Stack(asset)
+
+					asset.id = id
+					asset.name = name
+
+					assetlistView:Rebuild()
+				end):SetIcon( octolib.icon16('delete') )
+
+				if customLogic and customLogic.fillMenu then
+					customLogic.fillMenu(menu, asset, value)
+				end
+
+				menu:Open()
+			end
+		end
+
+		self:SizeToContentsY(0)
+		assetsList:Recount()
+	end
+
+	for _, asset in ipairs(dataT.assets) do
+		local button = assetsList:Add('DButton')
+		button:Dock(TOP)
+		button:DockMargin(0, 0, 0, 10)
+		button:SetText(asset.name)
+		button:SetHeight(32)
+		button.count = 0
+
+		function button:DoClick()
+			assetlistView.current = asset.id
+			assetlistView:Rebuild()
+		end
+
+		function button:Paint(width, height)
+			local color = color_white
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			if assetlistView.current == asset.id then
+				color = selectedColor
+				surface.SetMaterial( circleMatSelected )
+				draw.SimpleText( self.count, 'droMusicPlayer.Text18', 16, 16, color, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
+			elseif self.count == 0 then
+				surface.SetMaterial( circleMat0 )
+			else
+				surface.SetMaterial( circleMat )
+				draw.SimpleText( self.count, 'droMusicPlayer.Text18', 16, 16, color, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
+			end
+			surface.DrawTexturedRect( 0, 0, 32, 32 )
+
+			draw.SimpleText( self:GetText(), 'droMusicPlayer.Text18', 44, 16, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER )
+
+			return true
+		end
+
+		if assetlistView.current == asset.id then
+			button:DoClick()
+		end
+
+		assetsList.btns[asset.id] = button
+	end
+
+
+	function clearBtn:DoClick()
+		local asset = table.Find(dataT.assets, { id = assetlistView.current })
+
+		local id = asset.id
+		local name = asset.name
+
+		asset.id = nil
+		asset.name = nil
+
+		table.Empty(asset)
+
+		asset.id = id
+		asset.name = name
+
+		assetlistView:Rebuild()
+	end
+
+
+	function saveBtn:DoClick()
+		local isEmpty = false
+
+		for k, v in pairs(dataT.assets) do
+			local temp = {}
+
+			local customLogic = assetCustomLogic[v.id]
+			if customLogic and customLogic.customSave then
+				customLogic.customSave(v, charAssets)
+			else
+				for i, j in pairs(v) do
+					if i ~= 'name' or 'id' then table.insert(temp, j.path) end
+				end
+				if #temp == 0 then
+					isEmpty = true
+				end
+				if v.id then
+					charAssets[v.id] = temp
+				end
+			end
+		end
+
+		local function saveAssets()
+			data.assets = charAssets
+			save(data)
+			frame:Close()
+		end
+
+		if isEmpty then
+			Derma_Query(LT('editors.characters.missingSpritesConfirm'), LT('editors.common.confirmAction'), LT('editors.common.cancel'), nil, LT('editors.common.ok'), saveAssets)
+			return
+		end
+
+		saveAssets()
+	end
+
+
+	function frame.AddAssets(panel, lines, callback)
+		lines = table.Stack(table.Copy(lines))
+
+		local amount = #lines
+		local loaded = 0
+
+		panel.loadingBar:SetVisible(true)
+
+		local calculations = octolib.map(lines, function(line)
+			local path
+			local id
+
+			if istable(line) then
+				path = line.path
+				id = line.asset or assetlistView.current
+			else
+				path = line
+				id = assetlistView.current
+			end
+
+			local customLogic = assetCustomLogic[id]
+
+			return function(next, assets)
+				assets = assets or { }
+				assets[id] = assets[id] or { }
+
+				if customLogic and customLogic.customAddAssets then
+					customLogic.customAddAssets(id, assets, path)
+				else
+					table.insert(assets[id], {
+						path = path,
+					})
+				end
+
+				loaded = loaded + 1
+
+				if not IsValid(panel) or not IsValid(panel.loadingBar) then
+					return
+				end
+
+				panel.loadingBar:SetFraction(loaded / amount)
+
+				next(assets)
+			end
+		end)
+
+		table.insert(calculations, function(next, assets)
+			for id, asset in pairs(assets) do
+				table.Add(table.Find(dataT.assets, { id = id }), asset)
+			end
+
+			assetlistView:Rebuild()
+
+			callback()
+		end)
+
+		octolib.chain(calculations)
+	end
+
+
+	local tempdata = {}
+	if data.assets and not table.IsEmpty(data.assets) then
+		for k, v in pairs(data.assets) do
+			local temp = {}
+			if not v then continue end
+			local customLogic = assetCustomLogic[k]
+			if customLogic and customLogic.customLoad then
+				customLogic.customLoad(tempdata, v)
+			else
+				for i, j in pairs(v) do
+					table.insert(temp, {path = j})
+				end
+				for z, x in pairs(assetName) do
+					if x.id == k then
+						temp.id = x.id
+						temp.name = x.name
+					end
+				end
+
+				table.insert(tempdata, temp)
+			end
+		end
+		dataT.assets = tempdata
+
+		assetlistView:Rebuild()
+	end
+
+end
+
+
+surface.CreateFont('droCharacterEditor.Text16', {
+	font = 'Forma DJR Cyrillic Micro',
+	extended = true,
+	size = 16,
+	weight = 500,
+	antialias = true,
+})
+
+surface.CreateFont('droCharacterEditor.Text16-b', {
+	font = 'Forma DJR Cyrillic Micro',
+	extended = true,
+	size = 16,
+	weight = 800,
+	antialias = true,
+})
+
+
+local defaultCharacterData = {
+	collection = 11, custom = true,
+
+	index = "character11_",
+	name = LT("editors.characters.defaultName"),
+	rpname = LT("editors.characters.defaultName"),
+	role = "player",
+	gender = 0,
+	model = "models/player/dewobedil/danganronpa/koichi_kizakura/default_p.mdl",
+	color = Color(255, 255, 255, 255),
+
+	submaterials = {},
+
+	offenseExhaustion = 1,
+	defenseExhaustion = 1,
+	mobilityExhaustion = 1,
+
+	decHungerRate = 1,
+	lowTemperatureResist = 1,
+	highTemperatureResist = 1,
+	decSleepinessRate = 1,
+	invVolume = 5,
+	lockpickSkill = 1,
+	mindfulness = 5,
+	runSpeed = 190,
+}
+
+function editors.characters.Edit(inputData)
+	if not HasPermission() then return end
+
+	local data = inputData and table.Copy(inputData) or { }
+
+	local function saveData()
+		save(data)
+	end
+
+	local saveDataDebounced = octolib.debounce(saveData, 0.5)
+
+
+	local frame = vgui.Create("DFrame")
+
+	frame:SetSize(900, 800)
+	frame:Center()
+	frame:SetTitle(LT("editors.characters.editorTitle"))
+	frame:MakePopup()
+    chat.EnableVoiceChatForPanel(frame)
+
+	local oldFramePaint = frame.Paint
+	function frame:Paint(w, h)
+		oldFramePaint(self, w, h)
+		surface.GMOD_SetDrawColor(39, 26, 26)
+		surface.DrawLine(232, 23, 232, h)
+		surface.DrawLine(233, 23, 233, h)
+	end
+
+	local selectedCharacterIndex = 0
+	local selectedCharacter
+	local characterList = frame:Add("DScrollPanel")
+	local characterEditor
+	characterList:SetWide(200)
+	characterList:Dock(LEFT)
+	characterList:DockMargin(16, 16, 16, 16)
+
+	function characterList:SelectCharacter(index)
+		selectedCharacterIndex = index
+		characterList:Refresh()
+		selectedCharacter = data[index]
+		characterEditor:Refresh()
+	end
+
+	function characterList:UpdateCharacterIndices()
+		for i, v in ipairs(data) do
+			v.index = "character11_" .. i
+		end
+	end
+
+	function characterList:RemoveCharacter(index)
+		table.remove(data, index)
+		self:UpdateCharacterIndices()
+		save(data)
+
+		if selectedCharacterIndex == index then
+			self:SelectCharacter(#data > 0 and 1 or 0)
+		end
+		self:Refresh()
+	end
+
+	function characterList:CreateCharacter(charIndex)
+		local i = #data + 1
+		local charData
+
+		if charIndex then
+			charData = table.Copy(drp.systems.character.Get(charIndex))
+			charData.custom = true
+			charData.copyFrom = charIndex
+			charData.index = defaultCharacterData.index .. i
+			charData.collection = defaultCharacterData.collection
+			charData.rpname = drp.systems.character.GetRPName(charIndex)
+			charData.name = drp.systems.character.GetTalentName(charIndex)
+			charData.desc = drp.systems.character.GetDesc(charIndex)
+		else
+			charData = table.Copy(defaultCharacterData)
+			charData.name = charData.name .. i
+			charData.rpname = charData.rpname .. i
+			charData.index = charData.index .. i
+
+			charData.assets = {}
+			for k, v in pairs(assetName) do
+				charData.assets[v.id] = {}
+			end
+		end
+
+		charData.skins = nil
+
+		data[i] = charData
+		self:SelectCharacter(#data)
+		save(data)
+
+		return charData
+	end
+
+	function characterList:Refresh()
+		self:Clear()
+
+		for index, character in ipairs(data) do
+			local row = vgui.Create("DButton")
+			row:Dock(TOP)
+			row:DockMargin(0, 0, 0, 2)
+			row:SetPaintBackground(false)
+			row:SetTall(25)
+			row:SetText("")
+			function row.DoClick()
+				self:SelectCharacter(index)
+			end
+			function row.DoRightClick()
+				local menu = DermaMenu()
+				local option = menu:AddOption(LT("editors.common.delete"), function()
+					self:RemoveCharacter(index)
+				end)
+				option:SetIcon("icon16/cross.png")
+				menu:Open()
+			end
+
+			local icon = row:Add("DPanel")
+			icon:Dock(LEFT)
+			icon:SetWide(25)
+
+			function icon:Paint(width, height)
+				draw.TexturedRect(0, 0, width, height, drp.systems.character.Materials(character.index, 'Pixel_Ico'), color_white)
+			end
+
+			local name = row:Add("DLabel")
+			name:Dock(FILL)
+
+			if index == selectedCharacterIndex then
+				name:SetColor(Color(255, 208, 117, 255))
+				name:SetFont("droCharacterEditor.Text16-b")
+			else
+				name:SetColor(Color(255, 255, 255, 255))
+				name:SetFont("droCharacterEditor.Text16")
+			end
+			name:SetText(character.rpname)
+			name:Dock(FILL)
+			name:DockMargin(7, 0, 0, 0)
+
+			self:Add(row)
+		end
+
+		local newButton = vgui.Create("DButton")
+		newButton:Dock(TOP)
+		newButton:DockMargin(0, 0, 0, 6)
+		newButton:SetPaintBackground(false)
+		newButton:SetTall(18)
+		newButton:SetText("")
+		function newButton.DoClick()
+			self:CreateCharacter()
+		end
+
+		function newButton.DoRightClick()
+			local fromTemplateFunc = function()
+				local f = vgui.Create 'DFrame'
+				f:SetSize(256 + 24, 24 + 12 + 24 + 12 + 24 + 12)
+				f:Center()
+				f:MakePopup()
+				f:SetTitle(LT('editors.characters.selectTemplate'))
+
+				local combobox = f:Add('drp.characterscombobox')
+				combobox:SetPos(12, 24 + 12)
+				combobox:SetSize(256, 24)
+
+				local accept = octolib.button(f, LT('editors.characters.confirm'), function()
+					f:Remove()
+					local index = combobox:GetSelected()
+					self:CreateCharacter(index)
+				end)
+				accept:Dock(BOTTOM)
+				accept:DockMargin(8, 8, 8, 8)
+			end
+
+			local fromAssetsFunc = function()
+				local panel, main = octolib.overlay(frame, 'DPanel', true)
+
+				panel:Dock(FILL)
+				panel:DockMargin(20, 45, 20, 20)
+
+				local topPanel = panel:Add('DPanel')
+				topPanel:SetHeight(42)
+				topPanel:Dock(TOP)
+				topPanel:DockMargin(24, 24, 24, 24)
+				topPanel:SetPaintBackground(false)
+
+				local title = topPanel:Add('DLabel')
+				title:SetText(LT('editors.characters.wizard'))
+				title:SetFont('droMusicPlayer.Title')
+				title:Dock(FILL)
+
+
+				local fileBrowser = panel:Add('dro.editors.characters.FileBrowser')
+				fileBrowser:Dock(FILL)
+
+				local bottomPanel = panel:Add('DPanel')
+				bottomPanel:Dock(BOTTOM)
+				bottomPanel:DockMargin(10, 10, 10, 10)
+				bottomPanel:SetTall(25)
+				bottomPanel:SetPaintBackground(false)
+
+				local buttonOk = bottomPanel:Add('droMusicPlayer.Button')
+				buttonOk:SetText(LT('editors.common.ok'))
+				buttonOk:SetFont('droMusicPlayer.Text16')
+				buttonOk:Dock(RIGHT)
+				buttonOk:DockMargin(24, 0, 0, 0)
+				buttonOk:SetWide(96)
+				buttonOk.DoClick = function()
+					if not fileBrowser:GetCurrentFolder() then
+						return main:Remove()
+					end
+
+					local _, dirs = file.Find(fileBrowser:GetCurrentFolder() .. "/*", "GAME")
+					for _, dir in pairs(dirs) do
+						local charData = self:CreateCharacter()
+						charData.rpname = dir
+						charData.name = dir
+						charData.assets = drp.systems.character.GetAssetsFromFoulder(fileBrowser:GetCurrentFolder() .. "/" .. dir)
+					end
+					saveData()
+					main:Remove()
+				end
+				local buttonCancel = bottomPanel:Add('droMusicPlayer.Button')
+				buttonCancel:SetText(LT('editors.common.cancel'))
+				buttonCancel:SetFont('droMusicPlayer.Text16')
+				buttonCancel:Dock(RIGHT)
+				buttonCancel:DockMargin(24, 0, 0, 0)
+				buttonCancel:SetWide(96)
+				buttonCancel.DoClick = function()
+					main:Remove()
+				end
+			end
+
+			local menu = DermaMenu()
+			local option = menu:AddOption(LT("editors.characters.loadTemplate"), fromTemplateFunc)
+			option:SetIcon("dro/icons/color/copy.png")
+			local option = menu:AddOption(LT("editors.characters.loadFromAssets"), fromAssetsFunc)
+			option:SetIcon("dro/icons/color/open_box.png")
+
+			menu:Open()
+		end
+
+		local icon = newButton:Add("DPanel")
+		icon:Dock(LEFT)
+		icon:DockMargin(4, 0, 0, 0)
+		icon:SetWide(18)
+
+		local mat = Material("dro/sprites/music_player/add.png", "smooth mips")
+		function icon:Paint(width, height)
+			draw.TexturedRect(0, 0, width, height, mat, color_white)
+		end
+
+		local label = newButton:Add("DLabel")
+		label:Dock(FILL)
+		label:SetFont("droCharacterEditor.Text16")
+		label:SetText(LT("editors.characters.addMore"))
+		label:DockMargin(7, 0, 0, 0)
+
+		self:Add(newButton)
+	end
+
+
+	characterEditor = frame:Add("DPanel")
+	characterEditor:Dock(FILL)
+	characterEditor:DockMargin(16, 16, 16, 16)
+	characterEditor:SetPaintBackground(false)
+
+	function characterEditor:Refresh()
+		self:Clear()
+		local f = self
+		local data = selectedCharacter
+
+		if selectedCharacterIndex <= 0 then
+			local label = self:Add("DLabel")
+			label:SetWide(256)
+			label:SetFont("droCharacterEditor.Text16")
+			label:SetText(LT("editors.characters.selectCharacter"))
+			label:SetPos(200, 360)
+			return
+		end
+
+		local modelBackground = f:Add("DPanel")
+		modelBackground:Dock(LEFT)
+		modelBackground:SetWide(250)
+		modelBackground:SetPaintBackground(false)
+
+		local model = modelBackground:Add("DAdjustableModelPanel")
+		model:Dock(FILL)
+		model:SetCamPos(Vector(90,0,52))
+		model:SetLookAng(Angle(10,180,0))
+		model:SetFOV(25)
+		model:SetCursor("none")
+		model.curSelected = 1
+
+		function model:LayoutEntity(ent)
+			ent:SetAngles(Angle(0, 5, 0))
+		end
+
+		function model:UpdMats()
+			data.submaterials = data.submaterials or {}
+			model.mats = model.Entity:GetMaterials()
+
+			for i = 0, #model.Entity:GetMaterials() - 1 do
+				model.Entity:SetSubMaterial(i, data.submaterials[i])
+			end
+		end
+
+		local oldPaint = model.Paint
+		function model:Paint(w, h)
+			oldPaint(self, w, h)
+
+			if not model.editMode then return end
+			if IsValid(model.sub) then return end
+
+
+			local smW = 300
+			surface.SetFont('ChatFont')
+			local headerText = LT('editors.characters.materialsCount', { count = #self.mats })
+			local headerW = surface.GetTextSize(headerText)
+			if smW < headerW + 8 then smW = headerW + 8 end
+			for _,s in pairs(self.mats) do
+				local ts,_=surface.GetTextSize(s)
+				if smW < ts + 8 then smW = ts + 8 end
+			end
+
+			local smH = (7 + 24 + 24 * #self.mats)
+			local smX = -smW - 10
+			local smY = 100
+			DisableClipping(true)
+			draw.RoundedBox(4, smX, smY, smW, smH, subMatsBGColor)
+
+			draw.SimpleText(headerText, 'ChatFont', smX + 4, smY + 4)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawRect(smX + 3, smY + 29, smW - 6, 3)
+
+			for k,v in pairs(self.mats) do
+				if k == self.curSelected then
+					surface.SetDrawColor(subMatsFGColor)
+					surface.DrawRect(smX + 3,  smY + 8 + 24 * k, smW - 6, 24)
+				end
+
+				if data.submaterials[k - 1] then
+					draw.SimpleText(data.submaterials[k - 1], 'ChatFont', smX + 3, smY + 8 + 24 * k, color_red)
+				else
+					draw.SimpleText(v, 'ChatFont', smX + 3, smY + 8 + 24 * k)
+				end
+			end
+
+			DisableClipping(false)
+
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(mouseWheelMat)
+			surface.DrawTexturedRect(5, h - 60, 15, 24)
+			draw.SimpleText(LT("editors.characters.toggle"), "droMusicPlayer.Text16", 30, h - 48, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+			surface.SetMaterial(mouseLeftMat)
+			surface.DrawTexturedRect(5, h - 24, 15, 24)
+			draw.SimpleText(LT("editors.characters.apply"), "droMusicPlayer.Text16", 30, h - 12, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+			surface.SetMaterial(mouseRightMat)
+			surface.DrawTexturedRect(117, h - 24, 15, 24)
+			draw.SimpleText(LT("editors.common.reset"), "droMusicPlayer.Text16", 142, h - 12, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
+
+		local old_OnMousePressed = model.OnMousePressed
+		function model:OnMousePressed( mousecode )
+			if mousecode == MOUSE_LEFT then
+				old_OnMousePressed(self, mousecode)
+			end
+			if not model.editMode then
+				return
+			end
+
+			if mousecode == MOUSE_RIGHT then
+				data.submaterials[self.curSelected - 1] = nil
+				self:UpdMats()
+				saveData()
+			end
+		end
+
+		local old_OnMouseWheeled = model.OnMouseWheeled
+		function model:OnMouseWheeled( dlta )
+			if not model.editMode then
+				old_OnMouseWheeled(self, dlta)
+				return
+			end
+			local oldCur = self.curSelected
+			self.curSelected = self.curSelected - dlta
+
+			if self.curSelected < 1 then
+				self.curSelected = #self.mats
+			elseif self.curSelected > #self.mats then
+				self.curSelected = 1
+			end
+
+			model.Entity:SetSubMaterial(oldCur - 1, data.submaterials[oldCur - 1])
+			model.Entity:SetSubMaterial(self.curSelected - 1, selectedMat)
+		end
+
+		model:SetModel(data.model)
+		model:UpdMats()
+
+
+		local modelEditButton = model:Add("drp.togglebutton")
+		modelEditButton:SetPos(0, 0)
+		modelEditButton:SetSize(60, 30)
+
+		local viewMat, editMat = Material("dro/icons/material rounded/eye.png", "smooth mips"), Material("dro/sprites/music_player/edit.png", "smooth mips")
+		function modelEditButton:Paint(width, height)
+			local oldDisableClipping = DisableClipping(true)
+			draw.RoundedBox(8, -1, -1, width+2, height+2, Color(70, 70, 70))
+			draw.RoundedBox(8, 0, 0, width, height, Color(39, 26, 26))
+
+			local baseSizeW, baseSizeH = math.min(height, width), height
+			local space = baseSizeW * baseSizeH
+
+			local sizeW = Lerp(math.sin(self.m_aToggleAnimation.value * math.pi), baseSizeW, width)
+			local sizeH = baseSizeH
+
+			local positionX
+
+			if self.m_aToggleAnimation.value < 0.5 then
+				positionX = 0
+			else
+				positionX = width - sizeW
+			end
+
+			local positionY = (height - sizeH) / 2
+
+			local color = ui.LerpColor(self.m_aToggleAnimation.value, Color(235, 35, 39), Color(235, 35, 39))
+
+			draw.RoundedBox(8, positionX, positionY, sizeW, sizeH, color)
+			DisableClipping(oldDisableClipping)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			local iconSize = height * 0.66
+			surface.SetMaterial(viewMat)
+			local gap = (height - iconSize) / 2
+			surface.DrawTexturedRect(gap, gap, iconSize, iconSize)
+			surface.SetMaterial(editMat)
+			surface.DrawTexturedRect(height + gap, gap, iconSize, iconSize)
+		end
+
+
+		function modelEditButton:OnChecked(...)
+			local parent = self:GetParent()
+
+			if TypeID(parent.OnChecked) == TYPE_FUNCTION then
+				parent:OnChecked(...)
+			end
+
+			model.editMode = not model.editMode
+			if model.editMode then
+				frame.matSelector = DROMatSelector( function(mat)
+					data.submaterials[model.curSelected - 1] = mat
+					model:UpdMats()
+					saveData()
+				end )
+				function frame.matSelector:AnimationThink()
+					if not IsValid(frame) or not IsValid(model) then
+						self:Remove()
+						return
+					end
+
+					local x,y = frame:GetPos()
+					self:SetPos(x + 910, y + 180)
+					self.selectedMat = data.submaterials[model.curSelected - 1]
+				end
+				model.Entity:SetSubMaterial(model.curSelected - 1, selectedMat)
+			elseif IsValid(frame.matSelector) then
+				model.Entity:SetSubMaterial(model.curSelected - 1, data.submaterials[model.curSelected - 1])
+				frame.matSelector:Remove()
+			end
+		end
+
+
+
+		local scrollPanel = f:Add 'DScrollPanel'
+		scrollPanel:Dock(FILL)
+		scrollPanel:SetPaintBackground(false)
+		scrollPanel.pnlCanvas:DockPadding(10, 0, 10, 10)
+
+		local function addLabel(panel, txt, customGap)
+			local l = panel:Add("DLabel")
+			l:DockMargin(0, customGap or 16, 0, 4)
+			l:Dock(TOP)
+			l:SetFont("droMusicPlayer.Text18")
+			l:SetText(txt)
+			return l
+		end
+
+		local function addTextEntry(panel, default, onChanged, sideButton)
+			local entry = panel:Add("DRO.TextEntry")
+			entry:DockMargin(0, 0, 0, 4)
+			entry:Dock(TOP)
+			entry:SetTall(28)
+			entry:SetText(default or "")
+			function entry:OnFocusChanged(gained)
+				if gained then return end
+				onChanged(entry:GetText())
+			end
+
+			if sideButton then
+				entry:SetSideButton(unpack(sideButton))
+			end
+
+			return entry
+		end
+
+		local function addComboBox(panel, choices, onChanged)
+			local combo = panel:Add("DRO.ComboBox")
+			combo:DockMargin(0, 0, 0, 4)
+			combo:Dock(TOP)
+			combo:SetTall(28)
+			combo:SetSortItems(false)
+			for i, v in ipairs(choices) do
+				combo:AddChoice(v[1], v[2], v[3])
+			end
+
+			function combo:OnSelect(index, value, data)
+				onChanged(data)
+			end
+
+			return combo
+		end
+
+		local function addSlider(panel, icon, current, min, max, decimals, onChanged)
+			local slider = panel:Add("DRO.NumSlider")
+			slider:Dock(TOP)
+			slider:SetTall(32)
+			slider:SetIcon(icon)
+			slider:SetMinMax(min, max)
+			slider:SetDecimals(decimals)
+			slider:SetValue(current)
+			local onChangedDebounced = octolib.debounce(onChanged, 0.2)
+			function slider:OnValueChanged(v)
+				onChangedDebounced(math.Round(v, decimals))
+			end
+			return slider
+		end
+
+		local function addDuetPanel(panel, w, h, f1, f2)
+			local p = panel:Add("DPanel")
+			p:SetTall(h)
+			p:DockMargin(0, 0, 0, 4)
+			p:Dock(TOP)
+			p:SetPaintBackground(false)
+
+			local left = p:Add("DPanel")
+			left:SetWide(w / 2 - 8)
+			left:DockMargin(0, 0, 8, 0)
+			left:Dock(LEFT)
+			left:SetPaintBackground(false)
+
+			local right = p:Add("DPanel")
+			right:SetWide(w / 2 - 8)
+			right:DockMargin(8, 0, 0, 0)
+			right:Dock(RIGHT)
+			right:SetPaintBackground(false)
+
+			f1(left)
+			f2(right)
+		end
+
+		local colorPreviewRichtext
+
+
+
+		addLabel(scrollPanel, LT("editors.characters.name"))
+		addTextEntry(scrollPanel, data.rpname, function(s)
+			data.rpname = s
+			saveData()
+			if colorPreviewRichtext then
+				colorPreviewRichtext:Refresh()
+			end
+			characterList:Refresh()
+		end)
+
+
+
+		addLabel(scrollPanel, LT("editors.characters.title"))
+		addTextEntry(scrollPanel, data.name, function(s)
+			data.name = s
+			saveData()
+		end)
+
+
+		addDuetPanel(scrollPanel, 350, 70,
+			function(panel)
+				data.gender = data.gender or GENDER_NEUTER
+				addLabel(panel, LT("editors.characters.gender"))
+				addComboBox(
+					panel,
+
+					{
+						{LT('editors.characters.genderUnknown'), GENDER_NEUTER, data.gender == GENDER_NEUTER},
+						{LT('editors.characters.genderMale'), GENDER_MALE, data.gender == GENDER_MALE},
+						{LT('editors.characters.genderFemale'), GENDER_FEMALE, data.gender == GENDER_FEMALE},
+					},
+
+					function(v)
+						data.gender = v
+						saveData()
+					end
+				)
+			end,
+
+			function(panel)
+				data.role = data.role or "player"
+				addLabel(panel, LT("editors.characters.role"))
+				addComboBox(
+					panel,
+
+					{
+						{LT('editors.characters.rolePlayer'), 'player', data.role == 'player'},
+						{LT('editors.characters.roleHelper'), 'helper', data.role == 'helper'},
+						{LT('editors.characters.roleHost'), 'host', data.role == 'host'},
+					},
+
+					function(v)
+						data.role = v
+						saveData()
+					end
+				)
+			end
+		)
+
+
+
+		local label = addLabel(scrollPanel, LT("editors.characters.model"))
+
+		local modelTextEntry
+		modelTextEntry = addTextEntry(scrollPanel, data.model,
+			function(s)
+				data.model = s
+				saveData()
+				characterList:Refresh()
+			end,
+
+			{ "dro/sprites/music_player/folder16.png", function()
+				local frame = vgui.Create('DFrame')
+
+				frame:SetTitle(LT("editors.characters.selectModel"))
+				frame:SetSize( 450, 500 )
+				frame:SetSizable( true )
+				frame:SetMinWidth( frame:GetWide() )
+				frame:SetMinHeight( frame:GetTall() )
+				frame:Center()
+
+				frame:MakePopup()
+
+				local modelListPnl = frame:Add( "DPanel" )
+				modelListPnl:Dock(FILL)
+
+				local PanelSelect = modelListPnl:Add( "DPanelSelect" )
+				PanelSelect:Dock( FILL )
+				function PanelSelect:OnActivePanelChanged( pnlOld, pnlNew )
+					local s = pnlNew.model_path
+					modelTextEntry:SetText(s)
+					data.model = s
+					model:SetModel(s)
+					model:UpdMats()
+					saveData()
+					frame:Close()
+				end
+
+				for name, mdl in SortedPairs( player_manager.AllValidModels() ) do
+					local icon = vgui.Create( "SpawnIcon" )
+					icon:SetModel( mdl )
+					icon:SetSize( 64, 64 )
+					icon:SetTooltip( name )
+					icon.playermodel = name
+					icon.model_path = mdl
+					PanelSelect:AddPanel(icon)
+				end
+			end }
+		)
+
+
+		addLabel(scrollPanel, LT("editors.characters.chatColor"))
+		data.color = data.color or Color(255, 255, 255)
+		local color = octolib.colorPicker(scrollPanel)
+		color:SetTall(100)
+		color:SetColor(data.color)
+
+		local colorMeta = debug.getregistry().Color
+		function color:ValueChanged(v)
+
+			data.color = setmetatable(v, colorMeta)
+			if colorPreviewRichtext then
+				colorPreviewRichtext:Refresh()
+			end
+			saveDataDebounced()
+
+			if color.txtHex:IsEditing() then return end
+			local rgb = (data.color.r * 0x10000) + (data.color.g * 0x100) + data.color.b
+			color.txtHex:SetText(string.format("%x", rgb))
+
+		end
+
+		local function CreateWangFunction( self, colindex )
+			local function OnValueChanged( ptxt, strvar )
+				if ( ptxt.notuserchange ) then return end
+
+				local targetValue = math.Clamp(tonumber( strvar ) or 0, 0, 255)
+				self:GetColor()[ colindex ] = targetValue
+				self.HSV:SetColor( self:GetColor() )
+
+				local h, s, v = ColorToHSV( self.HSV:GetBaseRGB() )
+				self.RGB.LastY = ( 1 - h / 360 ) * self.RGB:GetTall()
+
+				self:UpdateColor( self:GetColor() )
+			end
+
+			return OnValueChanged
+		end
+
+		color.txtR.OnValueChanged = CreateWangFunction( color, "r" )
+		color.txtG.OnValueChanged = CreateWangFunction( color, "g" )
+		color.txtB.OnValueChanged = CreateWangFunction( color, "b" )
+
+		color.txtHex = color.WangsPanel:Add("DTextEntry")
+		color.txtHex:SetTall(20)
+		color.txtHex:Dock(TOP)
+		color.txtHex:DockMargin(0, 4, 0, 0)
+		local rgb = (data.color.r * 0x10000) + (data.color.g * 0x100) + data.color.b
+		color.txtHex:SetText(string.format("%x", rgb))
+
+		do
+			local function ColorFromHex(hex)
+
+				local r = tonumber(hex:sub(1, 2), 16)
+				local g = tonumber(hex:sub(3, 4), 16)
+				local b = tonumber(hex:sub(5, 6), 16)
+
+				return Color(r or 255, g or 255, b or 255)
+
+			end
+
+			function color.txtHex:OnChange()
+
+				local hex = self:GetValue()
+
+				if string.StartsWith(hex, "#") then
+					hex = hex:sub(2)
+					self:SetText(hex)
+				end
+
+				if not tonumber(hex, 16) then return end
+				color:SetColor(ColorFromHex(hex))
+
+			end
+		end
+
+		local colorPreview = scrollPanel:Add("DPanel")
+		colorPreview:SetTall(28)
+		colorPreview:DockMargin(0, 4, 0, 4)
+		colorPreview:Dock(TOP)
+
+		colorPreviewRichtext = colorPreview:Add("RichText")
+		colorPreviewRichtext:DockMargin(4, 4, 4, 4)
+		colorPreviewRichtext:Dock(FILL)
+		colorPreviewRichtext:SetVerticalScrollbarEnabled(false)
+
+		function colorPreviewRichtext:PerformLayout()
+			self:SetFontInternal( "octochat.default" )
+		end
+
+		function colorPreviewRichtext:Refresh()
+			self:SetText("")
+			self:InsertColorChange(data.color:Unpack())
+			self:AppendText(data.rpname)
+			self:InsertColorChange(255, 255, 255, 255)
+			self:AppendText(LT("octochat.says") .. " ..." )
+		end
+		colorPreviewRichtext:Refresh()
+
+
+
+		addLabel(scrollPanel, LT("editors.characters.stats"))
+		local stats = {
+			{
+				name = LT("editors.characters.statRunSpeed"),
+				icon = "move_speed",
+				key = "runSpeed",
+				default = 190,
+				clamp = {150, 250},
+			},
+
+			{
+				name = LT("editors.characters.statStaminaSpeed"),
+				icon = "energy",
+				key = "decSleepinessRate",
+				default = 1,
+				clamp = {0, 1.5},
+				decimals = 2,
+			},
+
+			{
+				name = LT("editors.characters.statHungerSpeed"),
+				icon = "hunger",
+				key = "decHungerRate",
+				default = 1,
+				clamp = {0, 1.5},
+				decimals = 2,
+			},
+
+			{
+				name = LT("editors.characters.statColdResist"),
+				icon = "hunger",
+				key = "lowTemperatureResist",
+				default = 1,
+				clamp = {0, 5},
+				decimals = 2,
+			},
+
+			{
+				name = LT("editors.characters.statHeatResist"),
+				icon = "hunger",
+				key = "highTemperatureResist",
+				default = 1,
+				clamp = {0, 5},
+				decimals = 2,
+			},
+
+			{
+				name = LT("editors.characters.statAwareness"),
+				icon = "vision",
+				key = "mindfulness",
+				default = 5,
+				clamp = {1, 10},
+				decimals = 0,
+			},
+
+			{
+				name = LT("editors.characters.statInventoryVolume"),
+				icon = "inventory",
+				key = "invVolume",
+				default = 5,
+				clamp = {0.1, 50},
+				decimals = 2,
+			},
+
+			{
+				name = LT("editors.characters.statAttackStaminaLoss"),
+				icon = "attack_stamina",
+				key = "offenseExhaustion",
+				default = 1,
+				clamp = {0, 2},
+				decimals = 2,
+			},
+
+			{
+				name = LT("editors.characters.statDefenseStaminaLoss"),
+				icon = "def_stamina",
+				key = "defenseExhaustion",
+				default = 1,
+				clamp = {0, 2},
+				decimals = 2,
+			},
+
+			{
+				name = LT("editors.characters.statMoveStaminaLoss"),
+				icon = "run_stamina",
+				key = "mobilityExhaustion",
+				default = 1,
+				clamp = {0, 2},
+				decimals = 2,
+			},
+
+			{
+				name = LT("editors.characters.statLockpickSkill"),
+				icon = "lock",
+				key = "lockpickSkill",
+				default = 1,
+				clamp = {0.5, 2},
+				decimals = 2,
+			},
+		}
+
+
+		for _, stat in ipairs(stats) do
+			data[stat.key] = data[stat.key] or stat.default
+			addSlider(scrollPanel,
+				"dro/icons/ui/stats/" .. stat.icon .. ".png",
+				data[stat.key],
+				stat.clamp[1], stat.clamp[2],
+				stat.decimals or 0,
+				function(v)
+					data[stat.key] = v
+					saveDataDebounced()
+				end
+			):SetTooltip(stat.name)
+		end
+
+
+		addLabel(scrollPanel, LT("editors.characters.extra"))
+
+		addDuetPanel(scrollPanel, 350, 30,
+			function(panel)
+				local assetsButton = panel:Add("DRO.Button")
+				assetsButton:Dock(TOP)
+				assetsButton:SetTall(24)
+				assetsButton:SetText(LT("editors.characters.assets"))
+				function assetsButton:DoClick()
+					AssetsFrame(data, saveData)
+				end
+			end,
+
+			function(panel)
+				local flexesButton = panel:Add("DRO.Button")
+				flexesButton:Dock(TOP)
+				flexesButton:SetTall(24)
+				flexesButton:SetText(LT("editors.characters.emotions"))
+				function flexesButton:DoClick()
+					data.flexes = data.flexes or (drp.systems.character.Get(data.index).flexes or {})
+
+					octolib.flexEditorCharData = data
+					octolib.openDataEditor('faceposes').frame.OnRemove = function()
+						saveData()
+					end
+				end
+			end
+		)
+
+		local scrumOffsetEditorButton = scrollPanel:Add("DRO.Button")
+		scrumOffsetEditorButton:Dock(TOP)
+		scrumOffsetEditorButton:SetTall(24)
+		scrumOffsetEditorButton:SetText(LT("editors.characters.scrumOffsetButton"))
+		function scrumOffsetEditorButton:DoClick()
+			local placeEnt = ents.FindByClass('dro_sd_place')[1]
+			if not IsValid(placeEnt) then
+				octolib.notify('warning', LT('editors.characters.scrumStandMissing'))
+				return
+			end
+
+			if IsValid(scrumOffsetEditorPanel) then
+				scrumOffsetEditorPanel:Remove()
+			end
+
+			frame.OnRemove = nil
+			frame:Remove()
+
+			scrumOffsetEditorPanel = vgui.Create('dro.editors.characters.scrumOffset')
+			scrumOffsetEditorPanel:SetPos(0, ScrH() - scrumOffsetEditorPanel:GetTall() - droSystemUI.scaleH(30))
+			scrumOffsetEditorPanel:CenterHorizontal()
+			scrumOffsetEditorPanel:MakePopup()
+			scrumOffsetEditorPanel:SetCharacterId(data.index)
+			scrumOffsetEditorPanel:SetData(data)
+			scrumOffsetEditorPanel:SetSaveFunc(saveDataDebounced)
+
+			function scrumOffsetEditorPanel:PostRemove()
+				netstream.Request('drp.modules.editors.game.fetchCharacters'):Then(function(charactersData)
+					local editor = editors.characters.Edit(charactersData)
+					if not IsValid(editor) then return end
+					local editor_OnRemove = editor.OnRemove or function() end
+					editor.OnRemove = function()
+						editor_OnRemove()
+						timer.Simple(0.1, editors.game.Open)
+					end
+				end)
+			end
+		end
+
+		local classTrialZOffsetEditorButton = scrollPanel:Add('DRO.Button')
+		classTrialZOffsetEditorButton:Dock(TOP)
+		classTrialZOffsetEditorButton:DockMargin(0, 10, 0, 0)
+		classTrialZOffsetEditorButton:SetTall(24)
+		classTrialZOffsetEditorButton:SetText(LT("editors.characters.ctStoolHeightButton"))
+
+		function classTrialZOffsetEditorButton:DoClick()
+			local placeEnt = ents.FindByClass('dro_ct_place')[1]
+			if not IsValid(placeEnt) then
+				octolib.notify('warning', LT('editors.characters.ctStandMissing'))
+				return
+			end
+
+			if IsValid(classTrialZOffsetEditorPanel) then
+				classTrialZOffsetEditorPanel:Remove()
+			end
+
+			frame.OnRemove = nil
+			frame:Remove()
+
+			classTrialZOffsetEditorPanel = vgui.Create('dro.editors.characters.classTrialZOffset')
+			classTrialZOffsetEditorPanel:SetPos(ScrW() - classTrialZOffsetEditorPanel:GetWide() - droSystemUI.scaleH(100), 0)
+			classTrialZOffsetEditorPanel:CenterVertical()
+			classTrialZOffsetEditorPanel:MakePopup()
+			classTrialZOffsetEditorPanel:SetCharacterId(data.index)
+			classTrialZOffsetEditorPanel:SetData(data)
+			classTrialZOffsetEditorPanel:SetSaveFunc(saveDataDebounced)
+
+			function classTrialZOffsetEditorPanel:PostRemove()
+				netstream.Request('drp.modules.editors.game.fetchCharacters'):Then(function(charactersData)
+					local editor = editors.characters.Edit(charactersData)
+					if not IsValid(editor) then return end
+					local editor_OnRemove = editor.OnRemove or function() end
+					editor.OnRemove = function()
+						editor_OnRemove()
+						timer.Simple(0.1, editors.game.Open)
+					end
+				end)
+			end
+		end
+	end
+
+	characterList:Refresh()
+	characterEditor:Refresh()
+	if #data > 0 then
+		characterList:SelectCharacter(1)
+	end
+
+	return frame
+end
+ 

@@ -1,0 +1,562 @@
+TOOL.Category = 'ST'
+TOOL.Name = LT('inventory.tools.cont.name')
+TOOL.Command = nil
+
+TOOL.Information = {
+	{ name = 'left' },
+	{ name = 'right' },
+	{ name = 'reload' },
+}
+
+octolib.setVarDefault('tools.octoinv.data', {})
+
+local function doEffect(ent)
+
+	local e = EffectData()
+	e:SetEntity(ent)
+	e:SetScale(1)
+	util.Effect('sparkling_ent', e)
+
+end
+
+local function doConts(ent, data)
+
+	ent:ImportInventory(data)
+	ent:SetNetVar('lootable', true)
+
+end
+
+local function updateDeleteInterval(ent)
+	if not IsValid(ent) then return end
+
+	local timerName = 'lootDeleteInterval.' .. ent:EntIndex()
+	if not ent.lootDeleteInterval or ent.lootDeleteInterval <= 0 then
+		return timer.Remove(timerName)
+	end
+
+	local maxVolume = ent.lootDeleteVolume
+	if not maxVolume or maxVolume <= 0 then maxVolume = 1000000 end
+
+	timer.Create(timerName, ent.lootDeleteInterval, 0, function()
+		if not IsValid(ent) or not ent.inv then
+			return timer.Remove(timerName)
+		end
+
+		ent.inv:PerformRandom({ maxVolume = maxVolume }, function(item, amount)
+			local nostack = item:GetData('nostack')
+			if nostack then
+				item:Remove()
+				return 1
+			else
+				local toTake = math.min(amount, math.ceil(maxVolume / item:GetData('volume')))
+				item:Remove(toTake)
+				return toTake
+			end
+		end)
+	end)
+end
+
+function TOOL:LeftClick(tr)
+
+	local ent = tr.Entity
+	if not IsValid(ent) or ent:IsPlayer() or string.StartWith(ent:GetClass(), 'octoinv_') then return false end
+
+	if SERVER then
+		local ply = self:GetOwner()
+		if not droAdmin.SV_HasPermission(ply, 'Admin tools') then
+			ply:Notify('warning', LT('devtools.accessDenied'))
+			return false
+		end
+
+		ply:GetClientVar({
+			'tools.octoinv.data',
+			'tools.octoinv.time',
+			'tools.octoinv.password',
+			'tools.octoinv.sound.open',
+			'tools.octoinv.sound.close',
+			'tools.octoinv.sound.level',
+			'tools.octoinv.sound.volume',
+			'tools.octoinv.deleteInterval',
+			'tools.octoinv.deleteVolume',
+		}, function(vars)
+			local data = vars['tools.octoinv.data']
+			if #data < 1 then return end
+
+			local inv = {}
+			local lootTime = vars['tools.octoinv.time'] or 0
+			local password = vars['tools.octoinv.password'] or ''
+
+			local soundOpen = vars['tools.octoinv.sound.open'] or ''
+			local soundClose = vars['tools.octoinv.sound.close'] or ''
+			local soundLevel = vars['tools.octoinv.sound.level'] or 75
+			local soundVolume = vars['tools.octoinv.sound.volume'] or 100
+
+			local deleteInterval = vars['tools.octoinv.deleteInterval'] or 0
+			local deleteVolume = vars['tools.octoinv.deleteVolume'] or 0
+
+			password = string.Trim(password) ~= '' and password or nil
+
+			for i, cont in ipairs(data) do
+				if not cont.id then cont.id = "cont" .. i end
+				inv[cont.id] = {
+					name = cont.name or LT('inventory.octoinv.defaultContainer'),
+					icon = cont.icon or 'dro/icons/box.png',
+					volume = cont.volume or 10,
+					craft = cont.craft,
+					garbageCont = cont.garbageCont == true,
+				}
+			end
+
+			if ent.inv then ent.inv:Remove() end
+			doConts(ent, inv)
+			doEffect(ent)
+			ent.lootTime = lootTime
+			ent:SetNetVar("octoinv.lootTime", lootTime)
+			ent.password = password
+
+			ent.soundOpen = soundOpen
+			ent.soundClose = soundClose
+			ent.soundLevel = soundLevel
+			ent.soundVolume = soundVolume
+
+			ent.lootDeleteInterval = deleteInterval
+			ent.lootDeleteVolume = deleteVolume
+
+			duplicator.StoreEntityModifier(ent, 'octoinv', {
+				lootTime = lootTime,
+				inv = inv,
+				password = password,
+				soundOpen = soundOpen,
+				soundClose = soundClose,
+				soundLevel = soundLevel,
+				soundVolume = soundVolume,
+				lootDeleteInterval = deleteInterval,
+				lootDeleteVolume = deleteVolume,
+			})
+
+			hook.Run("octoinv.inventoryAdded", ent)
+
+			updateDeleteInterval(ent)
+		end)
+	end
+
+	return true
+
+end
+
+function TOOL:RightClick(tr)
+
+	if SERVER then
+		local ent = tr.Entity
+		if not ent:GetNetVar('lootable') or not ent.inv then return end
+
+		local ply = self:GetOwner()
+		ply:SetClientVar('tools.octoinv.time', ent.lootTime or 0)
+		ply:SetClientVar('tools.octoinv.password', ent.password or '')
+		ply:SetClientVar('tools.octoinv.sound.open', ent.soundOpen or '')
+		ply:SetClientVar('tools.octoinv.sound.close', ent.soundClose or '')
+		ply:SetClientVar('tools.octoinv.sound.level', ent.soundLevel or 75)
+		ply:SetClientVar('tools.octoinv.sound.volume', ent.soundVolume or 100)
+		ply:SetClientVar('tools.octoinv.deleteInterval', ent.lootDeleteInterval or 0)
+		ply:SetClientVar('tools.octoinv.deleteVolume', ent.lootDeleteVolume or 0)
+		ply:SetClientVar('tools.octoinv.data', octolib.imap(ent.inv.conts, function(cont)
+			return {
+				id = cont.id,
+				name = cont.name,
+				icon = cont.icon,
+				volume = cont.volume,
+				craft = cont.craft,
+				garbageCont = cont.garbageCont,
+			}
+		end))
+
+		ply:Notify(LT('inventory.tools.cont.copied'))
+	end
+
+	return true
+
+end
+
+function TOOL:Reload(tr)
+
+	if CLIENT then return true end
+
+	local ply = self:GetOwner()
+	if not droAdmin.SV_HasPermission(ply, 'Admin tools') then
+		ply:Notify('warning', LT('devtools.accessDenied'))
+		return false
+	end
+
+	local ent = tr.Entity
+	if not IsValid(ent) or ent:IsPlayer() or string.StartWith(ent:GetClass(), 'octoinv_') or not ent.inv then return false end
+
+	ent.inv:Remove()
+	doEffect(ent)
+	ent:SetNetVar('lootable', nil)
+	ent.lootTime = nil
+	ent:SetNetVar("octoinv.lootTime", nil)
+	ent.password = nil
+
+	ent.soundOpen = ""
+	ent.soundClose = ""
+	ent.soundLevel = 75
+	ent.soundVolume = 100
+
+	duplicator.ClearEntityModifier(ent, 'octoinv')
+
+	return true
+
+end
+
+local contList
+local function rebuildList()
+
+	if not IsValid(contList) then return end
+	contList:Clear()
+
+	local contData = octolib.getVar('tools.octoinv.data')
+	contData = contData and table.Copy(contData) or {}
+
+	if not contData[1] then
+		contData[1] = {
+			id = 'cont1',
+			name = LT('inventory.octoinv.defaultContainer'),
+			icon = 'dro/icons/box1.png',
+			volume = 10,
+		}
+
+		octolib.setVar('tools.octoinv.data', contData)
+	end
+
+	if contData[2] then
+		contData = { contData[1] }
+	end
+
+	local bSave = vgui.Create 'DButton'
+	bSave:SetParent(contList)
+	bSave:Dock(TOP)
+	bSave:SetTall(0)
+	bSave:DockMargin(0, 0, 0, 5)
+	bSave:SetText(LT('octolib.common.save'))
+	function bSave:DoClick()
+		octolib.setVar('tools.octoinv.data', contData)
+	end
+
+	local active = false
+	local function changed()
+		if active then return end
+		active = true
+		bSave:SizeTo(bSave:GetWide(), 30, 0.5, 0, -1)
+	end
+
+	local cont = contData[1]
+
+	local cp = contList:Add(cont.name)
+
+	local p = vgui.Create 'DPanel'
+	p:DockPadding(5, 5, 5, 5)
+
+	local e0 = octolib.textEntry(p, LT('inventory.tools.cont.id'))
+	e0:SetValue(cont.id or 'cont1')
+	e0:SetUpdateOnType(true)
+	function e0:OnValueChange(val) cont.id = val changed() end
+
+	local e1 = octolib.textEntry(p, LT('inventory.tools.cont.title'))
+	e1:SetValue(cont.name or LT('inventory.octoinv.defaultContainer'))
+	e1:SetUpdateOnType(true)
+	function e1:OnValueChange(val) cont.name = val changed() end
+
+	local e2 = octolib.textEntry(p, LT('inventory.tools.cont.icon'))
+	e2:SetValue(cont.icon or 'dro/icons/box1.png')
+	e2:SetUpdateOnType(true)
+	function e2:OnValueChange(val) cont.icon = val changed() end
+
+	local ib = e2:Add 'DButton'
+	ib:Dock(RIGHT)
+	ib:SetWide(25)
+	ib:SetText('')
+	ib:SetIcon('icon16/color_swatch.png')
+	ib:SetPaintBackground(false)
+	function ib:DoClick()
+		DROIconSelector(function(icon)
+			cont.icon = icon
+			changed()
+			e2:SetValue(icon)
+		end):SelectCategory('inventory')
+	end
+
+	local e3 = octolib.slider(p, LT('inventory.tools.cont.volume'), 0.1, 1000, 1)
+	e3:SetValue(cont.volume or 10)
+	function e3:OnValueChanged(val)
+		if cont.garbageCont then
+			val = 999
+		end
+
+		cont.volume = math.Round(val, 1)
+		changed()
+	end
+
+	local e4 = octolib.checkBox(p, LT('inventory.tools.cont.craftable'))
+	e4:SetValue(cont.craft)
+	function e4:OnChange(val) cont.craft = val and true or nil changed() end
+
+	local e5 = octolib.checkBox(p, LT('inventory.tools.cont.garbageCollector'))
+	e5:SetValue(cont.garbageCont)
+	function e5:OnChange(val)
+		cont.garbageCont = val == true
+		cont.volume = 999
+		changed()
+	end
+
+	cp:SetContents(p)
+end
+
+hook.Add('octolib.setVar', 'tools.octoinv', function(var, val)
+	if var == 'tools.octoinv.data' then rebuildList() end
+end)
+
+function TOOL:BuildCPanel()
+
+	self:AddControl('Header', {
+		Text = LT('inventory.tools.cont.name'),
+		Description = LT('inventory.tools.cont.desc'),
+	})
+
+	octolib.varSlider(self, 'tools.octoinv.time', LT('inventory.tools.cont.searchTime'), 0, 20, 1)
+
+
+
+	local openSound = octolib.varDroTextEntry(self, 'tools.octoinv.sound.open', LT('inventory.tools.cont.openSound'))
+	local closeSound = octolib.varDroTextEntry(self, 'tools.octoinv.sound.close', LT('inventory.tools.cont.closeSound'))
+
+	openSound:SetSideButton('dro/sprites/music_player/playlist.png', function()
+		RunConsoleCommand('wire_sound_browser_open')
+	end)
+	closeSound:SetSideButton('dro/sprites/music_player/playlist.png', function()
+		RunConsoleCommand('wire_sound_browser_open')
+	end)
+
+	octolib.varSlider(self, 'tools.octoinv.sound.level', LT('inventory.tools.cont.soundRange'), 25, 100, 1)
+	octolib.varSlider(self, 'tools.octoinv.sound.volume', LT('inventory.tools.cont.soundVolume'), 0, 100, 1)
+
+	octolib.varSlider(self, 'tools.octoinv.deleteInterval', LT('inventory.tools.cont.deleteInterval'), 0, 30, 1)
+	octolib.varSlider(self, 'tools.octoinv.deleteVolume', LT('inventory.tools.cont.deleteVolume'), 0, 100, 1)
+
+	local p = vgui.Create 'DCategoryList'
+	self:AddItem(p)
+	p:SetTall(ScrH() - 120)
+
+	contList = p
+	rebuildList()
+
+end
+
+if SERVER then
+
+	local function reassignIds(inv)
+		local lastId = octoinv.ItemClass.lastConstId
+
+		local idsMap = {}
+		for _, cont in pairs(inv) do
+			if not cont.cellIds then
+				continue
+			end
+			for cell, constId in pairs(cont.cellIds) do
+				lastId = lastId + 1
+				idsMap[constId] = lastId
+				cont.cellIds[cell] = lastId
+			end
+		end
+		octoinv.ItemClass.lastConstId = lastId
+
+		for _, cont in pairs(inv) do
+			if not cont.items then
+				continue
+			end
+			for _, item in pairs(cont.items) do
+				item.constId = idsMap[item.constId]
+			end
+		end
+	end
+
+	duplicator.RegisterEntityModifier('octoinv', function(ply, ent, data)
+
+		if IsValid(ply) and not droAdmin.SV_HasPermission(ply, 'Admin tools') then return end
+
+		reassignIds(data.inv)
+
+		doConts(ent, data.inv)
+		ent.lootTime = data.lootTime
+		ent:SetNetVar("octoinv.lootTime", data.lootTime)
+		ent.password = data.password
+		ent.soundOpen = data.soundOpen
+		ent.soundClose = data.soundClose
+		ent.soundLevel = data.soundLevel
+		ent.soundVolume = data.soundVolume
+		ent.lootDeleteInterval = data.deleteInterval
+		ent.lootDeleteVolume = data.deleteVolume
+
+		if tooltips then
+			timer.Simple(0, function()
+				tooltips.updateInteractability(ent)
+			end)
+		end
+
+		updateDeleteInterval(ent)
+
+	end)
+
+	hook.Add('octo_perma.preSave', 'octoinv.tool', function(ent)
+		if not ent:GetNetVar('lootable') or not ent.inv then return end
+
+		duplicator.ClearEntityModifier(ent, 'octoinv')
+		duplicator.StoreEntityModifier(ent, 'octoinv', {
+			inv = ent:ExportInventory(),
+			lootTime = ent.lootTime,
+			password = ent.password,
+			soundOpen = ent.soundOpen,
+			soundClose = ent.soundClose,
+			soundLevel = ent.soundLevel,
+			soundVolume = ent.soundVolume,
+			deleteInterval = ent.lootDeleteInterval,
+			deleteVolume = ent.lootDeleteVolume,
+		})
+	end)
+
+	hook.Add("octoinv.container.opened", "sound", function(ply, ent)
+		local snd = ent.soundOpen
+		if not snd or snd == "" then return end
+		local soundLevel = ent.soundLevel or 75
+		local soundVolume = (ent.soundVolume or 100) / 100
+		ent:EmitSound(snd, soundLevel, 100, soundVolume)
+	end)
+
+	hook.Add("octoinv.container.closed", "sound", function(ply, ent)
+		local snd = ent.soundClose
+		if not snd or snd == "" then return end
+		local soundLevel = ent.soundLevel or 75
+		local soundVolume = (ent.soundVolume or 100) / 100
+		ent:EmitSound(snd, soundLevel, 100, soundVolume)
+	end)
+
+
+	local openInProgress = {}
+	local function openCheck(ply, ent)
+		if not octolib.plyCanUse(ply, ent) then return false end
+		if not ply:Alive() then return false end
+
+
+		return true
+	end
+
+	local function openFinished(ply, ent)
+		if ply.octoinvCantOpen then return end
+
+		ply:DoAnimation(ACT_GMOD_GESTURE_ITEM_PLACE)
+		if not ent.inv then return end
+		hook.Run("octoinv.container.opened", ply, ent)
+		ply:OpenInventory(ent.inv)
+	end
+
+	hook.Add('KeyPress', 'octoinv.open', function(ply, key)
+		do return end
+
+		if key ~= IN_USE or not IsValid(ply) then return end
+
+		local ent = ply:GetEyeTrace().Entity
+
+		if
+			not IsValid(ent) or
+			not ent.inv or
+			not ent:GetNetVar('lootable')
+		then return end
+
+		if not openCheck(ply, ent) then return end
+
+		if
+			ent:GetNetVar('hasLock') and
+			not ply:InAdminMode() and
+			not drp.systems.key.Has(ply, ent)
+		then
+			return ply:Notify('warning', LT('octolib_use.errors.cannotOpen'))
+		end
+
+		local lootTime = ent.lootTime or ent:GetNetVar('octoinv.lootTime')
+		if ply:InAdminMode() or lootTime <= 0 then
+			openFinished(ply, ent)
+			return
+		end
+
+		openInProgress[ply] = {
+			time = CurTime(),
+			ent = ent,
+		}
+	end)
+
+	hook.Add('KeyRelease', 'octoinv.open', function(ply, key)
+		if key ~= IN_USE or not IsValid(ply) then return end
+		openInProgress[ply] = nil
+	end)
+
+	timer.Create('octoinv.open', 0.1, 0, function()
+		for ply, data in pairs(openInProgress) do
+			local ent = data.ent
+			if not openCheck(ply, ent) then
+				openInProgress[ply] = nil
+				continue
+			end
+
+			if (ply.nextInventoryOpenAnimation or 0) < CurTime() then
+				ply:DoAnimation(ACT_GMOD_GESTURE_ITEM_DROP + math.random(0,1))
+				ply.nextInventoryOpenAnimation = CurTime() + 0.75
+			end
+
+			local lootTime = ent.lootTime or ent:GetNetVar("octoinv.lootTime")
+			local openTime = ply:InAdminMode() and 0 or lootTime or 0
+			if CurTime() - data.time > openTime then
+				openFinished(ply, ent)
+				openInProgress[ply] = nil
+			end
+		end
+	end)
+
+	hook.Add('EntityRemoved', 'tools.octoinv', function(entity)
+		if not entity:GetNetVar('lootable') then
+			return
+		end
+
+		local entityInventory = entity:GetInventory()
+		if not entityInventory then
+			return
+		end
+
+		entityInventory:Remove()
+	end, -1)
+
+	hook.Add( 'OnPhysgunPickup', 'tools.octoinv.block', function(ply)
+		ply.octoinvCantOpen = true
+	end )
+
+	hook.Add( 'PhysgunDrop', 'tools.octoinv.block', function(ply)
+		ply.octoinvCantOpen = false
+	end )
+
+else
+	local chIcon = Material(octolib.icon('box3_open'))
+	hook.Add('dbg-view.chOverride', 'octoinv_cont', function(tr)
+
+		local ent = tr.Entity
+		if IsValid(ent) and (ent.IsOctoinvCont or ent:GetNetVar('lootable')) and tr.HitPos:DistToSqr(LocalPlayer():GetShootPos()) < CFG.useDistSqr then
+			return chIcon, 255, 0.5
+		end
+
+	end)
+
+	language.Add('Tool.octoinv_cont.name', LT('inventory.tools.cont.name'))
+	language.Add('Tool.octoinv_cont.desc', LT('inventory.tools.cont.desc'))
+	language.Add('Tool.octoinv_cont.left', LT('inventory.tools.cont.left'))
+	language.Add('Tool.octoinv_cont.right', LT('inventory.tools.cont.right'))
+	language.Add('Tool.octoinv_cont.reload', LT('inventory.tools.cont.reload'))
+
+end
+ 

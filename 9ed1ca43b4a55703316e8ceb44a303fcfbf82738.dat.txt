@@ -1,0 +1,334 @@
+local materials = {
+    apple_icon = Material('dro/sprites/hud2/stats/apple_icon.png', 'smooth'),
+    moon_icon = Material('dro/sprites/hud2/stats/moon_icon.png', 'smooth'),
+    weight_icon = Material('dro/sprites/hud2/stats/weight_icon.png', 'smooth'),
+    radial_shadow = Material('dro/sprites/hud2/stats/radial_shadow.png', 'smooth'),
+    stats_bg = Material('dro/sprites/hud2/stats/stats_bg.png', 'smooth'),
+
+    bar_bg = Material('dro/sprites/inventory/status/bar_bg.png', 'smooth'),
+    bar_fg = Material('dro/sprites/inventory/status/bar_fg.png', 'smooth'),
+    bar_ticks = Material('dro/sprites/inventory/status/bar_ticks.png', 'smooth'),
+    bar_start_tick = Material('dro/sprites/inventory/status/bar_start_tick.png', 'smooth'),
+    icon_health = Material('dro/sprites/inventory/status/icon_health2.png', 'smooth'),
+    icon_stamina = Material('dro/sprites/inventory/status/icon_stamina2.png', 'smooth'),
+    icon_hunger = Material('dro/sprites/inventory/status/icon_hunger.png', 'smooth'),
+    icon_sleepiness = Material('dro/sprites/inventory/status/icon_sleepiness.png', 'smooth'),
+}
+
+local colors = {
+    white = Color(255, 255, 255),
+    gray = Color(176, 176, 176),
+    red = Color(221, 67, 67),
+
+    health = Color(202, 0, 0),
+    stamina = Color(0, 133, 242),
+    hunger = Color(255, 218, 8),
+    sleepiness = Color(217, 20, 213),
+}
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self.value = 0
+    end
+
+    function PANEL:SetIconMaterial(iconMat)
+        self.iconMat = iconMat
+    end
+
+    function PANEL:SetIconColor(color)
+        self.color = color
+    end
+
+    function PANEL:SetValue(value)
+        local oldValue = self.value
+        self.value = math.Clamp(value, 0, 1)
+        return oldValue ~= self.value
+    end
+
+    function PANEL:Paint(w, h)
+        DisableClipping(true)
+
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+        surface.GMOD_SetDrawColor(13, 13, 13)
+        surface.GMOD_SetDrawColor(0, 0, 0, 255 * 0.9)
+
+        local rx, ry, rw, rh = droSystemUI.scaleH(46), droSystemUI.scaleH(3), droSystemUI.scaleH(302), droSystemUI.scaleH(10)
+        local dx = math.ceil(droSystemUI.scaleH(6))
+        local rw1 = math.ceil((rw - dx * 3) / 4)
+
+        for i = 1, 4 do
+            surface.DrawRect(rx + (i - 1) * (rw1 + dx), ry, rw1, rh)
+        end
+
+        surface.SetDrawColor(self.color)
+
+        for i = 1, 4 do
+            local rw2 = rw1 * math.Clamp((self.value - (i - 1) / 4) * 4, 0, 1)
+            surface.DrawRect(rx + (i - 1) * (rw1 + dx), ry, rw2, rh)
+        end
+
+        surface.SetMaterial(self.iconMat)
+        surface.DrawTexturedRect(0, droSystemUI.scaleH(-4), droSystemUI.scaleH(40), droSystemUI.scaleH(24))
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+
+        render.PopFilterMag()
+        render.PopFilterMin()
+
+        DisableClipping(false)
+    end
+
+    vgui.Register('dro.hud.paramBar', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:NoClipping(true)
+        self:SetColor("gray")
+        self:SetMaterial(materials.apple_icon)
+    end
+
+    function PANEL:SetMaterial(mat)
+        self.mat = mat
+    end
+
+
+
+    function PANEL:SetColor(colorName)
+        local oldColorName = self.colorName
+        self.colorName = colorName
+        self:SetVisible(not not colorName)
+        return self.colorName ~= oldColorName
+    end
+
+    function PANEL:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.radial_shadow)
+
+        local pad = -droSystemUI.scaleH(3)
+        surface.DrawTexturedRect(pad, pad, w - pad * 2, h - pad * 2)
+
+        surface.SetDrawColor(colors[self.colorName])
+        surface.SetMaterial(self.mat)
+        surface.DrawTexturedRect(0, 0, w, h)
+    end
+
+    vgui.Register('dro.hud.statIcon', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:NoClipping(true)
+
+        local healthBar = self:Add('dro.hud.paramBar')
+        self.healthBar = healthBar
+        healthBar:Dock(TOP)
+        healthBar:DockMargin(0, droSystemUI.scaleH(22), 0, 0)
+        healthBar:SetTall(droSystemUI.scaleH(16))
+        healthBar:SetIconColor(colors.health)
+        healthBar:SetIconMaterial(materials.icon_health)
+
+        local staminaBar = self:Add('dro.hud.paramBar')
+        self.staminaBar = staminaBar
+        staminaBar:Dock(BOTTOM)
+        staminaBar:DockMargin(0, 0, 0, droSystemUI.scaleH(22))
+        staminaBar:SetTall(droSystemUI.scaleH(16))
+        staminaBar:SetIconColor(colors.stamina)
+        staminaBar:SetIconMaterial(materials.icon_stamina)
+    end
+
+    function PANEL:Paint(w, h)
+        surface.GMOD_SetDrawColor(0, 0, 0, 180)
+        hud.DrawFrame(0, 0, w, h)
+    end
+
+    vgui.Register('dro.hud.barsGroup', PANEL, 'EditablePanel')
+end
+
+local PANEL = {}
+
+function PANEL:Init()
+    local sw, sh = ScrW(), ScrH()
+
+    local wide = droSystemUI.scaleH(420)
+    local tall = droSystemUI.scaleH(160)
+    self:SetPos(droSystemUI.scaleH(40), sh - tall - droSystemUI.scaleH(64))
+    self:SetSize(wide, tall)
+
+    local barsGroup = self:Add('dro.hud.barsGroup')
+    self.barsGroup = barsGroup
+    barsGroup:Dock(BOTTOM)
+    barsGroup:SetTall(droSystemUI.scaleH(96))
+    barsGroup:DockPadding(droSystemUI.scaleH(24 + 8), 0, droSystemUI.scaleH(24 + 8), 0)
+    barsGroup:DockMargin(0, droSystemUI.scaleH(16), 0, 0)
+
+    local iconsGroup = self:Add('EditablePanel')
+    self.iconsGroup = iconsGroup
+    iconsGroup:Dock(BOTTOM)
+    iconsGroup:SetTall(droSystemUI.scaleH(48))
+    iconsGroup:DockMargin(droSystemUI.scaleH(24), 0, 0, 0)
+
+    local appleIcon = iconsGroup:Add('dro.hud.statIcon')
+    self.appleIcon = appleIcon
+    appleIcon:Dock(LEFT)
+    appleIcon:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+    appleIcon:SetWide(droSystemUI.scaleH(48))
+    appleIcon:SetMaterial(materials.apple_icon)
+    appleIcon:SetColor('gray')
+
+    local moonIcon = iconsGroup:Add('dro.hud.statIcon')
+    self.moonIcon = moonIcon
+    moonIcon:Dock(LEFT)
+    moonIcon:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+    moonIcon:SetWide(droSystemUI.scaleH(48))
+    moonIcon:SetMaterial(materials.moon_icon)
+    moonIcon:SetColor('white')
+
+    local weightIcon = iconsGroup:Add('dro.hud.statIcon')
+    self.weightIcon = weightIcon
+    weightIcon:Dock(LEFT)
+    weightIcon:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+    weightIcon:SetWide(droSystemUI.scaleH(48))
+    weightIcon:SetMaterial(materials.weight_icon)
+    weightIcon:SetColor('red')
+
+    hook.Add('droEffects.onUpdatedPlayerEffects', self, function(_, ply)
+        if ply == LocalPlayer() then
+            self:UpdateEffects()
+        end
+    end)
+
+    self:StartAnim(barsGroup)
+    self:StartAnim(iconsGroup)
+
+    self:UpdateEffects()
+end
+
+local animPoints = {0.5, 3, 0.5}
+
+function PANEL:StartAnim(pnl)
+    pnl.startTime = pnl.startTime or RealTime()
+
+    local alphaMul = self:getAnimAlphaMul(pnl)
+
+    pnl.startTime = RealTime()
+    if alphaMul > 0 then
+        pnl.startTime = pnl.startTime - alphaMul * animPoints[1]
+    end
+end
+
+function PANEL:getAnimAlphaMul(pnl)
+    pnl.startTime = pnl.startTime or RealTime()
+    local dt = RealTime() - pnl.startTime
+    local p = animPoints
+
+    if dt < p[1] then
+        return dt / p[1]
+    end
+    dt = dt - p[1]
+
+    if dt < p[2] then
+        return 1
+    end
+    dt = dt - p[2]
+
+    if dt < p[3] then
+        return 1 - dt / p[3]
+    end
+    dt = dt - p[3]
+
+    return 0
+end
+
+function PANEL:Show(showState)
+    if not hud.ShouldDraw() then
+        return
+    end
+
+    if showState and self:getAnimAlphaMul(self.barsGroup) == 0 then
+        self:StartAnim(self.barsGroup)
+    end
+end
+
+function PANEL:Think()
+    local ply = LocalPlayer()
+    if not IsValid(ply) then
+        return
+    end
+
+    local changed = false
+    changed = self.barsGroup.healthBar:SetValue(ply:Health() / 100) or changed
+    changed = self.barsGroup.staminaBar:SetValue(drp.systems.life.GetParam("stamina", 100) / 100) or changed
+
+    if changed then
+        self:StartAnim(self.barsGroup)
+    end
+
+    local barsAlpha = self:getAnimAlphaMul(self.barsGroup) * 255
+    self.barsGroup:SetAlpha(barsAlpha)
+    local oldVisible = self.barsGroup:IsVisible()
+    local visible = barsAlpha ~= 0
+    if oldVisible ~= visible then
+        self.barsGroup:SetVisible(visible)
+        self:InvalidateLayout(true)
+    end
+
+    self.iconsGroup:SetAlpha(255)
+
+
+    hud.UpdateCrosshairAlpha(self)
+
+    self:UpdateEffectsSNW()
+end
+
+local function getIconColor(value)
+    if value <= 25 then
+        return 'red'
+    elseif value <= 50 then
+        return 'white'
+    elseif value <= 75 then
+        return 'gray'
+    end
+end
+
+function PANEL:UpdateEffectsSNW()
+    local changed = false
+    changed = self.appleIcon:SetColor(getIconColor(drp.systems.life.GetParam("hunger", 100))) or changed
+    changed = self.moonIcon:SetColor(getIconColor(drp.systems.life.GetParam("sleepiness", 100))) or changed
+
+    if changed then
+        self.iconsGroup:InvalidateLayout()
+        self:StartAnim(self.iconsGroup)
+    end
+end
+
+function PANEL:UpdateEffects()
+    local e = droEffects.currentPlayerEffects[LocalPlayer()] or {}
+
+    local changed = false
+    changed = self.weightIcon:SetColor(
+        (e.full_overcarry and 'red') or
+        (e.heavy_overcarry and 'red') or
+        (e.overcarry and 'white')
+    ) or changed
+
+
+
+
+
+    if changed then
+        self.iconsGroup:InvalidateLayout()
+        self:StartAnim(self.iconsGroup)
+    end
+end
+
+vgui.Register('dro.hud.stats', PANEL, 'EditablePanel')
+ 

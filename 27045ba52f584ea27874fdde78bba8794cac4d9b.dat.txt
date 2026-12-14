@@ -1,0 +1,269 @@
+
+local materials = {
+	recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+    button_times = Material('dro/sprites/newui/button_times.png', 'smooth'),
+    leader = Material('dro/sprites/hub/icons/leader.png', 'smooth'),
+    trash = Material('dro/sprites/hub/icons/trash.png', 'smooth'),
+}
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        local entry = self
+        self.data = {}
+
+        self:SetTall(droSystemUI.scaleH(32))
+        self:DockPadding(0, 0, droSystemUI.scaleH(12), 0)
+
+        local avatar = self:Add('DRO.Hub.PartyButton.PlayerIcon')
+        self.avatar = avatar
+        avatar:Dock(LEFT)
+        avatar:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+        avatar:SetWide(droSystemUI.scaleH(32))
+
+        local nameLabel = self:Add('DLabel')
+        self.nameLabel = nameLabel
+        nameLabel:Dock(FILL)
+        nameLabel:SetFont('Montserrat SemiBold 14')
+        nameLabel:SetText(LocalPlayer():DRONick())
+
+        local kickButton = self:Add('EditablePanel')
+        self.kickButton = kickButton
+        kickButton:Dock(RIGHT)
+        kickButton:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(7), 0, droSystemUI.scaleH(7))
+        kickButton:SetWide(droSystemUI.scaleH(18))
+        kickButton:SetCursor('hand')
+        function kickButton.Paint(_, w, h)
+            surface.GMOD_SetDrawColor(255, 255, 255, 30)
+            surface.SetMaterial(materials.trash)
+            surface.DrawTexturedRect(0, 0, w, h)
+        end
+        function kickButton.OnMouseReleased()
+            if not droHubParty.AmILeader() then
+                return
+            end
+            if self.invited then
+                droHubParty.leaderDeclineInvite(self.data.id)
+            else
+                droHubParty.Kick(self.data.id)
+            end
+            ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        end
+        function kickButton:Think()
+            inventory.ThinkPlayHoverSound(self)
+        end
+
+        local leaderButton = self:Add('EditablePanel')
+        self.leaderButton = leaderButton
+        leaderButton:Dock(RIGHT)
+        leaderButton:DockMargin(0, droSystemUI.scaleH(7), 0, droSystemUI.scaleH(7))
+        leaderButton:SetWide(droSystemUI.scaleH(18))
+        function leaderButton.Paint(_, w, h)
+            local leader = droHubParty.AmILeader()
+            if self.data.isLeader then
+                surface.SetDrawColor(dro.colors.yellow)
+            elseif not leader or entry.invited then
+                surface.GMOD_SetDrawColor(255, 255, 255, 0)
+            else
+                surface.GMOD_SetDrawColor(255, 255, 255, 30)
+            end
+            surface.SetMaterial(materials.leader)
+            surface.DrawTexturedRect(0, 0, w, h)
+        end
+        function leaderButton.OnMouseReleased()
+            if self.data.isLeader or self.invited then
+                return
+            end
+            local modal = vgui.Create('DRO.Hub.PartyMakeLeaderModal')
+            modal:SetData(self.data)
+            modal:SetOnSuccess(function(userId)
+                droHubParty.MakeLeader(userId)
+            end)
+            ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        end
+        function leaderButton:Think()
+            local canClick = not entry.data.isLeader and not entry.invited and droHubParty.AmILeader()
+            leaderButton:SetCursor(canClick and 'hand' or 'arrow')
+            if canClick then
+                inventory.ThinkPlayHoverSound(self)
+            end
+        end
+    end
+
+    function PANEL:Think()
+        local newVisible = droHubParty.AmILeader() and not self.data.isLeader
+        local oldVisible = self.kickButton:IsVisible()
+        if oldVisible ~= newVisible then
+            self.kickButton:SetVisible(newVisible)
+            self:InvalidateChildren(true)
+            self:InvalidateLayout(true)
+        end
+    end
+
+
+
+    function PANEL:SetData(data, invited)
+        self.data = data
+        self.invited = invited
+        self.avatar:SetData(data, invited)
+
+        local nickname = data.nickname
+        if DROUser.HideLocalIdentity(data.id) then
+            nickname = '???'
+        end
+
+        self.nameLabel:SetText(nickname)
+    end
+
+    vgui.Register('DRO.Hub.PartyList.Entry', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+    local pad = droSystemUI.scaleH(8)
+    self:DockPadding(pad, pad, pad, pad)
+    self:SetSize(droSystemUI.scaleH(320), droSystemUI.scaleH(380))
+
+    local titleGroup = self:Add('EditablePanel')
+    self.titleGroup = titleGroup
+    titleGroup:Dock(TOP)
+    titleGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(4))
+    titleGroup:SetTall(droSystemUI.scaleH(24))
+
+    local titleLabel = titleGroup:Add('DLabel')
+    self.titleLabel = titleLabel
+    titleLabel:Dock(LEFT)
+    titleLabel:SetFont('Montserrat Bold 16')
+    titleLabel:SetText(LT('droHub.party.groupTitle'))
+    titleLabel:SizeToContentsX()
+
+    local closeButton = titleGroup:Add('DButton')
+    closeButton:Dock(RIGHT)
+    closeButton:SetWide(droSystemUI.scaleH(24))
+    closeButton:SetText('')
+    function closeButton:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.button_times)
+        local pad = h * 0.3
+        surface.DrawTexturedRect(-pad, -pad, w + pad * 2, h + pad * 2)
+    end
+    function closeButton.DoClick()
+        self:Remove()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function closeButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local separator = self:Add('dro.newUI.separator')
+    separator:Dock(TOP)
+    separator:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    separator:SetColor(dro.colors._3E3522)
+
+	local scroll = self:Add('dro.systemUI.scrollPanelThin')
+	self.scroll = scroll
+	scroll:SetBarColor(dro.colors.yellow)
+	scroll:SetRailColor(Color(255, 255, 255, 2))
+	scroll:SetBarWide(4)
+	scroll:Dock(FILL)
+
+    local settingsCont = self:Add('EditablePanel')
+    self.settingsCont = settingsCont
+    settingsCont:Dock(BOTTOM)
+    settingsCont:DockMargin(0, droSystemUI.scaleH(8), 0, 0)
+    settingsCont:DockPadding(0, 0, 0, droSystemUI.scaleH(8))
+    function settingsCont:PerformLayout()
+        self:SizeToChildren(false, true)
+    end
+
+    local separator = settingsCont:Add('dro.newUI.separator')
+    separator:Dock(TOP)
+    separator:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    separator:SetColor(dro.colors._3E3522)
+
+    local allowInviteSetting = settingsCont:Add('EditablePanel')
+    self.allowInviteSetting = allowInviteSetting
+    allowInviteSetting:Dock(TOP)
+    allowInviteSetting:SetTall(droSystemUI.scaleH(24))
+
+	local allowInviteCheckbox = allowInviteSetting:Add('dro.newUI.checkbox')
+	self.allowInviteCheckbox = allowInviteCheckbox
+	allowInviteCheckbox:Dock(LEFT)
+	allowInviteCheckbox:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+	allowInviteCheckbox:SetWide(droSystemUI.scaleH(24))
+    allowInviteCheckbox:SetChecked(droHubParty.membersCanInvite)
+    function allowInviteCheckbox.OnChecked(_, checked)
+        droHubParty.SetMembersCanInvite(checked)
+    end
+    function allowInviteCheckbox:Think()
+        self:SetChecked(droHubParty.membersCanInvite)
+    end
+
+    local allowInviteLabel = allowInviteSetting:Add('DLabel')
+    allowInviteLabel:Dock(FILL)
+    allowInviteLabel:SetText(LT('droHub.party.allowInviteAll'))
+    allowInviteLabel:SetFont('Montserrat SemiBold 14')
+
+    settingsCont:InvalidateLayout(true)
+    settingsCont:SizeToChildren(false, true)
+
+	self:SetPlayers(droHubParty.GetPlayers(), droHubParty.GetInvitedPlayers())
+
+	hook.Add('droHubParty.Updated', self, function()
+		self:SetPlayers(droHubParty.GetPlayers(), droHubParty.GetInvitedPlayers())
+	end)
+end
+
+
+
+function PANEL:SetPlayers(players, invitedPlayers)
+	local invitedMap = {}
+
+	local all = {}
+	for i, p in ipairs(players) do
+		table.insert(all, p)
+	end
+	for i, p in ipairs(invitedPlayers) do
+		table.insert(all, p)
+		invitedMap[p] = true
+	end
+
+    self.scroll:Clear()
+    for _, p in ipairs(all) do
+        local item = self.scroll:Add('DRO.Hub.PartyList.Entry')
+        item:Dock(TOP)
+        item:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+        item:SetData(p, invitedMap[p])
+    end
+end
+
+function PANEL:PerformLayout(w, h)
+end
+
+function PANEL:Think()
+    local isLeader = droHubParty.AmILeader()
+    local oldVisible = self.settingsCont:IsVisible()
+    if isLeader ~= oldVisible then
+        self.settingsCont:SetVisible(isLeader)
+        self:InvalidateChildren(true)
+        self:InvalidateLayout(true)
+    end
+end
+
+function PANEL:Paint(w, h)
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    surface.SetMaterial(materials.recipe_bg_gradient)
+    surface.DrawTexturedRect(0, 0, w, h)
+end
+
+function PANEL:PaintOver(w, h)
+    surface.SetDrawColor(dro.colors._3E3522)
+    surface.DrawOutlinedRect(0, 0, w, h, 2)
+end
+
+vgui.Register('DRO.Hub.PartyList', PANEL, 'EditablePanel')
+ 

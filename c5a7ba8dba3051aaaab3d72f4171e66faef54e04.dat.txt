@@ -1,0 +1,753 @@
+local collections = {
+    [1] = true,
+    [2] = true,
+    [3] = true,
+    [4] = true,
+    [5] = true,
+    [10] = true,
+}
+
+local function collectRegisteredModels()
+    local RegisteredModels = {}
+
+    for _, v in pairs(drp.systems.character.characters) do
+        for col, bl in pairs(collections) do
+            if not bl then
+                continue
+            end
+
+            if col ~= v.collection then
+                continue
+            end
+
+            if v.model == 'models/dro/player/disguise.mdl' then
+                continue
+            end
+
+            RegisteredModels[v.model] = true
+        end
+    end
+
+    return RegisteredModels
+end
+
+local function collectProviderModels()
+    local models = {}
+    local root = 'models/dro/player'
+    local enamannequin = 'models/player/xenonuke/enamodels'
+
+    local function scanDir(path)
+        local files, dirs = file.Find(path .. '/*', 'GAME')
+
+        for _, fileName in ipairs(files) do
+            if string.match(fileName, "%.mdl$")
+            and not string.match(fileName, "_arms")
+            and not string.match(fileName, "offset")
+            and not string.match(fileName, "anims")
+            then
+                models[path .. '/' .. fileName] = true
+            end
+        end
+
+        for _, dirName in ipairs(dirs) do
+            scanDir(path .. '/' .. dirName)
+        end
+    end
+
+    scanDir(root)
+    scanDir(enamannequin)
+
+    for _, v in pairs(drp.systems.character.characters) do
+        if v.model then
+            models[v.model] = nil
+        end
+    end
+
+    return models
+end
+
+local function rebuildModelsList()
+    local modelsRegistered = collectRegisteredModels()
+    local modelsProvider = {}
+
+    if collections[10] then
+        modelsProvider = collectProviderModels()
+    end
+
+    local modelsResult = {}
+    local humanModels = {}
+
+    table.Merge(modelsResult, modelsRegistered)
+    table.Merge(modelsResult, modelsProvider)
+
+    for model in pairs(modelsResult) do
+        local clientSideModel = ClientsideModel(model)
+        clientSideModel:Spawn()
+        local boneID = clientSideModel:LookupBone('ValveBiped.Bip01_Head1')
+
+        if boneID then
+            humanModels[model] = true
+        end
+
+        SafeRemoveEntity(clientSideModel)
+    end
+
+    drolib.ValidPlayerModels = humanModels
+end
+
+local PANEL = {}
+
+function PANEL:Init()
+    local isPaused = false
+    local cyclePlayback = 1
+    local basicFov = 30
+    local camSpeed = 0.5
+    local lastModelFilter = ''
+    local lastAnimFilter = ''
+    PANEL = self
+
+    collections = {
+        [1] = true,
+        [2] = true,
+        [3] = true,
+        [4] = true,
+        [5] = true,
+        [10] = true,
+    }
+
+	local mainFrame = vgui.Create('DFrame')
+    mainFrame:SetSize(ScrW(), ScrH())
+    mainFrame:Center()
+    mainFrame:SetTitle('Просмотр анимаций')
+    mainFrame:SetDraggable(false)
+    mainFrame:MakePopup()
+
+    local modelSelectorPanel = vgui.Create('DPanel', mainFrame)
+    modelSelectorPanel:Dock(LEFT)
+    modelSelectorPanel:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    modelSelectorPanel:SetWide(droSystemUI.scaleH(384))
+
+    local searchPanel = vgui.Create('DTextEntry', modelSelectorPanel)
+    searchPanel:Dock(TOP)
+    searchPanel:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8))
+    searchPanel:SetPlaceholderText('Поиск...')
+    searchPanel:SetPlaceholderColor(Color(0, 0, 0))
+    searchPanel:SetUpdateOnType(true)
+    searchPanel.OnValueChange = function(_, text)
+        self:BuildModelsList(text)
+        lastModelFilter = text
+    end
+
+    local leftCheckPanel = vgui.Create('DPanel', modelSelectorPanel)
+    leftCheckPanel:SetHeight(droSystemUI.scaleH(32))
+    leftCheckPanel:Dock(TOP)
+    leftCheckPanel:SetDrawBackground(false)
+
+    local leftCheckPanelScroller = vgui.Create('DHorizontalScroller', leftCheckPanel)
+    leftCheckPanelScroller:Dock(TOP)
+    leftCheckPanelScroller:DockMargin(droSystemUI.scaleH(5), 0, droSystemUI.scaleH(5), 0)
+    leftCheckPanelScroller:SetHeight(droSystemUI.scaleH(32))
+    leftCheckPanelScroller:SetOverlap(-8)
+    leftCheckPanelScroller.PerformLayout = function(self, w, h)
+        local w, h = self:GetSize()
+
+        local x = 0
+
+        for k, v in pairs(self.Panels) do
+            if (!IsValid(v)) then continue end
+            if (!v:IsVisible()) then continue end
+
+            v:SetPos(x, 0)
+            if (v.ApplySchemeSettings) then v:ApplySchemeSettings() end
+
+            x = x + v:GetWide() - self.m_iOverlap
+
+        end
+
+        self.pnlCanvas:SetWide(x + self.m_iOverlap)
+
+        if (w < self.pnlCanvas:GetWide()) then
+            self.OffsetX = math.Clamp(self.OffsetX, 0, self.pnlCanvas:GetWide() - self:GetWide())
+        else
+            self.OffsetX = 0
+        end
+
+        self.pnlCanvas.x = self.OffsetX * -1
+
+
+        self.btnLeft:SetSize(15, 15)
+        self.btnLeft:AlignLeft(5)
+        self.btnLeft:AlignBottom(0)
+
+        self.btnRight:SetSize(15, 15)
+        self.btnRight:AlignRight(5)
+        self.btnRight:AlignBottom(0)
+    end
+
+    local checkBoxTHH = vgui.Create('DCheckBoxLabel')
+    checkBoxTHH:SizeToContents()
+    checkBoxTHH:SetText('DRP:THH')		
+    checkBoxTHH:Toggle()
+    checkBoxTHH.OnChange = function(_, check)
+        collections[1] = check
+        rebuildModelsList()
+        self:BuildModelsList(lastModelFilter)
+    end
+
+    leftCheckPanelScroller:AddPanel(checkBoxTHH)
+
+    local checkBoxGD = vgui.Create('DCheckBoxLabel')
+    checkBoxGD:SizeToContents()
+    checkBoxGD:SetText('DRP2:GD')
+    checkBoxGD:Toggle()
+    checkBoxGD.OnChange = function(_, check)
+        collections[2] = check
+        rebuildModelsList()
+        self:BuildModelsList(lastModelFilter)
+    end
+    leftCheckPanelScroller:AddPanel(checkBoxGD)
+
+    local checkBoxKH = vgui.Create('DCheckBoxLabel')
+    checkBoxKH:SizeToContents()
+    checkBoxKH:SetText('DRP3:KH')
+    checkBoxKH:Toggle()
+    checkBoxKH.OnChange = function(_, check)
+        collections[3] = check
+        rebuildModelsList()
+        self:BuildModelsList(lastModelFilter)
+    end
+    leftCheckPanelScroller:AddPanel(checkBoxKH)
+
+    local checkBoxUDG = vgui.Create('DCheckBoxLabel')
+    checkBoxUDG:SizeToContents()
+    checkBoxUDG:SetText('DRP:UDG')
+    checkBoxUDG:Toggle()
+    checkBoxUDG.OnChange = function(_, check)
+        collections[4] = check
+        rebuildModelsList()
+        self:BuildModelsList(lastModelFilter)
+    end
+    leftCheckPanelScroller:AddPanel(checkBoxUDG)
+
+    local checkBoxZero = vgui.Create('DCheckBoxLabel')
+    checkBoxZero:SizeToContents()
+    checkBoxZero:SetText('DRP:Zero')	
+    checkBoxZero:Toggle()
+    checkBoxZero.OnChange = function(_, check)
+        collections[5] = check
+        rebuildModelsList()
+        self:BuildModelsList(lastModelFilter)
+    end
+    leftCheckPanelScroller:AddPanel(checkBoxZero)
+
+    local checkBoxMisc = vgui.Create('DCheckBoxLabel')
+    checkBoxMisc:SizeToContents()
+    checkBoxMisc:SetText('Прочее')	
+    checkBoxMisc:Toggle()
+    checkBoxMisc.OnChange = function(_, check)
+    collections[10] = check
+        rebuildModelsList()
+        self:BuildModelsList(lastModelFilter)
+    end
+    leftCheckPanelScroller:AddPanel(checkBoxMisc)
+
+    local scrollBar = vgui.Create('DScrollPanel', modelSelectorPanel)
+    scrollBar:Dock(FILL)
+    scrollBar:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8))
+
+    local layout = vgui.Create('DIconLayout', scrollBar)
+    layout:Dock(FILL)
+    layout:SetSpaceX(droSystemUI.scaleH(8))
+    layout:SetSpaceY(droSystemUI.scaleH(8))
+    self.layout = layout
+
+    local curModel = vgui.Create('DAdjustableModelPanel', mainFrame)
+    curModel:SetModel(LocalPlayer():GetModel())
+    curModel:Dock(FILL)
+    curModel.Entity:SetAngles(Angle(0, 180, 0))
+    curModel.entPos = curModel.Entity:GetPos()
+    curModel.camPos = curModel.entPos + Vector(-150, 0, 35)
+    curModel:SetCamPos(curModel.camPos)
+    curModel:SetFOV(basicFov)
+    self.curModel = curModel
+
+    function curModel:LayoutEntity(ent)
+        self:RunAnimation()
+    end
+
+    local function IsKeyBindDown(cmd)
+        for keyCode = 1, BUTTON_CODE_LAST do
+            if (input.LookupKeyBinding(keyCode) == cmd and input.IsKeyDown(keyCode)) then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    function curModel:FirstPersonControls()
+        local x, y = self:CaptureMouse()
+
+        local scale = self:GetFOV() / 180
+        x = x * -0.5 * scale
+        y = y * 0.5 * scale
+
+        if (self.MouseKey == MOUSE_LEFT) then
+            if (input.IsShiftDown()) then
+                y = 0
+            end
+
+            self.aLookAngle = self.aLookAngle + Angle( y * 4, x * 4, 0 )
+            self.vCamPos = self.OrbitPoint - self.aLookAngle:Forward() * self.OrbitDistance
+
+            return
+        end
+
+        self.aLookAngle = self.aLookAngle + Angle( y, x, 0 )
+        self.aLookAngle.p = math.Clamp( self.aLookAngle.p, -90, 90 )
+
+        local Movement = vector_origin
+
+        if (IsKeyBindDown('+forward') or input.IsKeyDown(KEY_UP)) then
+            Movement = Movement + self.aLookAngle:Forward()
+        end
+
+        if (IsKeyBindDown('+back') or input.IsKeyDown(KEY_DOWN)) then
+            Movement = Movement - self.aLookAngle:Forward()
+        end
+
+        if ( IsKeyBindDown('+moveleft') or input.IsKeyDown(KEY_LEFT)) then
+            Movement = Movement - self.aLookAngle:Right()
+        end
+
+        if (IsKeyBindDown('+moveright') or input.IsKeyDown(KEY_RIGHT)) then
+            Movement = Movement + self.aLookAngle:Right()
+        end
+
+        local speed = camSpeed
+
+        if (input.IsShiftDown()) then
+            speed = 4.0
+        end
+
+        self.vCamPos = self.vCamPos + Movement * speed * self:GetMovementScale()
+    end
+
+    local animSelectorPanel = vgui.Create('DPanel', mainFrame)
+    animSelectorPanel:Dock(RIGHT)
+    animSelectorPanel:SetWide(droSystemUI.scaleH(384))
+
+    local animSearchPanel = vgui.Create('DTextEntry', animSelectorPanel)
+    animSearchPanel:Dock(TOP)
+    animSearchPanel:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8))
+    animSearchPanel:SetPlaceholderText('Поиск...')
+    animSearchPanel:SetPlaceholderColor(Color(0, 0, 0))
+    animSearchPanel:SetUpdateOnType(true)
+    animSearchPanel.OnValueChange = function(_, text)
+        self:BuildAnimsList(text)
+        lastAnimFilter = text
+    end
+
+    local rightCheckPanel = vgui.Create('DPanel', animSelectorPanel)
+    rightCheckPanel:SetHeight(droSystemUI.scaleH(32))
+    rightCheckPanel:Dock(TOP)
+    rightCheckPanel:SetDrawBackground(false)
+
+    local rightCheckPanelScroller = vgui.Create('DHorizontalScroller', rightCheckPanel)
+    rightCheckPanelScroller:Dock(TOP)
+    rightCheckPanelScroller:DockMargin(droSystemUI.scaleH(5), 0, droSystemUI.scaleH(5), 0)
+    rightCheckPanelScroller:SetHeight(droSystemUI.scaleH(32))
+    rightCheckPanelScroller:SetOverlap(-8)
+    rightCheckPanelScroller.PerformLayout = function(self, w, h)
+        local w, h = self:GetSize()
+
+        local x = 0
+
+        for k, v in pairs(self.Panels) do
+            if (!IsValid(v)) then continue end
+            if (!v:IsVisible()) then continue end
+
+            v:SetPos(x, 0)
+            if (v.ApplySchemeSettings) then v:ApplySchemeSettings() end
+
+            x = x + v:GetWide() - self.m_iOverlap
+
+        end
+
+        self.pnlCanvas:SetWide(x + self.m_iOverlap)
+
+        if (w < self.pnlCanvas:GetWide()) then
+            self.OffsetX = math.Clamp(self.OffsetX, 0, self.pnlCanvas:GetWide() - self:GetWide())
+        else
+            self.OffsetX = 0
+        end
+
+        self.pnlCanvas.x = self.OffsetX * -1
+
+
+        self.btnLeft:SetSize(15, 15)
+        self.btnLeft:AlignLeft(5)
+        self.btnLeft:AlignBottom(0)
+
+        self.btnRight:SetSize(15, 15)
+        self.btnRight:AlignRight(5)
+        self.btnRight:AlignBottom(0)
+    end
+
+    local checkBoxEmote = vgui.Create('DCheckBoxLabel')
+    self.checkBoxEmote = checkBoxEmote
+    checkBoxEmote:SizeToContents()
+    checkBoxEmote:SetText('Emote')		
+    checkBoxEmote:Toggle()
+    checkBoxEmote.OnChange = function()
+        self:BuildAnimsList(lastAnimFilter)
+    end
+    rightCheckPanelScroller:AddPanel(checkBoxEmote)
+
+    local checkBoxGesture = vgui.Create('DCheckBoxLabel')
+    self.checkBoxGesture = checkBoxGesture
+    checkBoxGesture:SizeToContents()
+    checkBoxGesture:SetText('Gesture')		
+    checkBoxGesture:Toggle()
+    checkBoxGesture.OnChange = function()
+        self:BuildAnimsList(lastAnimFilter)
+    end
+    rightCheckPanelScroller:AddPanel(checkBoxGesture)
+
+    local checkBoxIdle = vgui.Create('DCheckBoxLabel')
+    self.checkBoxIdle = checkBoxIdle
+    checkBoxIdle:SizeToContents()
+    checkBoxIdle:SetText('Idle')		
+    checkBoxIdle:Toggle()
+    checkBoxIdle.OnChange = function()
+        self:BuildAnimsList(lastAnimFilter)
+    end
+    rightCheckPanelScroller:AddPanel(checkBoxIdle)
+
+    local checkBoxLoop = vgui.Create('DCheckBoxLabel')
+    self.checkBoxLoop = checkBoxLoop
+    checkBoxLoop:SizeToContents()
+    checkBoxLoop:SetText('Loop')		
+    checkBoxLoop:Toggle()
+    checkBoxLoop.OnChange = function()
+        self:BuildAnimsList(lastAnimFilter)
+    end
+    rightCheckPanelScroller:AddPanel(checkBoxLoop)
+    
+    local checkBoxDance = vgui.Create('DCheckBoxLabel')
+    self.checkBoxDance = checkBoxDance
+    checkBoxDance:SizeToContents()
+    checkBoxDance:SetText('Dance')		
+    checkBoxDance:Toggle()
+    checkBoxDance.OnChange = function()
+        self:BuildAnimsList(lastAnimFilter)
+    end
+    rightCheckPanelScroller:AddPanel(checkBoxDance)
+
+    local checkBoxSit = vgui.Create('DCheckBoxLabel')
+    self.checkBoxSit = checkBoxSit
+    checkBoxSit:SizeToContents()
+    checkBoxSit:SetText('Sit')		
+    checkBoxSit:Toggle()
+    checkBoxSit.OnChange = function()
+        self:BuildAnimsList(lastAnimFilter)
+    end
+    rightCheckPanelScroller:AddPanel(checkBoxSit)
+
+    local checkBoxMisc = vgui.Create('DCheckBoxLabel')
+    self.checkBoxMisc = checkBoxMisc
+    checkBoxMisc:SizeToContents()
+    checkBoxMisc:SetText('Прочее')		
+    checkBoxMisc:Toggle()
+    checkBoxMisc.OnChange = function()
+        self:BuildAnimsList(lastAnimFilter)
+    end
+    rightCheckPanelScroller:AddPanel(checkBoxMisc)
+
+    local checkBoxBasic = vgui.Create('DCheckBoxLabel')
+    self.checkBoxBasic = checkBoxBasic
+    checkBoxBasic:SizeToContents()
+    checkBoxBasic:SetText('Базовые')		
+    checkBoxBasic:Toggle()
+    checkBoxBasic.OnChange = function()
+        self:BuildAnimsList(lastAnimFilter)
+    end
+    rightCheckPanelScroller:AddPanel(checkBoxBasic)
+
+    local animList = vgui.Create('DListView', animSelectorPanel )
+    animList:Dock(FILL)
+    animList:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8))
+    animList:AddColumn('Доступные анимации')
+    animList:SetMultiSelect(false)
+    self.animList = animList
+
+    function animList:OnRowSelected(_, row)
+        local selAnim = row:GetValue(1)
+        curModel.Entity:SetCycle(0)
+        curModel.Entity:ResetSequence(selAnim)
+
+        if isPaused then
+            curModel.Entity:SetPlaybackRate(0)
+        else
+            curModel.Entity:SetPlaybackRate(cyclePlayback)
+        end
+    end
+
+    local buttonsPanel = vgui.Create('DPanel', mainFrame)
+    buttonsPanel:SetHeight(droSystemUI.scaleH(128))
+    buttonsPanel:Dock(BOTTOM)
+    buttonsPanel:DockMargin(0, droSystemUI.scaleH(8), droSystemUI.scaleH(8), 0)
+
+    local pauseButton = vgui.Create('DButton', buttonsPanel)
+    pauseButton:SetText('Стоп')
+    pauseButton:SetFont('CenterPrintText')
+    pauseButton:SetWide(droSystemUI.scaleH(128))
+    pauseButton:Dock(LEFT)
+    pauseButton:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(8), 0, droSystemUI.scaleH(8))
+    pauseButton.DoClick = function(self)
+        if isPaused then
+            isPaused = false
+            curModel.Entity:SetPlaybackRate(cyclePlayback)
+            self:SetText('Стоп')
+        else
+            isPaused = true
+            cyclePlayback = curModel.Entity:GetPlaybackRate()
+            curModel.Entity:SetPlaybackRate(0)
+            self:SetText('Старт')
+        end
+    end
+
+    local spaceWasDown = input.IsKeyDown(KEY_SPACE)
+    local baseFrameThink = mainFrame.Think
+    function mainFrame:Think()
+        if baseFrameThink then
+            baseFrameThink(self)
+        end
+
+        local spaceDown = input.IsKeyDown(KEY_SPACE)
+        if spaceDown and not spaceWasDown then
+            local focus = vgui.GetKeyboardFocus()
+            local typing = IsValid(focus) and focus.GetClassName and focus:GetClassName() == 'TextEntry'
+
+            if not typing then
+                pauseButton:DoClick()
+            end
+        end
+
+        spaceWasDown = spaceDown
+    end
+
+    local mainSliderPanel = vgui.Create('DPanel', buttonsPanel)
+    mainSliderPanel:SetWide(droSystemUI.scaleH(512))
+    mainSliderPanel:Dock(FILL)
+    mainSliderPanel:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8))
+    mainSliderPanel:SetDrawBackground(false)
+
+    local topSliderPanel = vgui.Create('DPanel', mainSliderPanel)
+    topSliderPanel:SetHeight(droSystemUI.scaleH(44))
+    topSliderPanel:Dock(TOP)
+    topSliderPanel:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(8), droSystemUI.scaleH(4))
+    topSliderPanel:SetDrawBackground(false)
+
+    local topSliderLabel = vgui.Create('DLabel', topSliderPanel)
+    topSliderLabel:Dock(TOP)
+    topSliderLabel:SetContentAlignment(8)
+    topSliderLabel:SetText('Прогресс анимации (цикл)')
+
+    local animProgress = vgui.Create('DSlider',  topSliderPanel)
+    animProgress:SetTrapInside(true)
+    animProgress:Dock(FILL)
+    animProgress:DockMargin(droSystemUI.scaleH(8), 0, droSystemUI.scaleH(8), 0)
+    animProgress.Think = function(self)
+        if isPaused then return end
+
+        if self:GetDragging() then
+            curModel.Entity:SetPlaybackRate(0)
+            return
+        else
+            curModel.Entity:SetPlaybackRate(cyclePlayback)
+        end
+
+        self:SetSlideX(curModel.Entity:GetCycle())
+    end
+    animProgress.OnValueChanged = function(_, val)
+        curModel.Entity:SetCycle(val)
+    end
+    Derma_Hook(animProgress, 'Paint', 'Paint', 'NumSlider')
+
+    local bottomSliderPanel = vgui.Create('DPanel', mainSliderPanel)
+    bottomSliderPanel:SetHeight(droSystemUI.scaleH(44))
+    bottomSliderPanel:Dock(FILL)
+    bottomSliderPanel:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(4), droSystemUI.scaleH(8), droSystemUI.scaleH(8))
+    bottomSliderPanel:SetDrawBackground(false)
+
+    local bottomSliderLabel = vgui.Create('DLabel', bottomSliderPanel)
+    bottomSliderLabel:Dock(TOP)
+    bottomSliderLabel:SetContentAlignment(8)
+    bottomSliderLabel:SetText('Скорость анимации')
+
+    local animSpeed = vgui.Create('DSlider',  bottomSliderPanel)
+    animSpeed:SetTrapInside(true)
+    animSpeed:Dock(FILL)
+    animSpeed:DockMargin(droSystemUI.scaleH(8), 0, droSystemUI.scaleH(8), 0)
+    animSpeed:SetSlideX(cyclePlayback)
+    animSpeed.OnValueChanged = function(_, val)
+        cyclePlayback = val
+        curModel.Entity:SetPlaybackRate(cyclePlayback)
+    end
+    Derma_Hook(animSpeed, 'Paint', 'Paint', 'NumSlider')
+
+    local camPanel = vgui.Create('DPanel', curModel)
+    camPanel:SetSize(droSystemUI.scaleH(512), droSystemUI.scaleH(156))
+    camPanel:SetDrawBackground(false)
+
+    local camSpeedLabel = vgui.Create('DLabel', camPanel)
+    camSpeedLabel:SetHeight(droSystemUI.scaleH(20))
+    camSpeedLabel:Dock(TOP)
+    camSpeedLabel:DockMargin(droSystemUI.scaleH(8), droSystemUI.scaleH(4), 0, 0)
+    camSpeedLabel:SetText('Скорость камеры')
+
+    local camSpeedSlider = vgui.Create('DNumSlider', camPanel)
+    camSpeedSlider:Dock(TOP)
+    camSpeedSlider:DockMargin(0, droSystemUI.scaleH(8), droSystemUI.scaleH(256), 0)
+    camSpeedSlider:SetDefaultValue(0.5)
+    camSpeedSlider:SetMinMax(0, 25)
+    camSpeedSlider.Scratch:SetVisible(false)
+    camSpeedSlider.Label:SetVisible(false)
+    camSpeedSlider.OnValueChanged = function(_, val)
+        camSpeed = val
+    end
+
+    local camHelp = vgui.Create('DLabel', camPanel)
+    camHelp:SetHeight(droSystemUI.scaleH(64))
+    camHelp:Dock(FILL)
+    camHelp:DockMargin(droSystemUI.scaleH(8), 0, 0, 0)
+    camHelp:SetText('ЛКМ - Вращать модель\nПКМ - Двигать камеру\nПКМ (Зажать) + WASD - Свободное движение камеры')
+
+    local resetButton = vgui.Create( 'DButton', mainFrame )
+    resetButton:SetText('Сброс')
+    resetButton:Dock(TOP)
+    resetButton:DockMargin(0, 0, droSystemUI.scaleH(8), droSystemUI.scaleH(8))
+    resetButton.DoClick = function()
+        curModel:SetCamPos(curModel.camPos)
+        curModel:SetLookAng(Angle(0, 0, 0))
+        curModel:SetModel(curModel.Entity:GetModel())
+        curModel.Entity:SetAngles(Angle(0, 180, 0))
+        curModel:SetFOV(basicFov)
+        camSpeedSlider:SetValue(0.5)
+    end
+
+    self.categories = {
+        {prefix = 'dro_emote', category = 'Emote', checkBox = self.checkBoxEmote},
+        {prefix = 'dro_gesture', category = 'Gesture', checkBox = self.checkBoxGesture},
+        {prefix = 'dro_idle', category = 'Idle', checkBox = self.checkBoxIdle},
+        {prefix = 'dro_loop', category = 'Loop', checkBox = self.checkBoxLoop},
+        {prefix = 'dro_dance', category = 'Dance', checkBox = self.checkBoxDance},
+        {prefix = 'dro_sit', category = 'Sit', checkBox = self.checkBoxSit},
+        {prefix = 'dro_', category = 'Misc', checkBox = self.checkBoxMisc},
+    }
+
+    self:BuildModelsList()
+    self:BuildAnimsList()
+end
+
+function PANEL:BuildModelsList(filter)
+    local layout = self.layout
+    layout:Clear()
+    filter = string.lower(filter or '')
+
+    for name in pairs(drolib.ValidPlayerModels) do
+        if filter == '' or string.find(string.lower(name), filter, 1, true) then
+            local icon = layout:Add('SpawnIcon')
+            icon:SetModel(name)
+            icon:SetSize(droSystemUI.scaleH(64), droSystemUI.scaleH(64))
+            icon:SetTooltip(name)
+
+            icon.DoClick = function()
+                local mdl = icon:GetModelName()
+                curModel = self.curModel
+                selectedModel = mdl
+
+                self.animList:ClearSelection()
+                curModel:SetModel(selectedModel)
+                curModel.Entity:SetAngles(Angle(0, 180, 0))
+            end
+        end
+    end
+end
+
+local animsToSkip = {'aimlayer_', 'g_', 'hg_', 'b_', 'p_'}
+local function animFilter(anim)
+    anim = string.lower(anim)
+
+    for _, prefix in ipairs(animsToSkip) do
+        if string.StartsWith(anim, prefix) then
+            return true
+        end
+    end
+
+    return false
+end
+
+function PANEL:GetAnimCategory(anim)
+    for _, cat in ipairs(self.categories) do
+        if string.StartWith(anim, cat.prefix) then
+            return cat.category
+        end
+    end
+
+    return 'Basic'
+end
+
+function PANEL:BuildAnimsList(filter)
+    self.animList:Clear()
+    
+    if not IsValid(self.curModel) or not IsValid(self.curModel.Entity) then
+        return
+    end
+    
+    filter = string.lower(filter or '')
+    
+    local hiddenCat = {}
+    for _, v in ipairs(self.categories) do
+        if not v.checkBox:GetChecked() then
+            hiddenCat[v.category] = true
+        end
+    end
+    
+    for _, v in pairs(self.curModel.Entity:GetSequenceList()) do
+        if filter ~= '' and not string.find(string.lower(v), filter, 1, true) then
+            continue
+        end
+        
+        local cat = self:GetAnimCategory(v)
+        if hiddenCat[cat] then
+            continue
+        end
+
+        if not self.checkBoxBasic:GetChecked() and self:GetAnimCategory(v) == 'Basic' then
+            continue
+        end
+        
+        if animFilter and animFilter(v) then
+            continue
+        end
+        
+        local line = self.animList:AddLine(v)
+        line:SetSortValue(1, string.lower(v))
+    end
+end
+
+vgui.Register('dro.animViewer', PANEL, 'Panel')
+
+hook.Add('InitPostEntity', 'dro.animViewer.GetModels', function()
+    rebuildModelsList()
+end)
+
+concommand.Add('droAnimViewer', function()
+    if LocalPlayer():GetUserGroup() ~= 'founder' then
+        return
+    end
+
+    vgui.Create('dro.animViewer')
+end) 

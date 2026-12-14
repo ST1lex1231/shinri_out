@@ -1,0 +1,524 @@
+escmenu = escmenu or {}
+
+
+
+
+escmenu.emptyDatabind = {
+    get = function() end,
+    set = function() end,
+}
+
+
+
+
+local function bindConvar(name, _type)
+    _type = _type or 'float'
+    _type = _type:sub(1, 1):upper() .. _type:sub(2)
+    local convar = GetConVar(name)
+    return {
+        get = function(self) return convar['Get' .. _type](convar) end,
+
+        set = function(self, v)
+            if _type == 'Bool' then v = v and 1 or 0 end
+            RunConsoleCommand(name, tostring(v))
+        end,
+    }
+end
+
+local function unpackConvars(convars, i)
+    i = i or 1
+    if not convars[i] then return end
+    return convars[i]:GetFloat(), unpackConvars(convars, i + 1)
+end
+
+local function packConvars(convars, i, ...)
+    i = i or 1
+    if not convars[i] then return end
+
+    RunConsoleCommand(convars[i]:GetName(), tostring(select(1, ...)))
+    return packConvars(convars, i + 1, select(2, ...))
+end
+
+
+
+local function bindMultiConvar(...)
+    local convars = {}
+    for i = 1, select("#", ...) do
+        convars[i] = GetConVar(select(i, ...))
+    end
+    return {
+        get = function(self) return unpackConvars(convars) end,
+        set = function(self, ...) packConvars(convars, 1, ...) end,
+    }
+end
+
+
+
+
+local function bindSharedStore(key, default)
+    return {
+        get = function() return settings.GetParameter(key, default) end,
+        set = function(_, value) settings.SetParameter(key, value) end,
+    }
+end
+
+
+
+
+local function bindInvertedSharedStore(key, default)
+    return {
+        get = function() return not settings.GetParameter(key, default) end,
+        set = function(_, value) settings.SetParameter(key, not value) end,
+    }
+end
+
+
+
+local function bindMonomenuToggle(key)
+    local function find()
+        for _, toggle in ipairs(monomenu.toggles) do
+            if toggle.key == key then return toggle end
+        end
+    end
+
+    return {
+        get = function() return find().get() end,
+        set = function(_, value) find():toggle(value) end,
+    }
+end
+
+
+
+local function bindVolume(name)
+    return {
+        get = function(self) return escmenu.volume:get(name, true) end,
+        set = function(self, v) escmenu.volume:set(name, v) end,
+    }
+end
+
+
+
+local function bindCustombind(cmd)
+    return {
+        get = function(self)
+            return custombinds.getBoundKey(cmd)
+        end,
+        set = function(self, v)
+            if not v or v == '' then
+                custombinds.setBoundKey(cmd, -1)
+                return
+            end
+            custombinds.setBoundKey(cmd, input.GetKeyCode(v))
+        end,
+    }
+end
+
+escmenu.settingsValues = {}
+escmenu.savedSettingsValues = {}
+
+local debouncedSound, debouncedVolume
+local playDebounced = octolib.debounce(function()
+    if not debouncedSound then
+        return
+    end
+    ui.SoundPlaySingle(debouncedSound, nil, debouncedVolume)
+end, 0.1)
+
+function escmenu.getValue(name)
+    local t = escmenu.settingsValues[name]
+    if not t then
+        return
+    end
+    return unpack(t)
+end
+
+function escmenu.setValue(name, ...)
+    if not name then
+        return
+    end
+    escmenu.settingsValues[name] = {...}
+end
+
+function escmenu.isSettingsChanged()
+    return not table.Equal(escmenu.settingsValues, escmenu.savedSettingsValues)
+end
+
+function escmenu.loadSettingsValues()
+    for _, tab in ipairs(escmenu.settingsConfig) do
+        if tab.hidden then
+            continue
+        end
+        for _, control in ipairs(tab) do
+            if control.type ~= 'section' then
+                local value = control.databind and {control.databind:get()} or {}
+                escmenu.settingsValues[control.name] = value
+                escmenu.savedSettingsValues[control.name] = value
+            end
+        end
+    end
+end
+
+
+function escmenu.saveSettingsValues(tabIndex)
+    for i, tab in ipairs(escmenu.settingsConfig) do
+        if tab.hidden or tabIndex and tabIndex ~= i then
+            continue
+        end
+        for _, control in ipairs(tab) do
+            if control.databind then
+                local value = escmenu.settingsValues[control.name]
+                local savedValue = escmenu.savedSettingsValues[control.name]
+                escmenu.savedSettingsValues[control.name] = value
+                if value[1] ~= savedValue[1] then
+                    control.databind:set(value[1])
+                end
+            end
+        end
+    end
+end
+
+function escmenu.discardSettingsValues()
+    escmenu.settingsValues = table.Copy(escmenu.savedSettingsValues)
+    escmenu.saveSettingsValues()
+end
+
+function escmenu.resetSettingsValues(tabIndex)
+    local values = escmenu.settingsValues
+    for _, v in ipairs(escmenu.settingsConfig[tabIndex]) do
+        if v.type ~= 'section' then
+            values[v.name] = v.default
+        end
+    end
+    escmenu.saveSettingsValues(tabIndex)
+    timer.Simple(0, function()
+        debouncedSound = nil
+    end)
+end
+
+local function IsAdmin()
+    return droAdmin.CL_CanUseMonomenu()
+end
+
+
+
+
+escmenu.settingsConfig = {
+    {name = 'settings.tabs.sound', modal_text = 'settings.modal.sound',
+
+
+
+
+
+
+
+
+        {name = 'settings.sections.volume', type = 'section'},
+
+
+
+        {name = 'settings.audio.effects', default = {1}, type = 'slider', min = 0, max = 100, normalize = true, databind = bindVolume('effects'), onUpdate = function(v)
+            escmenu.volume:set('effects', v)
+            debouncedSound, debouncedVolume = 'dro/traps/sfx_trap_activation.ogg', escmenu.volume:get('effects')
+            playDebounced()
+        end},
+        {name = 'settings.audio.dialogs', default = {0.8}, type = 'slider', min = 0, max = 100, normalize = true, databind = bindVolume('dialogs'), onUpdate = function(v)
+            escmenu.volume:set('dialogs', v)
+            debouncedSound, debouncedVolume = 'vo/citadel/al_keepgoing.wav', escmenu.volume:get('dialogs')
+            playDebounced()
+        end},
+        {name = 'settings.audio.music', default = {1}, type = 'slider', min = 0, max = 100, normalize = true, databind = bindVolume('music'), onUpdate = function(v)
+            escmenu.volume:set('music', v)
+            debouncedSound, debouncedVolume = 'garrysmod/save_load1.wav', escmenu.volume:get('music')
+            playDebounced()
+        end},
+        {name = 'settings.audio.dances', default = {0.6}, type = 'slider', min = 0, max = 100, normalize = true, databind = bindVolume('dances'), onUpdate = function(v)
+            escmenu.volume:set('dances', v)
+            debouncedSound, debouncedVolume = 'garrysmod/save_load1.wav', escmenu.volume:get('dances')
+            playDebounced()
+        end},
+        {name = 'settings.audio.menu', default = {1}, type = 'slider', min = 0, max = 100, normalize = true, databind = bindVolume('menu'), onUpdate = function(v)
+            escmenu.volume:set('menu', v)
+            debouncedSound, debouncedVolume = 'dro/other/dro_sounds_mainmenu_open.ogg', escmenu.volume:get('menu')
+            playDebounced()
+        end},
+        {name = 'settings.sections.other', type = 'section'},
+        {name = 'settings.audio.corpseSound', default = {true}, type = 'switch', databind = bindSharedStore('corpseDiscoverSound', true)},
+        {name = 'settings.audio.monokumaSound', default = {true}, type = 'switch', databind = bindSharedStore('monokumaNotifySound', true)},
+        {name = 'settings.audio.closelookSound', default = {true}, type = 'switch', databind = bindSharedStore('closelookSound', true)},
+        {name = 'settings.audio.musicInDances', default = {true}, type = 'switch', databind = bindSharedStore('musicInDances', true)},
+        {name = 'settings.audio.musicInOwnDances', default = {true}, type = 'switch', databind = bindSharedStore('musicInOwnDances', true)},
+
+    },
+    {name = 'settings.tabs.controls', hidden = true, modal_text = 'settings.modal.controls',
+    },
+    {name = 'settings.tabs.gameplay', hidden = true, modal_text = 'settings.modal.gameplay',
+    },
+    {name = 'settings.tabs.graphics', desc = true, hidden = true, modal_text = 'settings.modal.graphics',
+        {name = 'settings.sections.basic', type = 'section'},
+
+        {name = 'settings.graphics.motionBlur', default = {true}, type = 'switch', databind = bindConvar('mat_motion_blur_enabled', 'bool'), desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.motionBlur'
+        }},
+        {name = 'settings.sections.advanced', type = 'section'},
+        {name = 'settings.graphics.anisotropic', default = {0, 0}, type = 'combo', databind = bindMultiConvar('mat_forceaniso', 'mat_trilinear'), values = {
+            {{0, 0}, 'settings.quality.bilinear'},
+            {{0, 1}, 'settings.quality.trilinear'},
+            {{2, 0}, '2'},
+            {{4, 0}, '4'},
+            {{8, 0}, '8'},
+            {{16, 0}, '16'},
+        }, desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.anisotropic'
+        }},
+        {name = 'settings.graphics.modelQuality', default = {0}, type = 'combo', databind = bindConvar('r_rootlod'), values = {
+            {2, 'settings.quality.low'},
+            {1, 'settings.quality.medium'},
+            {0, 'settings.quality.high'},
+        }, desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.modelQuality'
+        }},
+        {name = 'settings.graphics.textureQuality', default = {-1}, type = 'combo', databind = bindConvar('mat_picmip'), values = {
+            {3, 'settings.quality.veryLow'},
+            {2, 'settings.quality.low'},
+            {1, 'settings.quality.medium'},
+            {0, 'settings.quality.high'},
+            {-1, 'settings.quality.veryHigh'},
+        }, desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.textureQuality'
+        }},
+        {name = 'settings.graphics.shadowQuality', default = {1, 1}, type = 'combo', databind = bindMultiConvar('r_flashlightdepthtexture', 'r_shadowrendertotexture'), values = {
+            {{0, 0}, 'settings.quality.low'},
+            {{1, 0}, 'settings.quality.medium'},
+            {{1, 1}, 'settings.quality.high'},
+        }, desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.shadowQuality'
+        }},
+        {name = 'settings.graphics.colorCorrection', default = {false}, type = 'switch', databind = bindConvar('mat_colorcorrection', 'bool'), desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.colorCorrection'
+        }},
+        {name = 'settings.graphics.shaderQuality', default = {0}, type = 'combo', databind = bindConvar('mat_reducefillrate'), values = {
+            {1, 'settings.quality.low'},
+            {0, 'settings.quality.high'},
+        }, desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.shaderQuality'
+        }},
+        {name = 'settings.graphics.waterQuality', default = {1, 1}, type = 'combo', databind = bindMultiConvar('r_waterforcereflectentities', 'r_waterforceexpensive'), values = {
+            {{0, 0}, 'settings.quality.low'},
+            {{1, 0}, 'settings.quality.medium'},
+            {{1, 1}, 'settings.quality.high'},
+        }, desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.waterQuality'
+        }},
+        {name = 'settings.graphics.antiAlias', default = {8, 0}, type = 'combo', databind = bindMultiConvar('mat_antialias', 'mat_aaquality'), values = {
+            {{0, 0}, 'settings.quality.off'},
+            {{2, 0}, 'settings.msaa.2x'},
+            {{4, 0}, 'settings.msaa.4x'},
+            {{8, 0}, 'settings.msaa.8x'},
+            {{4, 2}, 'settings.msaa.8xCsaa'},
+            {{4, 4}, 'settings.msaa.16xCsaa'},
+            {{8, 2}, 'settings.msaa.16xQCsaa'},
+        }, desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.antiAlias'
+        }},
+    },
+    {name = 'settings.tabs.video', hidden = true, modal_text = 'settings.modal.video',
+        {name = 'settings.sections.display', type = 'section'},
+        {name = 'settings.video.vsync', default = {true}, type = 'switch', databind = bindConvar('mat_vsync', 'bool')},
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        {name = 'settings.video.hdr', default = {0}, type = 'combo', databind = bindConvar('mat_hdr_level'), values = {
+            {0, 'settings.quality.off'},
+            {1, 'settings.hdr.bloom'},
+            {2, 'settings.hdr.full'},
+        }},
+    },
+    {name = 'settings.tabs.interface', desc = true, modal_text = 'settings.modal.interface',
+        {name = 'settings.sections.general', type = 'section'},
+        {name = 'settings.uiOpts.tooltips', default = {true}, type = 'switch', databind = bindSharedStore('showTooltips', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/tooltips.jpg', 'smooth'),
+            text = 'settings.desc.tooltips'
+        }},
+        {name = 'settings.uiOpts.bindTooltips', default = {true}, type = 'switch', databind = bindSharedStore('showBindTooltips', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/bind_bottom_tooltips.jpg', 'smooth'),
+            text = 'settings.desc.bindTooltips'
+        }},
+        {name = 'settings.uiOpts.namesAboveHead', default = {true}, type = 'switch', databind = bindSharedStore('showNamesAboveHead', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/player_name.jpg', 'smooth'),
+            text = 'settings.desc.namesAboveHead'
+        }},
+        {name = 'settings.uiOpts.hud', default = {true}, type = 'switch', databind = bindSharedStore('showHUD', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/hud.jpg', 'smooth'),
+            text = 'settings.desc.hud'
+        }},
+        {name = 'settings.uiOpts.interactionMarkers', default = {true}, type = 'switch', databind = bindSharedStore('showInteractionMarkers', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/markers.jpg', 'smooth'),
+            text = 'settings.desc.interactionMarkers'
+        }},
+        {name = 'settings.uiOpts.closelookPostprocess', default = {true}, type = 'switch', databind = bindSharedStore('closelookPostprocessing', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/closelook_pp.jpg', 'smooth'),
+            text = 'settings.desc.closelookPostprocess'
+        }},
+        {name = 'settings.uiOpts.quests', default = {true}, type = 'switch', databind = bindSharedStore('displayQuests', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/quests.jpg', 'smooth'),
+            text = 'settings.desc.quests'
+        }},
+        {name = 'settings.uiOpts.corpseNoise', default = {true}, type = 'switch', databind = bindSharedStore('corpseDetectNoise', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/corpse_effect.jpg', 'smooth'),
+            text = 'settings.desc.corpseNoise'
+        }},
+        {name = 'settings.uiOpts.viewBob', default = {true}, type = 'switch', databind = bindSharedStore('droview_bob', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/viewbob.jpg', 'smooth'),
+            text = 'settings.desc.viewBob'
+        }},
+        {name = 'settings.uiOpts.saturation', default = {1}, type = 'slider', min = 0, max = 2, normalize = false, decimals = 2,
+            databind = bindSharedStore('screenSaturation', 1), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/markers.jpg', 'smooth'),
+            text = 'settings.desc.saturation',
+            previewSaturation = true,
+        }},
+        {name = 'settings.uiOpts.streamerMode', default = {false}, type = 'switch', databind = bindSharedStore('streamerMode', false), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/hud.jpg', 'smooth'),
+            text = 'settings.desc.streamerMode'
+        }},
+        {name = 'settings.sections.thirdPerson', type = 'section'},
+        {name = 'settings.uiOpts.thirdPerson', default = {false}, type = 'switch', databind = bindSharedStore('dro_thirdperson', false), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/thirdperson.jpg', 'smooth'),
+            text = 'settings.desc.thirdPerson'
+        }},
+        {name = 'settings.uiOpts.thirdPersonCrosshair', default = {true}, type = 'switch', databind = bindSharedStore('dro_thirdperson_crosshair', true), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/thirdperson.jpg', 'smooth'),
+            text = 'settings.desc.thirdPersonCrosshair'
+        }},
+        {name = 'settings.uiOpts.thirdPersonUpDown', default = {0}, type = 'slider', min = -15, max = 15, normalize = false, databind = bindSharedStore('dro_thirdperson_pos_updown', 0), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/thirdperson.jpg', 'smooth'),
+            text = 'settings.desc.thirdPersonUpDown'
+        }},
+        {name = 'settings.uiOpts.thirdPersonLeftRight', default = {20}, type = 'slider', min = -20, max = 20, normalize = false, databind = bindSharedStore('dro_thirdperson_pos_rightleft', 20), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/thirdperson.jpg', 'smooth'),
+            text = 'settings.desc.thirdPersonLeftRight'
+        }},
+        {name = 'settings.uiOpts.thirdPersonForwardBack', default = {-85}, type = 'slider', min = -120, max = -50, normalize = false, databind = bindSharedStore('dro_thirdperson_pos_forwardback', -85), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/thirdperson.jpg', 'smooth'),
+            text = 'settings.desc.thirdPersonForwardBack'
+        }},
+        {name = 'settings.sections.admin', type = 'section', check = IsAdmin},
+        {name = 'settings.admin.monowh', default = {false}, type = 'switch', check = IsAdmin, databind = bindMonomenuToggle('monowallhackToggleBox'), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/monowh.jpg', 'smooth'),
+            text = 'settings.desc.monowh'
+        }},
+        {name = 'settings.admin.monowhNotInGame', default = {true}, type = 'switch', check = IsAdmin, databind = bindMonomenuToggle('monowallhackNotInGameToggleBox'), desc = {
+            material = Material('dro/sprites/escmenu/screenshots/monowh.jpg', 'smooth'),
+            text = 'settings.desc.monowhNotInGame'
+        }},
+        {name = 'settings.admin.monowhItems', default = {false}, type = 'switch', check = IsAdmin, databind = bindMonomenuToggle('monowallhackItemsToggleBox'), desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.monowhItems'
+        }},
+        {name = 'settings.admin.devMode', default = {false}, type = 'switch', check = IsAdmin, databind = {
+            get = function(self) return droDevTools.IsDevMode() end,
+            set = function(self, v) RunConsoleCommand('dro_dev', v and '1' or '0') end,
+        }, desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.devMode'
+        }},
+        {name = 'settings.admin.containerContents', default = {false}, type = 'switch', check = IsAdmin, databind = {
+            get = function(self) return GetConVar('dro_conts'):GetBool() end,
+            set = function(self, v)
+                RunConsoleCommand('dro_conts', v and '1' or '0')
+                nethook.Start("drp.modules.monomenu.containers")
+                    net.WriteBool(v)
+                nethook.SendToServer()
+            end,
+        }, desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.containerContents'
+        }},
+        {name = 'settings.admin.tickets', default = {true}, type = 'switch', check = IsAdmin, databind = bindInvertedSharedStore('droTickets.HideTickets', false), desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.tickets'
+        }},
+        {name = 'settings.admin.doorKeys', default = {false}, type = 'switch', check = IsAdmin, databind = bindMonomenuToggle('keyDisplayToggleBox'), desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.doorKeys'
+        }},
+        {name = 'settings.admin.trapWallhack', default = {false}, type = 'switch', check = IsAdmin, databind = bindMonomenuToggle('trapWallhack'), desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.trapWallhack'
+        }},
+        {name = 'settings.admin.playerActionsLog', default = {true}, type = 'switch', check = IsAdmin, databind = bindSharedStore('playerActionsLog', true), desc = {
+            material = Material('dro/sprites/main_menu/background.png', 'smooth'),
+            text = 'settings.desc.playerActionsLog'
+        }},
+    },
+    {name = 'settings.tabs.keybinds', separators = true, modal_text = 'settings.modal.keybinds',
+        {name = 'settings.sections.general', type = 'section'},
+        {name = 'settings.keybinds.closelook', default = {'g'}, type = 'custombind', databind = bindCustombind('closelook')},
+        {name = 'settings.keybinds.interact', default = {'f'}, type = 'custombind', databind = bindCustombind('interact')},
+        {name = 'settings.keybinds.inventory', default = {'i'}, type = 'custombind', databind = bindCustombind('openinv')},
+        {name = 'settings.keybinds.inspect', default = {'t'}, type = 'custombind', databind = bindCustombind('inspect')},
+        {name = 'settings.keybinds.fastActions', default = {'h'}, type = 'custombind', databind = bindCustombind('fast_actions')},
+		{name = 'graffiti.bindName', default = {'j'}, type = 'custombind', databind = bindCustombind('dro_graffiti_place')},
+
+        {name = 'settings.keybinds.thirdPerson', default = {'f1'}, type = 'custombind', databind = bindCustombind('dro_thirdperson_toggle')},
+        {name = 'settings.sections.admin', type = 'section'},
+        {name = 'settings.keybinds.musicPlayer', default = {'m'}, type = 'custombind', databind = bindCustombind('dro_music_player')},
+    },
+}
+
+
+ 

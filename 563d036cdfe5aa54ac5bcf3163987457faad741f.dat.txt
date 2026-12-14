@@ -1,0 +1,339 @@
+droSystemUI.addFonts(function()
+	surface.CreateFont('dro.feature.entityDescription.header', {
+		font = 'Montserrat Bold',
+		size = droSystemUI.scaleH(35),
+		weight = 700,
+		extended = true,
+	})
+
+	surface.CreateFont('dro.feature.entityDescription.contents', {
+		font = 'Montserrat Medium',
+		size = droSystemUI.scaleH(24),
+		weight = 600,
+		extended = true,
+	})
+
+	surface.CreateFont('dro.feature.entityDescription.interact', {
+		font = 'Montserrat SemiBold',
+		size = droSystemUI.scaleH(24),
+		weight = 500,
+		extended = true,
+	})
+end)
+
+do
+	local PANEL = {
+		gradientW = 24,
+		gradientContentsOffset = 8,
+	}
+
+	function PANEL:Init()
+		local header = vgui.Create('DMarkup', self)
+		header:SetXAlign(TEXT_ALIGN_CENTER)
+		header:SetYAlign(TEXT_ALIGN_TOP)
+		header:SetTextAlign(TEXT_ALIGN_CENTER)
+		header:SetPaintedManually(true)
+		self.header = header
+
+		local contents = vgui.Create('DMarkup', self)
+		contents:SetXAlign(TEXT_ALIGN_CENTER)
+		contents:SetYAlign(TEXT_ALIGN_TOP)
+		contents:SetTextAlign(TEXT_ALIGN_CENTER)
+		contents:SetPaintedManually(true)
+		self.contents = contents
+
+		local interactGroup = self:Add('EditablePanel')
+		self.interactGroup = interactGroup
+		interactGroup:SetPaintedManually(true)
+
+		local inputButton = interactGroup:Add('dro.newUI.inputButton')
+		self.inputButton = inputButton
+		inputButton:SetSizeType(32)
+		inputButton:SetTall(droSystemUI.scaleH(32))
+		inputButton:SetInput(input.LookupBinding('use'))
+		function inputButton:Think()
+			if not self.time then
+				return
+			end
+
+			if droTie.IsForbidden(LocalPlayer(), 'worldUse') then
+				self.downTime = nil
+				self.holdProgress = 0
+				return
+			end
+
+			local keyDown = input.IsKeyDown(input.GetKeyCode(input.LookupBinding('use')))
+			if keyDown then
+				self.downTime = self.downTime or CurTime()
+				self.holdProgress = math.Clamp((CurTime() - self.downTime) / self.time, 0, 1)
+			else
+				self.downTime = nil
+				self.holdProgress = 0
+			end
+		end
+
+		local interact = interactGroup:Add('DLabel')
+		interact:SetFont('dro.feature.entityDescription.interact')
+		interact:SetText(LT('hud.bindTips.interact'))
+		interact:SetTextInsetHScaled(12, 0)
+		interact:SizeToContentsX(12)
+		self.interact = interact
+
+		self:SetAnimProgressTo(0)
+		self:SetShowInteract(true)
+	end
+
+	function PANEL:SetAnimProgressTo(animTo)
+		self.lastAnimProgressToUpdate = CurTime()
+		self.animProgressTo = animTo
+	end
+
+	local headerMarkupPattern = '<font=dro.feature.entityDescription.header><color=255, 208, 117,255>%s</color></font>'
+	local contentsMarkupPattern = '<font=dro.feature.entityDescription.contents><color=255,255,255,255>%s</color></font>'
+
+	function PANEL:SetData(header, contents, showInteract, time)
+		local edited = false
+
+		if self.oldHeader ~= header then
+			self.oldHeader = header
+			edited = true
+			self.header:SetText(headerMarkupPattern:format(utf8.upper(header)))
+		end
+
+		if self.oldContents ~= contents then
+			self.oldContents = contents
+			edited = true
+			self.contents:SetText(contentsMarkupPattern:format(contents))
+		end
+
+		local binding = input.LookupBinding('use')
+		if self.inputButton:GetInput() ~= binding then
+			self.inputButton:SetInput(binding)
+		end
+
+		if self:GetShowInteract() ~= showInteract then
+			self:SetShowInteract(showInteract)
+			edited = true
+		end
+
+		if self.inputButton.time ~= time then
+			self.inputButton.hold = not not time
+			self.inputButton.time = time
+		end
+
+		return edited
+	end
+
+	function PANEL:SetShowInteract(show)
+		self.interactGroup:SetVisible(show)
+	end
+
+	function PANEL:GetShowInteract()
+		return self.interactGroup:IsVisible()
+	end
+
+	function PANEL:Update()
+		local showInteract = self:GetShowInteract()
+		local interactHeight = showInteract and self.interactGroup:GetTall() or 0
+		local interactAddOffset = showInteract and 16 or 0
+
+		self:InvalidateLayout(true)
+		self.contents:UpdateMarkup()
+		self:SetTall(
+			self.header:GetTall() +
+			self.contents:GetTall() +
+			interactHeight +
+			droSystemUI.scaleH(12 + 16 + interactAddOffset + 12)
+		)
+	end
+
+	local rGradient = Material('vgui/gradient-r', 'smooth')
+	local lGradient = Material('vgui/gradient-l', 'smooth')
+	function PANEL:Paint(w, h)
+		local animProgressFrac = (CurTime() - (self.lastAnimProgressToUpdate or CurTime())) / 5
+		self.animProgress = Lerp(animProgressFrac, self.animProgress or 0, self.animProgressTo)
+		local animProgress = self.animProgress
+
+		if animProgress <= 1e-7 then
+			return
+		end
+
+		local usableW = w
+		local gradientW = droSystemUI.scaleH(self.gradientW)
+		local restW = usableW - gradientW * 2
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 255 * 0.6 * animProgress)
+		surface.SetMaterial(rGradient)
+		surface.DrawTexturedRect(0, 0, gradientW, h)
+
+		surface.SetMaterial(lGradient)
+		surface.DrawTexturedRect(usableW - gradientW , 0, gradientW, h)
+
+		surface.DrawRect(gradientW, 0, restW, h)
+
+		local headerMul = droNewUI.getPartialProgress(animProgress, 0.65, 0.95)
+		surface.SetAlphaMultiplier(headerMul)
+		self.header:PaintManual()
+
+		local contentsMul = droNewUI.getPartialProgress(animProgress, 0.45, 0.75)
+		surface.SetAlphaMultiplier(contentsMul)
+		self.contents:PaintManual()
+
+		if self:GetShowInteract() then
+			local interactMul = droNewUI.getPartialProgress(animProgress, 0.3, 0.6)
+			surface.SetAlphaMultiplier(interactMul)
+			self.interactGroup:PaintManual()
+		end
+
+		surface.SetAlphaMultiplier(1)
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+
+		local xOffset = droSystemUI.scaleH(self.gradientW + self.gradientContentsOffset)
+		self.header:SetWide(w - xOffset * 2)
+		self.header:SetPos(xOffset, droSystemUI.scaleH(12))
+
+		self.contents:SetPos(xOffset, self.header.y + self.header:GetTall() + droSystemUI.scaleH(16))
+		self.contents:SetWide(self.header:GetWide())
+
+		local interactH = droSystemUI.scaleH(32)
+		self.interactGroup:SetTall(interactH)
+
+		self.inputButton:InvalidateLayout(true)
+		self.interact:SizeToContentsX(12)
+
+		local buttonW = self.inputButton:GetWide()
+		local labelW = self.interact:GetWide()
+		local groupW = buttonW + labelW
+
+		self.interactGroup:SetWide(groupW)
+		self.inputButton:SetPos(0, 0)
+		self.interact:SetPos(buttonW, (interactH - self.interact:GetTall()) / 2)
+		self.interactGroup:SetPos((w - groupW) / 2, self.contents.y + self.contents:GetTall() + droSystemUI.scaleH(16))
+	end
+
+	vgui.Register('dro.feature.entityDescription', PANEL, 'EditablePanel')
+end
+
+local curDescPanel
+
+local function resetPanel()
+	if not IsValid(curDescPanel) then
+		return
+	end
+
+	if curDescPanel.animProgressTo ~= 0 then
+		curDescPanel:SetAnimProgressTo(0)
+	elseif curDescPanel.animProgress < 1e-7 then
+		curDescPanel:Remove()
+	end
+end
+
+local fallbackDescData = {
+	title = 'droStools.descriptions.noTitle',
+	distance = 100,
+	lookLength = 0,
+	useText = 'hud.bindTips.interact',
+	showUse = false,
+}
+
+fallbackDescData.__index = fallbackDescData
+
+
+
+
+local function handleDescriptionPanel(me, tr, ent)
+	if not IsValid(ent) or ent:IsPlayer() or droEntRepair.IsBroken(ent) then
+		return
+	end
+
+	local entDescData = ent.DRODescription
+	if not entDescData then
+		entDescData = fallbackDescData
+	elseif not getmetatable(entDescData) then
+		setmetatable(entDescData, fallbackDescData)
+	end
+
+	local desc = ent:GetNetVar('dro_description', nil) or entDescData.description
+	if not desc then
+		return
+	end
+
+	local dist = ent:GetNetVar('dro_description.dist', nil) or entDescData.distance
+	if me:GetPos():DistToSqr(tr.HitPos) > dist * dist then
+		return
+	end
+
+	local title = ent:GetNetVar('dro_description.title', nil) or entDescData.title
+	local showInteract = ent:GetNetVar('dro_description.showUse', nil) or entDescData.showUse
+	local time = ent:GetNetVar('dro_description.time', nil) or entDescData.time
+
+	if droTie.IsForbidden(me, 'worldUse') then
+		showInteract = false
+	end
+
+	if not IsValid(curDescPanel) then
+		curDescPanel = vgui.Create('dro.feature.entityDescription')
+		curDescPanel:SetPaintedManually(true)
+		curDescPanel:SetWideHScaled(390)
+		curDescPanel:Update()
+	end
+
+	curDescPanel.interact:SetText(LT(entDescData.useText))
+
+	if curDescPanel:SetData(LT(title), LT(desc), showInteract, time) then
+		curDescPanel:Update()
+	end
+
+	if curDescPanel.animProgressTo ~= 1 then
+		curDescPanel:SetAnimProgressTo(1)
+	end
+
+	return true
+end
+
+local tuneNoHDR = Vector(0.80, 0, 0)
+local lastPos
+
+hook.Add('PostDrawTranslucentRenderables', 'dro.feature.entityDescription', function()
+	local me = LocalPlayer()
+	local tr = me:GetEyeTrace()
+
+	local ent = tr.Entity
+
+	if not handleDescriptionPanel(me, tr, ent) then
+		resetPanel()
+	end
+
+	if not IsValid(curDescPanel) then
+		return
+	end
+
+	local zOffset = curDescPanel:GetTall() * 0.05 + 5
+
+	local pos = lastPos
+	if not pos or IsValid(ent) then
+		pos = Vector(0, 0, zOffset)
+		pos:Add(tr.HitPos)
+	end
+
+	lastPos = LerpVector(FrameTime() * 10, lastPos or pos, pos)
+
+	local eyeAngles = EyeAngles()
+	local ang = Angle(eyeAngles.p, eyeAngles.y, 0)
+	ang:RotateAroundAxis(ang:Up(), -90)
+	ang:RotateAroundAxis(ang:Forward(), 90)
+
+	local scale = 0.05
+	cam.IgnoreZ(true)
+	cam.Start3D2D(lastPos - ang:Forward() * curDescPanel:GetWide() / 2 * scale, ang, scale)
+	local oldTune = render.GetToneMappingScaleLinear()
+	render.SetToneMappingScaleLinear(tuneNoHDR)
+	curDescPanel:PaintManual()
+	render.SetToneMappingScaleLinear(oldTune)
+	cam.End3D2D()
+	cam.IgnoreZ(false)
+end)
+ 

@@ -1,0 +1,669 @@
+local PANEL = {}
+
+local materials = {
+    bg_gradient_light = Material('dro/sprites/inventory/bg_gradient_light.png', 'smooth'),
+    bg_overlay = Material('dro/sprites/inventory/craft/bg_overlay.png', 'smooth'),
+    craft_workbench_icon = Material('dro/sprites/inventory/craft/craft_workbench_icon.png', 'smooth'),
+    craft_all_workshops_icon = Material('dro/sprites/inventory/craft/craft_all_workshops_icon.png', 'smooth'),
+    craft_chemical_laboratory_icon = Material('dro/sprites/inventory/craft/craft_chemical_laboratory_icon.png', 'smooth'),
+    craft_stove_icon = Material('dro/sprites/inventory/craft/craft_stove_icon.png', 'smooth'),
+    craft_weapon_workbench_icon = Material('dro/sprites/inventory/craft/craft_weapon_workbench_icon.png', 'smooth'),
+    pin_icon = Material('dro/sprites/inventory/craft/pin_icon.png', 'smooth'),
+}
+
+local colors = {
+    white_outline = Color(255, 255, 255, 255 * 0.08),
+    chance = Color(102, 173, 97),
+}
+
+local workshops = {
+    default = {
+        icon = materials.craft_all_workshops_icon,
+        name = '???',
+    },
+    all = {
+        icon = materials.craft_all_workshops_icon,
+        nameKey = 'inventory.craft.workshops.all',
+    },
+    stove = {
+        icon = materials.craft_stove_icon,
+        nameKey = 'inventory.craft.workshops.stove',
+    },
+    workbench = {
+        icon = materials.craft_workbench_icon,
+        nameKey = 'inventory.craft.workshops.workbench',
+    },
+    cutboard = {
+        icon = materials.craft_workbench_icon,
+        nameKey = 'inventory.craft.workshops.cutboard',
+    },
+    medlab = {
+        icon = materials.craft_chemical_laboratory_icon,
+        nameKey = 'inventory.craft.workshops.medlab',
+    },
+}
+
+local workshopsOptions = {
+    'all',
+    'stove',
+    'workbench',
+    'medlab',
+}
+
+function PANEL:SetInventoryMode()
+    self.titleGroup:SetVisible(false)
+    self.recipesTitleLabel:SetVisible(true)
+    self.workshopsDropdown:SetVisible(true)
+
+    self.craftButton:SetVisible(false)
+    self.pinButton:SetVisible(false)
+    self.largePinButton:SetVisible(true)
+
+    self:SetCraftList(inventory.crafts)
+end
+
+function PANEL:ApplyWorkshopFilter(name)
+    if name == 'all' then
+        self:SetCraftList(inventory.crafts)
+        return
+    end
+
+    local filtered = {}
+    for k, v in pairs(inventory.crafts) do
+        if v.conts[name] then
+            filtered[k] = v
+        end
+    end
+
+    self:SetCraftList(filtered)
+end
+
+function PANEL:SetCont(entId, contId)
+    self.entId = entId
+    self.contId = contId
+
+    local icon, name
+    if droStation then
+        icon, name = droStation.GetCraftDisplay(contId)
+    end
+
+    if not icon or not name then
+        local cont = octoinv.invs[entId] and octoinv.invs[entId][contId]
+        if cont then
+            icon = cont.icon
+            name = cont.name
+            if isstring(icon) then
+                icon = octolib.GetUIIconMaterial(icon, 'smooth')
+            end
+        end
+    end
+
+    if not icon or not name then
+        return
+    end
+
+    self.titleIcon:SetMaterial(icon)
+
+    self.titleLabel:SetText(LT(name))
+    self.titleLabel:SizeToContentsX()
+
+	netstream.Start('ST.Inv.CraftList', entId, contId)
+
+    self:InvalidateLayout()
+end
+
+function PANEL:SelectRecipe(recipeItem)
+    for _, item in ipairs(self.recipeItems) do
+        item:SetSelected(false)
+    end
+    recipeItem:SetSelected(true)
+
+    self.recipeField:SetVisible(true)
+
+    local craft = recipeItem.craft
+    local craftId = recipeItem.craftId
+    self.selectedCraft = craft
+    self.selectedCraftId = craftId
+
+    local item = craft.finish[1]
+    item = inventory.toObjItem(item)
+
+    self.canCraftCount = 999
+
+    self.bigRecipeItemNameLabel:SetText(octoinv.getItemData(item, 'name'))
+
+    local itemPanel = vgui.Create('dro.inv.inventoryField.invItemPanel')
+    itemPanel:SetItem(item)
+    itemPanel:EnableActions(false)
+    itemPanel:SetTooltipPanelOverride('dro.inv.itemTooltip')
+
+    self.bigItemBox:SetItemPanel(itemPanel)
+
+    self.toolsIconsInnerGroup:Remove()
+
+    local toolsIconsInnerGroup = self.toolsIconsGroup:Add('EditablePanel')
+    self.toolsIconsInnerGroup = toolsIconsInnerGroup
+    toolsIconsInnerGroup:SetTall(droSystemUI.scaleH(48))
+    function toolsIconsInnerGroup:PerformLayout(w, h)
+        self:SizeToChildren(true, false)
+        self:CenterHorizontal()
+    end
+
+    local tools = craft.tools or {}
+    local toolsCount = #tools
+    for i, item in ipairs(tools) do
+        item = inventory.toObjItem(item)
+        local needAmount = item.amount or 1
+        local haveAmount = octoinv.itemCount(item)
+        local canCraft = needAmount <= haveAmount
+		self.canCraftCount = canCraft and self.canCraftCount or 0
+
+        local itemBox = toolsIconsInnerGroup:Add('dro.inv.gridScroll.invBox')
+        itemBox:Dock(LEFT)
+        itemBox:DockMargin(0, 0, droSystemUI.scaleH(i == toolsCount and 0 or 16), 0)
+        itemBox:SetWide(droSystemUI.scaleH(48))
+        itemBox:SetOutlineColor(colors.white_outline)
+
+        local itemPanel = vgui.Create('dro.inv.inventoryField.invItemPanel')
+        itemPanel:SetItem(item)
+        itemPanel:EnableActions(false)
+        itemPanel:SetTooltipPanelOverride('dro.inv.itemTooltip')
+
+        itemBox:SetItemPanel(itemPanel)
+        itemBox.checked = canCraft
+    end
+
+    self.toolsFrame:SetVisible(toolsCount > 0)
+    self.dashedSeparator:SetVisible(toolsCount > 0)
+
+
+    self.ingrsGrid:Remove()
+
+    local ingrsGrid = self.ingrsFrame:Add('DGrid')
+    self.ingrsGrid = ingrsGrid
+    ingrsGrid:Dock(TOP)
+    ingrsGrid:SetCols(4)
+    ingrsGrid:SetColWide(droSystemUI.scaleH(102 + 8))
+    ingrsGrid:SetRowHeight(droSystemUI.scaleH(48 + 18))
+
+    for i, item in ipairs(inventory.mergeIngs(craft.ings)) do
+        item = inventory.toObjItem(item)
+        local needAmount = item.amount or 1
+        local haveAmount = octoinv.itemCount(item)
+		self.canCraftCount = math.min(self.canCraftCount, math.floor(haveAmount / needAmount))
+
+        local ingrItem = vgui.Create('dro.inv.craft.ingrItem')
+        ingrItem:SetItem(item)
+        ingrsGrid:AddItem(ingrItem)
+    end
+    ingrsGrid:SizeToChildren(false, true)
+
+    self.largePinButton.craftId = recipeItem.craftId
+    self.pinButton.craftId = recipeItem.craftId
+    self.pinButton.craft = recipeItem.craft
+
+    self.craftButton:SetSelected(self.canCraftCount > 0)
+    self.craftButton:SetEnabled(self.canCraftCount > 0)
+
+    self:InvalidateChildren(true)
+    self:InvalidateLayout()
+end
+
+function PANEL:SetCraftList(data)
+    data = inventory.filterValidRecipes(data or {})
+    self.data = data
+
+    for _, c in pairs(data) do
+       c.can = inventory.CanCraft(c)
+    end
+
+    self.recipesScrollContent:Remove()
+
+    local recipesScrollContent = self.recipesScroll:Add('EditablePanel')
+    self.recipesScrollContent = recipesScrollContent
+    recipesScrollContent:Dock(TOP)
+    recipesScrollContent:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    function recipesScrollContent:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    local keys = table.GetKeys(data)
+    table.sort(keys, function(a, b)
+        local A = data[a]
+        local B = data[b]
+        if A.can ~= B.can then
+            return A.can > B.can
+        end
+        local f_a, f_b = inventory.toObjItem(A.finish[1]), inventory.toObjItem(B.finish[1])
+        local r_a, r_b = octoinv.getItemData(f_a, 'rarity'), octoinv.getItemData(f_b, 'rarity')
+        if r_a ~= r_b then
+            return inventory.RarityLessThan(r_a, r_b)
+        end
+        return octoinv.getItemData(f_a, 'name') < octoinv.getItemData(f_b, 'name')
+    end)
+
+    self.recipeItems = {}
+    local showAvail = not self.showNotAvail
+    local filter = self.filter
+
+	for _, craftId in ipairs(keys) do
+	    local craft = data[craftId]
+        local item = inventory.toObjItem(craft.finish[1])
+        if showAvail and craft.can == 0 or (filter and filter ~= octoinv.getItemData(item, 'category')) then
+            continue
+        end
+        local recipeItem = recipesScrollContent:Add('dro.inv.craft.recipeItem')
+        recipeItem:Dock(TOP)
+        recipeItem:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+        recipeItem:SetCraft(craftId, craft)
+        function recipeItem.DoClick()
+            self:SelectRecipe(recipeItem)
+            ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        end
+        table.insert(self.recipeItems, recipeItem)
+    end
+end
+
+function PANEL:Init()
+    self:SetSize(droSystemUI.scaleH(1092 + 40), droSystemUI.scaleH(744 + 24))
+
+    self.showNotAvail = true
+    self.canCraftCount = 0
+    self.data = {}
+
+
+
+
+
+    local titleGroup = self:Add('EditablePanel')
+    self.titleGroup = titleGroup
+
+
+    titleGroup:Dock(TOP)
+    titleGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+    titleGroup:SetTall(droSystemUI.scaleH(48))
+
+
+    local titleInnerGroup = titleGroup:Add('EditablePanel')
+    titleInnerGroup:SetTall(droSystemUI.scaleH(48))
+    function titleInnerGroup:PerformLayout(w, h)
+        self:CenterHorizontal()
+        self:SizeToChildren(true, false)
+    end
+
+    local titleIcon = titleInnerGroup:Add('DImage')
+    self.titleIcon = titleIcon
+    titleIcon:Dock(LEFT)
+    titleIcon:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+    titleIcon:SetWide(droSystemUI.scaleH(48))
+    titleIcon:SetMaterial(materials.craft_chemical_laboratory_icon)
+
+    local titleLabel = titleInnerGroup:Add('DLabel')
+    self.titleLabel = titleLabel
+    titleLabel:Dock(LEFT)
+    titleLabel:SetFont('Montserrat Bold 40')
+    titleLabel:SetText('Хим лаборатория')
+    titleLabel:SizeToContentsX()
+
+
+
+
+
+    local recipesField = self:Add('EditablePanel')
+    self.recipesField = recipesField
+    recipesField:Dock(LEFT)
+    recipesField:SetWide(droSystemUI.scaleH(502))
+
+    local recipesTitleLabel = recipesField:Add('DLabel')
+    self.recipesTitleLabel = recipesTitleLabel
+    recipesTitleLabel:Dock(TOP)
+    recipesTitleLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+    recipesTitleLabel:SetTall(droSystemUI.scaleH(32))
+    recipesTitleLabel:SetText(LT('inventory.craft.recipes'))
+    recipesTitleLabel:SetFont('Montserrat Bold 26')
+    recipesTitleLabel:SetVisible(false)
+
+
+    local filterGroup = recipesField:Add('EditablePanel')
+    filterGroup:Dock(TOP)
+    filterGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+    filterGroup:SetTall(droSystemUI.scaleH(48))
+
+    local workshopsDropdown = filterGroup:Add('dro.newUI.dropdown')
+    self.workshopsDropdown = workshopsDropdown
+    workshopsDropdown:Dock(LEFT)
+    workshopsDropdown:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    workshopsDropdown:SetWide(droSystemUI.scaleH(48))
+    workshopsDropdown:SetMenuWidth(droSystemUI.scaleH(296))
+    workshopsDropdown:SetFont('Montserrat SemiBold 16')
+    workshopsDropdown:SetValue('', materials.craft_all_workshops_icon)
+    workshopsDropdown:EnableCheckIcon(true)
+    workshopsDropdown.mainButton:SetIconSize(23 / 48)
+    workshopsDropdown.mainButton:SetIconMargin(0)
+    function workshopsDropdown.OnSelect(_, i)
+        workshopsDropdown:SetValue('', materials.craft_all_workshops_icon)
+        self:ApplyWorkshopFilter(workshopsOptions[i])
+    end
+    function workshopsDropdown:ButtonThink(btn)
+        inventory.ThinkPlayHoverSound(btn)
+    end
+    for i, opt in ipairs(workshopsOptions) do
+        workshopsDropdown:AddChoice(LT(workshops[opt].nameKey), workshops[opt].icon)
+    end
+    workshopsDropdown:SetVisible(false)
+
+    local filterDropdown = filterGroup:Add('dro.inv.filterDropdown')
+    filterDropdown:Dock(FILL)
+    function filterDropdown.OnFilterSelect(_, name)
+        self.filter = name
+        self:SetCraftList(self.data)
+    end
+    function filterDropdown.OnReset()
+        self.filter = nil
+        self:SetCraftList(self.data)
+    end
+
+    local availCheckboxGroup = recipesField:Add('EditablePanel')
+    self.availCheckboxGroup = availCheckboxGroup
+    availCheckboxGroup:Dock(TOP)
+    availCheckboxGroup:DockPadding(droSystemUI.scaleH(12), 0, 0, 0)
+    availCheckboxGroup:SetTall(droSystemUI.scaleH(24))
+    availCheckboxGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(17))
+
+    local availCheckbox = availCheckboxGroup:Add('dro.newUI.checkbox')
+    self.availCheckbox = availCheckbox
+    availCheckbox:Dock(LEFT)
+    availCheckbox:SetWide(droSystemUI.scaleH(24))
+    availCheckbox:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+    availCheckbox:SetChecked(self.showNotAvail)
+    function availCheckbox.OnChecked(_, checked)
+        self.showNotAvail = checked
+        self:SetCraftList(self.data)
+    end
+
+    local availLabel = availCheckboxGroup:Add('DLabel')
+    self.availLabel = availLabel
+    availLabel:Dock(LEFT)
+    availLabel:SetText(LT('inventory.craft.showUnavailable'))
+    availLabel:SetFont('Montserrat SemiBold 16')
+    availLabel:SizeToContentsX()
+
+    local separator = recipesField:Add('dro.newUI.separator')
+    self.separator = separator
+    separator:Dock(TOP)
+    separator:DockMargin(0, 0, 0, droSystemUI.scaleH(15))
+    separator:SetColor(Color(70, 70, 70, 255))
+
+    local recipesScroll = recipesField:Add('dro.systemUI.scrollPanelThin')
+    self.recipesScroll = recipesScroll
+    recipesScroll:Dock(FILL)
+    recipesScroll:SetIsSquare(true)
+    recipesScroll:SetBarColor(Color(255, 208, 117))
+    recipesScroll:SetRailColor(Color(32, 32, 32, 255))
+    recipesScroll:SetBarWide(droSystemUI.scaleH(4))
+
+    local recipesScrollContent = recipesScroll:Add('EditablePanel')
+    self.recipesScrollContent = recipesScrollContent
+    recipesScrollContent:Dock(TOP)
+    recipesScrollContent:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    function recipesScrollContent:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+
+
+
+
+    local recipeField = self:Add('EditablePanel')
+    self.recipeField = recipeField
+
+
+    recipeField:SetVisible(false)
+    recipeField:Dock(RIGHT)
+    recipeField:SetWide(droSystemUI.scaleH(502))
+
+    local recipeInfo = recipeField:Add('EditablePanel')
+    self.recipeInfo = recipeInfo
+    recipeInfo:Dock(FILL)
+    recipeInfo:DockPadding(0, droSystemUI.scaleH(20), 0, droSystemUI.scaleH(20))
+    function recipeInfo:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.bg_gradient_light)
+        surface.DrawTexturedRect(0, 0, w, h)
+        surface.GMOD_SetDrawColor(62, 53, 34)
+        surface.DrawOutlinedRect(0, 0, w, h)
+    end
+
+    local recipeInfoScroll = recipeInfo:Add('dro.systemUI.scrollPanelThin')
+    self.recipeInfoScroll = recipeInfoScroll
+    recipeInfoScroll:Dock(FILL)
+    recipeInfoScroll:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    recipeInfoScroll:SetIsSquare(true)
+    recipeInfoScroll:SetBarColor(Color(255, 208, 117))
+    recipeInfoScroll:SetRailColor(Color(32, 32, 32, 255))
+    recipeInfoScroll:SetBarWide(droSystemUI.scaleH(4))
+
+    local recipeInfoScrollContent = recipeInfoScroll:Add('EditablePanel')
+    self.recipeInfoScrollContent = recipeInfoScrollContent
+    recipeInfoScrollContent:Dock(TOP)
+    recipeInfoScrollContent:DockMargin(droSystemUI.scaleH(20), 0, droSystemUI.scaleH(8), 0)
+    function recipeInfoScrollContent:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    local bigRecipeItem = recipeInfoScrollContent:Add('EditablePanel')
+    self.bigRecipeItem = bigRecipeItem
+    bigRecipeItem:Dock(TOP)
+    bigRecipeItem:SetTall(droSystemUI.scaleH(104))
+    bigRecipeItem:DockPadding(droSystemUI.scaleH(16), droSystemUI.scaleH(16), droSystemUI.scaleH(16), droSystemUI.scaleH(16))
+    function bigRecipeItem:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.bg_gradient_light)
+        surface.DrawTexturedRect(0, 0, w, h)
+        surface.GMOD_SetDrawColor(62, 53, 34)
+        surface.DrawOutlinedRect(0, 0, w, h)
+    end
+
+    local bigItemBox = bigRecipeItem:Add('dro.inv.gridScroll.invBox')
+    self.bigItemBox = bigItemBox
+    bigItemBox:Dock(LEFT)
+    bigItemBox:SetWide(droSystemUI.scaleH(72))
+    bigItemBox:SetOutlineColor(colors.white_outline)
+
+    local bigRecipeItemLabelGroup = bigRecipeItem:Add('EditablePanel')
+    self.bigRecipeItemLabelGroup = bigRecipeItemLabelGroup
+    bigRecipeItemLabelGroup:Dock(FILL)
+    bigRecipeItemLabelGroup:DockMargin(droSystemUI.scaleH(16), droSystemUI.scaleH(8), 0, droSystemUI.scaleH(8))
+
+    local bigRecipeItemNameLabel = bigRecipeItemLabelGroup:Add('DLabel')
+    self.bigRecipeItemNameLabel = bigRecipeItemNameLabel
+    bigRecipeItemNameLabel:Dock(TOP)
+    bigRecipeItemNameLabel:SetTall(droSystemUI.scaleH(28))
+    bigRecipeItemNameLabel:SetText('Макароны по-флотски с томатной пастой и фаршем')
+    bigRecipeItemNameLabel:SetFont('Montserrat Bold 24')
+
+    local bigRecipeItemChanceLabel = bigRecipeItemLabelGroup:Add('DLabel')
+    self.bigRecipeItemChanceLabel = bigRecipeItemChanceLabel
+    bigRecipeItemChanceLabel:Dock(BOTTOM)
+    bigRecipeItemChanceLabel:SetTall(droSystemUI.scaleH(20))
+    bigRecipeItemChanceLabel:SetText(LT('inventory.craft.successChance', { percent = 100 }))
+    bigRecipeItemChanceLabel:SetFont('Montserrat SemiBold 16')
+    bigRecipeItemChanceLabel:SetTextColor(colors.chance)
+
+
+
+
+
+    local labelsPaddingPanel = recipeInfoScrollContent:Add('EditablePanel')
+    self.labelsPaddingPanel = labelsPaddingPanel
+    labelsPaddingPanel:Dock(TOP)
+    labelsPaddingPanel:SetTall(droSystemUI.scaleH(8))
+
+    local toolsFrame = recipeInfoScrollContent:Add('EditablePanel')
+    self.toolsFrame = toolsFrame
+    toolsFrame:Dock(TOP)
+    toolsFrame:SetTall(droSystemUI.scaleH(152))
+    toolsFrame:DockPadding(droSystemUI.scaleH(16), droSystemUI.scaleH(24), droSystemUI.scaleH(16), droSystemUI.scaleH(32))
+
+    local toolsLabelGroup = toolsFrame:Add('EditablePanel')
+    self.toolsLabelGroup = toolsLabelGroup
+    toolsLabelGroup:Dock(TOP)
+    toolsLabelGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+    toolsLabelGroup:SetTall(droSystemUI.scaleH(24))
+
+    local toolsLabelInnerGroup = toolsLabelGroup:Add('EditablePanel')
+    self.toolsLabelInnerGroup = toolsLabelInnerGroup
+    toolsLabelInnerGroup:SetTall(droSystemUI.scaleH(24))
+    function toolsLabelInnerGroup:PerformLayout(w, h)
+        self:SizeToChildren(true, false)
+        self:CenterHorizontal()
+    end
+
+    local toolsLeftLabel = toolsLabelInnerGroup:Add('DLabel')
+    self.toolsLeftLabel = toolsLeftLabel
+    toolsLeftLabel:Dock(LEFT)
+    toolsLeftLabel:SetText(LT('inventory.craft.required'))
+    toolsLeftLabel:SetFont('Montserrat Bold 18')
+    toolsLeftLabel:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    toolsLeftLabel:SizeToContentsX()
+
+    local toolsIconsGroup = toolsFrame:Add('EditablePanel')
+    self.toolsIconsGroup = toolsIconsGroup
+    toolsIconsGroup:Dock(TOP)
+    toolsIconsGroup:SetTall(droSystemUI.scaleH(48))
+
+    local toolsIconsInnerGroup = toolsIconsGroup:Add('EditablePanel')
+    self.toolsIconsInnerGroup = toolsIconsInnerGroup
+    toolsIconsInnerGroup:SetTall(droSystemUI.scaleH(48))
+    function toolsIconsInnerGroup:PerformLayout(w, h)
+        self:SizeToChildren(true, false)
+        self:CenterHorizontal()
+    end
+
+    local dashedSeparator = recipeInfoScrollContent:Add('dro.systemUI.dashedSeparator')
+    self.dashedSeparator = dashedSeparator
+    dashedSeparator:Dock(TOP)
+    dashedSeparator:SetTall(1)
+
+
+
+    local ingrsFrame = recipeInfoScrollContent:Add('EditablePanel')
+    self.ingrsFrame = ingrsFrame
+    ingrsFrame:Dock(TOP)
+
+    ingrsFrame:DockPadding(droSystemUI.scaleH(16), droSystemUI.scaleH(24), droSystemUI.scaleH(16), droSystemUI.scaleH(24))
+    function ingrsFrame:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    local ingrsLabelGroup = ingrsFrame:Add('EditablePanel')
+    self.ingrsLabelGroup = ingrsLabelGroup
+    ingrsLabelGroup:Dock(TOP)
+    ingrsLabelGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+    ingrsLabelGroup:SetTall(droSystemUI.scaleH(24))
+    function ingrsLabelGroup.PerformLayout(_, w, h)
+        self.ingrsLabel:CenterHorizontal()
+    end
+
+    local ingrsLabel = ingrsLabelGroup:Add('DLabel')
+    self.ingrsLabel = ingrsLabel
+    ingrsLabel:SetTall(droSystemUI.scaleH(24))
+    ingrsLabel:SetText(LT('inventory.craft.ingredients'))
+    ingrsLabel:SetFont('Montserrat Bold 18')
+    ingrsLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+    ingrsLabel:SizeToContentsX()
+
+    local ingrsGrid = ingrsFrame:Add('DGrid')
+    self.ingrsGrid = ingrsGrid
+    ingrsGrid:Dock(TOP)
+    ingrsGrid:SetCols(4)
+    ingrsGrid:SetColWide(droSystemUI.scaleH(101.5 + 8))
+    ingrsGrid:SetRowHeight(droSystemUI.scaleH(48 + 18))
+
+
+
+
+
+
+
+
+
+
+
+    local craftButtonGroup = recipeField:Add('EditablePanel')
+    self.craftButtonGroup = craftButtonGroup
+    craftButtonGroup:Dock(BOTTOM)
+    craftButtonGroup:DockMargin(0, droSystemUI.scaleH(16), 0, 0)
+    craftButtonGroup:SetTall(droSystemUI.scaleH(48))
+
+    local craftButton = craftButtonGroup:Add('dro.inv.button')
+    self.craftButton = craftButton
+    craftButton:Dock(FILL)
+    craftButton:SetText(LT('inventory.craft.create'))
+    craftButton:SetFont('Montserrat Bold 16')
+    craftButton:SetSelected(true)
+    function craftButton.DoClick()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        if self.canCraftCount == 0 then
+            return
+        end
+        local modal = vgui.Create('dro.inv.craft.modal')
+        modal:SetMaxCount(self.canCraftCount)
+        modal:SetItem(self.selectedCraft.finish[1])
+        function modal.OnConfirm(_, count)
+            inventory.Close()
+			netstream.Start('ST.Inv.Craft', self.entId, self.contId, self.selectedCraftId, count)
+        end
+    end
+    function craftButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local pinButton = craftButtonGroup:Add('dro.inv.iconButton')
+    self.pinButton = pinButton
+    pinButton:Dock(RIGHT)
+    pinButton:DockMargin(droSystemUI.scaleH(15), 0, 0, 0)
+    pinButton:SetWide(droSystemUI.scaleH(48))
+    pinButton:SetSelected(true)
+    pinButton:SetIconMat(materials.pin_icon)
+    function pinButton:DoClick()
+        if inventory.IsCraftPinned(self.craftId) then
+            inventory.UnpinCraft(self.craftId)
+        else
+            inventory.PinCraft(self.craftId)
+        end
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function pinButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+        self.isSelected = inventory.IsCraftPinned(self.craftId)
+    end
+
+    local largePinButton = craftButtonGroup:Add('dro.inv.button')
+    self.largePinButton = largePinButton
+    largePinButton:Dock(FILL)
+    largePinButton:SetText(LT('inventory.craft.pinned'))
+    largePinButton:SetFont('Montserrat Bold 16')
+    largePinButton:SetSelected(true)
+    function largePinButton:DoClick()
+        if inventory.IsCraftPinned(self.craftId) then
+            inventory.UnpinCraft(self.craftId)
+            self:SetText(LT('inventory.craft.unpinned'))
+        else
+            inventory.PinCraft(self.craftId)
+            self:SetText(LT('inventory.craft.pinned'))
+        end
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function largePinButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+        self.isSelected = inventory.IsCraftPinned(self.craftId)
+        self:SetIconMat(self.isSelected and materials.pin_icon)
+        self:SetText(self.isSelected and LT('inventory.craft.pinned') or LT('inventory.craft.unpinned'))
+    end
+    largePinButton:SetVisible(false)
+end
+
+vgui.Register('dro.inv.craftInner', PANEL, 'EditablePanel')
+
+ 

@@ -1,0 +1,498 @@
+function droCasebox.showNotEnoughMonocoin(need, owned)
+
+	if IsValid(droCasebox.purchaseModal) then
+		droCasebox.purchaseModal:Remove()
+	end
+
+	if IsValid(droShopUI.modal) then
+		droShopUI.modal:Remove()
+	end
+
+	local modal = vgui.Create('dro_hub.ui.shop.NoMoneyModal')
+	droShopUI.modal = modal
+	modal:SetTitleText(LT('droHub.monogames.shinriCoins'))
+	modal:SetMarkupText('droHub.shop.buyModal.notEnoughMonocoin', { need = need, owned = owned })
+	modal:SetOnSuccess(function()
+		droHub.SwitchPage('shop', nil, nil, function(page)
+			page:GoToCoins()
+		end)
+	end)
+
+end
+
+function droCasebox.openPurchaseModal(event, fromHeader)
+
+	if droServices.cl.isTransportLost() then
+		droHub.AbortServicePages()
+		return
+	end
+
+	if IsValid(droCasebox.purchaseModal) then
+		droCasebox.purchaseModal:Close()
+		return
+	end
+
+	if event then
+		local modal = vgui.Create('dro_hub.ui.caseboxgames.PurchaseModal')
+		modal.fromHeader = fromHeader ~= false
+		modal:SetEvent(event)
+	end
+
+end
+
+function droCasebox.getNextKeysRequired(event)
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return 0
+	end
+
+	local nextRoll = service.nextRollData
+	if nextRoll then
+		if not nextRoll.available then
+			return 0
+		end
+
+		return nextRoll.keysRequired or 0
+	end
+
+	local completed = droCasebox.getCompletedRolls(event)
+	local nextNumber = completed + 1
+	local fallback = 0
+
+	for _, entry in ipairs(service.rollsDistribution or {}) do
+		local rollNumber = entry.rollNumber or 0
+		if rollNumber == nextNumber then
+			return entry.keyCount or 0
+		end
+
+		if rollNumber > completed then
+			fallback = entry.keyCount or fallback
+		end
+	end
+
+	return fallback
+
+end
+
+function droCasebox.eventUsesLetters(event)
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return false
+	end
+
+	local keyItem = droShopUI.GetItemById(service.keyItemId)
+	if not keyItem then
+		return true
+	end
+
+	return keyItem.slug == 'transfer_letter' or
+		keyItem.applyType == 'transfer_letter' or
+		keyItem.payload == 'transferLetter'
+
+end
+
+function droCasebox.getOwnedKeyCount(event)
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return 0
+	end
+
+	local keyItem = droShopUI.GetItemById(service.keyItemId)
+	if not keyItem then
+		return 0
+	end
+
+	local amount = droShop.GetItemAmount(keyItem.group, keyItem.payload)
+	if droCasebox.eventUsesLetters(event) then
+		amount = math.max(amount, droShop.GetBalance('TransferLetters') or 0)
+	end
+
+	return amount
+
+end
+
+function droCasebox.applyLocalKeyPurchase(event, addCount)
+
+	addCount = math.floor(tonumber(addCount) or 0)
+
+	if addCount < 1 then return end
+	if not event then return end
+
+	local service = droCasebox.getServiceForEvent(event)
+	local keyItem = service and droShopUI.GetItemById(service.keyItemId)
+	if not keyItem then return end
+
+	local group = keyItem.group
+	local payload = keyItem.payload
+	if not group or not payload then return end
+
+	local inv = droShop.FindField('inventory', {})
+	inv[group] = inv[group] or {}
+	inv[group][payload] = (inv[group][payload] or 0) + addCount
+
+	if droCasebox.eventUsesLetters(event) then
+		local balance = droShop.FindField('balance', {})
+		balance.TransferLetters = math.max(balance.TransferLetters or 0, inv[group][payload])
+	end
+
+	hook.Run('DRO.Shop.OnLocalDataUpdated', droShop.localData)
+
+end
+
+function droCasebox.clearAutoRollAfterPurchase()
+
+	droCasebox.autoRollAfterPurchaseToken = nil
+	hook.Remove('DRO.Shop.OnLocalDataUpdated', 'droCasebox.autoRollAfterKeyPurchase')
+	hook.Remove('droCasebox.OnServiceUpdate', 'droCasebox.autoRollAfterKeyPurchase')
+
+end
+
+function droCasebox.tryAutoRollAfterPurchase(event)
+
+	droCasebox.purchasingKeys = false
+
+	if not event then
+		return false
+	end
+
+	if not droCasebox.canRoll(event) or not droCasebox.hasEnoughKeys(event) then
+		return false
+	end
+
+	droCasebox.clearAutoRollAfterPurchase()
+	droCasebox.requestRoll(event)
+
+	return true
+
+end
+
+function droCasebox.scheduleAutoRollAfterPurchase(event, slug, onRollMissed)
+
+	droCasebox.clearAutoRollAfterPurchase()
+
+	if droCasebox.tryAutoRollAfterPurchase(event) then
+		return
+	end
+
+	local token = {}
+	droCasebox.autoRollAfterPurchaseToken = token
+
+	local function retry()
+		if droCasebox.autoRollAfterPurchaseToken ~= token then
+			return
+		end
+
+		droCasebox.tryAutoRollAfterPurchase(event)
+	end
+
+	hook.Add('DRO.Shop.OnLocalDataUpdated', 'droCasebox.autoRollAfterKeyPurchase', retry)
+	hook.Add('droCasebox.OnServiceUpdate', 'droCasebox.autoRollAfterKeyPurchase', retry)
+
+	if slug then
+		droCasebox.fetchInfo(slug, retry)
+	end
+
+	timer.Simple(5, function()
+		if droCasebox.autoRollAfterPurchaseToken ~= token then
+			return
+		end
+
+		droCasebox.clearAutoRollAfterPurchase()
+
+		if onRollMissed then
+			onRollMissed()
+		end
+	end)
+
+end
+
+function droCasebox.getCollectionKeysRequired(event)
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return 0
+	end
+
+	local total = 0
+	for _, entry in ipairs(service.rollsDistribution or {}) do
+		total = total + (entry.keyCount or 0)
+	end
+
+	return total
+
+end
+
+function droCasebox.getHelpBodyText(event)
+
+	local count = event and droCasebox.getCollectionKeysRequired(event) or 0
+	local usesLetters = event and droCasebox.eventUsesLetters(event)
+	local countKey = usesLetters and 'droHub.casebox.lettersCount' or 'droHub.casebox.keysCount'
+	local currencyKey = usesLetters and 'droHub.casebox.currencyLetters' or 'droHub.casebox.currencyKeys'
+
+	return LT('droHub.casebox.helpBody', {
+		count = count,
+		currencyAcc = LT(currencyKey),
+		collectionCostPhrase = LT(countKey, { count = count }),
+	})
+
+end
+
+function droCasebox.getRemainingKeysNeeded(event)
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return 0
+	end
+
+	local completed = droCasebox.getCompletedRolls(event)
+	local remaining = 0
+
+	for _, entry in ipairs(service.rollsDistribution or {}) do
+		if (entry.rollNumber or 0) > completed then
+			remaining = remaining + (entry.keyCount or 0)
+		end
+	end
+
+	if remaining <= 0 then
+		remaining = droCasebox.getNextKeysRequired(event)
+	end
+
+	return math.max(0, remaining - droCasebox.getOwnedKeyCount(event))
+
+end
+
+function droCasebox.getKeyBundleId(event)
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then return end
+
+	local bundle = service.keyItemBundle
+	if not bundle then return end
+
+	return bundle.id
+
+end
+
+function droCasebox.hasKeyPrice(event, balanceType)
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return false
+	end
+
+	local bundle = service.keyItemBundle
+	if not bundle then
+		return false
+	end
+
+	local ingame = bundle.prices and bundle.prices.ingame
+	if ingame and ingame[balanceType] ~= nil then
+		return true
+	end
+
+	local raw = bundle.ingamePrices and bundle.ingamePrices[balanceType]
+	return raw ~= nil
+
+end
+
+function droCasebox.getKeyUnitPrice(event, balanceType)
+
+	balanceType = balanceType or 'Monocoin'
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then
+		return 0
+	end
+
+	local bundle = service.keyItemBundle
+	if not bundle then
+		return 0
+	end
+
+	local quote = bundle.prices and bundle.prices.ingame and bundle.prices.ingame[balanceType]
+	if quote then
+		return droServices.cl.itemBundles.getEffectivePrice(quote)
+	end
+
+	local raw = bundle.ingamePrices and bundle.ingamePrices[balanceType]
+	if not raw then
+		return 0
+	end
+
+	if istable(raw) then
+		return droServices.cl.itemBundles.getEffectivePrice(raw)
+	end
+
+	return raw
+
+end
+
+function droCasebox.getKeyTotalPrice(count, event, balanceType)
+
+	return droCasebox.getKeyUnitPrice(event, balanceType) * math.max(1, math.floor(tonumber(count) or 1))
+
+end
+
+function droCasebox.canAffordKeys(count, event)
+
+	return (droShopUI.GetBalance('Monocoin') or 0) >= droCasebox.getKeyTotalPrice(count, event, 'Monocoin')
+
+end
+
+function droCasebox.canAffordHopeKeys(count, event)
+
+	if not droCasebox.hasKeyPrice(event, 'HopeFragments') then
+		return false
+	end
+
+	local total = droCasebox.getKeyTotalPrice(count, event, 'HopeFragments')
+	if total <= 0 then
+		return true
+	end
+
+	return (droShopUI.GetBalance('HopeFragments') or 0) >= total
+
+end
+
+function droCasebox.purchaseKeys(count, event, balanceType)
+
+	if droServices.cl.isTransportLost() then
+		droHub.AbortServicePages()
+		return
+	end
+
+	if droCasebox.purchasingKeys then
+		return
+	end
+
+	local service = droCasebox.getServiceForEvent(event)
+	if not service then return end
+
+	balanceType = balanceType or 'Monocoin'
+	droCasebox.purchasingKeys = true
+
+	count = math.floor(tonumber(count) or 0)
+	if count < 1 then
+		droCasebox.purchasingKeys = false
+		return
+	end
+
+	local needed = droCasebox.getRemainingKeysNeeded(event)
+	if needed < 1 then
+		droCasebox.purchasingKeys = false
+		return
+	end
+
+	count = math.min(count, needed)
+
+	local bundleId = droCasebox.getKeyBundleId(event)
+	if not bundleId then
+		droCasebox.purchasingKeys = false
+		return
+	end
+
+	local totalPrice = droCasebox.getKeyUnitPrice(event, balanceType) * count
+	local balance = droShopUI.GetBalance(balanceType) or 0
+
+	if totalPrice > 0 and balance < totalPrice then
+		droCasebox.purchasingKeys = false
+		if balanceType == 'Monocoin' then
+			droCasebox.showNotEnoughMonocoin(totalPrice - balance, balance)
+		end
+		return
+	end
+
+	if IsValid(droCasebox.purchaseModal) then
+		droCasebox.purchaseModal:SetMouseInputEnabled(false)
+	end
+
+	local attribution = {
+		source = 'capsuleBox',
+		boxId = service.id
+	}
+
+	droShop.PurchaseBundleWithAttribution(bundleId, balanceType, count, attribution, function(success, err, amount)
+		if not success then
+			droCasebox.purchasingKeys = false
+
+			if IsValid(droCasebox.purchaseModal) then
+				droCasebox.purchaseModal:SetMouseInputEnabled(true)
+			end
+
+			local errName = istable(err) and (err.internalName or err.message) or err
+			if errName == 'not_enough_balance' and balanceType == 'Monocoin' then
+				local owned = droShopUI.GetBalance(balanceType) or 0
+				droCasebox.showNotEnoughMonocoin(math.max(totalPrice - owned, 1), owned)
+				return
+			end
+
+			droHub.ThrowErrorModal((istable(err) and (err.message or err.internalName)) or 'PURCHASE_FAILED')
+			return
+		end
+
+		local modal = droCasebox.purchaseModal
+		local fromHeader = not IsValid(modal) or modal.fromHeader ~= false
+
+		local closed = false
+		if IsValid(modal) then
+			modal:Close()
+			closed = true
+		end
+
+		if not closed then
+			droCasebox.purchasingKeys = false
+		end
+
+		local slug = droCasebox.getEventSlug(event)
+		local purchasedCount = amount or count
+
+		local function showKeyPurchaseReward()
+			droCasebox.purchasingKeys = false
+			service = droCasebox.getServiceForEvent(event)
+
+			local keyItem = service and droShopUI.GetItemById(service.keyItemId)
+			local icon = keyItem and (droShopUI.GetProductIconPath(keyItem) or keyItem.image_url or keyItem.ingameInventoryPath)
+			if not icon or icon == '' then
+				icon = 'dro/sprites/hub/shop/key_universal.png'
+			end
+
+			droProfileUI.OnRewards({
+				{
+					icon = icon,
+					count = amount or count,
+					rarity = keyItem and keyItem.rarity or 'legendary'
+				}
+			})
+		end
+
+		if not fromHeader then
+			droCasebox.applyLocalKeyPurchase(event, purchasedCount)
+
+			local function finishKeyPurchase()
+				if slug then
+					droCasebox.fetchInfo(slug, showKeyPurchaseReward)
+				else
+					showKeyPurchaseReward()
+				end
+			end
+
+			if not droCasebox.hasEnoughKeys(event) then
+				finishKeyPurchase()
+				return
+			end
+
+			droCasebox.scheduleAutoRollAfterPurchase(event, slug, finishKeyPurchase)
+			return
+		end
+
+		if slug then
+			droCasebox.fetchInfo(slug, showKeyPurchaseReward)
+		else
+			showKeyPurchaseReward()
+		end
+	end)
+
+end 

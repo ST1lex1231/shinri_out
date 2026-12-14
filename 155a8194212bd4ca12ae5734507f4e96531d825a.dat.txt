@@ -1,0 +1,198 @@
+return droLocale.TypeText, {
+	classTrial = {
+		votingChat = {
+			header = 'Résultats du vote :',
+			voteLine = ' - {count} vote(s) ({names})',
+			abstained = 'Abstenu du vote :',
+		},
+		votingResults = {
+			drawn = 'ÉGALITÉ',
+			empty1 = 'VOTE',
+			empty2 = 'ÉCHOUÉ',
+			winner = 'GAGNANT',
+			votes = 'VOTES',
+			topVotes = 'VOTES EN TÊTE',
+			allVotes = 'TOUS LES VOTES',
+			didNotVote = 'N\'A PAS VOTÉ',
+			noOtherVotes = 'AUCUN AUTRE\nVOTE',
+			nobodyVoted = 'PERSONNE\nN\'A VOTÉ',
+			everyoneVoted = 'TOUT LE MONDE\nA VOTÉ',
+			hidden = 'CACHÉ'
+		},
+		vote = {
+			votes = 'VOTES',
+			skip = 'Passer',
+			vote = 'Voter',
+			voteNotCounted = 'VOTRE VOTE NE SERA PAS COMPTÉ',
+			youVoted = 'VOUS AVEZ VOTÉ',
+			voteSkippedHeader = 'VOUS AVEZ CHOISI\nPASSER',
+			voteForPrefix = 'POUR ',
+			quickSelect = 'Sélection rapide',
+			voted = 'VOTÉ',
+			decline = 'REFUSER',
+			accept = 'ACCEPTER'
+		},
+		status = {
+			voting = 'vote',
+			scrumDebates = 'débat d\'équipe',
+		},
+		votingErrors = {
+			noHostPlace = 'Vous n\'avez pas de siège d\'hôte !',
+			noTrialPlaces = 'Il vous manque les 16 entités de sièges du procès de classe !',
+		},
+		crossDebate = {
+			word1 = 'C\'EST',
+			word2 = 'UN',
+			word3 = 'MENSONGE',
+			debates = 'DÉBAT',
+			startDebates = 'COMMENCER LE DÉBAT',
+			finish = 'TERMINER',
+			finishShort = 'FIN',
+			selectCharacter = 'Sélectionner un personnage',
+			confirm = 'Confirmer',
+			cancelAction = 'Annuler'
+		},
+		nonstopDebate = {
+			evidence = 'PREUVE',
+			energy = 'ÉNERGIE',
+			energyGenitive = 'ÉNERGIE',
+			energyParen = '({amount} énergie)',
+			energyCost = '(-{amount} {energy})',
+			energyReward = '+{amount} {energy}',
+			agreeMale = 'D\'ACCORD !',
+			agreeFemale = 'D\'ACCORD !',
+			timerTitle = 'Temps',
+			timerHint = 'Entrez la valeur du minuteur en mm:ss:ms',
+			start = 'COMMENCER'
+		},
+		preparation = {
+			playersReady = 'JOUEURS\nPRÊTS',
+			ready = 'PRÊT',
+			notReady = 'PAS PRÊT',
+			start = 'COMMENCER',
+			enterReady = 'Prêt'
+		},
+		scrum = {
+			nothingToSay = 'RIEN À DIRE',
+			finish = 'TERMINER',
+			debateSubject = 'QUI EST L\'ASSASSIN ?',
+			cannotDo = 'Vous ne pouvez pas faire ça pendant un débat d\'équipe !',
+			tutorialStart = {
+				'Ooh, vos cerveaux bouillonnent de disputer ! C\'est l\'heure du <color={highlight}>débat d\'équipe !</color>',
+				'Je vais vous donner un peu de temps pour vous égratigner une dernière fois avec des mots et décider qui est le vrai <color={highlight}>assassin</color> !',
+			},
+		},
+		preparationUi = {
+			header = 'PRÉPARATION DU PROCÈS',
+			chapterFormat = 'Chapitre {number} ',
+			skills = 'Compétences',
+			evidence = 'Preuves',
+			settings = 'Paramètres',
+			now = 'MAINTENANT',
+			myClassTrial = 'Mon Procès de Classe, Notre Procès de Classe'
+		},
+		nonstopUi = {
+			proposeVote = 'PROPOSER\nUN VOTE ?',
+			startVote = 'COMMENCER LE VOTE',
+			voteFailed = 'Le vote n\'a pas eu lieu',
+			queue = 'FILE : ',
+			nonstop = 'DÉBAT ',
+			debates = 'SANS PAUSE',
+			startExclaim = 'C\'EST PARTI !',
+			debate = 'Débat',
+			voting = 'Vote',
+			agree = 'D\'accord',
+			interrupt = 'Interrompre',
+			proposes = ' PROPOSE',
+			cannotDuringTrial = 'Vous ne pouvez pas faire ça pendant le procès de classe ou un vote'
+		},
+		tutorial = {
+			skipVote = 'PASSER LE VOTE',
+			monokuma = 'MONOKUMA',
+			introTitle = 'PC : Introduction',
+			listAnd = '{a} et {b}',
+			first = {
+				welcome = 'Bienvenue au Procès de Classe, mes chers étudiants !',
+				findKiller = 'Ici, par la discussion et le vote qui s\'ensuit, vous devez identifier l\'<color={highlight}>assassin de {victim_name}</color>.',
+				correctVote = 'Si la majorité vote correctement, l\'<color={highlight}>assassin sera exécuté</color> et la partie continuera.',
+				wrongVote = 'Si vous vous trompez, l\'assassin est libéré et <color={highlight}>vous serez tous exécutés</color>.',
+				letsBegin = 'Maintenant, commençons ce procès insensé, formidable, insensément formidable !',
+			},
+			next = {
+				rulesKnown = 'Eh bien, vous connaissez déjà les règles par cœur !',
+				findKiller = 'Trouvez l\'<color={highlight}>assassin de {victim_name}</color> dans cette affaire… ou vous mourrez tous ensemble !',
+				letsBegin = 'Que le Procès de Classe commence !',
+			},
+			restriction = 'Vous ne pouvez pas faire ça pendant le procès de classe ou un vote',
+		},
+		debateNotify = {
+			cancelledTimeout = { line1 = 'DÉBAT', line2 = 'ANNULÉ,', line3 = 'TEMPS ÉCOULÉ' },
+			cancelled = { line1 = 'DÉBAT', line2 = 'ANNULÉ' },
+			finishedHost = { line1 = 'DÉBAT', line2 = 'TERMINÉ', line3 = 'PAR L\'HÔTE' },
+			finishedInitiator = { line1 = 'DÉBAT', line2 = 'TERMINÉ', line3 = 'PAR L\'INITIATEUR' },
+			draw = { line1 = 'ÉGALITÉ' },
+			scrumStarting = { line1 = 'DÉBAT', line2 = 'D\'ÉQUIPE', line3 = 'EN COURS !' }
+		},
+		emotions = {
+			favorites = 'FAVORIS',
+			all = 'TOUTES LES ÉMOTIONS'
+		},
+		votingReplicas = {
+			defaultStart = {
+				'Et voilà le clou du spectacle ! C\'est l\'heure du vote.',
+				'Choisissez qui vous croyez être l\'<color={highlight}>assassin</color> !',
+				'Vous vous trompez… et vous paierez tous à la fois !',
+				'Sauf l\'assassin, bien sûr.',
+			},
+			defaultEnd = {
+				'Et maintenant voyons si vous avez <color={highlight}>correctement</color> identifié le noirci...',
+			},
+			endAutoGameSuccess = {
+				'Et c\'est la <color={highlight}>bonne réponse</color> ! Vous avez trouvé le vrai assassin !',
+				'Mais hélas — il doit payer son crime de sa vie.',
+				'Avant que le rideau tombe, je vais donner à ce pauvre acteur son <color={highlight}>dernier mot</color>.',
+			},
+			endAutoGameSuccessKilled = {
+				'Et c\'est la <color={highlight}>bonne réponse</color> ! Vous avez trouvé le vrai assassin !',
+				'Mais… oups, on dirait qu\'ils ont déjà joué le mort avant l\'heure !',
+				'Eh bien, la justice a quand même prévalu !',
+			},
+			endAutoGameFailure = {
+				'Puhuhu ! <color={highlight}>Faux</color> ! L\'assassin était quelqu\'un d\'autre — <color={highlight}>{killer_name}</color> !',
+				'Maintenant <color={highlight}>vous serez tous exécutés</color> à la fois, et notre génie d\'assassin obtient un billet pour la liberté !',
+				'Mais avant que le rideau tombe, je vais donner à ce chanceux son <color={highlight}>dernier mot</color>.',
+			},
+			endAutoGameFailureKilled = {
+				'Puhuhu ! <color={highlight}>Faux</color> ! L\'assassin était quelqu\'un d\'autre — <color={highlight}>{killer_name}</color> !',
+				'Maintenant <color={highlight}>vous seriez tous exécutés</color> à la fois, et notre génie d\'assassin obtiendrait un billet pour la liberté, n\'était ce petit détail...',
+				'<color={highlight}>Il est déjà mort !</color> Donc pas de dernier mot — seulement le silence et votre punition collective ! Ahahahaha !',
+			},
+			scrumFirstStart = {
+				'Le rideau du débat d\'équipe tombe ! C\'est maintenant le <color={highlight}>moment décisif</color>.',
+				'<color={highlight}>Votez</color> une dernière fois et désignez <color={highlight}>quel suspect est le vrai assassin</color>.',
+				'Le tribunal attend votre verdict !',
+			},
+			scrumSecondStart = {
+				'Assez. Le débat d\'équipe est terminé ! C\'était votre <color={highlight}>dernière chance</color> de vous mettre d\'accord.',
+				'<color={highlight}>Rappelez-vous</color> : si vous <color={highlight}>n\'arrivez pas à décider encore et que c\'est une égalité, l\'assassin gagne</color>, et <color={highlight}>tous les autres vont à l\'exécution</color>.',
+				'Pas d\'excuses. Pas de répétitions. <color={highlight}>Votez</color> !',
+			},
+			scrumEndDraw = {
+				'Arrêtez de traîner ! <color={highlight}>Une dernière fois</color> je lance le débat d\'équipe — parlez maintenant ou taisez-vous pour toujours.',
+				'Si après ça vous ne pouvez toujours pas vous mettre d\'accord et que c\'est une égalité, alors <color={highlight}>tout le monde est exécuté</color> sauf l\'assassin.',
+				'Compris, racailles ?!',
+			},
+			scrumFinalDraw = {
+				'Puhuhu ! <color={highlight}>Faux</color> ! L\'assassin était quelqu\'un d\'autre — <color={highlight}>{killer_name}</color> !',
+				'Maintenant <color={highlight}>vous serez tous exécutés</color> à la fois, et notre génie d\'assassin obtient un billet pour la liberté !',
+				'Mais avant que le rideau tombe, je vais donner à ce chanceux son <color={highlight}>dernier mot</color>.',
+			},
+			endAutoGameNobodyVote = {
+				'Quelle indécision honteuse !',
+				'Si vous refusez encore de voter, <color={highlight}>vous serez tous exécutés</color> sauf l\'assassin. Compris ?',
+				'Un faux pas, et le rideau tombe sur vous tous, ahahahaha !',
+			},
+		},
+	}
+}
+ 

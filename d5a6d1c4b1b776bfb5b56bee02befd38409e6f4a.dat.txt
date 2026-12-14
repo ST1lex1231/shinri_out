@@ -1,0 +1,459 @@
+local uiDraw = droMonopad.uiDraw
+local drawRoundedOutline = uiDraw.roundedOutline
+local drawRoundedPanel = uiDraw.roundedPanel
+local drawLeftRoundedRect = uiDraw.leftRoundedRect
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetText('')
+		self.filter = 'all'
+		self.label = LT('monopad.notes.all')
+	end
+
+	function PANEL:SetData(filter, label)
+		self.filter = filter
+		self.label = label
+		self:SizeToLabel()
+	end
+
+	function PANEL:SizeToLabel()
+		surface.SetFont('Roboto SemiBold 16')
+		local textW = surface.GetTextSize(self.label)
+		self:SetSize(math.ceil(textW + droSystemUI.scaleH(24)), droSystemUI.scaleH(30))
+	end
+
+	function PANEL:DoClick()
+		local parent = self:GetParent()
+		while IsValid(parent) do
+			if parent.SetFilter then
+				parent:SetFilter(self.filter)
+				return
+			end
+
+			parent = parent:GetParent()
+		end
+	end
+
+	function PANEL:OnCursorEntered()
+		inventory.PlayHoverSound()
+	end
+
+	function PANEL:Paint(w, h)
+		local owner = self:GetParent()
+		while IsValid(owner) and not owner.activeFilter do
+			owner = owner:GetParent()
+		end
+
+		local active = IsValid(owner) and owner.activeFilter == self.filter
+		local hovered = not active and self:IsHovered()
+		local tabColors = monoui.GetSkin().colors.filterTabs
+		local textColor = active and tabColors.selectedText or hovered and tabColors.hoverText or tabColors.defaultText
+
+		if active then
+			draw.RoundedBox(droSystemUI.scaleH(12), 0, 0, w, h, tabColors.selectedBg)
+		elseif hovered then
+			draw.RoundedBox(droSystemUI.scaleH(12), 0, 0, w, h, tabColors.hoverBg)
+		end
+
+		draw.SimpleText(self.label, 'Roboto SemiBold 16', w / 2, h / 2, textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.NotesTabButton', PANEL, 'DRO.Monopad.Button')
+end
+
+do
+
+	local PANEL = {}
+	local contextUi = droMonopad.userMessages.ui
+
+	function PANEL:Init()
+		self:SetMouseInputEnabled(true)
+		self:SetVisible(false)
+		self.items = {}
+	end
+
+	function PANEL:SetData(owner, noteId)
+		self.ownerPanel = owner
+		self.noteId = noteId
+
+		local note = droMonopad.userNotes.getNoteById(noteId)
+		local favoriteAction = note and note.favorite and 'unpin' or 'pinned'
+		local favoriteText = note and note.favorite
+			and LT('monopad.notes.removeFavorite')
+			or LT('monopad.notes.addFavorite')
+
+		self.items = {
+			{favoriteAction, favoriteText},
+			{'evidence', LT('monopad.notes.createEvidence')},
+			{'trash', LT('monopad.notes.delete')},
+		}
+		self:SetSize(contextUi.getContextMenuWidth(self.items), contextUi.getContextMenuHeight(#self.items))
+	end
+
+	function PANEL:Paint(w, h)
+		contextUi.drawContextMenu(self, self.items)
+	end
+
+	function PANEL:OnMousePressed()
+		local index = contextUi.getMenuItemAt(self)
+		if not index then
+			self:Remove()
+			return
+		end
+
+		local item = self.items[index]
+		if not item then return end
+
+		local owner = self.ownerPanel
+		if item[1] == 'pinned' and IsValid(owner) then
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			owner:SetFavorite(self.noteId, true)
+		elseif item[1] == 'unpin' and IsValid(owner) then
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			owner:SetFavorite(self.noteId, false)
+		elseif item[1] == 'evidence' and IsValid(owner) then
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			owner:CreateEvidence(self.noteId)
+		elseif item[1] == 'trash' and IsValid(owner) then
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			owner:DeleteNote(self.noteId)
+		end
+
+		self:Remove()
+	end
+
+	function PANEL:Think()
+		if not self:IsVisible() then return end
+		if self._ignoreOutsideClick and self._ignoreOutsideClick > CurTime() then return end
+
+		if input.IsMouseDown(MOUSE_LEFT) or input.IsMouseDown(MOUSE_RIGHT) then
+			local x, y = monoui.GetRelativeCursorPos(self)
+			if x < 0 or y < 0 or x > self:GetWide() or y > self:GetTall() then
+				self:Remove()
+			end
+		end
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.NotesDeleteMenu', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetText('')
+	end
+
+	function PANEL:DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		local parent = self:GetParent()
+		while IsValid(parent) do
+			if parent.CreateNote then
+				parent:CreateNote()
+				return
+			end
+			parent = parent:GetParent()
+		end
+	end
+
+	function PANEL:OnCursorEntered()
+		inventory.PlayHoverSound()
+	end
+
+	function PANEL:Paint(w, h)
+		local skin = monoui.GetSkin()
+		local colors = skin.colors.notes
+		local hovered = self:IsHovered()
+		local color = hovered and colors.createButtonHover or colors.createButton
+		local fillColor = hovered and (colors.buttonFillHover or Color(243, 182, 77, 10)) or (colors.buttonFill or Color(243, 182, 77, 8))
+		local radius = droSystemUI.scaleH(12)
+
+		drawRoundedPanel(self, radius, 0, 0, w, h, fillColor, color)
+
+		surface.SetFont('Roboto SemiBold 18')
+		local text = LT('monopad.notes.newNote')
+		local textW, textH = surface.GetTextSize(text)
+		local iconSize = droSystemUI.scaleH(20)
+		local gap = droSystemUI.scaleH(12)
+		local groupW = textW + gap + iconSize
+		local textX = math.floor((w - groupW) * 0.5)
+		local iconX = textX + textW + gap
+		local iconY = math.floor((h - iconSize) * 0.5)
+
+		surface.SetTextColor(colors.buttonText)
+		surface.SetFont('Roboto SemiBold 18')
+		surface.SetTextPos(textX, math.floor(h * 0.5 - textH * 0.5))
+		surface.DrawText(text)
+
+		if skin.materials.message.addPeople then
+			surface.SetMaterial(skin.materials.message.addPeople)
+			surface.SetDrawColor(colors.buttonText)
+			surface.DrawTexturedRect(iconX, iconY, iconSize, iconSize)
+		end
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.NotesCreateButton', PANEL, 'DRO.Monopad.Button')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:CreateList()
+		if IsValid(self.list) then
+			self.list:Remove()
+		end
+
+		local list = self.sidebar:Add('DRO.Monopad.Tabs.NotesList')
+		self.list = list
+		list:SetPos(droSystemUI.scaleH(9), droSystemUI.scaleH(122))
+		list:SetSize(droSystemUI.scaleH(374), droSystemUI.scaleH(555))
+		list:SetController(self)
+
+		if IsValid(self.createButton) then
+			self.createButton:MoveToFront()
+		end
+
+		return list
+	end
+
+	function PANEL:Init()
+		droMonopad.userNotes.load()
+
+		self.activeFilter = 'all'
+
+		local sidebar = self:Add('EditablePanel')
+		self.sidebar = sidebar
+		sidebar:SetPos(droSystemUI.scaleH(1), droSystemUI.scaleH(1))
+		sidebar:SetSize(droSystemUI.scaleH(392), droSystemUI.scaleH(778))
+		function sidebar:Paint(w, h)
+			local colors = monoui.GetSkin().colors.notes
+			local radius = droSystemUI.scaleH(12)
+			local footerH = droSystemUI.scaleH(91)
+
+			drawLeftRoundedRect(0, 0, w, h, radius, colors.sidebar, true, true)
+			drawLeftRoundedRect(0, h - footerH, w, footerH, radius, colors.footer or colors.sidebar, false, true)
+			surface.SetDrawColor(colors.divider)
+			surface.DrawRect(w - 1, 0, 1, h)
+			surface.SetDrawColor(colors.divider)
+			surface.DrawRect(0, h - footerH, w, 1)
+		end
+
+		local searchBox = sidebar:Add('DRO.Monopad.SearchBox')
+		self.searchBox = searchBox
+		searchBox:SetPos(droSystemUI.scaleH(16), droSystemUI.scaleH(16))
+		searchBox:SetSize(droSystemUI.scaleH(360), droSystemUI.scaleH(36))
+		searchBox:SetPlaceholderText(LT('monopad.notes.search'))
+		self.search = searchBox:GetInput()
+		function searchBox:OnValueChange()
+			local owner = self:GetParent()
+			while IsValid(owner) do
+				if owner.RefreshList then
+					owner:RefreshList()
+					return
+				end
+
+				owner = owner:GetParent()
+			end
+		end
+
+		local tabs = sidebar:Add('EditablePanel')
+		tabs:SetPos(droSystemUI.scaleH(16), droSystemUI.scaleH(64))
+		tabs:SetSize(droSystemUI.scaleH(360), droSystemUI.scaleH(46))
+		local allTab = tabs:Add('DRO.Monopad.Tabs.NotesTabButton')
+		allTab:SetData('all', LT('monopad.notes.all'))
+		allTab:SetPos(0, droSystemUI.scaleH(8))
+		local favTab = tabs:Add('DRO.Monopad.Tabs.NotesTabButton')
+		favTab:SetData('favorite', LT('monopad.notes.favorites'))
+		favTab:SetPos(allTab:GetWide() + droSystemUI.scaleH(12), droSystemUI.scaleH(8))
+
+		local createButton = sidebar:Add('DRO.Monopad.Tabs.NotesCreateButton')
+		self.createButton = createButton
+		createButton:SetPos(droSystemUI.scaleH(16), droSystemUI.scaleH(704))
+		createButton:SetSize(droSystemUI.scaleH(359), droSystemUI.scaleH(58))
+
+		self:CreateList()
+
+		local page = self:Add('DRO.Monopad.Tabs.NotesPage')
+		self.page = page
+		page:SetPos(droSystemUI.scaleH(393), droSystemUI.scaleH(1))
+		page:SetSize(droSystemUI.scaleH(927), droSystemUI.scaleH(777))
+		page:SetController(self)
+		page:LoadNote(droMonopad.userNotes.getSelectedNote())
+
+		hook.Add('DRO.Monopad.Notes.Changed', self, function(panel, localEdit, noteId)
+			if localEdit then
+				if IsValid(panel.list) and panel.list.UpdateNote then
+					panel.list:UpdateNote(noteId)
+				end
+				return
+			end
+
+			panel:Refresh()
+			if panel.focusTitleWhenReady then
+				panel:FocusDefaultInputDeferred()
+			end
+		end)
+	end
+
+	function PANEL:SetFilter(filter)
+		self.activeFilter = filter
+		self:RefreshList()
+	end
+
+	function PANEL:GetSearchQuery()
+		if not IsValid(self.search) then return '' end
+		return utf8.lower(tostring(self.search:GetText() or ''):Trim())
+	end
+
+	function PANEL:GetSelectedNote()
+		return droMonopad.userNotes.getSelectedNote()
+	end
+
+	function PANEL:Refresh()
+		if IsValid(self.deleteMenu) then
+			self.deleteMenu:Remove()
+		end
+
+		if not droMonopad.userNotes.isLoaded or not droMonopad.userNotes.isLoaded() then
+			self:CreateList()
+			if IsValid(self.page) then
+				self.page:LoadNote(nil)
+			end
+			return
+		end
+
+		if #droMonopad.userNotes.getNotes() == 0 then
+			droMonopad.userNotes.createNote(nil, nil, self.activeFilter == 'favorite')
+			return
+		end
+
+		self:CreateList()
+
+		if IsValid(self.page) then
+			self.page:LoadNote(droMonopad.userNotes.getSelectedNote())
+		end
+	end
+
+	function PANEL:RefreshList()
+		if IsValid(self.deleteMenu) then
+			self.deleteMenu:Remove()
+		end
+
+		self:CreateList()
+	end
+
+	function PANEL:SelectNote(noteId)
+		droMonopad.userNotes.setSelectedNote(noteId)
+		self:Refresh()
+		self:FocusDefaultInputDeferred()
+	end
+
+	function PANEL:CreateNote()
+		self.focusTitleWhenReady = true
+		droMonopad.userNotes.createNote(nil, nil, self.activeFilter == 'favorite')
+	end
+
+	function PANEL:FocusDefaultInput()
+
+		if not self:IsVisible() then return end
+		if not IsValid(self.page) or not IsValid(self.page.titleEntry) then return end
+		if not self.page:GetCurrentNote() then
+			self.focusTitleWhenReady = true
+			return
+		end
+
+		self.focusTitleWhenReady = nil
+		monoui.SetActiveInput(self.page.titleEntry)
+
+	end
+
+	function PANEL:FocusDefaultInputDeferred()
+
+		local panel = self
+		timer.Simple(0, function()
+			if IsValid(panel) then
+				panel:FocusDefaultInput()
+			end
+		end)
+
+	end
+
+	function PANEL:DeleteNote(noteId)
+		if droMonopad.userNotes.deleteNote(noteId) then
+			self:Refresh()
+		end
+	end
+
+	function PANEL:CreateEvidence(noteId)
+		droMonopad.userNotes.createEvidence(noteId)
+	end
+
+	function PANEL:SetFavorite(noteId, favorite)
+		droMonopad.userNotes.setFavorite(noteId, favorite)
+	end
+
+	function PANEL:OpenDeleteMenuForItem(item)
+		if not IsValid(item) or not item.noteId then return false end
+
+		if IsValid(self.deleteMenu) then
+			self.deleteMenu:Remove()
+		end
+
+		local menu = self:Add('DRO.Monopad.Tabs.NotesDeleteMenu')
+		self.deleteMenu = menu
+		menu:SetData(self, item.noteId)
+
+		if not droMonopad.userMessages.ui.positionContextMenu(menu, self, item, 'inside-right', -10, 4) then
+			menu:Remove()
+			return false
+		end
+
+		menu:SetVisible(true)
+		menu._ignoreOutsideClick = CurTime() + 0.15
+		menu:MoveToFront()
+
+		return true
+	end
+
+	function PANEL:OnMousePressed(key)
+		if key == MOUSE_LEFT and IsValid(self.deleteMenu) then
+			self.deleteMenu:Remove()
+		end
+	end
+
+	function PANEL:OnRemove()
+		hook.Remove('DRO.Monopad.Notes.Changed', self)
+	end
+
+	function PANEL:PerformLayout(w, h)
+		if IsValid(self.sidebar) then
+			self.sidebar:SetPos(droSystemUI.scaleH(1), droSystemUI.scaleH(1))
+			self.sidebar:SetSize(droSystemUI.scaleH(392), h - droSystemUI.scaleH(2))
+		end
+		if IsValid(self.page) then
+			self.page:SetPos(droSystemUI.scaleH(393), droSystemUI.scaleH(1))
+			self.page:SetSize(w - droSystemUI.scaleH(394), h - droSystemUI.scaleH(2))
+		end
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = monoui.GetSkin().colors.notes
+		drawRoundedPanel(self, droSystemUI.scaleH(12), 0, 0, w, h, colors.container or colors.panel, colors.divider)
+	end
+
+	function PANEL:PaintOver(w, h)
+		local colors = monoui.GetSkin().colors.notes
+		drawRoundedOutline(self, droSystemUI.scaleH(12), 0, 0, w, h, colors.divider)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.Notes', PANEL, 'EditablePanel')
+end
+
+monoui.TestUiHotReload()
+ 

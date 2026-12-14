@@ -1,0 +1,562 @@
+droNewUI = droNewUI or {}
+
+local ellipsePointsOuter = {}
+local ellipsePointsInner = {}
+local roundedOuterPoints = {}
+local roundedInnerPoints = {}
+local projectorState = {
+    x1 = 0,
+    y1 = 0,
+    dx = 0,
+    dy = 0,
+    lenSqr = 0,
+    w = 1,
+    h = 1,
+    normalized = false,
+}
+
+
+
+
+
+
+function droNewUI.sampleStopsRGBA(stops, fraction)
+    if not stops or #stops == 0 then
+        return 255, 255, 255, 255
+    end
+
+    if #stops == 1 then
+        local color = stops[1].color
+        return color.r, color.g, color.b, color.a
+    end
+
+    fraction = math.Clamp(fraction, 0, 1)
+
+    for i = 1, #stops - 1 do
+        local left = stops[i]
+        local right = stops[i + 1]
+
+        if fraction <= right.offset then
+            local range = right.offset - left.offset
+            local delta = range == 0 and 0 or (fraction - left.offset) / range
+            local leftColor = left.color
+            local rightColor = right.color
+
+            return
+                Lerp(delta, leftColor.r, rightColor.r),
+                Lerp(delta, leftColor.g, rightColor.g),
+                Lerp(delta, leftColor.b, rightColor.b),
+                Lerp(delta, leftColor.a, rightColor.a)
+        end
+    end
+
+    local color = stops[#stops].color
+    return color.r, color.g, color.b, color.a
+end
+
+function droNewUI.getStopsColor(stops, fraction)
+    if not stops or #stops == 0 then
+        return color_white
+    end
+
+    if #stops == 1 then
+        return stops[1].color
+    end
+
+    fraction = math.Clamp(fraction, 0, 1)
+
+    for i = 1, #stops - 1 do
+        local left = stops[i]
+        local right = stops[i + 1]
+
+        if fraction <= right.offset then
+            local range = right.offset - left.offset
+            local delta = range == 0 and 0 or (fraction - left.offset) / range
+            local leftColor = left.color
+            local rightColor = right.color
+
+            return Color(
+                Lerp(delta, leftColor.r, rightColor.r),
+                Lerp(delta, leftColor.g, rightColor.g),
+                Lerp(delta, leftColor.b, rightColor.b),
+                Lerp(delta, leftColor.a, rightColor.a)
+            )
+        end
+    end
+
+    return stops[#stops].color
+end
+
+function droNewUI.mirrorGradientStops(stops)
+    local mirrored = {}
+
+    for i = #stops, 1, -1 do
+        local stop = stops[i]
+        mirrored[#mirrored + 1] = {
+            offset = 1 - stop.offset,
+            color = stop.color,
+        }
+    end
+
+    return mirrored
+end
+
+function droNewUI.drawVerticalGradientRect(x, y, w, h, stops)
+    draw.LinearGradient(x, y, w, h, stops, false)
+end
+
+function droNewUI.drawGradientPoly(points, stops, minX, maxX)
+    if not points or #points < 3 then
+        return
+    end
+
+    local gradientW = maxX - minX
+    if gradientW == 0 then
+        return
+    end
+
+    local p1 = points[1]
+    local triCount = #points - 2
+
+    render.SetColorMaterialIgnoreZ()
+    mesh.Begin(MATERIAL_TRIANGLES, triCount * 2)
+        for i = 2, #points - 1 do
+            local p2 = points[i]
+            local p3 = points[i + 1]
+
+            local r1, g1, b1, a1 = droNewUI.sampleStopsRGBA(stops, (p1.x - minX) / gradientW)
+            local r2, g2, b2, a2 = droNewUI.sampleStopsRGBA(stops, (p2.x - minX) / gradientW)
+            local r3, g3, b3, a3 = droNewUI.sampleStopsRGBA(stops, (p3.x - minX) / gradientW)
+
+            mesh.Color(r1, g1, b1, a1)
+            mesh.Position(p1.x, p1.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(r2, g2, b2, a2)
+            mesh.Position(p2.x, p2.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(r3, g3, b3, a3)
+            mesh.Position(p3.x, p3.y, 0)
+            mesh.AdvanceVertex()
+
+
+            mesh.Color(r1, g1, b1, a1)
+            mesh.Position(p1.x, p1.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(r3, g3, b3, a3)
+            mesh.Position(p3.x, p3.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(r2, g2, b2, a2)
+            mesh.Position(p2.x, p2.y, 0)
+            mesh.AdvanceVertex()
+        end
+    mesh.End()
+end
+
+local function addColorMeshVertex(x, y, color)
+    mesh.Color(color.r, color.g, color.b, color.a)
+    mesh.Position(x, y, 0)
+    mesh.AdvanceVertex()
+end
+
+function droNewUI.drawMeshRoundedLine(x1, y1, x2, y2, thickness, color, segments)
+    if thickness <= 0 or not color or color.a <= 0 then
+        return
+    end
+
+    local dx = x2 - x1
+    local dy = y2 - y1
+    local length = math.sqrt(dx * dx + dy * dy)
+    if length <= 0 then
+        return
+    end
+
+    local capSegments = segments or 6
+    local radius = thickness * 0.5
+    local unitX = dx / length
+    local unitY = dy / length
+    local normalX = -unitY * radius
+    local normalY = unitX * radius
+    local direction = math.atan2(unitY, unitX)
+
+    render.SetColorMaterialIgnoreZ()
+    mesh.Begin(MATERIAL_TRIANGLES, 2 + capSegments * 2)
+        addColorMeshVertex(x1 - normalX, y1 - normalY, color)
+        addColorMeshVertex(x2 - normalX, y2 - normalY, color)
+        addColorMeshVertex(x2 + normalX, y2 + normalY, color)
+
+        addColorMeshVertex(x1 - normalX, y1 - normalY, color)
+        addColorMeshVertex(x2 + normalX, y2 + normalY, color)
+        addColorMeshVertex(x1 + normalX, y1 + normalY, color)
+
+        for i = 0, capSegments - 1 do
+            local angle1 = direction + math.pi * 0.5 + math.pi * i / capSegments
+            local angle2 = direction + math.pi * 0.5 + math.pi * (i + 1) / capSegments
+
+            addColorMeshVertex(x1, y1, color)
+            addColorMeshVertex(x1 + math.cos(angle1) * radius, y1 + math.sin(angle1) * radius, color)
+            addColorMeshVertex(x1 + math.cos(angle2) * radius, y1 + math.sin(angle2) * radius, color)
+        end
+
+        for i = 0, capSegments - 1 do
+            local angle1 = direction - math.pi * 0.5 + math.pi * i / capSegments
+            local angle2 = direction - math.pi * 0.5 + math.pi * (i + 1) / capSegments
+
+            addColorMeshVertex(x2, y2, color)
+            addColorMeshVertex(x2 + math.cos(angle1) * radius, y2 + math.sin(angle1) * radius, color)
+            addColorMeshVertex(x2 + math.cos(angle2) * radius, y2 + math.sin(angle2) * radius, color)
+        end
+    mesh.End()
+end
+
+
+function droNewUI.buildEllipsePoints(x, y, w, h, segments, into)
+    local points = into or {}
+    local cx = x + w * 0.5
+    local cy = y + h * 0.5
+    local rx = w * 0.5
+    local ry = h * 0.5
+
+    for i = 1, segments do
+        local point = points[i]
+        if not point then
+            point = {}
+            points[i] = point
+        end
+
+        local angle = (i - 1) / segments * math.pi * 2
+        point.x = cx + math.cos(angle) * rx
+        point.y = cy + math.sin(angle) * ry
+    end
+
+    for i = segments + 1, #points do
+        points[i] = nil
+    end
+
+    return points
+end
+
+function droNewUI.drawVerticalGradientEllipse(x, y, w, h, stops, segments)
+    segments = segments or 96
+    local points = droNewUI.buildEllipsePoints(x, y, w, h, segments, ellipsePointsOuter)
+    local centerX = x + w * 0.5
+    local centerY = y + h * 0.5
+    local centerR, centerG, centerB, centerA = droNewUI.sampleStopsRGBA(stops, 0.5)
+
+    render.SetColorMaterialIgnoreZ()
+    mesh.Begin(MATERIAL_TRIANGLES, segments)
+        for i = 1, segments do
+            local current = points[i]
+            local nextPoint = points[i + 1] or points[1]
+            local currentR, currentG, currentB, currentA = droNewUI.sampleStopsRGBA(stops, (current.y - y) / h)
+            local nextR, nextG, nextB, nextA = droNewUI.sampleStopsRGBA(stops, (nextPoint.y - y) / h)
+
+            mesh.Color(centerR, centerG, centerB, centerA)
+            mesh.Position(centerX, centerY, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(currentR, currentG, currentB, currentA)
+            mesh.Position(current.x, current.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(nextR, nextG, nextB, nextA)
+            mesh.Position(nextPoint.x, nextPoint.y, 0)
+            mesh.AdvanceVertex()
+        end
+    mesh.End()
+end
+
+function droNewUI.drawVerticalGradientEllipseStroke(x, y, w, h, thickness, stops, segments)
+    local pointCount = segments or 128
+    local outer = droNewUI.buildEllipsePoints(x, y, w, h, pointCount, ellipsePointsOuter)
+    local inner = droNewUI.buildEllipsePoints(x + thickness, y + thickness, w - thickness * 2, h - thickness * 2, pointCount, ellipsePointsInner)
+
+    render.SetColorMaterialIgnoreZ()
+    mesh.Begin(MATERIAL_QUADS, pointCount)
+        for i = 1, pointCount do
+            local outerPoint = outer[i]
+            local nextOuterPoint = outer[i + 1] or outer[1]
+            local innerPoint = inner[i]
+            local nextInnerPoint = inner[i + 1] or inner[1]
+            local outerR, outerG, outerB, outerA = droNewUI.sampleStopsRGBA(stops, (outerPoint.y - y) / h)
+            local nextOuterR, nextOuterG, nextOuterB, nextOuterA = droNewUI.sampleStopsRGBA(stops, (nextOuterPoint.y - y) / h)
+            local nextInnerR, nextInnerG, nextInnerB, nextInnerA = droNewUI.sampleStopsRGBA(stops, (nextInnerPoint.y - y) / h)
+            local innerR, innerG, innerB, innerA = droNewUI.sampleStopsRGBA(stops, (innerPoint.y - y) / h)
+
+            mesh.Color(outerR, outerG, outerB, outerA)
+            mesh.Position(outerPoint.x, outerPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(nextOuterR, nextOuterG, nextOuterB, nextOuterA)
+            mesh.Position(nextOuterPoint.x, nextOuterPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(nextInnerR, nextInnerG, nextInnerB, nextInnerA)
+            mesh.Position(nextInnerPoint.x, nextInnerPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(innerR, innerG, innerB, innerA)
+            mesh.Position(innerPoint.x, innerPoint.y, 0)
+            mesh.AdvanceVertex()
+        end
+    mesh.End()
+end
+
+local function projectorFraction(localX, localY)
+    local lenSqr = projectorState.lenSqr
+    if lenSqr == 0 then
+        return 0
+    end
+
+    if projectorState.normalized then
+        localX = localX / projectorState.w
+        localY = localY / projectorState.h
+    end
+
+    return ((localX - projectorState.x1) * projectorState.dx + (localY - projectorState.y1) * projectorState.dy) / lenSqr
+end
+
+function droNewUI.buildGradientProjector(w, h, angleDeg, gradientLine)
+    local x1, y1, x2, y2
+
+    if gradientLine then
+        if gradientLine.normalized then
+            x1 = gradientLine.x1
+            y1 = gradientLine.y1
+            x2 = gradientLine.x2
+            y2 = gradientLine.y2
+        else
+            x1 = gradientLine.x1 * w
+            y1 = gradientLine.y1 * h
+            x2 = gradientLine.x2 * w
+            y2 = gradientLine.y2 * h
+        end
+    else
+        local angle = math.rad(angleDeg or 90)
+        local gradientX = math.sin(angle)
+        local gradientY = -math.cos(angle)
+
+        local p0 = 0
+        local p1 = w * gradientX
+        local p2 = w * gradientX + h * gradientY
+        local p3 = h * gradientY
+
+        local minProjection = math.min(p0, p1, p2, p3)
+        local maxProjection = math.max(p0, p1, p2, p3)
+
+        x1 = gradientX * minProjection
+        y1 = gradientY * minProjection
+        x2 = gradientX * maxProjection
+        y2 = gradientY * maxProjection
+    end
+
+    projectorState.x1 = x1
+    projectorState.y1 = y1
+    projectorState.dx = x2 - x1
+    projectorState.dy = y2 - y1
+    projectorState.lenSqr = projectorState.dx * projectorState.dx + projectorState.dy * projectorState.dy
+    projectorState.w = w
+    projectorState.h = h
+    projectorState.normalized = gradientLine and gradientLine.normalized or false
+
+    return projectorFraction
+end
+
+local function getRoundedRectColumnInset(localX, w, radius)
+    if localX >= radius and localX <= w - radius then
+        return 0
+    end
+
+    local distance = localX < radius and radius - localX or localX - (w - radius)
+    return radius - math.sqrt(math.max(radius * radius - distance * distance, 0))
+end
+
+function droNewUI.drawMeshGradientRoundedBox(x, y, w, h, radius, stops, alphaMul, angleDeg, gradientLine, step)
+    local columnStep = step or 2
+    local columns = math.ceil(w / columnStep)
+    local getGradientFraction = droNewUI.buildGradientProjector(w, h, angleDeg, gradientLine)
+    alphaMul = alphaMul or 1
+
+    render.SetColorMaterialIgnoreZ()
+    mesh.Begin(MATERIAL_QUADS, columns)
+        for i = 0, columns - 1 do
+            local left = i * columnStep
+            local right = math.min(left + columnStep, w)
+            local leftInset = getRoundedRectColumnInset(left, w, radius)
+            local rightInset = getRoundedRectColumnInset(right, w, radius)
+
+            local r1, g1, b1, a1 = droNewUI.sampleStopsRGBA(stops, getGradientFraction(left, leftInset))
+            local r2, g2, b2, a2 = droNewUI.sampleStopsRGBA(stops, getGradientFraction(right, rightInset))
+            local r3, g3, b3, a3 = droNewUI.sampleStopsRGBA(stops, getGradientFraction(right, h - rightInset))
+            local r4, g4, b4, a4 = droNewUI.sampleStopsRGBA(stops, getGradientFraction(left, h - leftInset))
+
+            mesh.Color(r1, g1, b1, a1 * alphaMul)
+            mesh.Position(x + left, y + leftInset, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(r2, g2, b2, a2 * alphaMul)
+            mesh.Position(x + right, y + rightInset, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(r3, g3, b3, a3 * alphaMul)
+            mesh.Position(x + right, y + h - rightInset, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(r4, g4, b4, a4 * alphaMul)
+            mesh.Position(x + left, y + h - leftInset, 0)
+            mesh.AdvanceVertex()
+        end
+    mesh.End()
+end
+
+function droNewUI.drawMeshRoundedBox(x, y, w, h, radius, color, step)
+    if w <= 0 or h <= 0 then return end
+
+    local columnStep = step or 2
+    local columns = math.ceil(w / columnStep)
+
+    render.SetColorMaterialIgnoreZ()
+    mesh.Begin(MATERIAL_QUADS, columns)
+        for i = 0, columns - 1 do
+            local left = i * columnStep
+            local right = math.min(left + columnStep, w)
+            local leftInset = getRoundedRectColumnInset(left, w, radius)
+            local rightInset = getRoundedRectColumnInset(right, w, radius)
+
+            mesh.Color(color.r, color.g, color.b, color.a)
+            mesh.Position(x + left, y + leftInset, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(color.r, color.g, color.b, color.a)
+            mesh.Position(x + right, y + rightInset, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(color.r, color.g, color.b, color.a)
+            mesh.Position(x + right, y + h - rightInset, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(color.r, color.g, color.b, color.a)
+            mesh.Position(x + left, y + h - leftInset, 0)
+            mesh.AdvanceVertex()
+        end
+    mesh.End()
+end
+
+function droNewUI.addRoundedRectPoints(points, x, y, w, h, radius, segments)
+    local count = 0
+
+    local function addArc(cx, cy, startAngle, endAngle)
+        for i = 0, segments do
+            count = count + 1
+            local point = points[count]
+            if not point then
+                point = {}
+                points[count] = point
+            end
+
+            local angle = Lerp(i / segments, startAngle, endAngle)
+            point.x = cx + math.cos(angle) * radius
+            point.y = cy + math.sin(angle) * radius
+        end
+    end
+
+    addArc(x + w - radius, y + radius, -math.pi * 0.5, 0)
+    addArc(x + w - radius, y + h - radius, 0, math.pi * 0.5)
+    addArc(x + radius, y + h - radius, math.pi * 0.5, math.pi)
+    addArc(x + radius, y + radius, math.pi, math.pi * 1.5)
+
+    for i = count + 1, #points do
+        points[i] = nil
+    end
+
+    return count
+end
+
+function droNewUI.drawMeshRoundedBoxStroke(x, y, w, h, radius, thickness, color, stops, alphaMul, angleDeg, gradientLine, segments)
+    local segmentCount = segments or 12
+    local innerX = x + thickness
+    local innerY = y + thickness
+    local innerW = w - thickness * 2
+    local innerH = h - thickness * 2
+    local getGradientFraction
+    alphaMul = alphaMul or 1
+
+    if innerW <= 0 or innerH <= 0 then
+        return
+    end
+
+    if stops then
+        getGradientFraction = droNewUI.buildGradientProjector(w, h, angleDeg, gradientLine)
+    end
+
+    local outerCount = droNewUI.addRoundedRectPoints(roundedOuterPoints, x, y, w, h, radius, segmentCount)
+    droNewUI.addRoundedRectPoints(roundedInnerPoints, innerX, innerY, innerW, innerH, math.max(radius - thickness, 0), segmentCount)
+
+    render.SetColorMaterialIgnoreZ()
+    mesh.Begin(MATERIAL_QUADS, outerCount * 2)
+        for i = 1, outerCount do
+            local nextIndex = i == outerCount and 1 or i + 1
+            local outerPoint = roundedOuterPoints[i]
+            local nextOuterPoint = roundedOuterPoints[nextIndex]
+            local innerPoint = roundedInnerPoints[i]
+            local nextInnerPoint = roundedInnerPoints[nextIndex]
+
+            local outerR, outerG, outerB, outerA
+            local nextOuterR, nextOuterG, nextOuterB, nextOuterA
+            local innerR, innerG, innerB, innerA
+            local nextInnerR, nextInnerG, nextInnerB, nextInnerA
+
+            if stops then
+                outerR, outerG, outerB, outerA = droNewUI.sampleStopsRGBA(stops, getGradientFraction(outerPoint.x - x, outerPoint.y - y))
+                nextOuterR, nextOuterG, nextOuterB, nextOuterA = droNewUI.sampleStopsRGBA(stops, getGradientFraction(nextOuterPoint.x - x, nextOuterPoint.y - y))
+                innerR, innerG, innerB, innerA = droNewUI.sampleStopsRGBA(stops, getGradientFraction(innerPoint.x - x, innerPoint.y - y))
+                nextInnerR, nextInnerG, nextInnerB, nextInnerA = droNewUI.sampleStopsRGBA(stops, getGradientFraction(nextInnerPoint.x - x, nextInnerPoint.y - y))
+                outerA = outerA * alphaMul
+                nextOuterA = nextOuterA * alphaMul
+                innerA = innerA * alphaMul
+                nextInnerA = nextInnerA * alphaMul
+            else
+                outerR, outerG, outerB, outerA = color.r, color.g, color.b, color.a
+                nextOuterR, nextOuterG, nextOuterB, nextOuterA = outerR, outerG, outerB, outerA
+                innerR, innerG, innerB, innerA = outerR, outerG, outerB, outerA
+                nextInnerR, nextInnerG, nextInnerB, nextInnerA = outerR, outerG, outerB, outerA
+            end
+
+            mesh.Color(outerR, outerG, outerB, outerA)
+            mesh.Position(outerPoint.x, outerPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(nextOuterR, nextOuterG, nextOuterB, nextOuterA)
+            mesh.Position(nextOuterPoint.x, nextOuterPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(nextInnerR, nextInnerG, nextInnerB, nextInnerA)
+            mesh.Position(nextInnerPoint.x, nextInnerPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(innerR, innerG, innerB, innerA)
+            mesh.Position(innerPoint.x, innerPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(outerR, outerG, outerB, outerA)
+            mesh.Position(outerPoint.x, outerPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(innerR, innerG, innerB, innerA)
+            mesh.Position(innerPoint.x, innerPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(nextInnerR, nextInnerG, nextInnerB, nextInnerA)
+            mesh.Position(nextInnerPoint.x, nextInnerPoint.y, 0)
+            mesh.AdvanceVertex()
+
+            mesh.Color(nextOuterR, nextOuterG, nextOuterB, nextOuterA)
+            mesh.Position(nextOuterPoint.x, nextOuterPoint.y, 0)
+            mesh.AdvanceVertex()
+        end
+    mesh.End()
+end
+ 

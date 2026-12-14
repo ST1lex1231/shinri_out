@@ -1,0 +1,400 @@
+devInvOverlay = devInvOverlay or {}
+
+local iconMaterials = {}
+
+local function getIconMat(icon)
+    if iconMaterials[icon] then
+        return iconMaterials[icon]
+    end
+    iconMaterials[icon] = octolib.GetUIIconMaterial(icon)
+    return iconMaterials[icon]
+end
+
+
+local mergeGridSize = 40
+
+
+local frameGridSize = 40
+
+
+local frameMarginSize = 0
+
+
+
+local InvGroup = {}
+InvGroup.__index = InvGroup
+
+local function newInvGroup(screenInvs)
+    self = setmetatable({}, InvGroup)
+    self.screenInvs = screenInvs or {}
+    self:UpdateItems()
+    return self
+end
+
+function InvGroup:MergeFrom(invGroup)
+    for _, screenInv in ipairs(invGroup.screenInvs) do
+        table.insert(self.screenInvs, screenInv)
+    end
+end
+
+function InvGroup:UpdateItems()
+    local items = {}
+    for _, screenInv in ipairs(self.screenInvs) do
+        for contId, cont in pairs(screenInv.inv) do
+            for _, item in ipairs(cont.items) do
+                local icon = octoinv.getItemData(item, 'icon')
+                items[icon] = (items[icon] or 0) + (item.amount or 1)
+            end
+        end
+    end
+    self.items = items
+
+    local itemsList = {}
+    for icon, count in pairs(items) do
+        table.insert(itemsList, {icon, count})
+    end
+    table.sort(itemsList, function(a, b)
+        if a[2] ~= b[2] then
+            return a[2] > b[2]
+        end
+        return a[1] < b[1]
+    end)
+    self.itemsList = itemsList
+end
+
+function InvGroup:GetItemsCount()
+    if self.totalCount then
+        return self.totalCount
+    end
+
+    local total = 0
+    for icon, count in pairs(self.items) do
+        total = total + 1
+    end
+    self.totalCount = total
+
+    return total
+end
+
+function InvGroup:GetCellsSize()
+    return math.ceil(math.sqrt(self:GetItemsCount()))
+end
+
+function InvGroup:GetWeightedPos()
+
+
+
+    local pos = Vector(0, 0, 0)
+    local countSum = 0
+    for _, screenInv in ipairs(self.screenInvs) do
+        local count = 1
+        for contId, cont in pairs(screenInv.inv) do
+            count = count + #cont.items
+        end
+        local invPos = screenInv.pos
+        local ent = Entity(screenInv.id)
+        if IsValid(ent) then
+            invPos = ent:LocalToWorld(ent:OBBCenter())
+        end
+        pos = pos + invPos * count
+        countSum = countSum + count
+    end
+    pos = pos / countSum
+    self.pos = pos
+    return pos
+end
+
+function InvGroup:GetWeightedPosScreen()
+    local p = self:GetWeightedPos():ToScreen()
+    return p.x, p.y
+end
+
+function InvGroup:Paint()
+    local x, y = self:GetWeightedPosScreen()
+
+    local cellsSize = self:GetCellsSize()
+    local size = cellsSize * frameGridSize
+    x, y = x - size / 2, y - size / 2
+
+    local framePad = 2
+
+    surface.GMOD_SetDrawColor(0, 0, 0, 191)
+    surface.DrawRect(x - framePad, y - framePad, size + framePad * 2, size + framePad * 2)
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    surface.DrawOutlinedRect(x - framePad, y - framePad, size + framePad * 2, size + framePad * 2)
+
+    surface.SetTextColor(255, 255, 255)
+    surface.SetFont('TargetID')
+
+    local iconPad = 2
+    local cx, cy = 1, 1
+    for _, iconCount in ipairs(self.itemsList) do
+        local icon, count = unpack(iconCount)
+        local _x = math.floor(x + (cx - 1) * frameGridSize)
+        local _y = math.floor(y + (cy - 1) * frameGridSize)
+        surface.SetMaterial(getIconMat(icon))
+        surface.DrawTexturedRect(_x + iconPad, _y + iconPad, frameGridSize - iconPad * 2, frameGridSize - iconPad * 2)
+
+        surface.SetTextPos(_x + iconPad, _y + iconPad)
+        surface.DrawText(count)
+    
+        cx = cx + 1
+        if cx > cellsSize then
+            cx = 1
+            cy = cy + 1
+        end
+    end
+
+    local invsCount = #self.screenInvs
+    if invsCount == 1 then
+        return
+    end
+
+    local text = tostring(invsCount)
+    local textW, textH = surface.GetTextSize(text)
+
+    surface.SetTextColor(255, 255, 255, 127)
+    surface.SetTextPos(x + size - textW - iconPad, y + size - textH - iconPad)
+    surface.DrawText(text)
+end
+
+local function paintInvGroups(invGroups)
+    local itemsCount = 0
+    for _, invGroup in ipairs(invGroups) do
+        invGroup:Paint()
+        itemsCount = itemsCount + #invGroup.itemsList
+    end
+    return itemsCount
+end
+
+
+
+local function getCount(inv)
+    local count = 0
+    for contId, cont in pairs(inv) do
+        count = count + #cont.items
+    end
+    return count
+end
+
+local function getPos(inv)
+    for contId, cont in pairs(inv) do
+        return cont.pos
+    end
+end
+
+function getInitialInvGroups()
+    local invGroups = {}
+    for id, inv in pairs(octoinv.invs) do
+        if id == LocalPlayer():EntIndex() then
+            continue
+        end
+        local pos = getPos(inv)
+        local ent = Entity(id)
+        if IsValid(ent) then
+            pos = ent:LocalToWorld(ent:OBBCenter())
+        end
+        if pos and getCount(inv) > 0 then
+            table.insert(invGroups, newInvGroup({
+                {id = id, pos = Vector(pos), inv = inv},
+            }))
+        end
+    end
+    return invGroups
+end
+
+function paintEmptyInvs(rad)
+    local plyPos = LocalPlayer():EyePos()
+    for id, inv in pairs(octoinv.invs) do
+        if id == LocalPlayer():EntIndex() then
+            continue
+        end
+        local pos = getPos(inv)
+        if pos and getCount(inv) == 0 then
+            local pos
+            local ent = Entity(id)
+            if IsValid(ent) then
+                pos = ent:LocalToWorld(ent:OBBCenter())
+            else
+                pos = Vector(pos)
+            end
+            local dist = pos:Distance(plyPos)
+            if dist <= rad then
+                local xy = pos:ToScreen()
+                local x, y = xy.x, xy.y
+
+                local size = frameGridSize
+                x, y = x - size / 2, y - size / 2
+            
+                surface.GMOD_SetDrawColor(0, 0, 0, 127)
+                surface.DrawRect(x, y, size, size)
+                surface.GMOD_SetDrawColor(140, 140, 140)
+                surface.DrawOutlinedRect(x, y, size, size)
+
+                local pad = size * 0.3
+                local a, b = pad - 1, size - pad - 1
+                surface.GMOD_SetDrawColor(117, 117, 117)
+                surface.DrawLine(x + a, y + a, x + b, y + b)
+                surface.DrawLine(x + b, y + a, x + a, y + b)
+            end
+        end
+    end
+end
+
+local grid
+local function generateGrid()
+    grid = {}
+    local w, h = ScrW(), ScrH()
+
+    for x = 1, math.ceil(w / mergeGridSize) do
+        grid[x] = grid[x] or {}
+        local col = grid[x]
+        for y = 1, math.ceil(h / mergeGridSize) do
+            col[y] = {}
+        end
+    end
+end
+
+local function addInvGroupToCell(cx, cy, invGroup)
+    local col = grid[cx]
+    if not col then
+        return
+    end
+
+    local cell = col[cy]
+    if not cell then
+        return
+    end
+
+    table.insert(cell, invGroup)
+end
+
+local function addInvGroupToGrid(invGroup)
+    local x, y = invGroup:GetWeightedPosScreen()
+    local size = (invGroup:GetCellsSize() + frameMarginSize * 2) * frameGridSize
+
+    local cx = math.floor(x / mergeGridSize) + 1
+    local cy = math.floor(y / mergeGridSize) + 1
+
+    local cx0 = math.floor((x - size / 2) / mergeGridSize) + 1
+    local cx1 = math.floor((x + size / 2) / mergeGridSize) + 1
+
+    local cy0 = math.floor((y - size / 2) / mergeGridSize) + 1
+    local cy1 = math.floor((y + size / 2) / mergeGridSize) + 1
+
+    for cx = cx0, cx1 do
+        for cy = cy0, cy1 do
+            addInvGroupToCell(cx, cy, invGroup)
+        end
+    end
+end
+
+local function addInvGroupsToGrid(invGroups)
+    for _, invGroup in ipairs(invGroups) do
+        addInvGroupToGrid(invGroup)
+    end
+end
+
+local function mergeOverlappingInvGroups()
+    local mergedInvGroups = {}
+    for cx = 1, #grid do
+        for cy = 1, #grid[cx] do
+            local cell = grid[cx][cy]
+
+            local notMergedCount = 0
+            for _, invGroup in ipairs(cell) do
+                if not invGroup.merged then
+                    notMergedCount = notMergedCount + 1
+                end
+            end
+
+            if notMergedCount > 1 then
+                local mergedInvGroup
+
+                for _, invGroup in ipairs(cell) do
+                    if not invGroup.merged then
+                        mergedInvGroup = mergedInvGroup or newInvGroup()
+                        mergedInvGroup:MergeFrom(invGroup)
+                        invGroup.merged = true
+                    end
+                end
+
+                if mergedInvGroup then
+                    mergedInvGroup:UpdateItems()
+                    table.insert(mergedInvGroups, mergedInvGroup)
+                end
+            end
+        end
+    end
+    for cx = 1, #grid do
+        for cy = 1, #grid[cx] do
+            local cell = grid[cx][cy]
+            for _, invGroup in ipairs(cell) do
+                if not invGroup.merged then
+                    table.insert(mergedInvGroups, invGroup)
+                    invGroup.merged = true
+                end
+            end
+        end
+    end
+    for _, invGroup in ipairs(mergedInvGroups) do
+        invGroup.merged = false
+    end
+    return mergedInvGroups
+end
+
+local function paintGrid()
+    surface.GMOD_SetDrawColor(0, 255, 76, 100)
+    for cx = 1, #grid do
+        for cy = 1, #grid[cx] do
+            local x = (cx - 1) * mergeGridSize
+            local y = (cy - 1) * mergeGridSize
+            local cell = grid[cx][cy]
+            if #cell > 0 then
+                surface.GMOD_SetDrawColor(0, 255, 76, 32 + #cell * 32 + (#cell > 1 and 64 or 0))
+                surface.DrawRect(x, y, mergeGridSize, mergeGridSize)
+            end
+        end
+    end
+end
+
+local cooldown = 0.2
+local nextTime = 0
+
+local invGroups = {}
+local mergeCount = 0
+
+function devInvOverlay.Paint()
+    if nextTime <= SysTime() then
+        nextTime = SysTime() + cooldown
+
+        invGroups = getInitialInvGroups()
+
+        generateGrid()
+        addInvGroupsToGrid(invGroups)
+
+        mergeCount = 0
+
+        local count = #invGroups
+        for i = 1, 10 do
+            invGroups = mergeOverlappingInvGroups()
+            mergeCount = mergeCount + 1
+
+            if #invGroups == count then
+                break
+            end
+            count = #invGroups
+
+            generateGrid()
+            addInvGroupsToGrid(invGroups)
+        end
+
+    end
+    
+    paintEmptyInvs(200)
+
+    local itemsCount = paintInvGroups(invGroups)
+
+    return mergeCount, itemsCount
+end
+ 

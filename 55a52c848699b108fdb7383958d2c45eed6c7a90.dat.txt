@@ -1,0 +1,965 @@
+monoui = monoui or {}
+
+monoui.screenW, monoui.screenH = 1368, 913
+
+local SIGNAL_RESTORE_DELAY = 0.25
+local displayedSignalState = 'full'
+local signalRestoresAt
+
+
+
+function droMonopad.GetDisplayedSignalState()
+
+	local ply = LocalPlayer()
+	if not IsValid(ply) then return displayedSignalState end
+
+	local signalState = droMonopad.GetSignalState(ply)
+	if signalState == 'no' then
+		displayedSignalState = signalState
+		signalRestoresAt = nil
+		return displayedSignalState
+	end
+
+	if displayedSignalState ~= 'no' then
+		displayedSignalState = signalState
+		return displayedSignalState
+	end
+
+	local now = RealTime()
+	signalRestoresAt = signalRestoresAt or now + SIGNAL_RESTORE_DELAY
+	if now >= signalRestoresAt then
+		displayedSignalState = signalState
+		signalRestoresAt = nil
+	end
+
+	return displayedSignalState
+
+end
+
+function droMonopad.IsTabEnabled(tabId)
+
+	if tabId == 'message' then
+		return droMonopad.userMessages.isMessengerEnabled()
+	end
+
+	if tabId == 'assignments' then
+		return droMonopad.GetDisplayedSignalState() ~= 'no'
+	end
+
+	return true
+
+end
+
+function monoui.Material(path, params)
+
+	local mat = Material('dro/sprites/monopad/' .. path, params or 'smooth')
+	return mat
+
+end
+
+function monoui.Material2(path, params)
+
+	local mat = Material('dro/sprites/monopad2/' .. path, params or 'smooth')
+	return mat
+
+end
+
+monoui.skins = monoui.skins or {}
+local DEFAULT_SKIN_NAME = 'default'
+
+monoui.activeSkinName = monoui.activeSkinName or DEFAULT_SKIN_NAME
+monoui.skins.test = nil
+
+if monoui.activeSkinName == 'test' then
+	monoui.activeSkinName = DEFAULT_SKIN_NAME
+	monoui.activeSkin = nil
+end
+
+cvars.RemoveChangeCallback('dro_monopad_skin', 'DRO.Monopad.Skin')
+concommand.Remove('dro_monopad_set_skin')
+
+
+
+
+local function mergeSkinData(target, source)
+
+	for k, v in pairs(source) do
+		if istable(v) and istable(target[k]) and not v.r then
+			mergeSkinData(target[k], v)
+		elseif istable(v) then
+			target[k] = table.Copy(v)
+		else
+			target[k] = v
+		end
+	end
+
+	return target
+
+end
+
+
+
+function monoui.RegisterSkin(name, data)
+
+	monoui.skins[name] = data
+	monoui.activeSkin = nil
+
+	if monoui.activeSkinName == name and monoui.Reload then
+		monoui.Reload()
+	end
+
+end
+
+
+
+
+local function resolveSkin(name, seen)
+
+	local skin = monoui.skins[name]
+	if not skin then return end
+
+	local baseName = skin.base
+	if not baseName then
+		return table.Copy(skin)
+	end
+
+	seen = seen or {}
+	if seen[name] then
+		ErrorNoHalt('[dro_monopad] recursive skin inheritance: ' .. name .. '\n')
+		return table.Copy(skin)
+	end
+	seen[name] = true
+
+	local baseSkin = resolveSkin(baseName, seen)
+	if not baseSkin then
+		ErrorNoHalt('[dro_monopad] skin "' .. name .. '" has missing base "' .. baseName .. '"\n')
+		return table.Copy(skin)
+	end
+
+	skin = table.Copy(skin)
+	skin.base = nil
+
+	return mergeSkinData(baseSkin, skin)
+
+end
+
+
+
+function monoui.SetSkin(name)
+
+	if not monoui.skins[name] then
+		ErrorNoHalt('[dro_monopad] unknown skin: ' .. tostring(name) .. '\n')
+		name = DEFAULT_SKIN_NAME
+	end
+
+	if monoui.activeSkinName == name then return false end
+
+	monoui.activeSkinName = name
+	monoui.activeSkin = nil
+
+	monoui.Reload()
+
+	return true
+
+end
+
+
+function monoui.GetSkin()
+
+	if not monoui.activeSkin then
+		monoui.activeSkin = resolveSkin(monoui.activeSkinName) or resolveSkin(DEFAULT_SKIN_NAME) or {}
+	end
+
+	return monoui.activeSkin
+
+end
+
+function monoui.Refresh()
+
+	if not IsValid(monoui.panel) then
+		return false
+	end
+
+	local root = monoui.panel
+	if not IsValid(root.tabContainer) then
+		return false
+	end
+
+	if not root.tabContainer:IsVisible() then
+		return true
+	end
+
+	if root.GetTab and root.activeTabId then
+		local tab = root:GetTab(root.activeTabId)
+		if IsValid(tab) and tab.Refresh then
+			tab:Refresh()
+			return true
+		end
+	end
+
+	for _, child in ipairs(root.tabContainer:GetChildren()) do
+		if child:IsVisible() and child.Refresh then
+			child:Refresh()
+			return true
+		end
+	end
+
+	return false
+
+end
+
+function monoui.Reload()
+
+	if IsValid(monoui.panel) then
+		if monoui.panel.activeTabId then
+			monoui.restoreNav = {
+				tabId = monoui.panel.activeTabId,
+				tabTitle = monoui.panel.activeTabTitle,
+			}
+		else
+			monoui.restoreNav = nil
+		end
+
+		monoui.panel:Remove()
+	end
+
+end
+
+
+
+
+function monoui.SyncSkin(rawName)
+
+	if rawName == nil then
+		local ply = LocalPlayer()
+		if not IsValid(ply) then return false end
+
+		rawName = ply:GetNWString(droMonopad.MODEL_SKIN_NW, '')
+	end
+
+	local modelSkinName = droMonopad.NormalizeModelSkinName(rawName) or DEFAULT_SKIN_NAME
+	local skinName = monoui.skins[modelSkinName] and modelSkinName or DEFAULT_SKIN_NAME
+	if not monoui.skins[skinName] then return false end
+
+	return monoui.SetSkin(skinName)
+
+end
+
+
+local function onModelSkinChanged(_, _, _, newValue)
+
+	monoui.SyncSkin(newValue)
+
+end
+
+
+local function installModelSkinProxy()
+
+	local ply = LocalPlayer()
+	if not IsValid(ply) then return end
+
+	ply:SetNWVarProxy(droMonopad.MODEL_SKIN_NW, onModelSkinChanged)
+	monoui.SyncSkin(ply:GetNWString(droMonopad.MODEL_SKIN_NW, ''))
+
+end
+
+hook.Add('InitPostEntity', 'DRO.Monopad.SyncUiSkin', installModelSkinProxy)
+
+if IsValid(LocalPlayer()) then
+	installModelSkinProxy()
+end
+
+local function restoreNavigation()
+
+	local nav = monoui.restoreNav
+	if not nav then return end
+	if not IsValid(monoui.panel) then return end
+
+	monoui.restoreNav = nil
+	monoui.panel:GoTab(nav.tabTitle, nav.tabId)
+
+end
+
+monoui.CursorPos = monoui.CursorPos or {}
+
+monoui.OldMouseX = gui.MouseX
+local function MouseX()
+
+	return monoui.CursorPos.x or 0
+
+end
+
+monoui.OldMouseY = gui.MouseY
+local function MouseY()
+
+	return monoui.CursorPos.y or 0
+
+end
+
+function monoui.GetCursorPos()
+
+	return MouseX(), MouseY()
+
+end
+
+function monoui.Draw()
+	local w, h = droSystemUI.scaleH(monoui.screenW), droSystemUI.scaleH(monoui.screenH)
+
+	if IsValid(monoui.panel) then
+		gui.MouseX = MouseX
+		gui.MouseY = MouseY
+		monoui.panel:PaintManual()
+		gui.MouseX = monoui.OldMouseX
+		gui.MouseY = monoui.OldMouseY
+	else
+		monoui.panel = vgui.Create('DRO.Monopad.Root')
+		monoui.panel:SetSize(w, h)
+		monoui.panel:SetPaintedManually(true)
+		monoui.panel:SetMouseInputEnabled(false)
+		monoui.panel:SetKeyboardInputEnabled(false)
+		monoui.CursorPos = { x = w / 2, y = h / 2, maxX = w, maxY = h }
+		restoreNavigation()
+	end
+
+	if not monoui.CursorEnabled then return end
+
+	local pos = monoui.CursorPos
+
+	local oldDisableClipping = DisableClipping(true)
+		draw.NoTexture()
+		surface.GMOD_SetDrawColor(0, 0, 0, 255 * 0.66)
+		surface.DrawFilledCircle(pos.x, pos.y, 6)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.DrawFilledCircle(pos.x, pos.y, 3)
+	DisableClipping(oldDisableClipping)
+
+end
+
+local nativeDrawMatrix = Matrix()
+local nativeDrawOffset = Vector()
+
+
+
+function monoui.DrawNative(x, y)
+
+	if not IsValid(monoui.panel) then return end
+
+	nativeDrawOffset.x = x
+	nativeDrawOffset.y = y
+	nativeDrawMatrix:Identity()
+	nativeDrawMatrix:SetTranslation(nativeDrawOffset)
+	monoui.meshClipOffsetX = x
+	monoui.meshClipOffsetY = y
+
+	cam.PushModelMatrix(nativeDrawMatrix, true)
+		gui.MouseX = MouseX
+		gui.MouseY = MouseY
+		monoui.panel:PaintManual()
+		gui.MouseX = monoui.OldMouseX
+		gui.MouseY = monoui.OldMouseY
+	cam.PopModelMatrix()
+	monoui.meshClipOffsetX = nil
+	monoui.meshClipOffsetY = nil
+
+	if not monoui.CursorEnabled then return end
+
+	local pos = monoui.CursorPos
+	local oldDisableClipping = DisableClipping(true)
+		draw.NoTexture()
+		surface.GMOD_SetDrawColor(0, 0, 0, 255 * 0.66)
+		surface.DrawFilledCircle(x + pos.x, y + pos.y, 6)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.DrawFilledCircle(x + pos.x, y + pos.y, 3)
+	DisableClipping(oldDisableClipping)
+
+end
+
+local oldViewAngles
+hook.Add('StartCommand', 'Monopad.SetupMove', function(ply, cmd)
+
+	if ply ~= LocalPlayer() then return end
+
+	if monoui.CursorEnabled then
+		if IsValid(monoui.ActiveInput) then
+			cmd:ClearMovement()
+		end
+		cmd:RemoveKey(IN_ATTACK)
+		cmd:SetViewAngles(oldViewAngles)
+	else
+		oldViewAngles = cmd:GetViewAngles()
+	end
+
+end)
+
+monoui.UsedPanels = {}
+monoui.ActiveInput = monoui.ActiveInput or nil
+monoui.CapturedPanel = monoui.CapturedPanel or nil
+
+function monoui.SetActiveInput(pnl)
+	if not IsValid(pnl) then
+		monoui.BlurredInput = IsValid(monoui.ActiveInput) and monoui.ActiveInput or nil
+	end
+
+	if monoui.ActiveInput == pnl then return end
+
+	local old = monoui.ActiveInput
+	if IsValid(old) and old.OnMonopadFocusChanged then
+		old:OnMonopadFocusChanged(false)
+	end
+
+	monoui.ActiveInput = IsValid(pnl) and pnl or nil
+
+	if IsValid(monoui.ActiveInput) and monoui.ActiveInput.OnMonopadFocusChanged then
+		monoui.ActiveInput:OnMonopadFocusChanged(true)
+	end
+end
+
+function monoui.IsInputFocused(pnl)
+	return IsValid(pnl) and monoui.ActiveInput == pnl
+end
+
+function monoui.BindInput(pnl)
+	if not IsValid(pnl) or pnl._monopadInputBound then return end
+
+	if pnl.SetSelectionColor then
+		pnl:SetSelectionColor(monoui.GetSkin().colors.textSelection)
+	end
+
+	pnl._monopadInputBound = true
+	pnl._monopadOldOnMousePressed = pnl.OnMousePressed
+	pnl._monopadOldHasFocus = pnl.HasFocus
+	pnl._monopadOldMouseCapture = pnl.MouseCapture
+
+	function pnl:HasFocus()
+		if monoui.IsInputFocused(self) then
+			return true
+		end
+
+		if self._monopadOldHasFocus then
+			return self:_monopadOldHasFocus()
+		end
+
+		return false
+	end
+
+	function pnl:OnMousePressed(key)
+		if key == MOUSE_LEFT then
+			monoui._inputPressedThisFrame = true
+			monoui.SetActiveInput(self)
+		end
+
+		if self._monopadOldOnMousePressed then
+			return self:_monopadOldOnMousePressed(key)
+		end
+	end
+
+	function pnl:MouseCapture(capture)
+		monoui.CapturedPanel = capture and self or monoui.CapturedPanel == self and nil or monoui.CapturedPanel
+
+		if not monoui.CursorEnabled and self._monopadOldMouseCapture then
+			return self:_monopadOldMouseCapture(capture)
+		end
+	end
+end
+
+local function getParents(pnl)
+	local parents = {}
+	local parent = pnl:GetParent()
+	while parent do
+		table.insert(parents, parent)
+		parent = parent:GetParent()
+	end
+	return parents
+end
+
+local absolutePanelPos
+absolutePanelPos = function(pnl)
+	local x, y = pnl:GetPos()
+	local parents = getParents(pnl)
+
+	for _, parent in ipairs(parents) do
+		local px, py = parent:GetPos()
+		x = x + px
+		y = y + py
+	end
+
+	return x, y
+end
+
+function monoui.GetRelativeCursorPos(pnl)
+	if not IsValid(pnl) then return 0, 0 end
+
+	local x, y = monoui.GetCursorPos()
+	local px, py = absolutePanelPos(pnl)
+
+	return x - px, y - py
+end
+
+local function pointInsidePanel(pnl, x, y)
+	local px, py = absolutePanelPos(pnl)
+	local sx, sy = pnl:GetSize()
+
+	if not x or not y then return end
+
+
+
+
+	return pnl:IsVisible() and x >= px and y >= py and x <= px + sx and y <= py + sy
+end
+
+local function clearHover(pnl)
+	if not IsValid(pnl) then return end
+
+	if pnl._monopadHovered then
+		pnl._monopadHovered = false
+		if pnl.OnCursorExited then pnl:OnCursorExited() end
+	end
+
+	for _, child in ipairs(pnl:GetChildren()) do
+		clearHover(child)
+	end
+end
+
+function monoui.PostPanelEvent(pnl, event, ...)
+	if
+		not IsValid(pnl) or
+		not pnl:IsVisible() or
+		not pointInsidePanel(pnl, monoui.GetCursorPos())
+	then return false end
+
+	local handled = false
+
+	for i, child in pairs(table.Reverse(pnl:GetChildren())) do
+		if not child:IsMouseInputEnabled() then continue end
+
+		if monoui.PostPanelEvent(child, event, ...) then
+			handled = true
+			break
+		end
+	end
+
+	if not handled then
+		if pnl[event] then
+			if event == 'OnCursorMoved' then
+				local x, y = ...
+				local px, py = absolutePanelPos(pnl)
+				pnl[event](pnl, x - px, y - py)
+			else
+				pnl[event](pnl, ...)
+			end
+			monoui.UsedPanels[pnl] = {...}
+			return true
+		end
+
+		return false
+	else
+		return true
+	end
+
+
+
+
+
+
+
+
+
+end
+
+function monoui.CheckHover(pnl, x, y, found)
+	if not monoui.CursorEnabled then
+		clearHover(pnl)
+		return false
+	end
+
+	if not IsValid(pnl) or not pnl:IsVisible() then
+		clearHover(pnl)
+		return false
+	end
+
+	if not (x and y) then
+		x, y = monoui.GetCursorPos()
+	end
+
+	local validchild = false
+	local children = pnl:GetChildren()
+	for i = #children, 1, -1 do
+		local child = children[i]
+		if not child:IsMouseInputEnabled() then continue end
+
+		local check = monoui.CheckHover(child, x, y, found or validchild)
+
+		if check then
+			validchild = true
+		end
+	end
+
+	if found then
+		if pnl._monopadHovered then
+			pnl._monopadHovered = false
+			if pnl.OnCursorExited then pnl:OnCursorExited() end
+		end
+	else
+		if not validchild and pointInsidePanel(pnl, x, y) then
+			if not pnl._monopadHovered and pnl.OnCursorEntered then pnl:OnCursorEntered() end
+			pnl._monopadHovered = true
+
+			return true
+		else
+			if pnl._monopadHovered and pnl.OnCursorExited then pnl:OnCursorExited() end
+			pnl._monopadHovered = false
+		end
+	end
+
+	return false
+end
+
+local function getNativeCursorHiddenPos()
+
+	return -1000, ScrH() + 1000
+
+end
+
+local function SetupClicker(clicker)
+
+	if not IsValid(clicker) then return end
+
+	local CURSOR_DELTA_MULTIPLIER = 1.27
+
+		local inputProxy = clicker:Add('DTextEntry')
+	clicker.InputProxy = inputProxy
+	inputProxy:SetSize(1, 1)
+	inputProxy:SetPos(-100, -100)
+	inputProxy:SetVisible(true)
+	inputProxy:SetAlpha(0)
+	inputProxy:SetAllowNonAsciiCharacters(true)
+	inputProxy:SetDrawLanguageID(false)
+	inputProxy:SetPaintBackgroundEnabled(false)
+	inputProxy:SetMultiline(true)
+
+	function inputProxy:AllowInput(char)
+		local activeInput = monoui.ActiveInput
+		if not IsValid(activeInput) or not activeInput.AllowInput then return true end
+
+		if self._isPasting then
+			return false
+		end
+
+		return activeInput:AllowInput(char)
+	end
+
+		function inputProxy:OnTextChanged()
+			local str = DTextEntry.GetText(self)
+			if str == "" then return end
+
+			local activeInput = monoui.ActiveInput
+			if IsValid(activeInput) and activeInput.OnProxyTextChanged then
+				activeInput:OnProxyTextChanged(str)
+			end
+
+			DTextEntry.SetText(self, "")
+		end
+
+		function inputProxy:OnKeyCodeTyped(key)
+			local activeInput = monoui.ActiveInput
+			if not IsValid(activeInput) then return end
+
+			if activeInput.OnProxyKeyCodeTyped then
+				return activeInput:OnProxyKeyCodeTyped(self, key)
+			end
+
+			if activeInput.OnKeyCodeTyped then
+				return activeInput:OnKeyCodeTyped(key)
+			end
+	end
+
+	function inputProxy:OnKeyCodePressed(key)
+		local activeInput = monoui.ActiveInput
+		if not IsValid(activeInput) or not activeInput.OnKeyCodePressed then return end
+
+		return activeInput:OnKeyCodePressed(key)
+	end
+
+	function inputProxy:OnKeyCodeReleased(key)
+		local activeInput = monoui.ActiveInput
+		self._isPasting = nil
+
+		if not IsValid(activeInput) then return end
+		if activeInput.OnProxyKeyCodeReleased then
+			return activeInput:OnProxyKeyCodeReleased(self, key)
+		end
+		if activeInput.OnKeyCodeReleased then
+			return activeInput:OnKeyCodeReleased(key)
+		end
+	end
+
+	inputProxy:RequestFocus()
+
+	clicker.OnMousePressed = function(_, key)
+
+		if not IsValid(monoui.panel) then return end
+
+		monoui._inputPressedThisFrame = false
+		local handled = monoui.PostPanelEvent(monoui.panel, 'OnMousePressed', key)
+		if key == MOUSE_LEFT and not monoui._inputPressedThisFrame then
+			monoui.SetActiveInput(nil)
+		end
+		if IsValid(clicker.InputProxy) then
+			clicker.InputProxy:RequestFocus()
+		end
+		hook.Run('DRO.Monopad.OnMousePressed', key, handled)
+
+	end
+
+	clicker.OnMouseWheeled = function(_, scrollDelta)
+
+		if not IsValid(monoui.panel) then return end
+
+		local handled = monoui.PostPanelEvent(monoui.panel, 'OnMouseWheeled', scrollDelta)
+		hook.Run('DRO.Monopad.OnMouseWheeled', scrollDelta, handled)
+
+	end
+
+	clicker.OnMouseReleased = function()
+
+		if not IsValid(monoui.panel) then return end
+
+		local capturedPanel = monoui.CapturedPanel
+		if IsValid(capturedPanel) and capturedPanel.OnMouseReleased then
+			capturedPanel:OnMouseReleased(MOUSE_LEFT)
+		else
+			for pnl, key in pairs(monoui.UsedPanels) do
+				if pnl.OnMouseReleased then
+					pnl.OnMouseReleased(pnl, key[1])
+				end
+			end
+		end
+		monoui.CapturedPanel = nil
+		monoui.UsedPanels = {}
+
+		hook.Run('DRO.Monopad.OnMouseReleased', key)
+
+	end
+
+	local x, y = getNativeCursorHiddenPos()
+	input.SetCursorPos(x, y)
+	clicker.HiddenCursorFrames = 2
+
+	local pos = monoui.CursorPos
+	clicker.Paint = function(me)
+
+		if not IsValid(monoui.panel) then return end
+
+		if not system.HasFocus() then
+			me.WasUnfocused = true
+			return
+		end
+
+		if me.WasUnfocused then
+			me.WasUnfocused = nil
+			input.SetCursorPos(ScrW() * .5, ScrH() * .5)
+			x, y = ScrW() * .5, ScrH() * .5
+			return
+		end
+
+		if me.HiddenCursorFrames and me.HiddenCursorFrames > 0 then
+			me.HiddenCursorFrames = me.HiddenCursorFrames - 1
+
+			if me.HiddenCursorFrames == 0 then
+				input.SetCursorPos(ScrW() * .5, ScrH() * .5)
+				x, y = ScrW() * .5, ScrH() * .5
+			else
+				x, y = getNativeCursorHiddenPos()
+				input.SetCursorPos(x, y)
+			end
+
+			return
+		end
+
+		local mx, my = input.GetCursorPos()
+
+		pos.x = math.Clamp(pos.x + (mx - x) * CURSOR_DELTA_MULTIPLIER, 0, pos.maxX)
+		pos.y = math.Clamp(pos.y + (my - y) * CURSOR_DELTA_MULTIPLIER, 0, pos.maxY)
+
+		local capturedPanel = monoui.CapturedPanel
+		if IsValid(capturedPanel) and capturedPanel.OnCursorMoved then
+			local cx, cy = monoui.GetRelativeCursorPos(capturedPanel)
+			capturedPanel:OnCursorMoved(cx, cy)
+		else
+			monoui.PostPanelEvent(monoui.panel, 'OnCursorMoved', pos.x, pos.y)
+		end
+		monoui.CheckHover(monoui.panel)
+
+		input.SetCursorPos(ScrW() * .5, ScrH() * .5)
+		x, y = ScrW() * .5, ScrH() * .5
+
+	end
+
+end
+
+local function setThirdPersonBlocked(blocked)
+
+	if not droThirdPerson then return end
+	if not droThirdPerson.IsRequested then return end
+	if not droThirdPerson.SetEnabled then return end
+
+	if blocked then
+		if not droThirdPerson.IsRequested() then return end
+
+		monoui.ThirdPersonWasRequested = true
+		droThirdPerson.SetEnabled(false)
+	else
+		if not monoui.ThirdPersonWasRequested then return end
+
+		monoui.ThirdPersonWasRequested = nil
+		droThirdPerson.SetEnabled(true)
+	end
+
+end
+
+hook.Add('DRO.Monopad.ScreenOpened', 'DRO.Monopad.ThirdPerson', function(ply)
+
+	if ply ~= LocalPlayer() then return end
+
+	setThirdPersonBlocked(true)
+
+end)
+
+hook.Add('DRO.Monopad.ScreenClosed', 'DRO.Monopad.ThirdPerson', function(ply)
+
+	if ply ~= LocalPlayer() then return end
+
+	setThirdPersonBlocked(false)
+
+end)
+
+local function setNativeCursorHidden(hidden)
+
+	local worldPanel = vgui.GetWorldPanel()
+	if not IsValid(worldPanel) then return end
+
+	worldPanel:SetCursor(hidden and 'blank' or 'arrow')
+
+end
+
+monoui.CursorEnabled = false
+
+
+
+function monoui.IsCursorEnabled()
+
+	return monoui.CursorEnabled
+
+end
+
+function monoui.ToggleCursor(force)
+
+	local wasEnabled = monoui.CursorEnabled
+
+	if force ~= nil then
+		monoui.CursorEnabled = force
+	else
+		monoui.CursorEnabled = not monoui.CursorEnabled
+	end
+
+	if wasEnabled == monoui.CursorEnabled then
+		if not monoui.CursorEnabled and IsValid(monoui.Clicker) then
+			monoui.Clicker:Remove()
+		end
+		if not monoui.CursorEnabled then
+			clearHover(monoui.panel)
+		end
+
+		return
+	end
+
+	if monoui.CursorEnabled then
+		setThirdPersonBlocked(true)
+		setNativeCursorHidden(true)
+		input.SetCursorPos(getNativeCursorHiddenPos())
+
+		local clicker = vgui.Create('EditablePanel')
+		monoui.Clicker = clicker
+
+		clicker:SetSize(ScrW(), ScrH())
+		clicker:SetCursor('blank')
+		clicker:MakePopup()
+		clicker:SetCursor('blank')
+
+		SetupClicker(clicker)
+
+		local root = monoui.panel
+		if IsValid(root) and root.activeTabId and root.RestoreTabInput then
+			root:RestoreTabInput(root.activeTabId)
+		end
+	else
+		setThirdPersonBlocked(droMonopad.IsScreenActive(LocalPlayer()))
+		setNativeCursorHidden(false)
+		clearHover(monoui.panel)
+		monoui.CapturedPanel = nil
+		monoui.UsedPanels = {}
+		if IsValid(monoui.panel) and monoui.panel.PreserveActiveTabInput then
+			monoui.panel:PreserveActiveTabInput()
+		end
+		monoui.SetActiveInput(nil)
+		if IsValid(monoui.Clicker) then monoui.Clicker:Remove() end
+	end
+
+end
+
+hook.Add('DRO.ThirdPerson.ToggleAllowed', 'DRO.Monopad.Cursor', function()
+
+	if droMonopad.IsScreenActive(LocalPlayer()) then return false end
+
+end)
+
+hook.Add('interactionTooltip.shouldDraw', 'DRO.Monopad.BlockInteractionTooltips', function()
+
+	if not droMonopad.IsScreenActive(LocalPlayer()) then return end
+
+	return false
+
+end)
+
+setNativeCursorHidden(false)
+if IsValid(monoui.Clicker) then monoui.Clicker:Remove() end
+
+hook.Add('DRO.Monopad.DrawScreen', 'Monopad.Screen.Draw', function()
+
+	monoui.Draw()
+
+end)
+
+nethook.Hook('droMonopad.evidenceCreated', function()
+
+	if not IsValid(hud and hud.notifsPanel) then return end
+
+	hud.notifsPanel:AddNotif('monopad_evidence', {})
+
+end)
+
+function monoui.OpenTestUi()
+	local w, h = droSystemUI.scaleH(monoui.screenW), droSystemUI.scaleH(monoui.screenH)
+
+	if IsValid(monoui.testPanel) then
+		monoui.testPanel:Remove()
+	end
+	monoui.testPanel = vgui.Create('DRO.Monopad.Root')
+	monoui.testPanel:SetSize(w, h)
+	monoui.testPanel:MakePopup()
+end
+
+function monoui.TestUiHotReload()
+	if IsValid(monoui.testPanel) then
+		monoui.OpenTestUi()
+	end
+end
+
+monoui.TestUiHotReload()
+
+hook.Add('OnScreenSizeChanged', 'DRO.Monopad', function()
+	monoui.Reload()
+end)
+ 

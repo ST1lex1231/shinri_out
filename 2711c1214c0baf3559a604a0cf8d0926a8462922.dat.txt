@@ -1,0 +1,578 @@
+droMonopad.userMessages = droMonopad.userMessages or {}
+droMonopad.userMessages.ui = droMonopad.userMessages.ui or {}
+
+local ui = droMonopad.userMessages.ui
+local uiDraw = droMonopad.uiDraw
+
+local function proxySkinTable(key)
+
+	return setmetatable({}, {
+		__index = function(_, name)
+
+			return monoui.GetSkin()[key].message[name]
+
+		end,
+	})
+
+end
+
+ui.colors = proxySkinTable('colors')
+ui.materials = proxySkinTable('materials')
+
+local contextMenuWidth = 264
+local contextMenuMinWidth = 160
+local contextMenuTextX = 59
+local contextMenuRightPadding = 20
+local contextMenuPadding = 11
+local contextMenuGap = 4
+local contextMenuRowHeight = 46
+local contextMenuLastRowHeight = 34
+local contextMenuIconOffsetY = -3
+
+function ui.scale(v)
+	return droSystemUI.scaleH(v)
+end
+
+local function scale(v)
+	return ui.scale(v)
+end
+
+function ui.findController(pnl)
+	local parent = pnl
+	while IsValid(parent) do
+		if parent.SelectChat then
+			return parent
+		end
+		parent = parent:GetParent()
+	end
+end
+
+function ui.drawText(text, font, color, x, y, alignX, alignY)
+	draw.SimpleText(text, font, x, y, color, alignX or TEXT_ALIGN_LEFT, alignY or TEXT_ALIGN_TOP)
+end
+
+function ui.fitText(text, font, maxW)
+	text = tostring(text or '')
+	if maxW <= 0 then return '' end
+
+	surface.SetFont(font)
+	if surface.GetTextSize(text) <= maxW then
+		return text
+	end
+
+	local ellipsis = '...'
+	local ellipsisW = surface.GetTextSize(ellipsis)
+	if ellipsisW > maxW then
+		return ''
+	end
+
+	local low = 0
+	local high = utf8.len(text) or #text
+	while low < high do
+		local mid = math.ceil((low + high) / 2)
+		local candidate = utf8.sub(text, 1, mid)
+		if surface.GetTextSize(candidate) + ellipsisW <= maxW then
+			low = mid
+		else
+			high = mid - 1
+		end
+	end
+
+	return utf8.sub(text, 1, low) .. ellipsis
+end
+
+function ui.drawTextEllipsis(text, font, color, x, y, maxW, alignX, alignY)
+	draw.SimpleText(ui.fitText(text, font, maxW), font, x, y, color, alignX or TEXT_ALIGN_LEFT, alignY or TEXT_ALIGN_TOP)
+end
+
+function ui.drawMaterial(mat, x, y, w, h, color)
+	surface.SetMaterial(mat)
+	surface.SetDrawColor(color or color_white)
+	surface.DrawTexturedRect(x, y, w, h)
+end
+
+function ui.drawRoundedMaterialEx(radius, x, y, w, h, mat, color, tl, tr, bl, br)
+	radius = math.floor(math.min(radius, w / 2, h / 2))
+	surface.SetMaterial(mat)
+	surface.SetDrawColor(color or color_white)
+
+	local function drawRectUV(rx, ry, rw, rh)
+		surface.DrawTexturedRectUV(
+			rx, ry, rw, rh,
+			(rx - x) / w, (ry - y) / h,
+			(rx + rw - x) / w, (ry + rh - y) / h
+		)
+	end
+
+	local function drawCorner(cx, cy, startAngle, endAngle)
+		local poly = {
+			{
+				x = cx,
+				y = cy,
+				u = (cx - x) / w,
+				v = (cy - y) / h,
+			},
+		}
+
+		local segments = math.max(8, math.ceil(radius / 3))
+		for i = 0, segments do
+			local angle = math.rad(Lerp(i / segments, startAngle, endAngle))
+			local px = cx + math.cos(angle) * radius
+			local py = cy + math.sin(angle) * radius
+			poly[#poly + 1] = {
+				x = px,
+				y = py,
+				u = (px - x) / w,
+				v = (py - y) / h,
+			}
+		end
+
+		surface.DrawPoly(poly)
+	end
+
+	drawRectUV(x + radius, y, w - radius * 2, h)
+	drawRectUV(x, y + radius, radius, h - radius * 2)
+	drawRectUV(x + w - radius, y + radius, radius, h - radius * 2)
+
+	if tl then
+		drawCorner(x + radius, y + radius, 180, 270)
+	else
+		drawRectUV(x, y, radius, radius)
+	end
+
+	if tr then
+		drawCorner(x + w - radius, y + radius, 270, 360)
+	else
+		drawRectUV(x + w - radius, y, radius, radius)
+	end
+
+	if br then
+		drawCorner(x + w - radius, y + h - radius, 0, 90)
+	else
+		drawRectUV(x + w - radius, y + h - radius, radius, radius)
+	end
+
+	if bl then
+		drawCorner(x + radius, y + h - radius, 90, 180)
+	else
+		drawRectUV(x, y + h - radius, radius, radius)
+	end
+end
+
+function ui.getMenuItemAt(panel)
+	local x, y
+	local parent = panel
+	local isMonopadPanel = false
+	while IsValid(parent) do
+		if parent == monoui.panel then
+			isMonopadPanel = true
+			break
+		end
+
+		parent = parent:GetParent()
+	end
+
+	if isMonopadPanel then
+		x, y = monoui.GetRelativeCursorPos(panel)
+	elseif panel.CursorPos then
+		x, y = panel:CursorPos()
+	else
+		x, y = monoui.GetRelativeCursorPos(panel)
+	end
+
+	if x < 0 or x > panel:GetWide() then return end
+
+	local itemCount = #panel.items
+	y = y - scale(contextMenuPadding)
+	if y < 0 then return end
+
+	for i = 1, itemCount do
+		local rowH = scale(i == itemCount and contextMenuLastRowHeight or contextMenuRowHeight)
+		if y <= rowH then
+			return i
+		end
+
+		y = y - rowH - scale(contextMenuGap)
+	end
+end
+
+function ui.closeMenuOnOutsideClick(panel)
+	if not panel:IsVisible() then return end
+	if panel._ignoreOutsideClick and panel._ignoreOutsideClick > CurTime() then return end
+
+	if input.IsMouseDown(MOUSE_LEFT) or input.IsMouseDown(MOUSE_RIGHT) then
+		local x, y = monoui.GetRelativeCursorPos(panel)
+		if x < 0 or y < 0 or x > panel:GetWide() or y > panel:GetTall() then
+			panel:SetVisible(false)
+		end
+	end
+end
+
+function ui.drawLocalHorizontalGradient(x, y, w, h, startColor, endColor)
+	local steps = 24
+	local stepW = math.ceil(w / steps)
+
+	for i = 0, steps - 1 do
+		local fraction = i / math.max(steps - 1, 1)
+		surface.SetDrawColor(
+			Lerp(fraction, startColor.r, endColor.r),
+			Lerp(fraction, startColor.g, endColor.g),
+			Lerp(fraction, startColor.b, endColor.b),
+			Lerp(fraction, startColor.a, endColor.a)
+		)
+		surface.DrawRect(x + i * stepW, y, stepW, h)
+	end
+end
+
+function ui.drawRoundedHorizontalGradient(panel, radius, x, y, w, h, startColor, endColor)
+	uiDraw.roundedHorizontalGradient(panel, radius, x, y, w, h, startColor, endColor)
+end
+
+function ui.firstLetter(text)
+	text = tostring(text or '?')
+	if utf8 and utf8.sub then
+		return utf8.sub(text, 1, 1)
+	end
+
+	return string.sub(text, 1, 1)
+end
+
+function ui.wrapText(text, font, maxW)
+	surface.SetFont(font)
+
+	text = tostring(text or '')
+	local lines = {}
+	local line = ''
+	local position = 1
+	while position <= #text do
+		local wordStart, wordEnd = text:find('%S+', position)
+		if not wordStart then
+			line = line .. text:sub(position)
+			break
+		end
+
+		local separator = text:sub(position, wordStart - 1)
+		local word = text:sub(wordStart, wordEnd)
+		local candidate = line .. separator .. word
+		local candidateW = surface.GetTextSize(candidate)
+
+		if candidateW > maxW and line ~= '' then
+			lines[#lines + 1] = line
+			line = word
+		else
+			line = candidate
+		end
+
+		position = wordEnd + 1
+	end
+
+	if line ~= '' then
+		lines[#lines + 1] = line
+	end
+
+	if #lines == 0 then
+		lines[1] = ''
+	end
+
+	return lines
+end
+
+function ui.wrapTextPreserveBreaks(text, font, maxW)
+	local lines = {}
+	for paragraph in (tostring(text or '') .. '\n'):gmatch('(.-)\n') do
+		if paragraph == '' then
+			if #lines > 0 then
+				lines[#lines + 1] = ''
+			end
+		else
+			local wrapped = ui.wrapText(paragraph, font, maxW)
+			for _, line in ipairs(wrapped) do
+				lines[#lines + 1] = line
+			end
+		end
+	end
+
+	if #lines == 0 then
+		lines[1] = ''
+	end
+
+	return lines
+end
+
+function ui.drawRoundedOutlinedBox(panel, radius, x, y, w, h, fillColor, borderColor, tl, tr, bl, br)
+	if fillColor and fillColor.a ~= 0 then
+		draw.RoundedBoxEx(radius, x, y, w, h, fillColor, tl, tr, bl, br)
+	end
+
+	if borderColor and borderColor.a ~= 0 then
+		ui.drawRoundedBorder(panel, radius, x, y, w, h, borderColor)
+	end
+end
+
+function ui.paintTextEntry(entry, w, h)
+	local colors = ui.colors
+	if entry:IsEmpty() and entry.GetPlaceholderText then
+		local placeholderText = entry:GetPlaceholderText()
+		local placeholderColor = entry.GetPlaceholderColor and entry:GetPlaceholderColor() or Color(160, 160, 160)
+		if placeholderText and placeholderText:Trim() ~= '' then
+			surface.SetFont(entry:GetFont())
+			local _, textH = surface.GetTextSize('Ag')
+			local textY = math.max(0, math.floor((h - textH) * 0.5))
+			surface.SetTextPos(5, textY)
+			surface.SetTextColor(placeholderColor)
+			surface.DrawText(language.GetPhrase(placeholderText))
+
+			if entry:IsInputFocused() and math.floor(SysTime() * 2) % 2 == 0 then
+				surface.SetDrawColor(colors.accent)
+				surface.DrawRect(5, textY, 2, textH)
+			end
+		end
+
+		return
+	end
+
+	surface.SetTextColor(entry:GetTextColor())
+	local caretX, caretY, caretH = entry:CalculateLayout(true)
+
+	if entry:IsInputFocused() and math.floor(SysTime() * 2) % 2 == 0 then
+		surface.SetDrawColor(colors.accent)
+		surface.DrawRect(caretX, caretY, 2, caretH)
+	end
+end
+
+function ui.paintSearchBox(search, w, h)
+	local colors = ui.colors
+	local materials = ui.materials
+	local radius = scale(12)
+	ui.drawRoundedOutlinedBox(search, radius, 0, 0, w, h, colors.search or colors.input, colors.searchBorder or colors.inputBorder, true, true, true, true)
+
+	local iconColor = IsValid(search) and search:HasFocus() and colors.accent or colors.muted
+	ui.drawMaterial(materials.search, scale(13), math.floor((h - scale(17)) * 0.5), scale(16), scale(17), iconColor)
+end
+
+function ui.setupTextImageInput(entry, placeholder, font)
+	entry:SetFont(font or 'Roboto Medium 16')
+	entry:SetTextColor(ui.colors.text)
+	entry:SetCursorColor(ui.colors.accent)
+	entry:SetPlaceholderText(placeholder or '')
+	entry:SetPlaceholderColor(ui.colors.inputPlaceholder)
+	entry:SetAllowImageUrls(false)
+	entry:SetMultilineEnabled(false)
+	entry:SetDrawLanguageID(false)
+	entry:SetPaintBackgroundEnabled(false)
+	monoui.BindInput(entry)
+end
+
+function ui.buildCirclePoly(x, y, size)
+	local radius = size / 2
+	local poly = {}
+
+	for i = 0, 360, 10 do
+		local rad = math.rad(i)
+		local cos, sin = math.cos(rad), math.sin(rad)
+		poly[#poly + 1] = {
+			x = x + radius + cos * radius,
+			y = y + radius + sin * radius,
+			u = cos / 2 + 0.5,
+			v = sin / 2 + 0.5,
+		}
+	end
+
+	return poly
+end
+
+function ui.paintAvatar(x, y, size, tint)
+	ui.drawNoTexture()
+	surface.SetDrawColor(Color(78, 78, 78))
+	surface.DrawPoly(ui.buildCirclePoly(x, y, size))
+
+	local inset = math.max(1, scale(1))
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	surface.SetMaterial(ui.materials.avatar)
+	surface.DrawPoly(ui.buildCirclePoly(x + inset, y + inset, size - inset * 2))
+
+	surface.SetDrawColor(tint or Color(97, 3, 3, 80))
+	ui.drawNoTexture()
+	surface.DrawPoly(ui.buildCirclePoly(x + inset, y + inset, size - inset * 2))
+end
+
+function ui.drawNoTexture()
+	draw.NoTexture()
+end
+
+function ui.drawRoundedBorder(panel, radius, x, y, w, h, color)
+	uiDraw.roundedOutline(panel, radius, x, y, w, h, color)
+end
+
+function ui.drawKebab(x, y, color)
+	ui.drawMaterial(ui.materials.dots, x, y, scale(20), scale(20), color)
+end
+
+function ui.drawClose(x, y, size, color)
+	ui.drawMaterial(ui.materials.ctxClose2 or ui.materials.ctxClose, x, y, size, size, color)
+end
+
+function ui.drawStubIcon(kind, x, y, size, color)
+	local materials = ui.materials
+	if kind == 'trash' or kind == 'removeContact' then
+		ui.drawMaterial(materials.ctxDelete2 or materials.messageDeleted or materials.ctxDelete, x, y, size, size, color)
+		return
+	elseif kind == 'edit' then
+		ui.drawMaterial(materials.ctxEdit2 or materials.ctxEdit, x, y, size, size, color)
+		return
+	elseif kind == 'pinned' then
+		ui.drawMaterial(materials.ctxPin2 or materials.ctxPin, x, y, size, size, color)
+		return
+	elseif kind == 'message' then
+		ui.drawMaterial(materials.ctxMessage2 or materials.ctxMessage, x, y, size, size, color)
+		return
+	elseif kind == 'evidence' then
+		local notes = monoui.GetSkin().materials.notes
+		ui.drawMaterial(materials.ctxEvidence2 or notes.evidence or materials.ctxMessage2 or materials.ctxMessage, x, y, size, size, color)
+		return
+	elseif kind == 'personal' then
+		ui.drawMaterial(materials.ctxPrivate2 or materials.ctxMessage2 or materials.ctxMessage, x, y, size, size, color)
+		return
+	elseif kind == 'group' then
+		ui.drawMaterial(materials.ctxGroup2, x, y, size, size, color)
+		return
+	elseif kind == 'invite' then
+		ui.drawMaterial(materials.addPeople or materials.ctxGroup2, x, y, size, size, color)
+		return
+	elseif kind == 'open' then
+		ui.drawMaterial(materials.ctxOpen2 or materials.ctxMessage, x, y, size, size, color)
+		return
+	elseif kind == 'report' then
+		ui.drawMaterial(materials.ctxReport2 or materials.ctxReport, x, y, size, size, color)
+		return
+	elseif kind == 'block' then
+		ui.drawMaterial(materials.ctxBlock2 or materials.ctxBlock, x, y, size, size, color)
+		return
+	elseif kind == 'unblock' then
+		ui.drawMaterial(materials.ctxUnblock2 or materials.ctxBlock2 or materials.ctxBlock, x, y, size, size, color)
+		return
+	elseif kind == 'lock' then
+		ui.drawMaterial(materials.ctxClose2 or materials.ctxBlock, x, y, size, size, color)
+		return
+	elseif kind == 'leave' then
+		ui.drawMaterial(materials.ctxClose2 or materials.ctxClose, x, y, size, size, color)
+		return
+	elseif kind == 'admin' or kind == 'unadmin' then
+		ui.drawMaterial(materials.ctxGroup2, x, y, size, size, color)
+		return
+	elseif kind == 'kick' then
+		ui.drawMaterial(materials.ctxClose2 or materials.ctxClose, x, y, size, size, color)
+		return
+	elseif kind == 'unlock' then
+		ui.drawMaterial(materials.ctxOpen2 or materials.ctxBlock, x, y, size, size, color)
+		return
+	elseif kind == 'unpin' then
+		ui.drawMaterial(materials.ctxUnpin2 or materials.ctxUnpin, x, y, size, size, color)
+		return
+	end
+
+	surface.SetDrawColor(color)
+	draw.NoTexture()
+
+	if kind == 'image' and materials.imageAttached then
+		ui.drawMaterial(materials.imageAttached, x, y, size, size, color)
+	else
+		surface.DrawOutlinedRect(x + size * 0.2, y + size * 0.2, size * 0.6, size * 0.6)
+	end
+end
+
+function ui.getContextMenuHeight(itemCount)
+	if itemCount <= 0 then
+		return scale(contextMenuPadding * 2)
+	end
+
+	return scale(contextMenuPadding * 2 + contextMenuLastRowHeight + math.max(itemCount - 1, 0) * (contextMenuRowHeight + contextMenuGap))
+end
+
+function ui.getContextMenuWidth(items)
+	if not items then return scale(contextMenuWidth) end
+
+	surface.SetFont('Roboto Medium 20')
+	local maxTextW = 0
+	for _, item in ipairs(items) do
+		maxTextW = math.max(maxTextW, surface.GetTextSize(item[2] or ''))
+	end
+
+	return math.max(
+		scale(contextMenuMinWidth),
+		scale(contextMenuTextX + contextMenuRightPadding) + maxTextW
+	)
+end
+
+function ui.positionContextMenu(menu, owner, anchor, side, offsetX, offsetY)
+	if not IsValid(menu) or not IsValid(owner) or not IsValid(anchor) then return end
+
+	local x, y = anchor:GetPos()
+	local parent = anchor:GetParent()
+	while IsValid(parent) and parent ~= owner do
+		local px, py = parent:GetPos()
+		x = x + px
+		y = y + py
+		parent = parent:GetParent()
+	end
+
+	offsetX = scale(offsetX or 0)
+	offsetY = scale(offsetY or 0)
+
+	if side == 'left' then
+		x = x - menu:GetWide() + offsetX
+	elseif side == 'right' then
+		x = x + anchor:GetWide() + offsetX
+	elseif side == 'top-left' then
+		x = x - menu:GetWide() + offsetX
+	elseif side == 'bottom-right' then
+		x = x + anchor:GetWide() - menu:GetWide() + offsetX
+		y = y + anchor:GetTall()
+	elseif side == 'after-bottom-right' then
+		x = x + anchor:GetWide() + offsetX
+		y = y + anchor:GetTall()
+	elseif side == 'inside-right' then
+		x = x + anchor:GetWide() - menu:GetWide() + offsetX
+	else
+		x = x + offsetX
+	end
+
+	y = y + offsetY
+
+	x = math.Clamp(x, scale(8), owner:GetWide() - menu:GetWide() - scale(8))
+	y = math.Clamp(y, scale(8), owner:GetTall() - menu:GetTall() - scale(8))
+
+	menu:SetPos(x, y)
+	return true
+end
+
+function ui.drawContextMenu(panel, items, iconColor)
+	local colors = ui.colors
+	local w, h = panel:GetWide(), panel:GetTall()
+	local radius = scale(14)
+
+	draw.RoundedBox(radius, 0, 0, w, h, colors.contextMenuBg or Color(28, 17, 6, 255))
+	ui.drawRoundedBorder(panel, radius, 0, 0, w, h, colors.contextMenuBorder or Color(200, 134, 10, 77))
+
+	local hoveredIndex = ui.getMenuItemAt(panel)
+	local y = scale(contextMenuPadding)
+	for i, item in ipairs(items) do
+		local rowH = scale(i == #items and contextMenuLastRowHeight or contextMenuRowHeight)
+		local baseColor = iconColor and iconColor(item) or colors.contextMenuText or Color(168, 144, 112)
+		local rowColor = hoveredIndex == i and (colors.contextMenuHoverText or Color(255, 242, 229)) or baseColor
+		local iconSize = scale(22)
+
+		local yOffset = i < #items and scale(contextMenuIconOffsetY) or 0
+
+		ui.drawStubIcon(item[1], scale(25), y + math.floor((rowH - iconSize) / 2) + yOffset, iconSize, rowColor)
+		ui.drawText(item[2], 'Roboto Medium 20', rowColor, scale(59), y + rowH / 2 + yOffset, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+		if i < #items then
+			surface.SetDrawColor(colors.contextMenuSeparator or Color(200, 134, 10, 15))
+			surface.DrawRect(scale(contextMenuPadding), y + rowH, w - scale(contextMenuPadding * 2), 1)
+		end
+
+		y = y + rowH + scale(contextMenuGap)
+	end
+end
+ 

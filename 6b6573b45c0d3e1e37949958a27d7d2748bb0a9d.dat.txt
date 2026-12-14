@@ -1,0 +1,386 @@
+local function ease(t, b, c, d)
+	t = t / d
+	return -c * t * (t - 2) + b
+end
+
+surface.CreateFont('octolib.use-normal', {
+	font = 'Calibri',
+	extended = true,
+	size = 27,
+	weight = 350,
+})
+surface.CreateFont('octolib.use-normal-sh', {
+	font = 'Calibri',
+	extended = true,
+	size = 27,
+	blursize = 5,
+	weight = 350,
+})
+
+surface.CreateFont('octolib.use-small', {
+	font = 'Calibri',
+	extended = true,
+	size = 16,
+	weight = 350,
+})
+surface.CreateFont('octolib.use-small-sh', {
+	font = 'Calibri',
+	extended = true,
+	size = 16,
+	blursize = 5,
+	weight = 350,
+})
+
+local function drawText(text, font, x, y, xal, yal, col, shCol)
+
+	draw.Text {
+		text = text,
+		font = font .. '-sh',
+		pos = {x, y+2},
+		xalign = xal,
+		yalign = yal,
+		color = shCol,
+	}
+
+	draw.Text {
+		text = text,
+		font = font,
+		pos = {x, y},
+		xalign = xal,
+		yalign = yal,
+		color = col,
+	}
+
+end
+
+hook.Add("OnPauseMenuShow", "octogui.circularMenu", function()
+    if IsValid(octolib.usePnl) then
+        octolib.usePnl.close()
+        return false
+    end
+end)
+
+local cooldownColor = Color(238, 238, 238)
+local cooldownShadow = Color(0, 0, 0)
+
+
+
+
+
+local function drawCooldown(remaining, x, y, alpha)
+
+	cooldownColor.a = alpha
+	cooldownShadow.a = alpha
+	draw.SimpleTextOutlined(string.format('%.1f', remaining), 'octolib.use-normal', x, y,
+		cooldownColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 1, cooldownShadow)
+
+end
+
+
+
+
+
+
+local function drawOptionText(option, x, y, alpha, scale)
+
+	local badge = option.badge
+	if badge then
+		local badgeWidth = badge:GetWidth() + 16 * scale
+		local badgeHeight = badge:GetHeight() + 8 * scale
+		local gap = 12 * scale
+		local top = y - (badgeHeight + gap + option.text:GetHeight()) / 2
+		surface.GMOD_SetDrawColor(255, 208, 117, alpha)
+		surface.DrawRect(x - badgeWidth / 2, top, badgeWidth, badgeHeight)
+		badge:Draw(x, top + badgeHeight / 2, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, alpha)
+		y = y + (badgeHeight + gap) / 2
+	end
+
+	option.textSh:Draw(x, y, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, alpha, TEXT_ALIGN_CENTER)
+	option.text:Draw(x, y, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, alpha, TEXT_ALIGN_CENTER)
+
+end
+
+local colors = CFG.skinColors
+function octogui.circularMenu(opts, isFastAction, darkBackground, blurBackground)
+
+	local buts
+	local butsNum
+	local butSize
+	local segsPerBut
+	local polysBut
+
+	ui.SoundPlaySingle('dro/other/dro_sounds_ui_wheel_open.ogg', nil, escmenu.volume:get('effects'))
+
+	if IsValid(octolib.usePnl) then octolib.usePnl:Remove() end
+	local p = vgui.Create('DButton')
+	p:SetSize(ScrW(), ScrH())
+	p:SetPos(0, 0)
+	p:SetCursor('blank')
+	p:MakePopup()
+	p:SetKeyboardInputEnabled(false)
+	octolib.usePnl = p
+
+	function p:SetItems(data)
+		buts = octolib.imap(data, function(v, k)
+			v[1] = v[1] or 'Action'
+			v[2] = v[2] or 'dro/icons/color-64/percent0.png'
+			v[3] = v[3] or octolib.fn.zero
+			v[4] = v[4] or k
+
+			if v[2] == '' then
+				v[2] = 'dro/icons/color-64/percent0.png'
+			end
+
+			local badge = v.badge
+
+			return {
+				text = markup.Parse('<font=octolib.use-normal><color=238,238,238>'.. v[1] ..'</color></font>', 250),
+				textSh = markup.Parse('<font=octolib.use-normal-sh><color=0,0,0>'.. v[1] ..'</color></font>', 250),
+				badge = badge and markup.Parse('<font=Montserrat Bold 16><color=0,0,0>' .. badge .. '</color></font>') or nil,
+				icon = isstring(v[2]) and octolib.GetUIIconMaterial(v[2], 'smooth mips') or v[2],
+				anim = 0,
+				action = v[3],
+				id = v[4],
+				cooldown = v.cooldown,
+			}
+		end)
+
+		butsNum = #buts
+		butSize = butsNum > 0 and math.pi * 2 / butsNum or 0
+		segsPerBut = butsNum > 0 and math.ceil(80 / butsNum) or 0
+
+		polysBut = {}
+		for i = 1, butsNum do
+			local ang2 = butSize * (i - 1) + math.pi / 2
+			polysBut[i] = {}
+			for i2 = 0, segsPerBut do
+				polysBut[i][i2] = -i2 / segsPerBut * butSize - ang2
+			end
+		end
+
+		p.lastHover = false
+		p.selected = 0
+		p.selectedId = nil
+	end
+	p:SetItems(opts)
+
+	p.rmbText = 'RMB – close'
+	p.lastHover = false
+
+	p.al = 0
+	p.mx = 0
+	p.my = 0
+	p.Paint = function(self, w, h)
+		local st = ease(self.al, 0, 1, 1)
+
+		if darkBackground then
+			surface.GMOD_SetDrawColor(0, 0, 0, 180 * st)
+			surface.DrawRect(0, 0, w, h)
+		end
+
+		local cx, cy = w/2, h/2
+		local sw, sh = ScrW(), ScrH()
+		local scale = math.min(sh / 1080, 1)
+
+		if isFastAction or blurBackground then
+			draw.DrawBlur(st * 4)
+		end
+
+		draw.NoTexture()
+		surface.GMOD_SetDrawColor(35, 35, 35, st * 150)
+
+		local outerRadius = 250 * scale
+		local iconRadius = 198 * scale
+
+		if st > 0 then
+			local gap = 5
+			for i = 1, butsNum do
+				local st2 = buts[i].anim
+				local arcW, bgcol, wcol = 100 * scale
+
+				bgcol = Color(colors.bg.r / 2, colors.bg.g / 2, colors.bg.b / 2, 180 * st + 70 * st2)
+				wcol = Color(180 + 75 * st2, 180 + 75 * st2, 180 + 75 * st2, 100 * st + 150 * st2)
+
+				draw.NoTexture()
+
+				for i2 = 1, segsPerBut do
+					local r1, r2 = outerRadius * st, math.max(outerRadius * st - arcW, 0)
+					local v1, v2 = polysBut[i][i2 - 1], polysBut[i][i2]
+					local c1, c2 = math.cos(v1), math.cos(v2)
+					local s1, s2 = math.sin(v1), math.sin(v2)
+
+					surface.GMOD_SetDrawColor(bgcol.r, bgcol.g, bgcol.b, bgcol.a)
+					surface.DrawPoly{
+						{ x = cx + c1 * r2, y = cy - s1 * r2 },
+						{ x = cx + c1 * r1, y = cy - s1 * r1 },
+						{ x = cx + c2 * r1, y = cy - s2 * r1 },
+						{ x = cx + c2 * r2, y = cy - s2 * r2 },
+					}
+
+					if self.hovered == i and st ~= 0 then
+						local r3 = r2 - st * 2
+						surface.GMOD_SetDrawColor(255, 143, 143)
+						surface.DrawPoly{
+							{ x = cx + c1 * r3, y = cy - s1 * r3 },
+							{ x = cx + c1 * r2, y = cy - s1 * r2 },
+							{ x = cx + c2 * r2, y = cy - s2 * r2 },
+							{ x = cx + c2 * r3, y = cy - s2 * r3 },
+						}
+					end
+
+					if st2 ~= 0 then
+						local r3 = r2 - st2 * 5
+						surface.GMOD_SetDrawColor(255, 221, 143)
+						surface.DrawPoly{
+							{ x = cx + c1 * r3, y = cy - s1 * r3 },
+							{ x = cx + c1 * r2, y = cy - s1 * r2 },
+							{ x = cx + c2 * r2, y = cy - s2 * r2 },
+							{ x = cx + c2 * r3, y = cy - s2 * r3 },
+						}
+					end
+				end
+
+				local iconSize = 64 * scale
+				local v = butSize * (i - 0.5) + math.pi / 2
+				local c, s = math.cos(v), math.sin(v)
+				local remaining = buts[i].cooldown and math.max(0, buts[i].cooldown()) or 0
+				local shade = remaining > 0 and 0.5 or 1
+				local iconX = cx + c * iconRadius * st
+				local iconY = cy + s * iconRadius * st - 4
+				surface.SetMaterial(buts[i].icon)
+				surface.GMOD_SetDrawColor(wcol.r * shade, wcol.g * shade, wcol.b * shade, wcol.a)
+				surface.DrawTexturedRect(iconX - iconSize / 2, iconY - iconSize / 2, iconSize, iconSize)
+				if remaining > 0 then
+					drawCooldown(remaining, iconX, iconY, 255 * self.al)
+				end
+			end
+
+			if self.selected ~= 0 then
+				if self.preview then
+					local st2 = buts[self.selected].anim
+					local wcol = Color(180 + 75 * st2, 180 + 75 * st2, 180 + 75 * st2, 20 * st + 50 * st2)
+					local iconSize = 196
+					local remaining = buts[self.selected].cooldown and math.max(0, buts[self.selected].cooldown()) or 0
+					local shade = remaining > 0 and 0.5 or 1
+					surface.SetMaterial(buts[self.selected].icon)
+					surface.GMOD_SetDrawColor(wcol.r * shade, wcol.g * shade, wcol.b * shade, wcol.a)
+					surface.DrawTexturedRect(
+						ScrW()/2 - iconSize/2,
+						ScrH()/2 - iconSize/2 - 2,
+						iconSize,
+						iconSize
+					)
+
+					if remaining > 0 then
+						drawCooldown(remaining, w / 2, h / 2 - 2, 255 * self.al)
+					end
+
+					drawOptionText(buts[self.selected], cx, (h + iconSize) / 2 + 10, 255 * self.al, scale)
+				else
+					drawOptionText(buts[self.selected], cx, cy, 255 * self.al, scale)
+				end
+
+				if self.lastHover ~= self.selected then
+					self.lastHover = self.selected
+
+					ui.SoundPlaySingle('dro/other/dro_sounds_ui_wheel_choose.ogg', nil, escmenu.volume:get('effects'))
+					if self.onHover then
+						self:onHover(buts[self.selected].id or self.selected)
+					end
+				end
+			end
+
+			local col1, col2 = Color(238,238,238, 255 * self.al), Color(0,0,0, 255 * self.al)
+			drawText(p.rmbText, 'octolib.use-normal', w - 15, h - 10, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM, col1, col2)
+		else
+			p:Remove()
+		end
+
+		return true
+	end
+	p.Think = function(self)
+		if p.active then
+			local midX, midY = ScrW() / 2, ScrH() / 2
+			local x,y = input.GetCursorPos()
+			if x ~= midX or y ~= midY then
+				local v = Vector(p.mx + x - midX, p.my + y - midY, 0)
+				if v:LengthSqr() > 10000 then
+					v = v:GetNormalized() * 100
+				end
+
+				p.mx = v.x
+				p.my = v.y
+			end
+
+			input.SetCursorPos(midX, midY)
+		end
+
+		local selected = 0
+		if self.al > 0 then
+			if butsNum > 0 and p.mx^2 + p.my^2 > 4000 then
+				local tan = math.atan2(p.my, p.mx) + math.pi/2
+				tan = tan > math.pi and tan - 2 * math.pi or tan
+				local ang = (tan / math.pi + 1) / 2
+				local butSizeRel = 1 / butsNum
+				selected = math.Round((ang + butSizeRel / 2) * butsNum)
+			end
+		end
+		self.selected = math.Clamp(selected, 0, butsNum)
+		self.selectedId = buts[self.selected] and buts[self.selected].id or (self.selected > 0 and self.selected)
+
+		self.al = math.Approach(self.al, self.active and 1 or 0, FrameTime() / 0.3)
+		for i = 1, #buts do
+			if self.selected == i and p.active then
+				buts[ i ].anim = math.Approach(buts[ i ].anim, 1, FrameTime() / 0.1)
+			else
+				buts[ i ].anim = math.Approach(buts[ i ].anim, 0, FrameTime() / 0.2)
+			end
+		end
+	end
+
+	function p:DoClick()
+		if p.active and p.selected and p.selected ~= 0 then
+			buts[p.selected].action()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_wheel_select.ogg', nil, escmenu.volume:get('effects'))
+		end
+
+		if not isFastAction then
+			p.close()
+		end
+	end
+
+	function p:DoRightClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_wheel_deselect.ogg', nil, escmenu.volume:get('effects'))
+		p.close()
+	end
+
+	p.open = function()
+
+		p.active = true
+		p.mx = 0
+		p.my = 0
+
+		p:Think()
+	end
+
+	p.close = function()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_wheel_close.ogg', nil, escmenu.volume:get('effects'))
+
+		if not p.active then return end
+		p.active = false
+		if p.onClose then
+			p:onClose()
+		end
+
+	end
+
+	p.open()
+	return p
+
+end
+
+hook.Add('dbg-view.chShouldDraw', 'circularHide', function()
+	if IsValid(octolib.usePnl) then return false end
+end)
+ 

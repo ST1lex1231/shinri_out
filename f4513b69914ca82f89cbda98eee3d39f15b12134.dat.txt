@@ -1,0 +1,559 @@
+function droMusicPlayer.SetAuthorName(pnl, id)
+	if id == droMusicPlayer.AUTHOR_STANDARD or id == 'Стандартный' then
+		pnl:SetText(LT('music_player.standardAuthor'))
+		return
+	end
+
+	steamworks.RequestPlayerInfo( util.SteamIDTo64(id), function( name )
+		if not name or name == '' then return end
+		pnl:SetText(name)
+	end )
+end
+
+do
+	local idOverrides = {
+		['class_trial_preparation'] = 'class_trial',
+		['scrum_debates'] = 'class_trial',
+		['scrum_debates_tutorial'] = 'class_trial',
+		['class_trial_crossdebate'] = 'class_trial',
+		['roulette'] = 'event',
+	}
+
+	function droMusicPlayer.getAlbumIconPath(albumId)
+		albumId = idOverrides[albumId] or albumId
+		return 'dro/sprites/music_player/albums/' .. albumId  .. '.png'
+	end
+end
+
+function droMusicPlayer.PrettyFileName(txt, usePlaylistData)
+	if not isstring(txt) then return txt end
+
+	if istable(usePlaylistData) then
+		if usePlaylistData.url_names then
+			txt = usePlaylistData.url_names[txt] or txt
+		end
+	elseif usePlaylistData == true then
+		local playlistData = droMusicPlayer.playlistData
+		if playlistData and playlistData.url_names then
+			txt = playlistData.url_names[txt] or txt
+		end
+	end
+
+	txt = string.GetFileFromFilename(txt)
+	txt = string.StripExtension(txt)
+	txt = utf8.formatname2(txt)
+
+	return txt
+end
+
+function droMusicPlayer.IsValidPlaylist(data)
+	if not data or not istable(data) then return false end
+	if not isstring(data.name) then return false end
+	if not isstring(data.icon) then return false end
+	if not istable(data.tracks) then return false end
+
+	return true
+end
+
+droMusicPlayer.miniPlayerPos = droMusicPlayer.miniPlayerPos or octolib.getVar('droMusicPlayer.mp')
+
+
+
+
+local color_196 = Color(196, 196, 196)
+local color_128 = Color(128, 128, 128)
+local function MakeMinimable(fr)
+	fr.Minimized = false
+	fr.btnMaxim:SetDisabled(false)
+	function fr.btnMaxim:Paint(w, h)
+		if self.Hovered then
+			return draw.Rect(w - 12, h - 6, 8, 2, color_196)
+		end
+		draw.Rect(w - 12, h - 6, 8, 2, color_white)
+	end
+	function fr.btnMaxim:DoClick()
+		if fr.Minimized then
+			fr:SetDraggable(true)
+			fr:SetY(fr.Minimized)
+			fr.Minimized = false
+		else
+			fr:SetDraggable(false)
+			fr.Minimized = fr:GetY()
+			fr:SetY(ScrH() + 2)
+		end
+
+		if fr.Minimize then
+			fr:Minimize(fr.Minimized ~= false)
+		end
+	end
+
+	function fr:OnScreenSizeChanged(old_w, old_h)
+		local w, h = ScrW(), ScrH()
+
+		if fr:GetX() >= w then
+			fr:SetX(w - fr:GetWide() - 5)
+			self.miniPlayer:SetX(w - fr:GetWide() - 5 + 24)
+		end
+
+		if fr.Minimized then
+			fr:SetY(h + 2)
+		end
+	end
+
+	fr.MinimizeOffset = 104
+	function fr:Minimize(is)
+		self.minimized = is
+		if is then
+			local newParent = vgui.GetWorldPanel()
+			if IsValid(g_ContextMenu) and g_ContextMenu:IsVisible() then
+				newParent = g_ContextMenu
+			end
+
+			self.miniPlayer:SetParent(newParent)
+
+			if not droMusicPlayer.miniPlayerPos then
+				droMusicPlayer.miniPlayerPos = { math.max(15, fr:GetX() + 24), ScrH() - 75 }
+			end
+			self.miniPlayer:SetPos( unpack(droMusicPlayer.miniPlayerPos) )
+			ui.UpdateLockedPanelPos(self.miniPlayer)
+
+			self.miniPlayerClose:Show()
+		else
+			self.miniPlayer:SetParent(self)
+			self.miniPlayer:SetPos(24, 478)
+			self.miniPlayerClose:Hide()
+		end
+	end
+
+	function fr:UpdParent()
+		local newParent = vgui.GetWorldPanel()
+		if IsValid(g_ContextMenu) and g_ContextMenu:IsVisible() then
+			newParent = g_ContextMenu
+		end
+
+		self:SetParent(newParent)
+		if self.minimized then
+			self.miniPlayer:SetParent(newParent)
+		end
+	end
+end
+
+local color_miniplayer_bg = Color(203, 35, 39)
+local color_miniplayer_bg_hover = Color(185, 31, 33)
+function droMusicPlayer.AddMiniPlayer(fr)
+
+	MakeMinimable(fr)
+
+	local playing_panel = fr:Add('DButton')
+	playing_panel:SetSize(327, 65)
+	function playing_panel:Paint(w, h)
+		if self.FillPnl.Hovered or self.SliderPnl.Hovered or self.PlRightPnl.Hovered then
+			draw.RoundedBox2(8, 0, 0, w, h, color_miniplayer_bg_hover)
+			return true
+		end
+		draw.RoundedBox2(8, 0, 0, w, h, color_miniplayer_bg)
+		return true
+	end
+	playing_panel:SetPos(24, 478)
+	playing_panel:SetZPos(10)
+	fr.miniPlayer = playing_panel
+
+	function playing_panel:DoClick()
+		fr.btnMaxim:DoClick()
+	end
+
+	function playing_panel:OnMousePressed()
+		playing_panel.startPress = CurTime()
+
+		if not fr.minimized then return end
+		playing_panel.Dragging = { gui.MouseX() - playing_panel.x, gui.MouseY() - playing_panel.y }
+		playing_panel:MouseCapture( true )
+	end
+
+	function playing_panel:OnMouseReleased()
+		playing_panel.Dragging = nil
+		playing_panel.Sizing = nil
+		playing_panel:MouseCapture( false )
+
+		if CurTime() - playing_panel.startPress < 0.2 then
+			return playing_panel:DoClick()
+		end
+		droMusicPlayer.miniPlayerPos = {playing_panel:GetPos()}
+	end
+
+	function playing_panel:Think()
+		if not playing_panel.Dragging then return end
+
+		local mousex = math.Clamp( gui.MouseX(), 1, ScrW() - 1 )
+		local mousey = math.Clamp( gui.MouseY(), 1, ScrH() - 1 )
+
+		local x = math.Clamp( mousex - playing_panel.Dragging[1], 0, ScrW() - playing_panel:GetWide() - 10 )
+		local y = math.Clamp( mousey - playing_panel.Dragging[2], 10, ScrH() - playing_panel:GetTall() )
+
+		playing_panel:SetPos( x, y )
+	end
+
+	function playing_panel:OnScreenSizeChanged()
+		ui.UpdateLockedPanelPos(self)
+	end
+
+	local close_btn = playing_panel:Add('DImageButton')
+	close_btn.m_Image:NoClipping(true)
+	close_btn:SetImage('dro/sprites/music_player/mp_close.png')
+	close_btn:SetPos(317, -8)
+	close_btn:SetSize(18, 18)
+	close_btn:Hide()
+	function close_btn:DoClick()
+		fr:Close()
+	end
+	close_btn:SetZPos(12)
+	fr.miniPlayerClose = close_btn
+
+	local oldOnRemove = fr.OnRemove
+	function fr:OnRemove()
+		if self.minimized then
+			self:Minimize(false)
+			playing_panel:Remove()
+		end
+
+		if oldOnRemove then
+			oldOnRemove()
+		end
+	end
+
+
+
+	local slider_panel = playing_panel:Add('DButton')
+	slider_panel:Dock(TOP)
+	slider_panel.m_bBackground = false
+	slider_panel:SetText('')
+	slider_panel:SetHeight(16)
+	slider_panel.OnMousePressed = playing_panel.OnMousePressed
+	slider_panel.OnMouseReleased = playing_panel.OnMouseReleased
+	slider_panel:SetCursor('arrow')
+	playing_panel.SliderPnl = slider_panel
+
+	local slider_timer = slider_panel:Add('DLabel')
+	slider_timer:Dock(RIGHT)
+	slider_timer:DockMargin(2, 0, 4, 0)
+	slider_timer:SetText('0:01')
+	slider_timer:SetFont('droMusicPlayer.Text12')
+	slider_timer:SetWide(35)
+	slider_timer:SetMouseInputEnabled(false)
+
+	local slider = slider_panel:Add('DNumSlider')
+	slider:Dock(FILL)
+	slider.TextArea:SetVisible(false)
+	slider.Label:SetVisible(false)
+	function slider:Paint(w, h)
+	end
+	function slider.Slider:Paint(w, h)
+		local knobX = self.Knob:GetX() + 12
+		local wide = w - 16 - (knobX - 12)
+
+		if slider.Slider.Knob:GetDisabled() then
+			draw.Rect(8, h / 2-1, knobX - 8, 2, color_128)
+		else
+			draw.Rect(8, h / 2-1, knobX - 8, 2, color_white)
+		end
+		draw.Rect(knobX, h / 2-1, wide, 2, color_black)
+	end
+	function slider.Slider.Knob:Paint(w, h)
+		if self:GetDisabled() then
+			return draw.SimpleText(utf8.char(0xf111), 'dbg-icons', w / 2, h / 2, color_128, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		elseif self.Depressed or self.Hovered then
+			return draw.SimpleText(utf8.char(0xf111), 'dbg-icons', w / 2, h / 2, color_196, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		else
+			draw.SimpleText(utf8.char(0xf111), 'dbg-icons', w / 2, h / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+	end
+
+
+	local playing_fill = playing_panel:Add('DButton')
+	playing_fill:Dock(FILL)
+	playing_fill:SetText('')
+	playing_fill.m_bBackground = false
+	playing_fill.OnMousePressed = playing_panel.OnMousePressed
+	playing_fill.OnMouseReleased = playing_panel.OnMouseReleased
+	playing_fill:SetCursor('arrow')
+	playing_panel.FillPnl = playing_fill
+
+	local playing_img = playing_fill:Add('DRO.URLImage')
+	playing_img:Dock(LEFT)
+	playing_img:DockMargin(8, 1, 8, 8)
+	playing_img:SetWide(40)
+	playing_img:SetImageBorder(8)
+	playing_img:SetMouseInputEnabled(false)
+
+	local playing_right = playing_fill:Add('DButton')
+	playing_right:Dock(RIGHT)
+	playing_right:DockMargin(0, 0, 8, 0)
+	playing_right:SetWide(68)
+	playing_right:SetText('')
+	playing_right.m_bBackground = false
+	playing_right.OnMousePressed = playing_panel.OnMousePressed
+	playing_right.OnMouseReleased = playing_panel.OnMouseReleased
+	playing_right:SetCursor('arrow')
+	playing_panel.PlRightPnl = playing_right
+
+	local playing_forward = playing_right:Add('DImageButton')
+	playing_forward:SetSize(12, 12)
+	playing_forward:SetPos(56, 15)
+	playing_forward:SetImage('dro/sprites/music_player/forward.png')
+
+	local paused = netvars.GetNetVar('droMusicPlayer.paused')
+	local playing_play = playing_right:Add('DImageButton')
+	playing_play:SetSize(16, 18)
+	playing_play:SetPos(26, 12)
+	playing_play:SetImage(paused and 'dro/sprites/music_player/play.png' or 'dro/sprites/music_player/pause.png')
+
+	local playing_backward = playing_right:Add('DImageButton')
+	playing_backward:SetSize(12, 12)
+	playing_backward:SetPos(0, 15)
+	playing_backward:SetImage('dro/sprites/music_player/backward.png')
+
+	local repeat_btn = playing_fill:Add('DImageButton')
+	repeat_btn:SetPos(224, 22)
+	repeat_btn:SetSize(18, 20)
+
+
+	local playing_title = playing_fill:Add('DLabel')
+	playing_title:Dock(TOP)
+	playing_title:DockMargin(0, 0, 30, 0)
+	playing_title:SetText(LT('music_player.trackTitlePlaceholder'))
+	playing_title:SetFont('droMusicPlayer.Text18')
+	playing_title:SetMouseInputEnabled(false)
+	playing_title:SetHeight(22)
+
+	local playing_album = playing_fill:Add('DLabel')
+	playing_album:Dock(TOP)
+	playing_album:DockMargin(0, 2, 30, 0)
+	playing_album:SetText(LT('music_player.albumTitlePlaceholder'))
+	playing_album:SetFont('droMusicPlayer.Text12')
+	playing_album:SetMouseInputEnabled(false)
+	playing_album:SetContentAlignment(7)
+	playing_album:SetHeight(14)
+
+
+	function playing_backward:DoClick()
+		netstream.Start('droMusicPlayer.trackBackward')
+	end
+
+	function playing_forward:DoClick()
+		netstream.Start('droMusicPlayer.trackForward')
+	end
+
+	function playing_play:DoClick()
+		netstream.Start('droMusicPlayer.trackPlayPause')
+	end
+
+	function repeat_btn:DoClick()
+		netstream.Start('droMusicPlayer.trackRepeat')
+	end
+
+	local repeatMode = netvars.GetNetVar('droMusicPlayer.repeat')
+	repeat_btn:SetImage('dro/sprites/music_player/repeat_sm_' .. repeatMode .. '.png')
+
+	hook.Add( 'octolib.netVarUpdate', 'droMusicPlayer.RepeatBtn', function(_, name, value)
+		if name ~= 'droMusicPlayer.repeat' then return end
+		if not IsValid(repeat_btn) then return end
+
+		repeat_btn:SetImage('dro/sprites/music_player/repeat_sm_' .. value .. '.png')
+	end )
+
+	hook.Add( 'octolib.netVarUpdate', 'droMusicPlayer.PlayBtn', function(_, name, value)
+		if not IsValid(fr) then return end
+
+		if name ~= 'droMusicPlayer.paused' then return end
+		if value and value == playing_play.isPaused then return end
+
+		fr:UpdPlaying('', 0)
+	end )
+
+	local last_edit = false
+	function slider:Think()
+		if not self.track or not self.track:IsValid() then return end
+		if self:IsEditing() then
+			last_edit = true
+
+			slider_timer:SetText(time.GetFormatTime(self:GetValue(), 'm:s'))
+
+			return
+		elseif last_edit then
+			local v = self:GetValue()
+
+			last_edit = false
+			netstream.Start('droMusicPlayer.trackRewind', v)
+
+			slider_timer:SetText(time.GetFormatTime(v, 'm:s'))
+
+			self.track = nil
+			self:SetEnabled(false)
+			return
+		end
+
+		local t = self.track:GetTime()
+		self:SetValue(t)
+		slider_timer:SetText(time.GetFormatTime(t, 'm:s'))
+	end
+
+	function fr:UpdPlaying(path, track)
+
+		local alb = netvars.GetNetVar('droMusicPlayer.currentAlbum') or 'preparation'
+		local playlistData = droMusicPlayer.playlistData
+		local durations = playlistData and playlistData.durations or {}
+		local albData
+		if not playlistData then
+			albData = {
+				name = LT('music_player.selectPlaylist'),
+				icon = droMusicPlayer.getAlbumIconPath('preparation')
+			}
+		elseif playlistData.custom_albums and playlistData.custom_albums[alb] then
+			albData = playlistData.custom_albums[alb]
+		else
+			albData = {
+				name = droMusicPlayer.GetAlbumName(alb),
+				icon = droMusicPlayer.getAlbumIconPath(alb)
+			}
+		end
+
+		playing_album:SetText(albData.name or '')
+		playing_img:SetImage(albData.icon or '')
+
+		local paused = netvars.GetNetVar('droMusicPlayer.paused')
+		playing_play:SetImage(paused and 'dro/sprites/music_player/play.png' or 'dro/sprites/music_player/pause.png')
+		playing_play.isPaused = paused
+
+		if paused then
+
+			slider.track = nil
+			slider_timer:SetText(time.GetFormatTime(paused.time, 'm:s'))
+			playing_title:SetText(droMusicPlayer.PrettyFileName(paused.path, true))
+			if slider:GetMax() == 1 then
+				slider:SetMax(durations[paused.path] or 1)
+			end
+			slider:SetValue(paused.time)
+			slider:SetEnabled(false)
+			return
+
+		elseif path == '' then
+			slider.track = nil
+			slider:SetValue(0)
+			slider:SetEnabled(false)
+			slider_timer:SetText('00:00')
+
+			playing_title:SetText(LT('music_player.noTrack'))
+			return
+		end
+
+		playing_title:SetText(droMusicPlayer.PrettyFileName(path, true))
+		slider.track = track
+		slider:SetEnabled(true)
+		slider:SetMax(durations[path] or track:GetLength())
+		slider:SetValue(IsValid(track) and track:GetTime() or 1)
+
+	end
+
+	local track = droMusicPlayer.GetTrack()
+	if track and track:IsValid() then
+		local path = track:GetFileName()
+		path = path and path:gsub('sound/', '')
+
+		fr:UpdPlaying(path, track)
+	else
+		fr:UpdPlaying('', 0)
+	end
+
+	fr:UpdParent()
+
+end
+
+local function MiniPlayerUpdParent()
+	if not IsValid(droMusicPlayer.Frame) or not droMusicPlayer.Frame.Minimize then
+		return
+	end
+
+	droMusicPlayer.Frame:UpdParent()
+end
+
+hook.Add( 'ContextMenuOpened', 'droMusicPlayer.Parent', MiniPlayerUpdParent )
+hook.Add( 'ContextMenuClosed', 'droMusicPlayer.Parent', MiniPlayerUpdParent )
+hook.Add( 'ShutDown', 'droMusicPlayer.MiniPlayerPosSave', function()
+	octolib.setVar('droMusicPlayer.mp', droMusicPlayer.miniPlayerPos, true)
+end )
+
+function droMusicPlayer.AddCustomAlbumUI(callback)
+	local fr = vgui.Create('DFrame')
+	fr:SetSize(375, 225)
+	fr:SetTitle(LT('music_player.addAlbum'))
+	fr:Center()
+	fr:SetBackgroundBlur(true)
+	fr:SetDrawOnTop(true)
+	fr:MakePopup()
+	fr:DoModal()
+
+
+	local bottom_panel = fr:Add('DPanel')
+	bottom_panel:Dock(BOTTOM)
+	bottom_panel:DockMargin(0, 0, 0, 24)
+	bottom_panel:SetHeight(28)
+	bottom_panel.m_bBackground = false
+
+	local cancel_btn = bottom_panel:Add('droMusicPlayer.Button')
+	cancel_btn:Dock(RIGHT)
+	cancel_btn:DockMargin(0, 0, 79, 0)
+	cancel_btn:SetText(LT('music_player.cancel'))
+	cancel_btn:SetFont('droMusicPlayer.Text16')
+	cancel_btn:SetWide(96)
+
+	function cancel_btn:DoClick()
+		fr:Close()
+	end
+
+	local create_btn = bottom_panel:Add('droMusicPlayer.Button')
+	create_btn:Dock(RIGHT)
+	create_btn:DockMargin(0, 0, 24, 0)
+	create_btn:SetText(LT('music_player.create'))
+	create_btn:SetFont('droMusicPlayer.Text16')
+	create_btn:SetWide(96)
+
+
+	local avatar_btn = fr:Add('DRO.URLImageButton')
+	avatar_btn:Dock(LEFT)
+	avatar_btn:DockMargin(24, 24, 24, 46)
+	avatar_btn:SetSize(69, 69)
+	avatar_btn:SetImage('dro/sprites/music_player/plus_btn.png')
+	avatar_btn:SetImageBorder(8)
+
+	function avatar_btn:DoClick()
+		droMusicPlayer.OpenSelectAvatarUI( function(path)
+			avatar_btn.Value = path
+			avatar_btn:SetImage(path)
+		end )
+	end
+
+
+	local right_panel = fr:Add('DPanel')
+	right_panel:Dock(FILL)
+	right_panel:DockMargin(0, 0, 24, 0)
+	right_panel.m_bBackground = false
+
+	local name_entry, name_entry_label = octolib.textEntry(right_panel, LT('music_player.albumName'))
+	name_entry_label:SetFont('droMusicPlayer.Text18')
+	name_entry_label:DockMargin(0, 24, 0, 0)
+
+	name_entry:SetFont('droMusicPlayer.Text16')
+	name_entry:DockMargin(0, 12, 0, 0)
+	name_entry:SetHeight(39)
+
+
+	function create_btn:DoClick()
+		local name = name_entry:GetValue()
+		local avatar = avatar_btn.Value or 'dro/sprites/music_player/playlists/dro.png'
+		if name == '' or avatar == '' then return end
+
+		if callback then callback(name, avatar) end
+		fr:Close()
+	end
+end
+ 

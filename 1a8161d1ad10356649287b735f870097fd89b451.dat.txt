@@ -1,0 +1,1403 @@
+
+
+local messageUi = droMonopad.userMessages.ui
+local colors = messageUi.colors
+local materials = messageUi.materials
+local scale = messageUi.scale
+local findController = messageUi.findController
+local drawText = messageUi.drawText
+local drawTextEllipsis = messageUi.drawTextEllipsis
+local drawMaterial = messageUi.drawMaterial
+local drawRoundedMaterialEx = messageUi.drawRoundedMaterialEx
+local getMenuItemAt = messageUi.getMenuItemAt
+local closeMenuOnOutsideClick = messageUi.closeMenuOnOutsideClick
+local drawLocalHorizontalGradient = messageUi.drawLocalHorizontalGradient
+local firstLetter = messageUi.firstLetter
+local wrapText = messageUi.wrapText
+local wrapTextPreserveBreaks = messageUi.wrapTextPreserveBreaks
+local paintTextEntry = messageUi.paintTextEntry
+local paintSearchBox = messageUi.paintSearchBox
+local buildCirclePoly = messageUi.buildCirclePoly
+local paintAvatar = messageUi.paintAvatar
+local drawRoundedOutlinedBox = messageUi.drawRoundedOutlinedBox
+local drawRoundedBorder = messageUi.drawRoundedBorder
+local drawKebab = messageUi.drawKebab
+local drawClose = messageUi.drawClose
+local drawStubIcon = messageUi.drawStubIcon
+local getContextMenuHeight = messageUi.getContextMenuHeight
+local getContextMenuWidth = messageUi.getContextMenuWidth
+local positionContextMenu = messageUi.positionContextMenu
+local drawContextMenu = messageUi.drawContextMenu
+local setupTextImageInput = messageUi.setupTextImageInput
+local isOwnMessage = messageUi.isOwnMessage
+local shouldDrawMessageAuthor = messageUi.shouldDrawMessageAuthor
+local getCharacterSkinId = messageUi.getCharacterSkinId
+local getChatAvatarCharacter = messageUi.getChatAvatarCharacter
+local drawAvatarInnerHighlight = messageUi.drawAvatarInnerHighlight
+local drawAvatarInnerShadow = messageUi.drawAvatarInnerShadow
+local drawGroupCheckbox = messageUi.drawGroupCheckbox
+local drawGroupAvatarMarker = messageUi.drawGroupAvatarMarker
+local drawLeftRoundedRect = messageUi.drawLeftRoundedRect
+local drawRightRoundedRect = messageUi.drawRightRoundedRect
+local isChatBlocked = messageUi.isChatBlocked
+local isChatLocked = messageUi.isChatLocked
+local isChatHost = messageUi.isChatHost
+local isChatPinned = messageUi.isChatPinned
+local isChatGroup = messageUi.isChatGroup
+local isChatPersonal = messageUi.isChatPersonal
+local addChatPinAction = messageUi.addChatPinAction
+local addChatBlockAction = messageUi.addChatBlockAction
+local MEMBER_TOOLTIP_PADDING = 13
+local MEMBER_TOOLTIP_GAP = 6
+local MEMBER_TOOLTIP_ROW_H = 40
+local MEMBER_TOOLTIP_AVATAR_SIZE = 40
+local MEMBER_TOOLTIP_TEXT_GAP = 12
+local MEMBER_TOOLTIP_TEXT_RIGHT_PADDING = 10
+local MEMBER_TOOLTIP_MAX_TEXT_W = 260
+local MEMBER_TOOLTIP_SCROLLBAR_GAP = 6
+local MEMBER_TOOLTIP_SCROLLBAR_W = 4
+local MEMBER_TOOLTIP_SCROLLBAR_ALPHA = 128
+local MEMBER_TOOLTIP_BOTTOM_MARGIN = 8
+local COMPOSER_BASE_HEIGHT = 81
+local COMPOSER_EDIT_HEIGHT = 48
+local COMPOSER_LINE_HEIGHT = 20
+local COMPOSER_MAX_LINES = 5
+local MAX_MESSAGE_LEN = droMonopad.userMessages.MAX_MESSAGE_LEN or 2000
+local MINUTE_SECONDS = 60
+local HOUR_SECONDS = 60 * MINUTE_SECONDS
+local DAY_SECONDS = 24 * HOUR_SECONDS
+
+
+
+local function getInputCaret(entry)
+	if isnumber(entry.Caret) then return entry.Caret end
+	if entry.GetCaretPos then return entry:GetCaretPos() end
+end
+
+
+
+local function setInputCaret(entry, caret)
+	if not isnumber(caret) then return end
+
+	if isnumber(entry.Caret) then
+		local maxCaret = istable(entry.Content) and #entry.Content or caret
+		entry.Caret = math.Clamp(caret, 0, maxCaret)
+		if entry.ScrollCaretIntoView then
+			entry:ScrollCaretIntoView()
+		end
+	elseif entry.SetCaretPos then
+		entry:SetCaretPos(caret)
+	end
+end
+
+
+
+local function getInputSelection(entry)
+
+	if isnumber(entry.Selection) then return entry.Selection end
+
+end
+
+
+
+local function setInputSelection(entry, selection)
+
+	if not istable(entry.Content) then return end
+
+	entry.Selection = isnumber(selection)
+		and math.Clamp(selection, 0, #entry.Content)
+		or nil
+
+end
+
+
+
+local function formatLastActivity(timestamp)
+
+	local elapsed = math.max(time.GetTimeRaw() - timestamp, 0)
+	if elapsed < MINUTE_SECONDS then
+		return LT('monopad.messenger.lastSeenJustNow')
+	end
+
+	if elapsed < HOUR_SECONDS then
+		return LT('monopad.messenger.lastSeenMinutes', {
+			count = math.floor(elapsed / MINUTE_SECONDS),
+		})
+	end
+
+	if elapsed < DAY_SECONDS then
+		return LT('monopad.messenger.lastSeenHours', {
+			count = math.floor(elapsed / HOUR_SECONDS),
+		})
+	end
+
+	return LT('monopad.messenger.lastSeenDays', {
+		count = math.floor(elapsed / DAY_SECONDS),
+	})
+
+end
+
+
+
+local function getInputLineCount(entry)
+
+	if not IsValid(entry) or entry:GetWide() <= scale(20) then return 1 end
+
+	local cache = entry:GetLayoutCache()
+	if entry.composerLayoutCache == cache then
+		return entry.composerLineCount or 1
+	end
+
+	local linePositions = {}
+	local lineCount = 0
+	for _, caret in pairs(cache.carets or {}) do
+		if linePositions[caret.y] then continue end
+
+		linePositions[caret.y] = true
+		lineCount = lineCount + 1
+	end
+
+	entry.composerLayoutCache = cache
+	entry.composerLineCount = math.max(lineCount, 1)
+
+	return entry.composerLineCount
+
+end
+
+
+
+local function getAvailableInputLength(entry)
+
+	local selectionStart, selectionEnd = entry:GetSelectionRange()
+	local selectionLength = 0
+	if selectionStart then
+		for index = selectionStart + 1, selectionEnd do
+			local item = entry.Content[index]
+			selectionLength = selectionLength + (isstring(item) and 1 or utf8.len('[IMG:' .. item.url .. ']'))
+		end
+	end
+
+	local contentLength = utf8.len(entry:GetText()) or 0
+
+	return math.max(MAX_MESSAGE_LEN - contentLength + selectionLength, 0)
+
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetVisible(false)
+		self:SetMouseInputEnabled(true)
+		self.members = {}
+		self.rows = {}
+
+		local scroll = self:Add('DRO.Monopad.ScrollPanel')
+		self.scroll = scroll
+		scroll:SetPaintBackground(false)
+		scroll:SetBarWide(scale(MEMBER_TOOLTIP_SCROLLBAR_W))
+		scroll:SetIsSquare(false)
+		scroll:SetBarColor(ColorAlpha(colors.dialogGroupScrollBar, MEMBER_TOOLTIP_SCROLLBAR_ALPHA))
+		scroll:SetRailColor(colors.dialogGroupScrollRail)
+		scroll:SetScrollBarVisible(true)
+	end
+
+	function PANEL:SetChat(chat)
+		local memberCount = chat and droMonopad.userMessages.getVisibleChatMemberCount(chat) or 0
+		if self.chat == chat and self.memberCount == memberCount then return end
+
+		self.chat = chat
+		self.memberCount = memberCount
+		self.members = {}
+		self.maxNameW = 0
+		self.scroll:Clear()
+		self.rows = {}
+
+		if not chat or not chat.members then
+			self.contentWidth = 0
+			self.contentHeight = 0
+			self:SetSize(scale(0), scale(0))
+			return
+		end
+
+		surface.SetFont('Roboto SemiBold 20')
+		for _, char in ipairs(chat.members) do
+			if not droMonopad.userMessages.isSystemChatMember(char) then
+				local name = droMonopad.userMessages.getCharDisplayName(char)
+				local textW = surface.GetTextSize(name)
+				self.maxNameW = math.max(self.maxNameW, math.min(textW, scale(MEMBER_TOOLTIP_MAX_TEXT_W)))
+				self.members[#self.members + 1] = {
+					char = char,
+					name = name,
+					material = drp.systems.character.MaterialsEx(char, getCharacterSkinId(char), 'HUD_Sprite'),
+				}
+			end
+		end
+
+		local padding = scale(MEMBER_TOOLTIP_PADDING)
+		local gap = scale(MEMBER_TOOLTIP_GAP)
+		local rowH = scale(MEMBER_TOOLTIP_ROW_H)
+		local avatarSize = scale(MEMBER_TOOLTIP_AVATAR_SIZE)
+		local textGap = scale(MEMBER_TOOLTIP_TEXT_GAP)
+		local rows = #self.members
+		self.contentWidth = avatarSize + textGap + self.maxNameW + scale(MEMBER_TOOLTIP_TEXT_RIGHT_PADDING)
+		self.contentHeight = padding * 2 + rows * rowH + math.max(rows - 1, 0) * gap
+
+		for index, member in ipairs(self.members) do
+			local row = self.scroll:Add('DRO.Monopad.Button')
+			self.rows[#self.rows + 1] = row
+			row.member = member
+			row.ownerPanel = self.ownerPanel
+			row:SetText('')
+			row:SetPaintBackground(false)
+			row:SetPos(0, (index - 1) * (rowH + gap))
+			row:SetSize(self.contentWidth, rowH)
+			function row:OnCursorEntered()
+				inventory.PlayHoverSound()
+			end
+			function row:DoRightClick()
+				if IsValid(self.ownerPanel) then
+					self.ownerPanel:OpenMemberContextMenu(self.member, self)
+				end
+			end
+			function row:Paint(w, h)
+				local hovered = self:IsHovered()
+
+				local mat = self.member.material
+				if not mat or mat == drp.systems.character.errorMaterial then
+					mat = materials.groupAvatar or materials.imageStub
+				end
+
+				local avatarRadius = scale(14)
+				draw.RoundedBox(avatarRadius, 0, 0, avatarSize, avatarSize, colors.dialogGroupPlayerAvatar)
+				drawRoundedMaterialEx(avatarRadius, 0, 0, avatarSize, avatarSize, mat, color_white, true, true, true, true)
+				drawRoundedBorder(self, avatarRadius, 0, 0, avatarSize, avatarSize, colors.dialogGroupPlayerAvatarBorder)
+				drawTextEllipsis(
+					self.member.name,
+					'Roboto SemiBold 20',
+					hovered and (colors.contextMenuHoverText or dro.colors.FFF2E5) or colors.dialogGroupText,
+					avatarSize + textGap,
+					h / 2,
+					math.max(0, w - avatarSize - textGap),
+					TEXT_ALIGN_LEFT,
+					TEXT_ALIGN_CENTER
+				)
+			end
+		end
+
+		self:SetMaxHeight(self.contentHeight)
+	end
+
+	function PANEL:SetMaxHeight(maxHeight)
+		local padding = scale(MEMBER_TOOLTIP_PADDING)
+		local contentHeight = math.max((self.contentHeight or 0) - padding * 2, 0)
+		local height = math.min(self.contentHeight or 0, math.max(maxHeight or 0, 0))
+		local hasScroll = height < (self.contentHeight or 0)
+		local scrollbarSpace = hasScroll and scale(MEMBER_TOOLTIP_SCROLLBAR_GAP + MEMBER_TOOLTIP_SCROLLBAR_W) or 0
+		local width = padding * 2 + (self.contentWidth or 0) + scrollbarSpace
+
+		self:SetSize(width, height)
+		self.scroll:SetPos(padding, padding)
+		self.scroll:SetSize((self.contentWidth or 0) + scrollbarSpace, math.min(contentHeight, math.max(height - padding * 2, 0)))
+		self.scroll:SetScrollBarVisible(hasScroll)
+	end
+
+	function PANEL:Paint(w, h)
+		local radius = scale(14)
+		draw.RoundedBox(radius, 0, 0, w, h, colors.contextMenuBg or Color(28, 17, 6, 245))
+		drawRoundedBorder(self, radius, 0, 0, w, h, colors.contextMenuBorder or Color(200, 134, 10, 77))
+
+	end
+
+	function PANEL:Think()
+		closeMenuOnOutsideClick(self)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageMembersTooltip', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetMouseInputEnabled(true)
+		self:SetVisible(false)
+		self.items = {}
+	end
+
+	function PANEL:SetMember(chat, member)
+		self.chat = chat
+		self.member = member
+		self.items = {}
+
+		local localPly = LocalPlayer()
+		local localChar = droMonopad.userMessages.getPlayerCharacter(localPly)
+		local canManage = chat
+			and member
+			and droMonopad.userMessages.isGroupChat(chat)
+			and not droMonopad.userMessages.isChatGlobal(chat)
+			and droMonopad.userMessages.isChatAdmin(chat, localPly)
+			and member.char ~= localChar
+
+		if canManage then
+			if droMonopad.userMessages.isChatAssignedAdmin(chat, member.char) then
+				self.items[#self.items + 1] = { 'unadmin', LT('monopad.messenger.action.removeAdmin') }
+			elseif not droMonopad.userMessages.isChatAdmin(chat, member.char) then
+				self.items[#self.items + 1] = { 'admin', LT('monopad.messenger.action.makeAdmin') }
+			end
+		end
+		if canManage then
+			self.items[#self.items + 1] = { 'kick', LT('monopad.messenger.action.kick') }
+		end
+
+		self:SetSize(getContextMenuWidth(self.items), getContextMenuHeight(#self.items))
+	end
+
+	function PANEL:Paint()
+		drawContextMenu(self, self.items)
+	end
+
+	function PANEL:OnMousePressed()
+		local index = getMenuItemAt(self)
+		local item = index and self.items[index]
+		if not item or not self.chat or not self.member then
+			self:SetVisible(false)
+			return
+		end
+
+		hook.Run('DRO.Monopad.Messages.MemberContextAction', self.chat.id, self.member.char, item[1])
+		self:SetVisible(false)
+		if IsValid(self.membersTooltip) then
+			self.membersTooltip:SetVisible(false)
+		end
+	end
+
+	function PANEL:Think()
+		closeMenuOnOutsideClick(self)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageMemberContextMenu', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		local chatPanel = self
+		self.drafts = {}
+		self.editDrafts = {}
+		hook.Add('DRO.Monopad.OnMousePressed', self, function(panel, key)
+			if key ~= MOUSE_LEFT or not panel:IsVisible() then return end
+			if not IsValid(panel.messages) then return end
+
+			local controller = panel.controller
+			if not IsValid(controller) or not controller:IsVisible() then return end
+			if IsValid(controller.modalTint) and controller.modalTint:IsVisible() then return end
+
+			local x, y = monoui.GetRelativeCursorPos(panel.messages)
+			if x < 0 or y < 0 or x > panel.messages:GetWide() or y > panel.messages:GetTall() then return end
+
+			panel:FocusComposer()
+		end)
+
+		local header = self:Add('EditablePanel')
+		self.header = header
+		header:Dock(TOP)
+		header:SetTall(scale(80))
+		function header.Paint(_, w, h)
+			drawRightRoundedRect(0, 0, w, h, scale(24), colors.panel, true, false)
+			surface.SetDrawColor(colors.divider)
+			surface.DrawRect(0, h - 1, w, 1)
+
+			local chat = self.chat
+			if not chat then return end
+
+			drawText(droMonopad.userMessages.getChatName(chat), 'Roboto Bold 24', colors.title, scale(72), scale(14), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+			local statusText
+			local statusColor = colors.memberCount
+			if droMonopad.userMessages.isGroupChat(chat) then
+				statusText = LT('monopad.messenger.memberCount', {
+					count = droMonopad.userMessages.getVisibleChatMemberCount(chat)
+				})
+				if IsValid(chatPanel.membersHover) and chatPanel.membersHover:IsHovered() then
+					statusColor = colors.contextMenuHoverText or dro.colors.FFF2E5
+				end
+			else
+				local target = droMonopad.userMessages.getTargetChar(chat)
+				local targetPly = target and drp.systems.character.GetPlayer(target)
+				local blocked = isChatBlocked(chat)
+				local online = not blocked and droMonopad.IsPlayerScreenActive(targetPly)
+				local lastActivity = target and chat.lastGameActivity and chat.lastGameActivity[target]
+				statusText = blocked and LT('monopad.messenger.lastSeenLongAgo')
+					or online and LT('monopad.messenger.online')
+					or lastActivity and formatLastActivity(lastActivity)
+					or LT('monopad.messenger.offline')
+				statusColor = online and colors.memberCount or colors.statusOffline
+			end
+
+			local channelText = LT('monopad.messenger.secureChannel')
+			if isChatLocked(chat) then
+				channelText = LT('monopad.messenger.lockedChannel')
+			end
+
+			drawText(statusText, 'Roboto Medium 14', statusColor, scale(72), scale(49), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			surface.SetFont('Roboto Medium 14')
+			local statusW = surface.GetTextSize(statusText)
+			drawText(channelText, 'Roboto Medium 14', colors.text, scale(72) + statusW, scale(49), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		end
+
+		local avatar = header:Add('DRO.Monopad.Tabs.MessageAvatar')
+		self.avatar = avatar
+		avatar:SetPos(scale(16), scale(18))
+		avatar:SetSize(scale(44), scale(44))
+
+		local membersHover = header:Add('DRO.Monopad.Button')
+		self.membersHover = membersHover
+		membersHover:SetText('')
+		membersHover:SetPaintBackground(false)
+		function membersHover:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+		function membersHover:DoClick()
+			if not IsValid(chatPanel.membersTooltip) then return end
+
+			local visible = not chatPanel.membersTooltip:IsVisible()
+			if visible then
+				chatPanel:ShowMembersTooltip()
+				chatPanel.membersTooltip._ignoreOutsideClick = CurTime() + 0.15
+			else
+				chatPanel.membersTooltip:SetVisible(false)
+			end
+
+			if IsValid(chatPanel.memberContextMenu) then
+				chatPanel.memberContextMenu:SetVisible(false)
+			end
+		end
+		function membersHover:Paint() end
+
+		local headerMenuButton = header:Add('DRO.Monopad.Button')
+		self.headerMenuButton = headerMenuButton
+		headerMenuButton:SetText('')
+		headerMenuButton:SetPaintBackground(false)
+		headerMenuButton:SetSize(scale(48), scale(80))
+		function headerMenuButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+		function headerMenuButton.DoClick()
+			if IsValid(self.actionMenu) then
+				self.actionMenu:SetChat(self.chat)
+				if not self.actionMenu.items or #self.actionMenu.items == 0 then return end
+
+				local visible = not self.actionMenu:IsVisible()
+				if visible then
+					if not positionContextMenu(self.actionMenu, self, headerMenuButton, 'top-left', 0, 0) then return end
+					self.actionMenu._ignoreOutsideClick = CurTime() + 0.15
+					if IsValid(self.messageContextMenu) then
+						self.messageContextMenu:SetVisible(false)
+					end
+				end
+				self.actionMenu:SetVisible(visible)
+				self.actionMenu:MoveToFront()
+			end
+		end
+		function headerMenuButton.Paint(_, w, h)
+			local hovered = headerMenuButton:IsHovered()
+			if hovered then
+				draw.RoundedBox(scale(12), 0, 0, w, h, colors.headerMenuHover)
+			end
+
+			drawKebab(w / 2 - scale(10), h / 2 - scale(10), hovered and colors.headerMenuIconHover or colors.muted)
+		end
+		function header.PerformLayout(_, w)
+			headerMenuButton:SetPos(w - scale(56), scale(22))
+			headerMenuButton:SetSize(scale(36), scale(36))
+		end
+
+		local messages = self:Add('DRO.Monopad.ScrollPanel')
+		self.messages = messages
+		messages:Dock(FILL)
+		messages:DockPadding(0, scale(16), 0, scale(16))
+		messages:SetPaintBackground(false)
+		messages:SetBarWide(scale(4))
+		messages:SetScrollBarVisible(true)
+		messages:SetIsSquare(false)
+		messages:SetBarColor(colors.accent)
+		messages:SetRailColor(colors.activeSoft)
+
+		local writer = self:Add('EditablePanel')
+		self.writer = writer
+		writer:Dock(BOTTOM)
+		writer:SetTall(scale(81))
+		writer:DockPadding(0, 0, 0, 0)
+		function writer.Paint(_, w, h)
+			drawRightRoundedRect(0, 0, w, h, scale(24), colors.panel, false, true)
+			surface.SetDrawColor(colors.divider)
+			surface.DrawRect(0, 0, w, 1)
+		end
+
+		local editRow = writer:Add('EditablePanel')
+		self.editRow = editRow
+		editRow:Dock(TOP)
+		editRow:SetTall(scale(48))
+		editRow:SetVisible(false)
+		function editRow.Paint(_, w, h)
+			drawMaterial(materials.messageEdited, scale(32), scale(16), scale(16), scale(16), colors.blue)
+			drawText(LT('monopad.messenger.editMessage'), 'Roboto SemiBold 12', colors.blue, scale(62), scale(9), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			drawTextEllipsis(self.editMessage and self.editMessage.text or '', 'Roboto Medium 12', colors.muted, scale(62), scale(25), w - scale(112), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			drawClose(w - scale(36), scale(12), scale(24), colors.muted)
+			surface.SetDrawColor(colors.divider)
+			surface.DrawRect(0, h - 1, w, 1)
+		end
+		local editCancelButton = editRow:Add('DRO.Monopad.Button')
+		self.editCancelButton = editCancelButton
+		editCancelButton:SetText('')
+		editCancelButton:SetPaintBackground(false)
+		function editCancelButton.DoClick()
+			self:CancelEditMessage()
+		end
+		function editRow.PerformLayout(_, w, h)
+			editCancelButton:SetPos(w - scale(48), 0)
+			editCancelButton:SetSize(scale(48), h)
+		end
+
+		local imageRow = writer:Add('EditablePanel')
+		imageRow:Dock(TOP)
+		imageRow:SetTall(scale(48))
+		imageRow:SetVisible(false)
+		function imageRow.Paint(_, w, h)
+			drawStubIcon('image', scale(32), scale(15), scale(18), colors.accent)
+			drawText(LT('monopad.messenger.image'), 'Roboto SemiBold 12', colors.accent, scale(62), scale(9), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			drawText('https://example.local/image.png', 'Roboto Medium 12', colors.muted, scale(62), scale(25), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			drawClose(w - scale(36), scale(12), scale(24), colors.muted)
+			surface.SetDrawColor(colors.divider)
+			surface.DrawRect(0, h - 1, w, 1)
+		end
+
+		local composeRow = writer:Add('EditablePanel')
+		composeRow:Dock(FILL)
+		composeRow:DockMargin(scale(12), scale(15), scale(12), scale(15))
+		function composeRow:Paint(w, h)
+			draw.RoundedBox(scale(12), 0, 0, w, h, colors.input)
+			drawRoundedBorder(self, scale(12), 0, 0, w, h, colors.inputBorder)
+		end
+		function composeRow:PerformLayout(w, h)
+			local leftPad = scale(14)
+			local rightPad = scale(6)
+			local gap = scale(9)
+			local sendButtonW = scale(43)
+			local sendButtonH = scale(36)
+			local sendButtonY = math.floor((h - sendButtonH) * 0.5)
+			local entryX = leftPad
+			local sendX = w - sendButtonW - rightPad
+
+			if not IsValid(chatPanel.sendButton) or not IsValid(chatPanel.entry) then return end
+
+			chatPanel.sendButton:SetPos(sendX, sendButtonY)
+			chatPanel.sendButton:SetSize(sendButtonW, sendButtonH)
+			chatPanel.entry:SetPos(entryX, 0)
+			chatPanel.entry:SetSize(sendX - entryX - gap, h)
+		end
+
+		local sendButton = composeRow:Add('DRO.Monopad.Button')
+		self.sendButton = sendButton
+		sendButton:SetText('')
+		sendButton:SetPaintBackground(false)
+		function sendButton.DoClick()
+			self:SendMessage()
+		end
+		function sendButton.Paint(_, w, h)
+			local enabled = chatPanel:CanSendMessage()
+			draw.RoundedBox(scale(12), 0, 0, w, h, enabled and colors.accent or colors.sendButtonDisabled)
+			drawMaterial(materials.sendMessage, (w - scale(18)) / 2, (h - scale(18)) / 2, scale(18), scale(18), colors.sendIcon)
+		end
+
+		local entry = composeRow:Add('DRO.TextImageInput')
+		self.entry = entry
+		setupTextImageInput(entry, LT('monopad.messenger.writeMessage'), 'Roboto Medium 14')
+		entry:SetMultilineEnabled(true)
+		entry:SetLineHeight(scale(COMPOSER_LINE_HEIGHT))
+		entry:SetVerticalContentCentered(true)
+		entry:SetTextColor(colors.text)
+		entry:SetPlaceholderColor(colors.inputPlaceholder)
+		if entry.SetPaintBackground then
+			entry:SetPaintBackground(false)
+		end
+		if entry.SetPaintBackgroundEnabled then
+			entry:SetPaintBackgroundEnabled(false)
+		end
+
+		local oldAllowInput = entry.AllowInput
+		function entry:AllowInput(char)
+			if getAvailableInputLength(self) < (utf8.len(char) or 0) then return true end
+
+			return oldAllowInput(self, char)
+		end
+
+		local oldInsertSerializedText = entry.InsertSerializedText
+		function entry:InsertSerializedText(text)
+			if not text or text == '' then return end
+
+			local availableLength = getAvailableInputLength(self)
+			if availableLength <= 0 then return end
+
+			return oldInsertSerializedText(self, utf8.sub(text, 1, availableLength))
+		end
+
+		local oldOnProxyKeyCodeTyped = entry.OnProxyKeyCodeTyped
+		local oldOnKeyCodeTyped = entry.OnKeyCodeTyped
+		function entry:OnProxyKeyCodeTyped(proxy, key)
+			if key == KEY_ENTER or key == KEY_PAD_ENTER then
+				chatPanel:SendMessage()
+				return true
+			end
+
+			local result
+			if oldOnProxyKeyCodeTyped then
+				result = oldOnProxyKeyCodeTyped(self, proxy, key)
+			end
+
+			chatPanel:SaveDraft()
+			return result
+		end
+		function entry:OnKeyCodeTyped(key)
+			if key == KEY_ENTER or key == KEY_PAD_ENTER then
+				chatPanel:SendMessage()
+				return true
+			end
+
+			local result
+			if oldOnKeyCodeTyped then
+				result = oldOnKeyCodeTyped(self, key)
+			end
+
+			chatPanel:SaveDraft()
+			return result
+		end
+		function entry:OnEnter()
+			chatPanel:SendMessage()
+		end
+		function entry:OnValueChange()
+			chatPanel:SaveDraft()
+			chatPanel:SaveEditDraft()
+			chatPanel:UpdateComposerState()
+		end
+		local oldOnMouseReleased = entry.OnMouseReleased
+		function entry:OnMouseReleased(key)
+			local result
+			if oldOnMouseReleased then
+				result = oldOnMouseReleased(self, key)
+			end
+
+			chatPanel:SaveDraft()
+			return result
+		end
+		function entry:Paint(w, h)
+			local textColor = self:GetTextColor()
+			local cursorColor = self.GetCursorColor and self:GetCursorColor() or colors.accent
+
+			local caretX, caretY, caretH
+			if self:IsEmpty() then
+				local placeholderText = self:GetPlaceholderText()
+				local placeholderColor = self:GetPlaceholderColor()
+				if placeholderText and placeholderText:Trim() ~= '' and placeholderColor then
+					surface.SetFont(self:GetFont())
+					local _, textH = surface.GetTextSize('Ag')
+					surface.SetTextPos(scale(5), math.floor((h - textH) * 0.5))
+					surface.SetTextColor(placeholderColor)
+					surface.DrawText(language.GetPhrase(placeholderText))
+				end
+			else
+				surface.SetTextColor(textColor)
+				caretX, caretY, caretH = self:CalculateLayout(true)
+			end
+
+			if not caretX then
+				caretX, caretY, caretH = self:CalculateLayout(false)
+			end
+
+			if not chatPanel.composerInputBlocked and self:IsInputFocused() and math.floor(SysTime() * 2) % 2 == 0 then
+				surface.SetDrawColor(cursorColor)
+				surface.DrawRect(caretX, caretY, 2, caretH)
+			end
+		end
+
+		local actionMenu = self:Add('DRO.Monopad.Tabs.MessageActionMenu')
+		self.actionMenu = actionMenu
+
+		local messageContextMenu = self:Add('DRO.Monopad.Tabs.MessageBubbleContextMenu')
+		self.messageContextMenu = messageContextMenu
+
+		local membersTooltip = self:Add('DRO.Monopad.Tabs.MessageMembersTooltip')
+		self.membersTooltip = membersTooltip
+		membersTooltip.ownerPanel = self
+
+		local memberContextMenu = self:Add('DRO.Monopad.Tabs.MessageMemberContextMenu')
+		self.memberContextMenu = memberContextMenu
+		memberContextMenu.membersTooltip = membersTooltip
+	end
+
+	function PANEL:PerformLayout(w, h)
+		if IsValid(self.actionMenu) and self.actionMenu:IsVisible() and IsValid(self.headerMenuButton) then
+			positionContextMenu(self.actionMenu, self, self.headerMenuButton, 'top-left', 0, 0)
+		end
+
+		self:LayoutMembersHover()
+		self:LayoutMembersTooltip()
+
+	end
+
+	function PANEL:Think()
+		self:UpdateComposerState()
+	end
+
+	function PANEL:GetMemberCountStatusText()
+		local chat = self.chat
+		if not chat or not droMonopad.userMessages.isGroupChat(chat) then return end
+
+		return LT('monopad.messenger.memberCount', {
+			count = droMonopad.userMessages.getVisibleChatMemberCount(chat)
+		})
+	end
+
+	function PANEL:LayoutMembersHover()
+		if not IsValid(self.membersHover) then return end
+
+		local chat = self.chat
+		if not chat or not droMonopad.userMessages.isGroupChat(chat) then
+			self.membersHover:SetVisible(false)
+			return
+		end
+
+		local statusText = self:GetMemberCountStatusText()
+		if not statusText then
+			self.membersHover:SetVisible(false)
+			return
+		end
+
+		surface.SetFont('Roboto Medium 14')
+		local statusW = surface.GetTextSize(statusText)
+		self.membersHover:SetVisible(true)
+		self.membersHover:SetPos(scale(72), scale(46))
+		self.membersHover:SetSize(statusW, scale(22))
+	end
+
+	function PANEL:LayoutMembersTooltip()
+		if not IsValid(self.membersTooltip) or not IsValid(self.membersHover) then return end
+
+		local x = scale(72)
+		local y = scale(72)
+		self.membersTooltip:SetMaxHeight(self:GetTall() - y - scale(MEMBER_TOOLTIP_BOTTOM_MARGIN))
+		local maxX = self:GetWide() - self.membersTooltip:GetWide() - scale(8)
+		self.membersTooltip:SetPos(math.Clamp(x, scale(8), math.max(scale(8), maxX)), y)
+	end
+
+	function PANEL:ShowMembersTooltip()
+		if not IsValid(self.membersTooltip) then return end
+
+		local chat = self.chat
+		if not chat or not droMonopad.userMessages.isGroupChat(chat) then return end
+		local memberCount = droMonopad.userMessages.getVisibleChatMemberCount(chat)
+		if memberCount <= 0 then return end
+
+		if self.membersTooltip.chat ~= chat or self.membersTooltip.memberCount ~= memberCount then
+			self.membersTooltip:SetChat(chat)
+		end
+
+		self:LayoutMembersTooltip()
+		self.membersTooltip:SetVisible(true)
+		self.membersTooltip:MoveToFront()
+	end
+
+	function PANEL:OpenMemberContextMenu(member, row)
+		if not IsValid(self.memberContextMenu) or not IsValid(row) then return end
+
+		local menu = self.memberContextMenu
+		menu:SetMember(self.chat, member)
+		if #menu.items == 0 then return end
+
+		if not positionContextMenu(menu, self, row, 'right', 8, 0) then return end
+		menu:SetVisible(true)
+		menu._ignoreOutsideClick = CurTime() + 0.15
+		menu:MoveToFront()
+	end
+
+	function PANEL:OpenMessageContextMenu(message, item)
+		if not IsValid(self.messageContextMenu) or not IsValid(item) then return end
+
+		local menu = self.messageContextMenu
+		menu:SetMessage(self, self.controller, self.chat, message)
+		if IsValid(self.actionMenu) then
+			self.actionMenu:SetVisible(false)
+		end
+
+		local isMine = isOwnMessage(message)
+		if isMine then
+			if not positionContextMenu(menu, self, item, 'inside-right', -24, 32) then return end
+		else
+			if not positionContextMenu(menu, self, item, nil, 56, 32) then return end
+		end
+
+		menu:SetVisible(true)
+		menu._ignoreOutsideClick = CurTime() + 0.15
+		menu:MoveToFront()
+	end
+
+	function PANEL:SetController(controller)
+		self.controller = controller
+	end
+
+	function PANEL:IsModalOpen()
+		return IsValid(self.controller)
+			and self.controller.IsModalOpen
+			and self.controller:IsModalOpen()
+	end
+
+	function PANEL:FocusComposer()
+
+		if not IsValid(self.controller) or not self.controller:IsVisible() then return end
+		if self:IsModalOpen() then return end
+		if not IsValid(self.entry) or not self:ShouldShowComposer() then return end
+		if self.chat and isChatBlocked(self.chat) then return end
+
+		monoui.SetActiveInput(self.entry)
+
+	end
+
+	function PANEL:SaveDraft(chat)
+		chat = chat or self.chat
+		if not chat or chat.id == nil then return end
+		if not IsValid(self.entry) or self.editMessage then return end
+		if self.restoringDraft then return end
+
+		self.drafts[chat.id] = {
+			text = self.entry:GetText(),
+			caret = getInputCaret(self.entry),
+			selection = getInputSelection(self.entry),
+		}
+	end
+
+	function PANEL:RestoreDraft(chat)
+		local draft = chat and chat.id ~= nil and self.drafts[chat.id] or nil
+		local text = istable(draft) and draft.text or draft
+		local caret = istable(draft) and draft.caret or nil
+		local selection = istable(draft) and draft.selection or nil
+
+		self.restoringDraft = true
+		self.entry:SetText(text or '')
+		self.restoringDraft = nil
+		setInputCaret(self.entry, caret)
+		setInputSelection(self.entry, selection)
+	end
+
+	function PANEL:SaveEditDraft(chat)
+		chat = chat or self.chat
+		if not chat or chat.id == nil then return end
+		if not self.editMessage or not IsValid(self.entry) then return end
+		if self.restoringEditDraft then return end
+
+		self.editDrafts[chat.id] = {
+			messageId = self.editMessage.id,
+			text = self.entry:GetText(),
+			caret = getInputCaret(self.entry),
+			selection = getInputSelection(self.entry),
+		}
+	end
+
+	function PANEL:RestoreEditDraft(chat)
+		local draft = chat and chat.id ~= nil and self.editDrafts[chat.id] or nil
+		if not draft or not self:CanSendMessage() then return false end
+
+		local message
+		for _, chatMessage in ipairs(chat.messages or {}) do
+			if chatMessage.id == draft.messageId then
+				message = chatMessage
+				break
+			end
+		end
+
+		if not message or message.deleted or message.system or not isOwnMessage(message) then
+			self.editDrafts[chat.id] = nil
+			return false
+		end
+
+		self.editMessage = message
+		self.restoringEditDraft = true
+		self.entry:SetText(draft.text or '')
+		self.restoringEditDraft = nil
+		setInputCaret(self.entry, draft.caret)
+		setInputSelection(self.entry, draft.selection)
+		self.editRow:SetVisible(true)
+
+		return true
+	end
+
+	function PANEL:LoadChat(chat)
+		local changed = self.chat ~= chat
+		if changed then
+			self:SaveDraft(self.chat)
+			self:SaveEditDraft(self.chat)
+			self.editMessage = nil
+			self.editRow:SetVisible(false)
+		end
+
+		self.chat = chat
+		if changed and not self:RestoreEditDraft(chat) then
+			self:RestoreDraft(chat)
+		end
+		self.avatar:SetVisible(chat ~= nil)
+		self.avatar:SetChat(chat)
+		if changed and IsValid(self.membersTooltip) then
+			self.membersTooltip:SetVisible(false)
+			self.membersTooltip:SetChat(nil)
+		end
+		if changed and IsValid(self.memberContextMenu) then
+			self.memberContextMenu:SetVisible(false)
+		end
+
+		self:LayoutMembersHover()
+		self.header:InvalidateLayout(true)
+		self:UpdateComposerState()
+		if changed then
+			self:RebuildMessages()
+		else
+			self:SyncMessages()
+		end
+	end
+
+	function PANEL:CanSendMessage()
+		return droMonopad.userMessages.canWriteChat(self.chat)
+	end
+
+	function PANEL:ShouldShowComposer()
+		local chat = self.chat
+		if not chat then return false end
+
+		return not droMonopad.userMessages.isChatGlobal(chat) or self:CanSendMessage()
+	end
+
+	function PANEL:UpdateComposerState()
+		local showComposer = self:ShouldShowComposer()
+		if not showComposer and self.editMessage then
+			if self.chat and self.chat.id ~= nil then
+				self.editDrafts[self.chat.id] = nil
+			end
+			self.editMessage = nil
+			if IsValid(self.editRow) then
+				self.editRow:SetVisible(false)
+			end
+		end
+
+		local lineCount = math.min(getInputLineCount(self.entry), COMPOSER_MAX_LINES)
+		local composerExtraHeight = scale((lineCount - 1) * COMPOSER_LINE_HEIGHT)
+		local writerTall = showComposer and scale(
+			COMPOSER_BASE_HEIGHT + (self.editMessage and COMPOSER_EDIT_HEIGHT or 0)
+		) + composerExtraHeight or 0
+		local canSend = self:CanSendMessage()
+		local blocked = self.chat and isChatBlocked(self.chat) or false
+		local modalBlocked = self:IsModalOpen()
+		local inputBlocked = blocked or modalBlocked
+
+		if IsValid(self.writer) then
+			if self.writer:IsVisible() ~= showComposer then
+				self.writer:SetVisible(showComposer)
+			end
+
+			if self.writer:GetTall() ~= writerTall then
+				self.writer:SetTall(writerTall)
+			end
+		end
+
+		local sendEnabled = canSend and not modalBlocked
+		if IsValid(self.sendButton) and self.sendButton:IsEnabled() ~= sendEnabled then
+			self.sendButton:SetEnabled(sendEnabled)
+		end
+
+		if IsValid(self.entry) then
+			if self.composerBlocked ~= blocked then
+				self.composerBlocked = blocked
+				if blocked then
+					self.entry:SetText('')
+				end
+			end
+
+			if self.composerInputBlocked ~= inputBlocked then
+				self.composerInputBlocked = inputBlocked
+				self.entry:SetMouseInputEnabled(not inputBlocked)
+				self.entry:SetKeyboardInputEnabled(not inputBlocked)
+				self.entry:SetCursor(inputBlocked and 'arrow' or 'beam')
+			end
+
+			if inputBlocked then
+				self.entry:KillFocus()
+				if monoui.ActiveInput == self.entry then
+					monoui.SetActiveInput(nil)
+				end
+				if monoui.BlurredInput == self.entry then
+					monoui.BlurredInput = nil
+				end
+			end
+
+			self.entry:SetPlaceholderText(LT(blocked
+				and 'monopad.messenger.blockedInput'
+				or 'monopad.messenger.writeMessage'
+			))
+			self.entry:SetPlaceholderColor(blocked
+				and colors.composerBlockedPlaceholder
+				or colors.composerPlaceholder
+			)
+		end
+	end
+
+	function PANEL:AddLocalSystemMessage(text)
+		local chat = self.chat
+		if not chat then return end
+
+		local message = {
+			system = true,
+			text = text,
+			time = time.GetFormatTime(nil, 'h:m'),
+		}
+
+		chat.messages[#chat.messages + 1] = message
+		self:AddMessageBubble(message)
+		self:ScrollMessagesToBottom()
+	end
+
+	function PANEL:AddMessageBubble(message)
+		local bubble = self.messages:Add('DRO.Monopad.Tabs.MessageBubble')
+		bubble:Dock(TOP)
+		bubble:DockMargin(0, 0, scale(4), scale(16))
+		bubble:SetOwner(self)
+		bubble:SetMessage(self.chat, message)
+		self.messageBubbles[#self.messageBubbles + 1] = bubble
+	end
+
+	function PANEL:RebuildMessages()
+		self.messagesRebuildId = (self.messagesRebuildId or 0) + 1
+		self.messages:Clear()
+		self.messageBubbles = {}
+		if not self.chat then return end
+
+		for _, message in ipairs(self.chat.messages) do
+			self:AddMessageBubble(message)
+		end
+
+		self:ScrollMessagesToBottom()
+	end
+
+	function PANEL:SyncMessages()
+		if not self.chat then return end
+
+		local messages = self.chat.messages or {}
+		local bubbles = self.messageBubbles or {}
+		if #bubbles > #messages then
+			self:RebuildMessages()
+			return
+		end
+
+		for index, bubble in ipairs(bubbles) do
+			if not IsValid(bubble) then
+				self:RebuildMessages()
+				return
+			end
+
+			local message = messages[index]
+			if not message then
+				self:RebuildMessages()
+				return
+			end
+
+			if bubble.message ~= message then
+				bubble:SetMessage(self.chat, message)
+			end
+		end
+
+		if #bubbles == #messages then return end
+
+		for index = #bubbles + 1, #messages do
+			self:AddMessageBubble(messages[index])
+		end
+
+		self:ScrollMessagesToBottom()
+	end
+
+	function PANEL:ScrollMessagesToBottom()
+		if not IsValid(self.messages) then return end
+
+		self.messages:GetCanvas():InvalidateLayout(true)
+		self.messages:InvalidateLayout(true)
+		self.messages:SetScroll(self.messages:GetMaxScroll())
+	end
+
+	function PANEL:SendMessage()
+		local chat = self.chat
+		if not chat then return end
+		if self:IsModalOpen() then return end
+		if not self:CanSendMessage() then return end
+
+		local text = self.entry:GetText()
+
+		local allowed, systemText = hook.Run('DRO.Monopad.Messages.PreSend', chat.id, text)
+		if allowed == false then
+			if systemText then
+				self:AddLocalSystemMessage(systemText)
+			end
+			return
+		end
+
+		self.entry:SetText('')
+
+		if self.editMessage then
+			local message = self.editMessage
+			self:CancelEditMessage()
+			hook.Run('DRO.Monopad.Messages.MessageContextAction', chat.id, message.id or 0, 'edit', {
+				text = text
+			})
+			return
+		end
+
+		hook.Run('DRO.Monopad.Messages.MessageSent', chat.id, text)
+	end
+
+	function PANEL:StartEditMessage(message)
+		if not message or message.deleted or message.system then return end
+		if not self:CanSendMessage() then return end
+
+		self:SaveDraft()
+		self.editMessage = message
+		self.entry:SetText(message.text or '')
+		self:SaveEditDraft()
+		self.editRow:SetVisible(true)
+		self:UpdateComposerState()
+		self.entry:RequestFocus()
+	end
+
+	function PANEL:CancelEditMessage()
+		if self.chat and self.chat.id ~= nil then
+			self.editDrafts[self.chat.id] = nil
+		end
+		self.editMessage = nil
+		self.editRow:SetVisible(false)
+		self:RestoreDraft(self.chat)
+		self:UpdateComposerState()
+	end
+
+	function PANEL:Paint(w, h)
+		drawRightRoundedRect(0, 0, w, h, scale(24), colors.panelDark, true, true)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageChat', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+	self:DockPadding(0, 0, 0, 0)
+
+	local container = self:Add('EditablePanel')
+	self.container = container
+	container:DockPadding(1, 1, 1, 1)
+	function container.Paint(_, w, h)
+		draw.RoundedBox(scale(24), 0, 0, w, h, colors.container)
+	end
+	function container.PaintOver(panel, w, h)
+		drawRoundedBorder(panel, scale(24), 0, 0, w, h, colors.border)
+	end
+
+	local sidebar = container:Add('DRO.Monopad.Tabs.MessageSidebar')
+	self.sidebar = sidebar
+	sidebar:Dock(LEFT)
+	sidebar:SetWide(scale(392))
+	sidebar:SetController(self)
+
+	local chat = container:Add('DRO.Monopad.Tabs.MessageChat')
+	self.chat = chat
+	chat:Dock(FILL)
+	chat:SetController(self)
+
+	local chatContextMenu = container:Add('DRO.Monopad.Tabs.MessageChatContextMenu')
+	self.chatContextMenu = chatContextMenu
+	sidebar:SetContextMenu(chatContextMenu)
+
+	local modalTint = self:Add('EditablePanel')
+	self.modalTint = modalTint
+	modalTint:SetVisible(false)
+	modalTint:SetMouseInputEnabled(true)
+	modalTint:SetKeyboardInputEnabled(false)
+	function modalTint:Paint(w, h)
+		draw.RoundedBox(scale(24), 0, 0, w, h, colors.dialogTint or Color(17, 11, 11, 230))
+	end
+
+	local groupCreatePopup = self:Add('DRO.Monopad.Tabs.MessageGroupCreatePopup')
+	self.groupCreatePopup = groupCreatePopup
+
+	local deletePopup = self:Add('DRO.Monopad.Tabs.MessageDeletePopup')
+	self.deletePopup = deletePopup
+
+	self:Refresh()
+end
+
+function PANEL:PerformLayout(w, h)
+	if IsValid(self.container) then
+		self.container:SetPos(0, 0)
+		self.container:SetSize(w, math.min(h, scale(778)))
+	end
+
+	if IsValid(self.modalTint) and IsValid(self.container) then
+		self.modalTint:SetPos(self.container:GetPos())
+		self.modalTint:SetSize(self.container:GetSize())
+	end
+
+	if IsValid(self.groupCreatePopup) then
+		self.groupCreatePopup:SetPos((w - self.groupCreatePopup:GetWide()) / 2, (h - self.groupCreatePopup:GetTall()) / 2)
+	end
+
+	if IsValid(self.deletePopup) then
+		self.deletePopup:SetPos((w - self.deletePopup:GetWide()) / 2, (h - self.deletePopup:GetTall()) / 2)
+	end
+end
+
+function PANEL:Refresh(preserveContextMenu)
+	local previousChat = self.chat.chat
+	local selectedChat = droMonopad.userMessages.getSelectedChat()
+	self.sidebar:Rebuild(false, preserveContextMenu)
+	self.chat:LoadChat(selectedChat)
+	if not previousChat and selectedChat then
+		self:FocusDefaultInputDeferred()
+	end
+end
+
+function PANEL:UpdateChat(chatId)
+	self.sidebar:UpdateChat(chatId)
+
+	local chat = self.chat.chat
+	if not chat or chat.id ~= chatId then return end
+
+	self.chat:LoadChat(droMonopad.userMessages.getChatById(chatId))
+end
+
+function PANEL:SelectChat(uid)
+	droMonopad.userMessages.setSelectedChat(uid)
+	hook.Run('DRO.Monopad.Messages.SelectedChatChanged', uid)
+	self:Refresh()
+	self:FocusDefaultInputDeferred()
+end
+
+function PANEL:OnTabShown()
+
+	local selectedChat = droMonopad.userMessages.getSelectedChat()
+	if not selectedChat then return end
+
+	hook.Run('DRO.Monopad.Messages.SelectedChatChanged', selectedChat.id)
+
+end
+
+function PANEL:FocusDefaultInput()
+
+	if self:IsVisible() and not self:IsModalOpen() and IsValid(self.chat) then
+		self.chat:FocusComposer()
+	end
+
+end
+
+function PANEL:FocusDefaultInputDeferred()
+
+	local panel = self
+	local selectedChat = droMonopad.userMessages.getSelectedChat()
+	local chatId = selectedChat and selectedChat.id
+	timer.Simple(0, function()
+		if not IsValid(panel) then return end
+
+		local currentChat = droMonopad.userMessages.getSelectedChat()
+		if not currentChat or currentChat.id ~= chatId then return end
+
+		panel:FocusDefaultInput()
+	end)
+
+end
+
+function PANEL:OpenGroupCreatePopup()
+	if not droMonopad.userMessages.canCreateGroups() then return end
+	if not IsValid(self.groupCreatePopup) then return end
+
+	self:ShowModalTint()
+	self.groupCreatePopup:Open()
+end
+
+function PANEL:OpenGroupInvitePopup(chat)
+	if not IsValid(self.groupCreatePopup) then return end
+	if not chat or not droMonopad.userMessages.isGroupChat(chat) then return end
+	if not droMonopad.userMessages.isChatAdmin(chat, LocalPlayer()) then return end
+	if droMonopad.userMessages.getVisibleChatMemberCount(chat)
+		>= droMonopad.userMessages.MAX_GROUP_CHAT_MEMBERS then return end
+
+	self:ShowModalTint()
+	self.groupCreatePopup:OpenInvite(chat)
+end
+
+function PANEL:OpenDeleteMessagePopup(chat, message)
+	if not IsValid(self.deletePopup) then return end
+
+	self:ShowModalTint()
+	self.deletePopup:SetMessage(chat, message)
+	self.deletePopup:SetVisible(true)
+	self.deletePopup:MoveToFront()
+end
+
+function PANEL:OpenDeleteChatPopup(chat)
+	if not IsValid(self.deletePopup) then return end
+
+	self:ShowModalTint()
+	self.deletePopup:SetChat(chat)
+	self.deletePopup:SetVisible(true)
+	self.deletePopup:MoveToFront()
+end
+
+function PANEL:OpenDeleteContactPopup(chat)
+	if not IsValid(self.deletePopup) then return end
+
+	self:ShowModalTint()
+	self.deletePopup:SetContact(chat)
+	self.deletePopup:SetVisible(true)
+	self.deletePopup:MoveToFront()
+end
+
+function PANEL:ShowModalTint()
+	if not IsValid(self.modalTint) then return end
+
+	self.modalTint:SetVisible(true)
+	self.modalTint:MoveToFront()
+	if IsValid(self.chat) then
+		self.chat:UpdateComposerState()
+	end
+end
+
+function PANEL:HideModalTint()
+	if IsValid(self.modalTint) then
+		self.modalTint:SetVisible(false)
+	end
+	if IsValid(self.chat) then
+		self.chat:UpdateComposerState()
+	end
+end
+
+function PANEL:IsModalOpen()
+	return IsValid(self.modalTint) and self.modalTint:IsVisible()
+end
+
+function PANEL:Paint(w, h)
+end
+
+hook.Add('DRO.Monopad.Messages.Updated', 'DRO.Monopad.Messages.RefreshUI', function()
+	monoui.Refresh()
+end)
+
+vgui.Register('DRO.Monopad.Tabs.Message', PANEL, 'EditablePanel')
+
+monoui.TestUiHotReload()
+ 

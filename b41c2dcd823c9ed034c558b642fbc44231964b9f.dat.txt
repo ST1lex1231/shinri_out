@@ -1,0 +1,712 @@
+return droLocale.TypeText, {
+	droHub = {
+		header = {
+			home = 'Accueil',
+			shop = 'Boutique',
+			characters = 'Personnages',
+			talentSearch = 'Voeux',
+			rewardsAvailable = 'À récupérer !',
+			changeAvatar = 'Changer l\'avatar',
+			changeNickname = 'Changer le pseudo',
+			enterPromocode = 'Entrer un code promo',
+			dailies = 'Tâches quotidiennes',
+			contenderLevel = 'Niveau de prétendant',
+			inventory = 'Inventaire',
+			levelFormat = 'Niveau {level}',
+			expMarkup = '<font=Montserrat SemiBold 14><colour=255, 208, 117>{current}</colour> / {max} XP</font>',
+			promocode = 'Code promo',
+			promocodePlaceholder = 'Entrez le code promo',
+			profileSetup = 'Configuration du profil',
+			avatar = 'AVATAR',
+			frame = 'CADRE',
+			banner = 'BANNIÈRE',
+			monopad = 'MONOPAD',
+			changeNicknameTitle = 'Changer le pseudo',
+			nicknamePlaceholder = 'Entrez le pseudo',
+			register = 'S\'INSCRIRE',
+			authExit = 'QUITTER',
+			play = 'JOUER',
+			inGame = 'EN JEU',
+			searching = 'RECHERCHE DE PARTIE',
+			lobby = 'LOBBY',
+			fastGame = 'PARTIE RAPIDE',
+			queueFormat = 'Joueurs en file d\'attente : {count}'
+		},
+		popup = {
+			go = 'Continuer',
+			dontShowAgain = 'Ne plus afficher',
+		},
+		search = {
+			teamFound = 'ÉQUIPE TROUVÉE',
+			waitingServer = 'EN ATTENTE DU SERVEUR',
+			gameStarted = 'PARTIE LANCÉE',
+			connect = 'SE CONNECTER',
+			serverStartError = 'Un problème s\'est produit lors du démarrage du serveur, veuillez réessayer'
+		},
+		shop = {
+			supportPass = 'Pass de soutien',
+			danceTab = 'Animations',
+			images = 'Tenues',
+			bundles = 'Packs',
+			cases = 'Colis',
+			registry = 'BUREAU DES CHERCHEURS',
+			passes = 'Passes',
+			passesTitle = 'Passes',
+			silverPassTitle = 'PASS ARGENT',
+			friendNickname = 'Pseudo de l\'ami',
+			paymentMethod = 'Sélectionner le mode de paiement',
+			buyForSelf = 'Acheter pour moi',
+			buyForFriend = 'Acheter pour un ami',
+			buy = 'Acheter',
+			friendIdPlaceholder = 'ID de l\'ami',
+			emailReceiptPlaceholder = 'Email de reçu (optionnel)',
+			consent = {
+				part1Consent = 'J\'accepte',
+				part2 = ' le traitement de mes données personnelles conformément à la ',
+				part3Pdp = 'Politique de traitement des données personnelles',
+			},
+			userAgreement = {
+				part1 = 'J\'accepte les conditions',
+				part2 = ' du Contrat d\'utilisation'
+			},
+			bonusFormat = '+{bonus} Bonus',
+			consentError = 'Vous devez lire le <_>Consentement au traitement</_> des données personnelles !',
+			userAgreementError = 'Vous devez lire le <_>Contrat d\'utilisation</_> !',
+			notEnoughFunds = 'Fonds insuffisants',
+			notEnoughFormat = 'NÉcessaire : {amount}',
+			confirmAction = 'Confirmer l\'action',
+			topUpHint = 'Rechargez votre solde et réessayez',
+			rules = 'RÈGLES',
+			new = 'NOUVEAU',
+			gift = 'CADEAU',
+			received = 'REÇU',
+			priority = 'PRIORITÉ',
+			uniqueTrait = 'Trait unique du personnage',
+			itemList = 'Liste d\'objets',
+			consumables = 'CONSOMMABLES',
+			unique = 'UNIQUE',
+			bundlePrice = 'Prix du pack',
+			free = 'Gratuit',
+			limitedOffer = 'Offre limitée',
+			discountFormat = 'RÉDUCTION {percent}',
+			apply = 'Appliquer',
+			allCaps = 'TOUT',
+			perkNamePlaceholder = 'nom de l\'avantage',
+			singleEmotes = 'SOLO',
+			pairEmotes = 'DUO',
+			rarity = {
+				legendary = 'LÉGENDAIRE',
+				uncommon = 'Peu commun',
+				epic = 'Épique',
+				rare = 'Rare',
+				common = 'Standard',
+				ultimate = 'Ultime'
+			},
+			titlePlaceholder = 'Titre',
+			descPlaceholder = 'Description',
+			namePlaceholder = 'Nom',
+			monopassFromMonokuma = 'de Ruby',
+			monopassDataError = 'Impossible de charger les données du Monopass',
+			monopassAfterPurchase = 'Après l\'achat',
+			monopassYouWillGet = 'vous recevrez',
+			monopassDailyRewards = 'Récompenses quotidiennes',
+			monopassDaysFormat = 'pour {days} jours',
+			hopeFragmentsShort = 'Fragments d\'Espoir',
+			monopassTotalCollect = 'Total que vous pouvez collecter',
+			imageTitlePlaceholder = 'Nom de la grande tenue',
+			imageBenefitFormat = '{percent}% de valeur',
+			imageError = 'Erreur',
+			emoteTitlePlaceholder = 'Nom de la grande émote',
+			despairFragmentsTitle = 'vestiges du désespoir',
+			hopeFragmentsTitle = 'fragments d\'espoir',
+			currencyNames = {
+				Monocoin = 'Shinri Coins',
+				HopeFragments = 'Fragments d\'Espoir',
+				DespairFragments = 'Vestiges du Désespoir',
+			},
+			currencyDescs = {
+				Monocoin = 'Une monnaie unique utilisée pour acheter divers articles',
+				HopeFragments = 'Une monnaie unique utilisée pour acheter des objets de la Recherche de talents',
+				DespairFragments = 'Une monnaie unique obtenue des doublons et utilisée pour acheter des objets de la Recherche de talents',
+			},
+			buyModal = {
+				notEnoughMonocoin =
+				'Besoin de ×{need} Shinri Coins supplémentaires\nAller à la boutique de Shinri Coins ?\n\nPossédés : ×{owned} Shinri Coins',
+				exchangeHope =
+				'Échanger ×{coins} Shinri Coins\ncontre ×{fragments} Fragments d\'Espoir ?\n\nPossédés : ×{ownedFragments} Fragments d\'Espoir, ×{ownedCoins} Shinri Coins',
+				notEnoughDespair =
+				'Besoin de ×{need} Vestiges du Désespoir supplémentaires pour échanger contre ×{count} «{name}»',
+				notEnoughHope =
+				'Besoin de ×{need} Fragments d\'Espoir supplémentaires pour échanger contre ×{count} «{name}»'
+			},
+			monopassRemainingFormat = '< Pass actuel restant : {days} j >',
+			monopassRules = {
+				rewardsTitle = '<font=Montserrat ExtraBold 20 Shop><color=255,255,255,255>À propos des récompenses',
+				rewardPurchase =
+				'<font=Montserrat ExtraBold 20 Shop><color=255,255,255,255>● <font=Montserrat Bold 16 Shop><color=255,255,255,150>Chaque achat d\'un pass de soutien Monokuma de <color=255,208,117,255>{period} jours<color=255,255,255,150> octroie <color=255,208,117,255>{coins} Shinri Coins<color=255,255,255,150>.',
+				rewardDaily =
+				'<font=Montserrat ExtraBold 20 Shop><color=255,255,255,255>● <font=Montserrat Bold 16 Shop><color=255,255,255,150>Tant que le pass est actif, vous recevez <color=255,208,117,255>{fragments} Fragments d\'Espoir<color=255,255,255,150> pour chaque jour de connexion.',
+				rewardReset =
+				'<font=Montserrat ExtraBold 20 Shop><color=255,255,255,255>● <font=Montserrat Bold 16 Shop><color=255,255,255,150>Les récompenses de connexion quotidienne se réinitialisent chaque jour à <color=255,208,117,255>03:00<color=255,255,255,150> (MSK).',
+				rewardMissed =
+				'<font=Montserrat ExtraBold 20 Shop><color=255,255,255,255>● <font=Montserrat Bold 16 Shop><color=255,255,255,150>Si vous ne vous connectez pas tant que le pass est actif, vous <color=255,208,117,255>ne recevez pas<color=255,255,255,150> les Fragments d\'Espoir pour les jours manqués.',
+				noticeTitle = '<font=Montserrat ExtraBold 20 Shop><color=255,255,255,255>Veuillez noter',
+				noticeExtend =
+				'<font=Montserrat ExtraBold 20 Shop><color=255,255,255,255>● <font=Montserrat Bold 16 Shop><color=255,255,255,150>Vous pouvez prolonger le pass uniquement lorsque le temps <color=255,208,117,255>restant<color=255,255,255,150> est <color=255,208,117,255>inférieur à 179 jours<color=255,255,255,150>.',
+				noticeMaxDays =
+				'<font=Montserrat ExtraBold 20 Shop><color=255,255,255,255>● <font=Montserrat Bold 16 Shop><color=255,255,255,150>Si le temps <color=255,208,117,255>restant<color=255,255,255,150> est <color=255,208,117,255>{days} jours ou plus<color=255,255,255,150>, vous <color=255,208,117,255>ne pouvez pas<color=255,255,255,150> le prolonger.',
+				noticeDuplicate =
+				'<font=Montserrat ExtraBold 20 Shop><color=255,255,255,255>● <font=Montserrat Bold 16 Shop><color=255,255,255,150>Si vous avez <color=255,208,117,255>accidentellement<color=255,255,255,150> acheté le pass deux fois, la durée <color=255,208,117,255>n\'augmentera pas<color=255,255,255,150> et <color=255,208,117,255>990 Shinri Coins<color=255,255,255,150> seront remboursés.',
+			},
+			starterPack = {
+				tab = 'Pack débutant',
+				titleLine1 = 'Pack',
+				titleLine2 = 'Débutant',
+				helpLead = 'Le départ idéal pour les nouveaux joueurs !',
+				helpBody = 'Obtenez des ressources précieuses et des objets exclusifs qui vous aideront à vous familiariser plus vite et à commencer votre première partie en toute confiance.',
+				popupBody = 'Le départ idéal pour les nouveaux joueurs, avec des tenues de personnages uniques et d\'autres ressources précieuses.',
+				youWillReceive = 'Vous recevrez',
+				benefit = 'Avantage',
+				kibo = 'K1B0',
+				ibuki = 'Ibuki',
+			},
+			paymentBonus = {
+				tab = 'Cadeau pour un achat',
+				titleLine1 = 'Cadeau',
+				titleLine2 = 'Pour un achat',
+				untilEnd = 'Fin de l\'offre : ',
+				timerFormat = '{days}J {hours}H {minutes}M',
+				helpLead = 'Effectuez un achat d\'au moins {amount} et obtenez des récompenses spéciales !',
+				helpBody = 'Un personnage, des pièces et d\'autres objets précieux vous attendent déjà',
+				youWillReceive = 'Vous recevrez',
+				benefit = 'Avantage',
+				go = 'Aller',
+				claim = 'Récupérer',
+				korekiyo = 'Korekiyo',
+			},
+			blackFriday = {
+				titleLine = 'Black Friday',
+				body = 'Les offres « Moteur Incandescent », « Été inoubliable » et « Moment automnal » sont de nouveau disponibles. Les anciens packs à achat unique reviennent également pour un nouvel achat !',
+			},
+			rpAnimations = {
+				titleLine1 = 'Premier',
+				titleLine2 = 'Suspect',
+				body = 'Exprimez vos émotions, communiquez et créez vos propres histoires avec les animations RP',
+			},
+			specialGoods = {
+				titleLine1 = 'Offres',
+				titleLine2 = 'Spéciales',
+				body = 'Voyez les choses en grand !\nDe nouveaux packs avec une réserve généreuse de Shinri Coins et de lettres sont désormais disponibles dans la boutique !',
+			},
+			demo = {
+				discount = '28% de réduction',
+				perkDescTitle = 'Bouffon du Chaos : Hystérie',
+				perkDescSubtitle = 'Kokichi Oma - Tenue du personnage'
+			}
+		},
+		dailyRewards = {
+			take = 'Réclamer',
+			comingSoon = 'Bientôt disponible',
+			taken = 'Réclamé',
+			takeAll = 'Tout réclamer',
+			back = 'RETOUR',
+			newShipment = 'Nouvelle livraison !',
+			eventInfo = 'Infos sur l\'événement',
+			loginHint1 = 'Connectez-vous 7 jours et recevez',
+			loginHint2 = 'des récompenses garanties !'
+		},
+		banner = {
+			event = 'Événement',
+		},
+		bundleBanner = {
+			untilEvent = 'Jusqu\'à la fin de l\'événement :',
+			sealsOfTruth = 'SCEAUX DE VÉRITÉ',
+		},
+		shopUi = {
+			pay = 'Payer',
+			space = 'Espace',
+			avatar = 'Avatar',
+			animation = 'Animation'
+		},
+		capsuleCases = {
+			possibleRewards = 'RÉCOMPENSES POSSIBLES',
+			open = 'OUVRIR',
+			openWithCount = 'OUVRIR X{count}',
+			openCapsule = 'OUVRIR LA CAPSULE',
+			selectAmount = 'Choisissez la quantité',
+			available = 'En stock : {count}',
+			openLimit = 'Vous ne pouvez pas en ouvrir plus de ',
+			amount = '{count} pcs',
+			timeRemaining = 'Jusqu\'à la fin de l\'événement :',
+			owned = 'EN STOCK : {count}',
+			buyCase = 'ACHETER LE COFFRE',
+			opening = 'Ouverture des capsules',
+			reward = 'Nom de la récompense',
+			probability = 'Probabilité',
+			rules = 'Comment jouer ?',
+			guaranteedRewards = 'RÉCOMPENSES GARANTIES',
+			halloween2026 = {
+				name = 'HALLOWEEN',
+				bundlesNotice = 'À la fin de l\'événement, tous les bonbons non utilisés seront retirés de votre inventaire.',
+				results = {
+					candiesRibbon = {
+						value = {
+							'Obtenu {count} bonbon',
+							'Obtenu {count} bonbons',
+						},
+					},
+					candiesPast = {
+						value = {
+							'Collecté {count} bonbon, mais l\'événement est déjà terminé',
+							'Collecté {count} bonbons, mais l\'événement est déjà terminé',
+							'Collecté {count} bonbons, mais l\'événement est déjà terminé',
+						},
+					},
+				},
+				help = {
+					description = 'C\'est Halloween à l\'académie ! Des citrouilles maléfiques envahissent les couloirs et la fièvre des bonbons s\'empare de tous. Cherche les citrouilles, collecte des bonbons et ouvre des récompenses festives — dont des graffitis thématiques. Laisse tes dessins sur les murs pour que toute l\'école ressente l\'esprit d\'Halloween !',
+					graffitiTitle = 'GRAFFITI',
+					graffitiText = 'Ouvre l\'onglet « Éditeur de graffiti » dans le menu principal. Choisis ensuite un graffiti dans ta collection et assigne-le au menu radial. Dessine sur le sol, les murs et le plafond en jeu.\n\nPar défaut, la roue de graffiti utilise la touche « <font=Montserrat Bold 16>J</font> » (tu peux la réassigner dans les paramètres du jeu).',
+					videoPlaceholder = 'Vidéo bientôt disponible',
+					currencyTitle = 'OBTENIR LA MONNAIE',
+					currencyText = 'Gagne des bonbons à chaque partie, dépense-les pour des boîtes festives et collectionne les récompenses thématiques. Essaie de toutes les obtenir et amuse-toi bien !',
+					colReward = 'Récompense, bonbons',
+					colSource = 'Source',
+					candies = '{count} bonbons',
+					sources = {
+						pumpkin = '{chance} % de chance depuis une citrouille',
+						kill = 'Pour chaque élimination en partie (jusqu\'à {limit} par joueur)',
+						killerWin = 'Victoire en tant qu\'assassin',
+						peacefulWin = 'Victoire pacifique',
+						survivedTrial = 'Chaque procès de classe survécu',
+						survivorsWin = 'Victoire des survivants (2 joueurs encore vivants)',
+						peacefulLoss = 'Défaite en rôle pacifique',
+					},
+					notice = '<font=Montserrat Bold 16>ATTENTION !</font> Après la fin de l\'événement, tous les bonbons d\'Halloween restants seront retirés de ton inventaire !',
+					chancesTitle = 'PROBABILITÉS DE DROP',
+				},
+			},
+			autumnMoment = {
+				name = 'MOMENT AUTOMNAL',
+			},
+			unforgettableSummer = {
+				name = 'ÉTÉ INOUBLIABLE',
+			},
+			graffiti2026 = {
+				name = 'PREMIER TRAIT',
+				popupTitleLine1 = 'GRAFFITI',
+				popupTitleLine2 = 'PREMIER TRAIT',
+				popupBody = 'Laisse ta marque ! Complète ta collection de graffiti et ajoute de la couleur à chaque partie.',
+			},
+		},
+		pullbox = {
+			tab = 'Pullbox',
+			open = 'Ouvrir',
+			exit = 'Quitter',
+			eventEndsIn = 'L\'événement se termine dans : ',
+			aboutEvent = 'À PROPOS DE L\'ÉVÉNEMENT',
+			dropRates = 'PROBABILITÉS',
+			colType = 'Type',
+			colName = 'Nom',
+			colChance = 'Probabilité',
+			gotIt = 'Compris',
+			openCost = 'COÛT D\'OUVERTURE',
+			colOpening = 'Ouverture',
+			colAmount = 'Nb de clés',
+			free = 'Gratuit',
+			purchase = 'ACHETER',
+			purchaseHint = 'Vous allez acheter les objets suivants',
+			back = 'Retour',
+			buy = 'Acheter',
+			overview = 'Aperçu',
+			events = {
+				pb_mondo2026 = {
+					name = 'Moteur flamboyant',
+					help =
+					'Cet événement contient 10 récompenses uniques, et la principale est la tenue « Moteur flamboyant » de Mondo Owada.\n\nLa première ouverture est gratuite. Les suivantes demandent de plus en plus de clés, que vous pouvez obtenir contre des Shinri Coins.\n\nLes récompenses ne se répètent pas : chaque ouverture donne une nouvelle récompense parmi celles qui restent. Autrement dit, la chance d\'obtenir Mondo augmente à chaque fois !',
+					accentHeader = 'Mondo Owada',
+					accentSubheader = 'Moteur flamboyant',
+					accentDescription =
+					'La chaleur ? On s\'en fiche ! Pendant que tout le monde se cache à l\'ombre, j\'écrase l\'accélérateur !',
+				},
+			},
+		},
+		casebox = {
+			composition = 'Contenu du set',
+			helpTitle = 'Obtiens ta récompense !',
+			helpBody = 'Plusieurs récompenses t\'attendent à l\'intérieur, et la principale est une <color=white>tenue de personnage unique</color>. Ouvre les colis avec des {currencyAcc} spéciales et récupère les prix : chacun a un nombre de drops limité. Pour <color=white>{collectionCostPhrase}</color> tu auras toute la collection.',
+			currencyKeys = { value = 'clés' },
+			currencyLetters = { value = 'lettres' },
+			keysCount = {
+				value = {
+					'{count} clé',
+					'{count} clés',
+				},
+			},
+			lettersCount = {
+				value = {
+					'{count} lettre',
+					'{count} lettres',
+				},
+			},
+			searchTalent = 'Recherche de talents',
+			purchaseTitle = 'ACHAT D\'OBJET',
+			chooseAmount = 'Choisissez la quantité d\'objets',
+			help = {
+				dropChances = 'Chances de drop',
+				openCosts = 'Coût des ouvertures',
+				colRarity = 'Rareté',
+				colChance = 'Chance de drop',
+				colOpenings = 'Ouvertures',
+				colLetters = 'Lettres',
+				colKeys = 'Clés',
+				rarity = {
+					ultimate = 'Ultime',
+					legendary = 'Légendaire',
+					epic = 'Épique',
+					rare = 'Rare',
+				},
+			},
+			rarity = {
+				ultimate = 'Ultimes',
+				legendary = 'Légendaires',
+				epic = 'Épiques',
+				rare = 'Rares',
+			},
+			temporaryEvents = 'Événements temporaires',
+			permanentEvents = 'Événements permanents',
+			time = {
+				days = '{days}J',
+				hours = '{hours}H',
+				minutes = '{minutes}M',
+			},
+			events = {
+				kaede_26 = 'Première sonate',
+				maki_26 = 'Chaperon Rouge',
+				kaito_26 = 'Loup Gris',
+				servant_26 = {
+					name = 'Serviteur du Désespoir',
+					popup = {
+						title1 = 'Serviteur',
+						title2 = 'du Désespoir',
+						body = 'Même devenu Serviteur du Désespoir, Nagito Komaeda n\'a pas perdu son obsession pour l\'espoir. Car plus le désespoir est profond, plus l\'espoir capable de le surmonter est éblouissant.',
+					},
+				},
+			},
+			guarant = {
+				title = 'Récompense légendaire',
+				desc = 'Obtenue lors d\'une récompense légendaire',
+				select = 'Choisir',
+				replace = 'Remplacer',
+				overlayTitle = 'Choix de la récompense légendaire',
+				replaceReward = 'Remplacer la récompense',
+			},
+		},
+		gameResults = {
+			gameOver = 'FIN DE PARTIE',
+			survived = 'SURVIVANT !',
+			died = 'MORT !',
+			gameTime = 'Temps de jeu :',
+			participation = 'Participation à la partie',
+			victory = 'Victoire de la partie',
+			kill = 'Élimination de personnage',
+			silentKill = 'Élimination silencieuse',
+			voteKiller = 'Voté pour l\'assassin',
+			foundEvidence = 'Preuve importante trouvée',
+			foundEvidenceSmall = 'Preuve trouvée',
+			firstCorpse = 'Cadavre découvert',
+			roundsAlive = 'Rounds survécus',
+			suicide = 'Suicide',
+			peacefulVictory = 'Victoire pacifique',
+			killerVictory = 'Victoire de l\'assassin',
+			dayVictory = 'Première victoire du jour',
+			bonusCard = 'Carte bonus (+{percent}%)',
+			expGained = 'Expérience gagnée',
+			levelUp = 'NIVEAU SUPÉRIEUR',
+			returnMenu = 'RETOURNER AU MENU',
+			levelGot = 'Niveau atteint',
+			newReward = 'Nouvelle récompense !',
+			toMenu = 'AU MENU'
+		},
+		monogames = {
+			banners = {
+				[1] = 'Dissonance Néon',
+				[2] = 'Dynastique Parfaite',
+				[3] = 'Gura Désespérée',
+				[4] = 'Pinnacle de l\'Autorité',
+				[5] = 'Dévotion de la Lame',
+				[8] = 'Élégance de la Fortune',
+				[9] = 'Murmure de Confession'
+			},
+			talentSearchUnavailable = 'Impossible de faire un voeu pour le moment',
+			talentSearchPrefix = 'Voeux : ',
+			details = 'DÉTAILS',
+			searchHistory = 'HISTORIQUE DE VOEUX',
+			bundlePrice = 'PRIX DU PACK',
+			timeRemaining = '{time} restant',
+			timeRemainingLoading = 'Restant...',
+			detailsButton = 'Détails',
+			chooseLegendaryReward = 'Choisir la récompense légendaire',
+			untilPrefix = 'Jusqu\'au',
+			guaranteedRewards = 'Récompenses garanties :',
+			allRewardsTitle = 'TOUTES LES RÉCOMPENSES',
+			pullOne = '1 VOEU',
+			pullMany = '10 VOEUX',
+			pullManyHope = '10 RECHERCHES D\'ESPOIR',
+			temporaryEvent = 'Event à durée limitée',
+			rewardsTitle = 'RÉCOMPENSES',
+			duplicate = 'DOUBLON',
+			received = 'REÇU',
+			quit = 'Quitter',
+			zoom = 'Zoomer',
+			rotate = 'Rotation',
+			scrollSlider = 'Faire défiler',
+			preview = 'Prévisualiser',
+			rarityGenitive = {
+				legendary = 'LÉGENDAIRE',
+				uncommon = 'peu commun',
+				epic = 'ÉPIQUE',
+				rare = 'rare',
+				common = 'standard',
+				ultimate = 'ultime'
+			},
+			errors = {
+				unknown = 'Erreur inconnue !',
+				invalidId = 'ID utilisateur invalide !',
+				alreadyRolling = 'Une demande de recherche est déjà en cours !',
+				database = 'Erreur lors du traitement de la demande !',
+				notEnoughLetters = 'Pas assez de lettres d\'admission !'
+			},
+			itemTypes = {
+				charSkin = 'Tenue du personnage',
+				gamePass = 'Pass de jeu',
+				portrait = 'Portrait',
+				banner = 'Bannière',
+				portraitSkin = 'Tenue de portrait',
+				letter = 'Lettre',
+				animation = 'Animation',
+				bonusCard = 'Carte bonus',
+				monopadSkin = 'Tenue de Monopad',
+				currency = 'Monnaie',
+				graffiti = 'Graffiti'
+			},
+			admissionLetter = 'lettre d\'admission',
+			admissionLetterTitle = 'Lettre d\'Admission',
+			shinriCoins = 'Shinri Coins',
+			sideProducts = {
+				skin1_2_1 = 'Héritier de\nl\'Ordre',
+				skin2_8_1 = 'Pause café',
+				skin_3_4_1 = 'Ascension des\nÉtoiles',
+				skin_3_2_3 = 'Rouge-Génération\nAzar',
+				skin_2_13_1 = 'Festin du\nPouvoir',
+				skin_2_8_2 = 'Murmure de\nConfession',
+				skin4_4_1 = 'Étudiant Parfait',
+				skin3_10_1 = 'Sakura Dorée',
+				skin1_11_1 = 'Vague déferlante',
+				skin2_6_1 = 'Émeraude',
+				skin2_16_1 = 'Équipe de nuit',
+				skin2_12_1 = 'Floraison',
+				skin1_10_1 = 'Automne Silencieux',
+				skin1_15_1 = 'Guide du Destin',
+			},
+			time = {
+				daysHoursDot = '{days} j. {hours} h.',
+				hoursMinutesDot = '{hours} h. {minutes} m.',
+				minutesSecondsDot = '{minutes} m. {seconds} s.',
+				hoursOnly = '{hours} h.',
+				daysHours = '{days} j {hours} h',
+				hoursShort = '{hours} h'
+			},
+			modals = {
+				spendHope =
+				'Dépenser ×{hope} Fragments d\'Espoir\npour acheter ×{letters} Lettres d\'Admission ?\n\nPossédés : ×{ownedHope} Fragments d\'Espoir',
+				exchangeHope =
+				'Échanger ×{coins} Shinri Coins\ncontre ×{hope} Fragments d\'Espoir\net acheter ×{letters} Lettres d\'Admission ?\n\nPossédés : ×{ownedHope} Fragments d\'Espoir, ×{ownedCoins} Shinri Coins',
+				notEnoughCoins =
+				'Besoin de {need} Shinri Coins supplémentaires\nAller à la boutique de Shinri Coins ?\n\nPossédés : {owned} Shinri Coins',
+				errorFetchingLetterModal = 'Impossible de charger les détails de l\'offre. Veuillez contacter le support.',
+				exchangeMonocoins =
+				'Acheter ×{letters} Lettre(s) d\'Admission pour ×{coins} Shinri Coins ?\n\nPossédés : ×{ownedCoins} Shinri Coins',
+			},
+			event = {
+				intro1 =
+				'L\'événement s\'ouvre pour une durée limitée. Dans cet événement, vous pouvez utiliser une Lettre d\'Admission pour rechercher des talents.',
+				intro2 =
+				'Pendant l\'événement, la probabilité d\'obtenir une tenue légendaire exclusive est considérablement augmentée : ',
+				aboutTitle = 'À propos de l\'événement',
+				limitedDuration =
+				'Cet événement dure une durée limitée. Tous les talents de cet événement peuvent revenir dans de futures versions.',
+				standardEvent =
+				'Ceci est un événement standard. Les tentatives de pitié pour les événements standard s\'accumulent sur tous les événements standard et sont suivies séparément des autres types d\'événements.',
+				searchTitle = 'Recherche de talents dans un événement standard',
+				chanceUltimate =
+				'La chance de base pour un talent ultime dans cet événement est de 0,3%. Après 100 recherches, un talent ultime est garanti.',
+				chanceLegendary =
+				'La chance de base pour un talent légendaire dans cet événement est de 0,6%. Après 90 recherches, un talent légendaire est garanti.',
+				chanceEpic =
+				'La chance de base pour un talent épique dans cet événement est de 7,2%. Après 10 recherches, un talent épique est garanti.',
+				boostLegendary =
+				'Pendant l\'événement, la chance d\'obtenir une tenue légendaire exclusive est considérablement augmentée.',
+				duplicatesTitle = 'Doublons',
+				despairShards =
+				'En cherchant, vous pouvez recevoir des Éclats du Désespoir, échangeables au Bureau des Découvreurs.',
+				dupeUltimate =
+				'Lorsque vous recevez le même talent ultime à nouveau, il est converti en x400 Éclats du Désespoir.',
+				dupeLegendary =
+				'Lorsque vous recevez le même talent légendaire à nouveau, il est converti en x250 Éclats du Désespoir.',
+				dupeEpic =
+				'Lorsque vous recevez le même talent épique à nouveau, il est converti en x40 Éclats du Désespoir.',
+				dupeRare =
+				'Lorsque vous recevez le même talent rare à nouveau, il est converti en x5 Éclats du Désespoir.'
+			},
+			rewardSelect = {
+				guaranteedTitle = 'RÉCOMPENSE GARANTIE',
+				selectReward = 'Sélectionner la récompense',
+				noInterventionWax =
+				'Vous n\'avez pas le "Sceau de Cire d\'Intervention" pour choisir une récompense légendaire !',
+				alreadyChosen = 'Vous avez déjà choisi la récompense légendaire pour cette bannière !'
+			},
+			history = {
+				headerTalentType = 'Type de talent',
+				headerTalents = 'Talents',
+				headerEvent = 'Événement',
+				headerTime = 'Heure de la recherche',
+				hint =
+				'Cette page affiche les enregistrements de recherche de talents des 6 derniers mois. Si des recherches récentes sont manquantes, réessayez plus tard.'
+			}
+		},
+		time = {
+			daysHoursDot = '{days} j. {hours} h.',
+			hoursMinutesDot = '{hours} h. {minutes} m.',
+			minutesSecondsDot = '{minutes} m. {seconds} s.',
+			hoursOnly = '{hours} h.',
+			daysHours = '{days} j {hours} h',
+			hoursShort = '{hours} h'
+		},
+		charSelect = {
+			allSkins = 'TOUTES LES TENUES',
+			selectCharacter = 'SÉLECTIONNER UN PERSONNAGE',
+			starterItems = 'Objets de départ',
+			characterTraits = 'Traits du personnage',
+			selectOutfit = 'SÉlectionner une tenue',
+			apply = 'Appliquer',
+			talentSearch = 'Recherche de talents',
+			randomCharacter = 'Personnage aléatoire',
+			randomStatus = 'Statut aléatoire',
+			favorites = 'Favoris',
+			characterList = 'Liste des personnages',
+			skins = 'Tenues'
+		},
+		levelRewards = {
+			title = 'Niveau de prétendant',
+			locked = 'Se déverrouille après avoir atteint le niveau de prétendant requis !',
+			rewardsGot = 'RÉcompenses reÇues',
+			great = 'Super !',
+			take = 'Réclamer',
+			received = 'Réclamé'
+		},
+		crosschat = {
+			button = 'CHAT',
+		},
+		party = {
+			invitedYou = 'Vous avez été invité dans un groupe',
+			decline = 'Refuser',
+			accept = 'Accepter',
+			makeLeader = 'Faire chef ?',
+			invite = 'inviter',
+			cancel = 'annuler',
+			inviteFriend = 'Inviter un ami',
+			friendUidPlaceholder = 'UID de l\'ami',
+			xpCapWarning = 'Si le groupe a plus de 5 membres, aucun XP n\'est accordé !',
+			groupTitle = 'GROUPE',
+			allowInviteAll = 'Tout le monde peut inviter des joueurs',
+		},
+		shopInv = {
+			useConfirm = 'Êtes-vous sûr de vouloir utiliser «{item}» ?'
+		},
+		dailyEvents = {
+			sayaki = {
+				name = 'L\'Amour de Sayaka',
+				participationTitle = 'Conditions de participation',
+				participationReach = 'Atteindre ',
+				participationLevel = '5',
+				participationLevelSuffix = ' niveau de prétendant pour débloquer les ',
+				participationEvents = 'événements',
+				aboutTitle = 'À propos de l\'événement',
+				aboutIntro = '— Pendant ',
+				eventName = '"L\'Amour de Sayaka"',
+				aboutMid = ' vous pouvez obtenir ',
+				aboutReward = 'en vous connectant 7 jours de suite',
+				aboutEnd = ' 10 Lettres d\'Admission !'
+			},
+			samurai = {
+				name = 'Reconnaissance du Samouraï',
+				participationTitle = 'Conditions de participation',
+				participationReach = 'Atteindre ',
+				participationLevel = '5',
+				participationLevelSuffix = ' niveau de prétendant pour débloquer les ',
+				participationEvents = 'événements',
+				aboutTitle = 'À propos de l\'événement',
+				aboutIntro = '— Pendant ',
+				eventName = '"Reconnaissance du Samouraï"',
+				aboutMid = ' vous pouvez obtenir ',
+				aboutReward = 'en vous connectant 7 jours de suite',
+				aboutEnd = ' 1600 Fragments d\'Espoir !'
+			},
+			makoto = {
+				name = 'La Sollicitude du Majordome',
+				participationTitle = 'Conditions de participation',
+				participationReach = 'Atteindre ',
+				participationLevel = '5',
+				participationLevelSuffix = ' niveau de prétendant pour débloquer les ',
+				participationEvents = 'événements',
+				aboutTitle = 'À propos de l\'événement',
+				aboutIntro = '— Pendant ',
+				eventName = '"La Sollicitude du Majordome"',
+				aboutMid = ' vous pouvez obtenir ',
+				aboutReward = 'en vous connectant 7 jours de suite',
+				aboutEnd = ' 10 Lettres d\'Admission !'
+			}
+		},
+		activeGame = {
+			waiting = 'EN ATTENTE\nDE CONNEXION',
+			leave = 'QUITTER LA PARTIE',
+			connect = 'SE CONNECTER',
+			description =
+			'La partie précédente n\'est pas terminée et vous pouvez encore y retourner.\nQuitter la partie plus tôt peut entraîner une sanction.',
+		},
+		errors = {
+			pageLoad =
+			'Impossible de charger la page. Essayez de désactiver VPN, Zapret et outils similaires, redémarrez le jeu et réessayez',
+			lobbyConnect =
+			'Une erreur s\'est produite lors de la connexion au lobby. Vous serez déconnecté et pourrez rejoindre manuellement',
+			somethingWrong = 'Erreur !',
+			understood = 'OK',
+			noNicknameItem = 'Vous n\'avez pas d\'objet pour changer votre pseudo !',
+			nicknameNotAllowed = 'Ce pseudo n\'est pas autorisé !',
+			nicknameItemNotFound = 'Objet introuvable ! Veuillez contacter le support',
+			unableToCreatePaymentURL = 'Une erreur s\'est produite lors de la création du paiement !',
+		},
+		auth = {
+			waitBeforeRetry = 'Veuillez patienter avant de réessayer',
+			alreadyRegistered = 'Vous êtes déjà inscrit',
+			nicknameNotAllowed = 'Pseudo non autorisé',
+			nicknameLabel = 'Pseudo',
+			promocodeOptional = 'Code promo (optionnel)',
+			attachDiscord = 'Lier Discord',
+			discordLinked = 'Votre Discord est lié',
+			discordRequired = 'Vous devez lier Discord !',
+			nicknameRequired = 'Vous devez entrer un pseudo !',
+			disconnectConfirm = 'Êtes-vous sûr de vouloir vous déconnecter ?',
+			changeNicknameSuccess = 'Votre pseudo en jeu a été changé en "{nickname}"',
+			nicknameProductNotFound = 'Objet de changement de pseudo introuvable ! Veuillez contacter le support',
+			nicknameEmpty = 'Vous devez entrer un pseudo !'
+		},
+		hopeFragments = {
+			title = 'Fragments d\'Espoir',
+			desc =
+			'Une forme matérialisée de la foi humaine en un meilleur avenir. On dit que si vous en rassemblez suffisamment, vous pouvez accomplir un miracle...'
+		}
+	}
+}
+ 

@@ -1,0 +1,352 @@
+
+AddCSLuaFile()
+
+DEFINE_BASECLASS("base_anim")
+
+ENT.PrintName = "Teleport Door"
+
+ENT.Information = "Editable door that can be used to teleport players."
+ENT.Category = "[ST] Other"
+ENT.RenderGroup = RENDERGROUP_BOTH
+
+ENT.Editable = true
+ENT.Spawnable = true
+ENT.AdminOnly = false
+
+function ENT:SetupDataTables()
+	self:NetworkVar("Int", 0, "ID")
+	self:NetworkVar("Int", 1, "Sister")
+
+	self:NetworkVar("String", 0, "DoorName", {KeyName = "doorname", Edit = {type = "String", order = 1}})
+	self:NetworkVar("String", 1, "DoorModel", {KeyName = "doormodel", Edit = {type = "String", order = 2}})
+	self:NetworkVar("String", 2, "DoorSound", {KeyName = "doorsound", Edit = {type = "String", order = 3}})
+
+	self:NetworkVar("Float", 0, "TimeToEnter", {KeyName = "timetoenter", Edit = {type = "Float", min = 0, max = 9999, order = 4}})
+	self:NetworkVar("Int", 3, "DistanceToUse", {KeyName = "distancetouse", Edit = {type = "Int", min = 0, max = 9999, order = 5}})
+	self:NetworkVar("Bool", 0, "UseTriggerBounds", {KeyName = "usetriggerbounds", Edit = {type = "Boolean", order = 6}})
+	self:NetworkVar("Bool", 1, "Locked")
+
+	self:NetworkVar("Vector", 0, "TeleportOffsetVec")
+	self:NetworkVar("Float", 1, "OffsetX", {KeyName = "x", Edit = {type = "Float", category = "Vector", min = -500, max = 500, order = 7}})
+	self:NetworkVar("Float", 2, "OffsetY", {KeyName = "y", Edit = {type = "Float", category = "Vector", min = -500, max = 500, order = 8}})
+	self:NetworkVar("Float", 3, "OffsetZ", {KeyName = "z", Edit = {type = "Float", category = "Vector", min = -500, max = 500, order = 9}})
+
+	self:NetworkVar("Angle", 0, "TeleportOffsetAng")
+	self:NetworkVar("Float", 4, "OffsetPitch", {KeyName = "pitch", Edit = {type = "Float", category = "Angle", min = 0, max = 360, order = 10}})
+	self:NetworkVar("Float", 5, "OffsetYaw", {KeyName = "yaw", Edit = {type = "Float", category = "Angle", min = 0, max = 360, order = 11}})
+	self:NetworkVar("Float", 6, "OffsetRoll", {KeyName = "roll", Edit = {type = "Float", category = "Angle", min = 0, max = 360, order = 12}})
+
+	if (SERVER) then
+		self:NetworkVarNotify("DoorModel", self.OnModelChanged)
+
+		self:NetworkVarNotify("OffsetX", self.OnVectorChanged)
+		self:NetworkVarNotify("OffsetY", self.OnVectorChanged)
+		self:NetworkVarNotify("OffsetZ", self.OnVectorChanged)
+
+		self:NetworkVarNotify("OffsetPitch", self.OnAngleChanged)
+		self:NetworkVarNotify("OffsetYaw", self.OnAngleChanged)
+		self:NetworkVarNotify("OffsetRoll", self.OnAngleChanged)
+
+		timer.Simple(0, function()
+			if self:GetOffsetX() == 0 then
+				self:SetOffsetX(26)
+			end
+
+			if self:GetOffsetZ() == 0 then
+				self:SetOffsetZ(-50)
+			end
+		end)
+	end
+end
+
+function ENT:OnModelChanged(name, old, new)
+	self:SetModel(new)
+	self:PhysicsInit(SOLID_VPHYSICS)
+	self:SetSolid(SOLID_VPHYSICS)
+	self:SetUseType(SIMPLE_USE)
+
+	local physics = self:GetPhysicsObject()
+	physics:EnableMotion(false)
+	physics:Sleep()
+end
+
+function ENT:OnVectorChanged(name, old, new)
+	local vec = self:GetTeleportOffsetVec()
+
+	if name == "OffsetX" then
+		vec.x = new
+	end
+
+	if name == "OffsetY" then
+		vec.y = new
+	end
+
+	if name == "OffsetZ" then
+		vec.z = new
+	end
+
+	self:SetTeleportOffsetVec(vec)
+end
+
+function ENT:OnAngleChanged(name, old, new)
+	local ang = self:GetTeleportOffsetAng()
+
+	if name == "OffsetPitch" then
+		ang.x = new
+	end
+
+	if name == "OffsetYaw" then
+		ang.y = new
+	end
+
+	if name == "OffsetRoll" then
+		ang.z = new
+	end
+
+	self:SetTeleportOffsetAng(ang)
+end
+
+function ENT:SpawnFunction(ply, tr, ClassName)
+	if (!tr.Hit) then return end
+
+	local ent = ents.Create(ClassName)
+	ent:SetPos(tr.HitPos + tr.HitNormal)
+	ent:Spawn()
+
+	EZDoor.id = EZDoor.id + 1
+	ent:SetID(EZDoor.id)
+
+	return ent
+end
+
+function ENT:TeleportVec(this)
+	local door = self
+
+	if self:HasSister() and not this then
+		door = EZDoor:FindByID(self:GetSister())
+	end
+
+	if not IsValid(door) then return Vector(0, 0, 0) end
+
+	return door:LocalToWorld(door:OBBCenter() + door:GetTeleportOffsetVec())
+end
+
+function ENT:TeleportAng(this)
+	local door = self
+
+	if self:HasSister() and not this then
+		door = EZDoor:FindByID(self:GetSister())
+	end
+
+	if not IsValid(door) then return Vector(0, 0, 0) end
+
+	return door:GetAngles() + door:GetTeleportOffsetAng()
+end
+
+function ENT:HasSister()
+	return self:GetSister() != 0
+end
+
+function ENT:RemoveSister()
+	self:SetSister(0)
+end
+
+if (SERVER) then
+	function ENT:Initialize()
+		self:SetModel("models/props_c17/door01_left.mdl")
+		self:PhysicsInit(SOLID_VPHYSICS)
+		self:SetSolid(SOLID_VPHYSICS)
+		self:SetUseType(SIMPLE_USE)
+
+		local physics = self:GetPhysicsObject()
+		physics:EnableMotion(false)
+		physics:Sleep()
+
+
+		self:SetDoorName(LT('gmodStools.ezdoor.defaultName'))
+		self:SetDoorModel(self:GetModel())
+		self:SetDoorSound("doors/default_move.wav")
+		self:SetTimeToEnter(2.0)
+		self:SetDistanceToUse(100)
+		self:SetLocked(false)
+		self:SetTeleportOffsetVec(Vector(0, 0, 0))
+		self:SetTeleportOffsetAng(Angle(0, 0, 0))
+
+		EZDoor:SaveData()
+	end
+
+	local playerHullMin, playerHullMax = Vector(-16, -16, 0), Vector(16, 16, 72)
+	function ENT:CheckDestination(activator)
+		local pos = self:TeleportVec()
+		local trace = util.TraceHull({
+			start = pos,
+			endpos = pos,
+			filter = function(ent)
+				if not IsValid(ent) then return false end
+				if ent == activator then return false end
+				if ent:IsPlayer() then
+					return true
+				end
+				return false
+			end,
+			collisiongroup = COLLISION_GROUP_PLAYER,
+			ignoreworld = true,
+			mins = playerHullMin, maxs = playerHullMax
+		})
+
+		return not trace.Hit, trace.Entity
+	end
+
+	function ENT:Use(activator)
+		if self:GetLocked() then
+			self:EmitSound("doors/latchlocked2.wav")
+			return
+		end
+
+		local distSqr = self:GetDistanceToUse() * self:GetDistanceToUse()
+		local isInRange = activator:GetPos():DistToSqr(self:GetPos()) < distSqr
+		if not isInRange then return end
+
+		local available, blocker = self:CheckDestination(activator)
+		if available then
+			self:Teleport(activator)
+		else
+			octolib.notify(activator, "warning", LT('gmodStools.ezdoor.blockedOtherSide'))
+			octolib.notify(blocker, "warning", LT('gmodStools.ezdoor.holdingDoor'))
+		end
+	end
+
+	function ENT:Teleport(activator)
+		if self:GetLocked() then return end
+		if not self:HasSister() or activator:GetNWBool("isUsingDoor", false) then return end
+		activator:SetNWBool("isUsingDoor", true)
+
+		local timeToFade = self:GetTimeToEnter() / 2
+		local holdTime = self:GetTimeToEnter() / 2
+
+
+		activator:ScreenFade(SCREENFADE.OUT, color_black, timeToFade, holdTime + 0.1)
+		if #self:GetDoorSound() != 0 then
+			self:EmitSound(self:GetDoorSound())
+		end
+
+
+		timer.Simple(timeToFade, function()
+			if not IsValid(activator) then return end
+			if not IsValid(self) or not IsValid(EZDoor:FindByID(self:GetSister())) then
+				activator:Respawn()
+				return
+			end
+
+			timer.Simple(0, function()
+				local available, blocker = self:CheckDestination(activator)
+				if not available then
+					octolib.notify(activator, "warning", LT('gmodStools.ezdoor.blockedOtherSide'))
+					octolib.notify(blocker, "warning", LT('gmodStools.ezdoor.holdingDoor'))
+					return
+				end
+				activator:SetPos(self:TeleportVec())
+				local physics = activator:GetPhysicsObject()
+				physics:SetPos(self:TeleportVec(), true)
+				local eyeAngles = Angle(self:TeleportAng().x, self:TeleportAng().y, 0)
+				activator:SetEyeAngles(eyeAngles)
+				activator:Freeze()
+			end)
+		end)
+
+
+		timer.Simple(timeToFade + 0.1, function()
+			if not IsValid(activator) then return end
+			if not IsValid(self) or not IsValid(EZDoor:FindByID(self:GetSister())) then
+				activator:Respawn()
+				return
+			end
+
+			activator:ScreenFade(SCREENFADE.IN, color_black, timeToFade, holdTime )
+			activator:UnLock()
+
+			activator:SetNWBool("isUsingDoor", false)
+		end)
+	end
+
+	function ENT:OnRemove()
+		if not EZDoor.ShuttingDown then
+
+			if self:HasSister() then
+				local sister = EZDoor:FindByID(self:GetSister())
+				self:SetSister(0)
+				if IsValid(sister) then
+					sister:SetSister(0)
+				end
+			end
+
+			EZDoor:SaveData()
+		end
+	end
+
+	function ENT:Think()
+		if self:GetUseTriggerBounds() and self:HasSister() then
+			local centerPos = self:LocalToWorld(self:OBBCenter())
+			for _, ent in ipairs(ents.FindInSphere(centerPos, self:GetDistanceToUse())) do
+				if not ent:IsPlayer() then continue end
+
+				self:Teleport(ent)
+			end
+		end
+	end
+else
+	if IsValid(EZDoor.cubeModel) then
+		EZDoor.cubeModel:Remove()
+	end
+	EZDoor.cubeModel = ClientsideModel("models/maxofs2d/cube_tool.mdl", RENDERGROUP_TRANSLUCENT)
+	local cubeModel = EZDoor.cubeModel
+	cubeModel:SetNoDraw(true)
+	cubeModel:SetBodygroup(1, 1)
+	cubeModel:SetModelScale(0.5)
+	cubeModel:SetColor(Color(255, 255, 255, 128))
+	cubeModel:SetRenderMode(RENDERMODE_TRANSCOLOR)
+	function ENT:Draw()
+		self:DrawModel()
+	end
+
+	function ENT:DrawTranslucent()
+		if not LocalPlayer():InBuildMode() then return end
+		local pos = self:TeleportVec(true)
+		cubeModel:SetRenderOrigin(pos)
+		cubeModel:SetRenderAngles(self:TeleportAng(true))
+		cubeModel:SetupBones()
+
+		local blend = render.GetBlend()
+		render.SetBlend(1)
+		cubeModel:DrawModel()
+		render.SetBlend(blend)
+
+		cubeModel:SetRenderOrigin()
+		cubeModel:SetRenderAngles()
+		render.DrawLine(pos, self:LocalToWorld(self:OBBCenter()))
+	end
+
+	local function nonZeroAlpha(r, g, b, a)
+		return r, g, b, math.max(1, a)
+	end
+
+	function ENT:Think()
+		self:SetColor4Part(nonZeroAlpha(self:GetColor4Part()))
+	end
+end
+
+hook.Add("PostDrawHUD", "DrawEZDoorName", function()
+	local ent = LocalPlayer():GetEyeTrace().Entity
+	if not IsValid(ent) then return end
+	if ent:GetClass() != "sent_ezdoor" then return end
+	if ent:GetDoorName() == "" then return end
+	if LocalPlayer():GetNWBool("isUsingDoor", false) then return end
+
+	local centerPos = ent:LocalToWorld(ent:OBBCenter()):ToScreen()
+	local distSqr = (ent:GetDistanceToUse() * ent:GetDistanceToUse()) * 1.5
+	local isInRange = LocalPlayer():GetPos():DistToSqr(ent:GetPos()) < distSqr
+
+	if isInRange then
+		draw.DrawText(ent:GetDoorName(), "Trebuchet24", centerPos.x, centerPos.y, color_white, TEXT_ALIGN_CENTER)
+	end
+end) 

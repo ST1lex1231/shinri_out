@@ -1,0 +1,542 @@
+local mat = Material('dro/sprites/hub/backgrounds/dorms.png', 'smooth')
+function droHub.GetBackground()
+
+	return mat, mat:Width(), mat:Height()
+
+end
+
+function droHub.FadeAsync(isOut)
+
+	local fade = vgui.Create('dro.systemUI.Fade')
+	fade:SetSize(ScrW(), ScrH())
+	fade:SetDrawOnTop(true)
+	fade:FadeAsync(isOut, 0.3)
+	fade:Remove()
+
+end
+
+function droHub.Close(now)
+
+	if droPullbox.isHubLocked and droPullbox.isHubLocked() then
+		return false
+	end
+
+
+
+	if IsValid(droShopUI and droShopUI.modal) then
+		droShopUI.modal:Remove()
+		droShopUI.modal = nil
+	end
+
+	if IsValid(droHub.ui) then
+		coroutine.wrap(function()
+
+			if not now then
+				droHub.FadeAsync(true)
+				if not IsValid(droHub.ui) then return end
+			end
+
+			gui.EnableScreenClicker(false)
+			droHub.ui:Remove()
+
+			if not now then
+				droHub.FadeAsync(false)
+				if not IsValid(droHub.ui) then return end
+			end
+
+		end)()
+
+		return true
+	end
+
+	return false
+
+end
+
+function droHub.IsClientApiPage(pageKey)
+
+	if pageKey == 'shop' or pageKey == 'shopinv' or pageKey == 'caseboxgames' or pageKey == 'monogames' or pageKey == 'level_rewards' then
+		return true
+	end
+
+	return droCapsuleCases ~= nil and pageKey == droCapsuleCases.hubPageKey
+
+end
+
+function droHub.SwitchPage(pageKey, now, allowSelfSwitch, pageCallback)
+
+	if not IsValid(droHub.ui) then return end
+
+	if droHub.IsClientApiPage(pageKey) and not droServices.AllowsClientApi() then
+		return
+	end
+
+	if pageKey == 'caseboxgames' and droServices.cl.isTransportLost() then
+		local pages = droHub.ui.pages
+		local inside = pages:GetCurrentKey() == 'caseboxgames' or pages.m_strShownPageKey == 'caseboxgames'
+		if inside then
+			droHub.AbortServicePages()
+		else
+			droHub.ShowPageLoadError()
+		end
+		return
+	end
+
+	if pageKey == 'caseboxgames' and droCasebox.isGamesLocked() then
+		droHub.ThrowErrorModal(LT('droHub.monogames.talentSearchUnavailable'))
+		return
+	end
+
+	droHub.ui.pages:SwitchPage(pageKey, now, allowSelfSwitch, pageCallback)
+
+end
+
+function droHub.SendSignal(name, ...)
+
+	if not IsValid(droHub.ui) then return end
+
+	droHub.ui:SendSignalDown(name, ...)
+
+end
+
+
+
+
+
+function droHub.ThrowInfoModal(header, desc, customCloseLogic)
+
+	if IsValid(droHub.activeNotifyModal) then
+		droHub.activeNotifyModal:Remove()
+	end
+
+	local modal = vgui.Create('dro_hub.ui.NotifyModal')
+	modal:SetHeader(header)
+	modal:SetDesc(desc)
+	if customCloseLogic then
+		modal.CustomCloseLogic = customCloseLogic
+	end
+
+	droHub.activeNotifyModal = modal
+	function modal:OnRemove()
+		if droHub.activeNotifyModal == self then
+			droHub.activeNotifyModal = nil
+		end
+	end
+
+	return modal
+
+end
+
+
+
+
+function droHub.ThrowErrorModal(strError, customCloseLogic)
+
+	if IsValid(droHub.activeNotifyModal) then
+		droHub.activeNotifyModal:Remove()
+	end
+
+	local modal = vgui.Create('dro_hub.ui.NotifyModal')
+	modal:SetOpenSound('dro/other/dro_sounds_error_modal.ogg')
+	modal:SetHeader(LT('droHub.errors.somethingWrong'))
+	modal:SetDesc(strError)
+	if customCloseLogic then
+		modal.CustomCloseLogic = customCloseLogic
+	end
+
+	droHub.activeNotifyModal = modal
+	function modal:OnRemove()
+		if droHub.activeNotifyModal == self then
+			droHub.activeNotifyModal = nil
+		end
+	end
+
+	return modal
+
+end
+
+function droHub.Open(now, pageName, pageCallback)
+
+	if droHub.Close(now) then return end
+
+	coroutine.wrap(function()
+
+		if IsValid(droHub.ui) then return end
+
+		if not now then
+			droHub.FadeAsync(true)
+			if IsValid(droHub.ui) then return end
+		end
+
+		if monoui and monoui.IsCursorEnabled and monoui.IsCursorEnabled() then
+			monoui.ToggleCursor(false)
+		end
+
+		local hubPanel = vgui.Create('DRO.Hub')
+		hubPanel:SetSize(ScrW(), ScrH())
+
+		if pageName and droHub.IsClientApiPage(pageName) and not droServices.AllowsClientApi() then
+			pageName = nil
+		elseif pageName == 'caseboxgames' and droServices.cl.isTransportLost() then
+			droHub.ShowPageLoadError()
+			pageName = nil
+		elseif pageName == 'caseboxgames' and droCasebox.isGamesLocked() then
+			droHub.ThrowErrorModal(LT('droHub.monogames.talentSearchUnavailable'))
+			pageName = nil
+		end
+
+		if pageName then
+			hubPanel.pages:SwitchPage(pageName, true, true, pageCallback)
+		end
+
+		gui.EnableScreenClicker(true)
+
+		timer.Simple(0, function()
+
+			droHub.AutoGame.UpdateHubState()
+
+		end)
+
+		if not now then
+			droHub.FadeAsync(false)
+			if IsValid(droHub.ui) then return end
+		end
+
+	end)()
+
+end
+concommand.Add('dro_hub_open', droHub.Open)
+
+hook.Add('OnScreenSizeChanged', 'DRO.Hub', function()
+
+	if droHub.Close() then
+		droHub.Open()
+	end
+
+end)
+
+hook.Add('gvars.allVarsSynced', 'DRO.Hub', function()
+
+	droHub.SendSignal('gvars_all_synced')
+
+end)
+
+hook.Add('gvars.varSynced', 'DRO.Hub', function(key, _oldValue, value)
+
+	droHub.SendSignal('gvars_var_synced', key, value)
+
+end)
+
+hook.Add('OnPauseMenuShow', 'DRO.Hub', function()
+
+	if droPullbox.isHubLocked and droPullbox.isHubLocked() then
+		return false
+	end
+
+	if IsValid(droPullbox.rewardOverlay) then
+		droPullbox.skipRewardOverlay()
+		return false
+	end
+
+	if IsValid(droCasebox.rewardOverlay) then
+		droCasebox.skipRewardOverlay()
+		return false
+	end
+
+	if IsValid(droCapsuleCases.rewardOverlay) then
+		droCapsuleCases.skipRewardOverlay()
+		return false
+	end
+
+	if IsValid(droPullbox.modalPanel) then
+		droPullbox.modalPanel:Close()
+		return false
+	end
+
+	if IsValid(droPullbox.infoPanel) then
+		droPullbox.infoPanel:Close()
+		return false
+	end
+
+	if IsValid(droDaily.activeRewards) then
+		droDaily.activeRewards:Remove()
+		return false
+	end
+
+	if IsValid(droDaily.activeModal) then
+		droDaily.activeModal:Remove()
+		return false
+	end
+
+	if IsValid(droDaily.activeFrame) then
+		droDaily.activeFrame:Remove()
+		return false
+	end
+
+	if IsValid(droProfileUI.promocodeModal) then
+		droProfileUI.promocodeModal:Remove()
+		return false
+	end
+
+	if IsValid(droProfileUI.decorateModal) then
+		droProfileUI.decorateModal:Remove()
+		return false
+	end
+
+	if IsValid(droProfileUI._rewardsModal) then
+		droProfileUI._rewardsModal:Remove()
+		return false
+	end
+
+	if IsValid(droChangeNicknameUI.modal) then
+		droChangeNicknameUI.modal:Remove()
+		return false
+	end
+
+	if IsValid(droHub.activeNotifyModal) then
+		droHub.activeNotifyModal:Remove()
+		return false
+	end
+
+	if IsValid(droHub.partyModal) then
+		droHub.partyModal:Remove()
+		return false
+	end
+
+	if IsValid(droServices.cl.connectErrorModal) then
+		droServices.cl.connectErrorModal:Remove()
+		return false
+	end
+
+	if IsValid(droMonogamesUI.modal) then
+		droMonogamesUI.modal:Remove()
+		return false
+	end
+
+	if IsValid(droShopUI.monopassModal) then
+		droShopUI.monopassModal:Remove()
+		return false
+	end
+
+	if IsValid(droShopUI.modal) then
+		droShopUI.modal:Remove()
+		return false
+	end
+
+	if IsValid(DroHudShopPanel) then
+		local imagesItems = DroHudShopPanel.imagesItems
+		if DroHudShopPanel.returnTab then
+			DroHudShopPanel:GoToMain()
+			return false
+		end
+
+		if imagesItems and imagesItems.displayingPreview then
+			DroHudShopPanel:ResetProductPreview()
+			return false
+		end
+
+		if DroHudShopPanel.screen == 'items' or DroHudShopPanel.screen == 'pullbox' then
+			DroHudShopPanel:GoToMain()
+			return false
+		end
+	end
+
+	if
+		IsValid(droMonogamesUI.panel) and
+		droMonogamesUI.panel.allRewards:IsVisible()
+	then
+		droMonogamesUI.panel:GoToMain()
+		return false
+	end
+
+	if
+		IsValid(droCharactersUI.panel) and
+		droCharactersUI.panel.skinItems:IsVisible()
+	then
+		droCharactersUI.panel:GoToMain()
+		return false
+	end
+
+	if droCasebox.consumeGamesEscape() then
+		return false
+	end
+
+	if IsValid(droCapsuleCases.helpModal) then
+		droCapsuleCases.helpModal:Close()
+		return false
+	end
+
+	if IsValid(droHub.ui) and droHub.ui.pages:GetCurrentKey() == droCapsuleCases.hubPageKey then
+		local data = droHub.ui.pages:GetPageData(droCapsuleCases.hubPageKey)
+		local page = data and data.page
+		local body = IsValid(page) and page.tabPanels and page.tabPanels[page.selectedTab or 1]
+
+		if IsValid(body) and body.ClosePreview and body:ClosePreview() then
+			return false
+		end
+
+		droHub.SwitchPage('main')
+		return false
+	end
+
+	if droHub.Uncloseable then return end
+	if droHub.Close() then return false end
+
+end, HOOK_HIGH)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+concommand.Add('hub_monogames_test', function()
+
+	if not droAdmin.CL_CanUseMonomenu() then
+		return
+	end
+
+	droMonogamesUI.ShowResultsTest()
+
+end)
+
+concommand.Add('hub_monogames_banner_switch_test', function(_, _, args)
+
+	if not droAdmin.CL_CanUseMonomenu() then return end
+	if not IsValid(droMonogamesUI.panel) then return end
+
+	local delay = math.Clamp(tonumber(args[1]) or 10, 2, 120)
+	droMonogamesUI.panel:TestBannerSwitch(delay)
+
+end)
+
+do
+	local actions = {
+		[droHub.Actions.OPEN] = function()
+
+			droHub.Uncloseable = false
+			return droHub.Open()
+
+		end,
+		[droHub.Actions.OPEN_NO_CLOSE] = function()
+
+			droHub.Uncloseable = true
+			droHub.Open()
+
+			droCharSelectUI.opened = true
+
+		end,
+		[droHub.Actions.CLOSE] = function()
+
+			droHub.Uncloseable = false
+			return droHub.Close()
+
+		end,
+	}
+
+	nethook.Hook('DRO.Hub.Action', function()
+
+		local action = droHub.ReadAction()
+
+		local func = actions[action]
+		if func then
+			func()
+		end
+
+	end)
+
+	function droHub.SendAction(action)
+
+		nethook.Start('DRO.Hub.Action')
+			droHub.WriteAction(action)
+		nethook.SendToServer()
+
+	end
+end
+
+do
+	local noop = function() end
+
+	hook.Add('droServices.cl.onAuthorized', 'DRO.Hub', function()
+
+		droShopUI.FetchData(noop, noop)
+
+	end)
+end
+
+do
+	local apiInitialized = false
+
+	hook.Add('droServices.cl.onApiInitialized', 'droHub.clientApiLatch', function()
+
+		apiInitialized = true
+
+	end)
+
+	local function closeServicePromo()
+
+		if IsValid(droHub.activePopup) then
+			droHub.activePopup.suppressChainOnRemove = true
+			droHub.activePopup:Remove()
+		end
+
+		droHub.ReleasePopupBackdrop()
+		droHub.RefreshBanners()
+
+	end
+
+	hook.Add('gvars.varSynced', 'droHub.clientApiRetry', function(key)
+
+		if key ~= 'st.serverType' then
+			return
+		end
+
+		if not droServices.AllowsClientApi() then
+			closeServicePromo()
+			return
+		end
+
+		droHub.RefreshBanners()
+
+		if IsValid(droHub.ui) then
+			droHub.TryShowPopups()
+		end
+
+		if droServices.cl.authorized then
+			hook.Run('droServices.cl.onAuthorized')
+		end
+
+		if apiInitialized then
+			hook.Run('droServices.cl.onApiInitialized')
+		end
+
+	end)
+end
+
+nethook.Hook('DRO.Hub.Error', function()
+
+	droHub.ThrowErrorModal(net.ReadString())
+
+end)
+ 

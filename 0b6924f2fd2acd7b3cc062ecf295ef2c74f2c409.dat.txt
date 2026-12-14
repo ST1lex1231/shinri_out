@@ -1,0 +1,536 @@
+local sizeList
+local materialsList
+local groupTypeKeys
+local rarityColors
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		droPullbox.mainPanel = self
+
+		sizeList = droPullbox.userInterface.sizeList
+		materialsList = droPullbox.userInterface.materialsList
+		groupTypeKeys = droPullbox.userInterface.groupTypeKeys
+		rarityColors = droPullbox.userInterface.rarityColors
+
+		self.itemsCont = vgui.Create('dro_hub.ui.shop.tab.PullboxItems', self)
+		self.actionCont = vgui.Create('dro_hub.ui.shop.tab.PullboxAction', self)
+		self.headerCont = vgui.Create('dro_hub.ui.shop.tab.PullboxHeader', self)
+		self.footerCont = vgui.Create('dro_hub.ui.shop.tab.PullboxFooter', self)
+
+		self:CreateOverview()
+		self:BindEventItems()
+
+	end
+
+	function PANEL:OnTabSelected(selected)
+
+		if not IsValid(DroHudShopPanel) then
+			return
+		end
+
+		if selected then
+			if not droPullbox.isAvailable() then
+				timer.Simple(0, function()
+					if IsValid(DroHudShopPanel) then
+						DroHudShopPanel:GoToMain()
+					end
+				end)
+				return
+			end
+
+			DroHudShopPanel:SetScreen('pullbox')
+			DroHudShopPanel:SetOverlayPaint(function(w, h)
+				self:PaintNew(w, h)
+			end, self)
+			self:BindEventItems()
+			self:BindPreviewFirst()
+		else
+			if DroHudShopPanel.screen == 'pullbox' then
+				DroHudShopPanel:SetScreen('main')
+			end
+
+			DroHudShopPanel:ClearOverlayPaint(self)
+		end
+
+		self:ResetAnimations()
+
+	end
+
+	function PANEL:CreateOverview()
+
+		local btn = self:Add('dro_hub.ui.shop.tab.PullboxButton')
+		self.overviewBtn = btn
+		btn:SetVisible(false)
+		btn:SetBackgrounds(materialsList.button.generalSmallRect, materialsList.button.accentSmallRect)
+
+		function btn:PaintOverlay(w, h)
+			draw.SimpleText(LT('droHub.pullbox.overview'), 'Montserrat SemiBold 24', w * 0.5, h * 0.5, self:IsHovered() and dro.colors._000000 or dro.colors.FFEAC0, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		function btn:DoClick()
+			if droPullbox.spinning or droPullbox.rolling then
+				return
+			end
+
+			local event = droPullbox.getActiveIngame()
+			if not event then return end
+
+			local shopItem = droShopUI.GetItemBySlug(event.accent.slug)
+			if not shopItem then return end
+
+			if IsValid(DroHudShopPanel) then
+				DroHudShopPanel.returnTab = 'pullbox'
+				DroHudShopPanel.menu:SelectTab('images')
+				DroHudShopPanel:SetScreen('items')
+				DroHudShopPanel.imagesItems:SetProduct(shopItem)
+				DroHudShopPanel.imagesItems:SetProductItems({ droShopUI.GetProductItems(shopItem.id, shopItem.isBundle) })
+				DroHudShopPanel:SetButtonsPreview(true)
+			end
+
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		end
+
+	end
+
+	function PANEL:ResetAnimations()
+
+		self.blackFrac = 0
+		self.blackSpeed = 0.25
+
+		self.characterFrac = 0
+		self.characterSpeed = 1
+
+	end
+
+	function PANEL:BindEventItems()
+
+		local event = droPullbox.getActiveIngame()
+		if not event then return end
+
+		local items = event.items
+		if not items then return end
+
+		self.background = nil
+		self.character = nil
+
+
+		local rows = sizeList.item.rows
+		for i = 1, rows do
+			self.itemsCont.leftItems[i]:SetEventItem(items[i])
+			self.itemsCont.rightItems[i]:SetEventItem(items[rows + i])
+		end
+
+
+
+		if not self.previewItem then
+			self:BindPreviewFirst()
+		end
+
+	end
+
+	function PANEL:BindPreviewFirst()
+
+		local item = self.itemsCont.leftItems[1]
+		if not item then return end
+
+		self.previewItem = {
+			slug = item.itemSlug,
+			group = item.itemGroup,
+			rarity = item.itemRarity,
+			iconMat = item.iconMat,
+			name = item.itemName,
+			description = item.itemDescription
+		}
+
+	end
+
+	function PANEL:OnKeyCodePressed(key)
+
+		if key ~= KEY_ENTER then
+			return
+		end
+
+		local cont = self.actionCont
+		if not IsValid(cont) then return end
+
+		local confirm = cont.action
+		if not IsValid(confirm) then return end
+
+		confirm:DoClick()
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+
+		do
+			local padTop = droShopUI.Scale(sizeList.global.padTop)
+			local padBottom = droShopUI.Scale(sizeList.global.padBottom)
+			local padSide = droShopUI.Scale(sizeList.global.padSide)
+			local boxW = droShopUI.Scale(sizeList.global.layoutW)
+			local boxH = droShopUI.Scale(sizeList.global.layoutH)
+
+			local contW = math.max(0, boxW - padSide * 2)
+			local contH = math.max(0, boxH - padTop - padBottom)
+
+			self.itemsCont:SetSize(contW, contH)
+			self.itemsCont:SetPos((w - contW) * 0.5, (h - boxH) * 0.5 + padTop)
+		end
+
+
+		do
+			local actionW = droShopUI.Scale(sizeList.action.w)
+			local actionH = droShopUI.Scale(sizeList.action.h)
+			local actionPad = droShopUI.Scale(sizeList.action.pad)
+
+			self.actionCont:SetSize(actionW, actionH)
+			self.actionCont:SetPos((w - actionW) * 0.5, h - actionPad - actionH)
+		end
+
+
+		do
+			local headerW = droShopUI.Scale(sizeList.header.w)
+			local headerH = droShopUI.Scale(sizeList.header.h)
+			local headerPadding = droShopUI.Scale(sizeList.header.padding)
+
+			self.headerCont:SetSize(headerW, headerH)
+			self.headerCont:SetPos(self.itemsCont:GetX(), self.itemsCont:GetY() - headerH - headerPadding)
+		end
+
+
+		do
+			local footerW = droShopUI.Scale(sizeList.footer.w)
+			local footerH = droShopUI.Scale(sizeList.footer.h)
+			local footerPadding = droShopUI.Scale(sizeList.footer.padding)
+
+			self.footerCont:SetSize(footerW, footerH)
+			self.footerCont:SetPos(footerPadding, h - footerPadding - footerH)
+		end
+
+	end
+
+	function PANEL:PaintArc(mat, x, y, w, h)
+
+		local texW = mat:Width()
+		if texW <= 0 then return end
+
+		local texH = mat:Height()
+		if texH <= 0 then return end
+
+		local realW = mat:GetInt('$realwidth') or sizeList.arc.srcW
+		local realH = mat:GetInt('$realheight') or sizeList.arc.srcH
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(mat)
+		surface.DrawTexturedRectUV(x, y, w, h, 0, 0, realW / texW, realH / texH)
+
+	end
+
+	function PANEL:PaintBannerPreview(mat, x, y, w, h)
+
+		local realW = mat:GetInt('$realwidth') or mat:Width()
+		if realW <= 0 then return end
+
+		local realH = mat:GetInt('$realheight') or mat:Height()
+		if realH <= 0 then return end
+
+		local drawX, drawY, drawW, drawH = droSystemUI.fit(x, y, w, h, realW, realH, 'out')
+		drawX = x + w - drawW
+
+		surface.DrawTexturedRect(drawX, drawY, drawW, drawH)
+
+	end
+
+	function PANEL:PaintPreview(x, y, w, h)
+
+		local event = droPullbox.getActiveIngame()
+		if not event then return end
+
+		local preview = self.previewItem
+		if not preview then return end
+
+		local characterEase = math.ease.OutCubic(self.characterFrac)
+		local offset = droShopUI.Scale(200)
+		local characterY = Lerp(characterEase, y + offset, y)
+		local characterAlpha = Lerp(characterEase, 100, 255)
+
+
+		if preview.slug == event.accent.slug then
+			surface.GMOD_SetDrawColor(255, 255, 255, characterAlpha)
+			surface.SetMaterial(self.character)
+			surface.DrawTexturedRect(x, characterY, w, h)
+			return
+		end
+
+
+		local previewSize = droShopUI.Scale(sizeList.preview.backgroundSize)
+		local previewX = x + (w - previewSize) * 0.5
+		local previewY = y + (h - previewSize) * 0.5
+
+		local iconRadius = droShopUI.Scale(sizeList.item.iconRadius)
+		local iconW = droShopUI.Scale(sizeList.preview.iconSize)
+		local iconH = iconW
+
+		if preview.group == 'banner' then
+			iconW = droShopUI.Scale(sizeList.preview.bannerW)
+			iconH = droShopUI.Scale(sizeList.preview.bannerH)
+		end
+
+		local iconX = previewX + (previewSize - iconW) * 0.5
+		local iconY = previewY + (previewSize - iconH) * 0.5
+
+		local blurMat = materialsList.blur
+		blurMat:SetFloat('$blur', 3)
+		blurMat:Recompute()
+		render.UpdateScreenEffectTexture()
+
+		draw.FillMask(function()
+			draw.RoundedBox2(iconRadius, iconX, iconY, iconW, iconH, color_white)
+		end, function()
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(blurMat)
+			surface.DrawTexturedRect(0, 0, ScrW(), ScrH())
+		end)
+
+		draw.OutFillMask(function()
+			draw.RoundedBox2(iconRadius, iconX, iconY, iconW, iconH, color_white)
+		end, function()
+			surface.GMOD_SetDrawColor(255, 255, 255, 255 * 0.4)
+			surface.SetMaterial(materialsList.background.preview)
+			surface.DrawTexturedRect(previewX, previewY, previewSize, previewSize)
+		end)
+
+		if preview.iconMat then
+			draw.FillMask(function()
+				draw.RoundedBox2(iconRadius, iconX, iconY, iconW, iconH, color_white)
+			end, function()
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(preview.iconMat)
+				if preview.group == 'banner' then
+					self:PaintBannerPreview(preview.iconMat, iconX, iconY, iconW, iconH)
+				else
+					surface.DrawTexturedRect(iconX, iconY, iconW, iconH)
+				end
+			end)
+		end
+
+		local border = droShopUI.Scale(2)
+		draw.OutFillMask(function()
+			draw.RoundedBox2(iconRadius, iconX, iconY, iconW, iconH, color_white)
+		end, function()
+			draw.RoundedBox2(iconRadius + border, iconX - border, iconY - border, iconW + border * 2, iconH + border * 2, dro.colors.EDCC76)
+		end)
+
+	end
+
+	function PANEL:PaintDescription(w, h)
+
+		local event = droPullbox.getActiveIngame()
+		if not event then return end
+
+		local item = self.previewItem
+		if not item then return end
+		if not next(item) then return end
+
+		local itemsX, itemsY = self.itemsCont:GetPos()
+		local paddingLeft = droShopUI.Scale(sizeList.description.paddingLeft)
+
+		local boxW
+		local boxH = droShopUI.Scale(sizeList.description.rarityBoxH)
+		local boxOffset = droShopUI.Scale(sizeList.description.rarityBoxOffset)
+
+		local posX = itemsX + paddingLeft
+		local posY = itemsY
+
+
+		do
+			local name = (item.slug == event.accent.slug) and LT(event.accent.header) or item.name
+			local _, nameH = draw.SimpleText(name, 'Montserrat SemiBold 36', posX, posY, dro.colors.FFEAC0, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			posY = posY + nameH + boxOffset
+		end
+
+
+		do
+			surface.SetFont('Montserrat SemiBold 18')
+			local rarity = LT('droHub.shop.rarity.' .. item.rarity)
+			local boxRad = droShopUI.Scale(sizeList.description.rarityBoxRadius)
+			boxW = surface.GetTextSize(rarity) + boxOffset * 2
+
+			local colors = rarityColors[item.rarity]
+			if colors then
+				draw.RoundedBox(boxRad, posX - 2, posY - 2, boxW + 4, boxH + 4, colors.to)
+
+				draw.FillMask(function()
+					draw.RoundedBox2(boxRad - 2, posX, posY, boxW, boxH, color_white)
+				end, function()
+					draw.SimpleLinearGradient(posX, posY, boxW, boxH, colors.from, colors.to)
+				end)
+			end
+
+			draw.SimpleText(rarity, 'Montserrat SemiBold 18', posX + boxW * 0.5, posY + boxH * 0.5, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+
+		do
+			local groupKey = groupTypeKeys[item.group]
+			if groupKey then
+				draw.SimpleText(LT(groupKey), 'Montserrat Medium 18', posX + boxW + boxOffset, posY + boxH * 0.5, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			end
+		end
+
+
+		if item.slug ~= event.accent.slug then
+			self:LayoutOverview()
+			return
+		end
+
+
+		if event.accent.subheader then
+			local subheaderPaddingTop = droShopUI.Scale(sizeList.description.subheaderPaddingTop)
+			posY = posY + boxH + boxOffset + subheaderPaddingTop
+			local subheader = LT(event.accent.subheader)
+
+			for _ = 1, 2 do
+				draw.SimpleText(subheader, 'Montserrat SemiBold 20 Blur', posX, posY, color_black, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			end
+
+			local _, subheaderH = draw.SimpleText(subheader, 'Montserrat SemiBold 20', posX, posY, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			posY = posY + subheaderH
+		end
+
+
+		do
+			local descriptionPaddingTop = droShopUI.Scale(sizeList.description.descriptionPaddingTop)
+			posY = posY + descriptionPaddingTop
+
+			local text = (item.slug == event.accent.slug) and
+				LT(event.accent.description) or
+				item.description
+
+			local maxW = droShopUI.Scale(sizeList.description.maxW)
+			if self.descText ~= text or self.descMaxW ~= maxW then
+				self.descText = text
+				self.descMaxW = maxW
+				self.descLines = string.wrap(text, 'Montserrat Medium 18', maxW)
+
+				for i, line in ipairs(self.descLines) do
+					self.descLines[i] = string.Trim(line)
+				end
+			end
+
+			local lineH
+			for _, line in ipairs(self.descLines) do
+				for _ = 1, 2 do
+					draw.SimpleText(line, 'Montserrat Medium 18 Blur', posX, posY, color_black, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+				end
+
+				_, lineH = draw.SimpleText(line, 'Montserrat Medium 18', posX, posY, dro.colors.E5E5E5, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+				posY = posY + lineH
+			end
+
+			self:LayoutOverview(posX, posY)
+		end
+
+	end
+
+	function PANEL:LayoutOverview(x, y)
+
+		local btn = self.overviewBtn
+		if not IsValid(btn) then
+			return
+		end
+
+		local event = droPullbox.getActiveIngame()
+		local item = self.previewItem
+
+		local visible = event and item and item.slug == event.accent.slug
+			and not droPullbox.spinning
+			and not droPullbox.rolling
+			and not IsValid(droPullbox.rewardOverlay)
+
+		btn:SetVisible(not not visible)
+
+		if not visible then
+			return
+		end
+
+		local w = droShopUI.Scale(sizeList.description.overviewW)
+		local h = droShopUI.Scale(sizeList.description.overviewH)
+
+		btn:SetSize(w, h)
+		btn:SetPos(x, y + droShopUI.Scale(sizeList.description.overviewPadTop))
+
+	end
+
+	function PANEL:PaintNew(w, h)
+
+		local event = droPullbox.getActiveIngame()
+		if not event then return end
+
+		local preview = self.previewItem
+		if not preview then return end
+
+		local bgWidth = 3840
+		local bgHeight = 2160
+		local bgScale = math.max(w / bgWidth, h / bgHeight)
+		local drawW = bgWidth * bgScale
+		local drawH = bgHeight * bgScale
+		local x = (w - drawW) * 0.5
+		local y = (h - drawH) * 0.5
+
+		self.background = self.background or Material(event.background, 'smooth')
+		self.character = self.character or Material(event.character, 'smooth')
+		self.blackFrac = math.min((self.blackFrac or 0) + FrameTime() * (self.blackSpeed or 0.25), 1)
+		self.characterFrac = math.min((self.characterFrac or 0) + FrameTime() * (self.characterSpeed or 1), 1)
+
+		local blackEase = math.ease.OutCubic(self.blackFrac)
+		local blackAlpha = Lerp(blackEase, 255, 0)
+
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(self.background)
+		surface.DrawTexturedRect(x, y, drawW, drawH)
+
+
+		self:PaintPreview(x, y, drawW, drawH)
+
+
+
+		for _ = 1, 2 do
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(materialsList.background.shadow)
+			surface.DrawTexturedRect(x, y, drawW, drawH)
+		end
+
+
+		surface.GMOD_SetDrawColor(16, 16, 16, blackAlpha)
+		surface.DrawRect(0, 0, w, h)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local itemsX, itemsY = self.itemsCont:GetPos()
+		local itemsW, itemsH = self.itemsCont:GetSize()
+		local itemW = droShopUI.Scale(sizeList.item.w + sizeList.item.cornerExtraW)
+		local arcGap = droShopUI.Scale(sizeList.arc.gap)
+		local arcExtendY = droShopUI.Scale(sizeList.arc.extendY)
+		local arcH = itemsH + arcExtendY * 2
+		local arcW = arcH * sizeList.arc.srcW / sizeList.arc.srcH
+		local arcY = itemsY + itemsH * 0.5 - arcH * 0.5 + droShopUI.Scale(sizeList.arc.offsetY)
+
+
+		self:PaintArc(materialsList.arcs.left, itemsX + itemW + arcGap, arcY, arcW, arcH)
+		self:PaintArc(materialsList.arcs.right, itemsX + itemsW - itemW - arcGap - arcW, arcY, arcW, arcH)
+
+
+		self:PaintDescription(w, h)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Pullbox', PANEL, 'EditablePanel')
+end 

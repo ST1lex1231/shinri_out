@@ -1,0 +1,420 @@
+local materials = {
+	bg = Material('dro/sprites/hub/search/bg.jpg', 'smooth'),
+	bg_level = Material('dro/sprites/hub/search/bg_level.png', 'smooth'),
+	circle_cross = Material('dro/sprites/hub/circle_cross.png', 'smooth mips'),
+	test_image = Material('dro/sprites/characters/dr_zero/ryoko otonashi/ct_spriteico_3.png', 'smooth mips'),
+	checkbox_filled = Material('dro/sprites/newui/checkbox_filled.png', 'smooth'),
+	gradient_radial = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth'),
+}
+
+do
+
+	local PANEL = {}
+
+	PANEL.active = false
+
+	function PANEL:Init()
+
+		self:DockPadding(droShopUI.Scale(8), droShopUI.Scale(8), droShopUI.Scale(8), droShopUI.Scale(16))
+		self:SetSize(droShopUI.Scale(203), droShopUI.Scale(259))
+
+		self.active = math.random() > 0.5
+
+		local imagePanel = self:Add('DImage')
+		self.imagePanel = imagePanel
+		imagePanel:Dock(TOP)
+		imagePanel:SetTall(droShopUI.Scale(181))
+		imagePanel:SetMaterial(materials.test_image)
+
+		local levelPanel = self:Add('DLabel')
+		self.levelPanel = levelPanel
+		levelPanel:Dock(TOP)
+		levelPanel:DockMargin(0, -droShopUI.Scale(12), 0, droShopUI.Scale(8))
+		levelPanel:SetTall(droShopUI.Scale(24))
+		levelPanel:SetText('99')
+		levelPanel:SetFont('Montserrat Bold 14')
+		levelPanel:SetTextColor(dro.colors.yellow)
+		levelPanel:SetContentAlignment(5)
+
+		function levelPanel:Paint(w, h)
+
+			local gradW = (w - droShopUI.Scale(56)) / 2
+
+			local yellow = ColorAlpha(dro.colors.yellow, 255)
+			local transparent = ColorAlpha(dro.colors.yellow, 0)
+
+			local x, y = self:LocalToScreen(0, h / 2)
+			draw.SimpleLinearGradient(x, y, gradW, 1, transparent, yellow, true)
+
+			x, y = self:LocalToScreen(w - gradW, h / 2)
+			draw.SimpleLinearGradient(x, y, gradW, 1, yellow, transparent, true)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(materials.bg_level)
+			surface.DrawTexturedRect(0, 0, w, droShopUI.Scale(24))
+
+			x = math.floor(w / 2 - droShopUI.Scale(56 / 2))
+			local ox = droShopUI.Scale(5)
+
+			surface.SetDrawColor(yellow)
+			surface.DrawLine(x + ox, 0, x, h / 2)
+			surface.DrawLine(x + ox, h - 1, x, h / 2)
+
+			surface.DrawLine(w - (x + ox) - 1, 0, w - x - 1, h / 2)
+			surface.DrawLine(w - (x + ox) - 1, h - 1, w - x - 1, h / 2)
+
+			surface.DrawLine(x + ox, 0, w - (x + ox) - 1, 0)
+			surface.DrawLine(x + ox, h - 1, w - (x + ox) - 1, h - 1)
+
+		end
+
+		local nameCont = self:Add('EditablePanel')
+		self.nameCont = nameCont
+		nameCont:Dock(FILL)
+
+		function nameCont:SetName(name, font)
+
+			self.nameFont = font
+			self.nameLines = string.wrap(name, font, droShopUI.Scale(203 - 16))
+
+		end
+
+		function nameCont:Paint(w, h)
+
+			local lines = self.nameLines
+			if not lines then return end
+
+			local font = self.nameFont
+			if not font then return end
+
+			surface.SetFont(font)
+			local _, lineH = surface.GetTextSize('A')
+
+			local totalH = #lines * lineH
+			local y = (h - totalH) / 2
+
+			surface.SetTextColor(color_white)
+			surface.SetFont(font)
+
+			for i = 1, #lines do
+				local lw = surface.GetTextSize(lines[i])
+				surface.SetTextPos((w - lw) / 2, y + (i - 1) * lineH)
+				surface.DrawText(lines[i])
+			end
+
+		end
+
+	end
+
+	local matAvatarDefault = DROUser.GetAvatarMaterial('default')
+
+	function PANEL:SetData(ply)
+
+		if not ply then return end
+
+		self.id = ply.steamId
+		self.nameCont:SetName(ply.name or 'Unknown', 'Montserrat SemiBold 14')
+		self.levelPanel:SetText(droLevels.expToLevel(ply.experienceSum or 0))
+		self.imagePanel:SetMaterial(matAvatarDefault)
+
+		for _, info in ipairs(ply.equippedVisuals) do
+			if info.type == 'avatar' and istable(info.visual) then
+				self.imagePanel:SetMaterial(DROUser.GetAvatarMaterial(info.visual.gameId))
+				break
+			end
+		end
+
+		self:OnPlayerReady(false)
+
+	end
+
+	function PANEL:OnPlayerReady(ready)
+
+		self.active = ready
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 157)
+		surface.DrawRect(0, 0, w, h)
+
+	end
+
+	function PANEL:PaintOver(w, h)
+
+		local th = math.max(math.floor(droShopUI.Scale(2)), 2)
+
+		surface.SetDrawColor(self.active and dro.colors.yellow or dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, th)
+
+		if self.active then
+			surface.SetDrawColor(dro.colors.yellow)
+			local s = droShopUI.Scale(30)
+			surface.DrawRect(w - s, 0, s, s)
+
+			surface.SetMaterial(materials.checkbox_filled)
+
+			local p = droShopUI.Scale(4)
+			surface.DrawTexturedRect(w - s + p, p, s - p * 2, s - p * 2)
+		end
+
+	end
+
+	vgui.Register('dro_hub.ui.search.Item', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+local blackShadowColor = Color(0, 0, 0, 100)
+local whiteShadowColor = Color(255, 255, 255, 20)
+local yellowShadowColor = ColorAlpha(dro.colors.yellow, 10)
+
+function PANEL:Init()
+
+
+
+	self.timerMode = 'countdown'
+	self.timerTime = CurTime() + droHudSearchUI.prepareTime
+	self.text = octolib.upper(LT('droHub.search.teamFound'))
+
+	self.stage = 'TeamFound'
+	self.outdate = false
+
+	self:SetSize(ScrW(), ScrH())
+	self:MakePopup()
+
+	local header = self:Add('DRO.Hub.Header')
+	self.header = header
+	header:SetSize(ScrW(), droSystemUI.scaleH(56))
+
+	local titleLabel = self:Add('EditablePanel')
+	self.titleLabel = titleLabel
+	titleLabel:Dock(TOP)
+	titleLabel:DockMargin(0, droSystemUI.scaleH(128), 0, 0)
+	titleLabel:SetTall(droSystemUI.scaleH(68))
+
+	function titleLabel.Paint(_, w, h)
+
+		local oy = 0
+		if self.timerMode == 'hidden' then
+			oy = droSystemUI.scaleH(48)
+		end
+
+		local old = DisableClipping(true)
+			local pad = droSystemUI.scaleH(4)
+			draw.SimpleText(self.text, 'Montserrat Bold 56 Blur 10', w / 2, oy + h / 2, whiteShadowColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.SimpleText(self.text, 'Montserrat Bold 56', w / 2 + pad, oy + h / 2 + pad, blackShadowColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.SimpleText(self.text, 'Montserrat Bold 56', w / 2, oy + h / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		DisableClipping(old)
+
+	end
+
+	local timerLabel = self:Add('EditablePanel')
+	self.timerLabel = timerLabel
+	timerLabel:Dock(TOP)
+	timerLabel:DockMargin(0, droSystemUI.scaleH(16), 0, 0)
+	timerLabel:SetTall(droSystemUI.scaleH(68))
+	function timerLabel.Paint(_, w, h)
+
+		if self.timerMode == 'hidden' then return end
+
+		local time = self.timerTime - CurTime()
+		if self.timerMode == 'clock' then
+			time = -time
+		end
+		time = math.max(time, 0)
+		local text = Format('%02d:%02d', math.floor(time / 60), time % 60)
+
+		local old = DisableClipping(true)
+			local pad = droSystemUI.scaleH(4)
+			draw.SimpleText(text, 'Montserrat Bold 56 Blur 10', w / 2, h / 2, yellowShadowColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.SimpleText(text, 'Montserrat Regular 56', w / 2 + pad, h / 2 + pad, blackShadowColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.SimpleText(text, 'Montserrat Regular 56', w / 2, h / 2, dro.colors.yellow, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		DisableClipping(old)
+
+	end
+
+	local innerCont = self:Add('EditablePanel')
+	self.innerCont = innerCont
+
+	local grid = innerCont:Add('DGrid')
+	self.grid = grid
+	grid:SetPos(droShopUI.Scale(64), droShopUI.Scale(320))
+	grid:SetSize(droShopUI.Scale(1792), droShopUI.Scale(542))
+	grid:SetCols(8)
+	grid:SetColWide(droShopUI.Scale(203 + 24))
+	grid:SetRowHeight(droShopUI.Scale(259 + 24))
+
+	self:UpdatePlayers()
+
+	local joinButton = self:Add('dro.newUI.tileCheckButton')
+	self.joinButton = joinButton
+	joinButton:SetSize(droSystemUI.scaleH(192), droSystemUI.scaleH(56))
+	joinButton:SetY(droSystemUI.scaleH(952))
+	joinButton:SetTileScale(0.6)
+	joinButton:SetBackgroundMaterial(joinButton.BG_RED)
+	joinButton:SetText(LT('common.ready'))
+	joinButton:SetFont('Montserrat Bold 20')
+
+	function joinButton.Think(this)
+
+		inventory.ThinkPlayHoverSound(this)
+		if self.stage == 'TeamFound' then
+			this:SetEnabled(not droHudSearchUI.IsReady())
+		end
+
+	end
+
+	function joinButton:PerformLayout(w, h)
+
+		self:CenterHorizontal()
+
+	end
+
+	function joinButton.DoClick()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		if self.stage == 'TeamFound' then
+			droHudSearchUI.Ready()
+		elseif self.stage == 'GameStarted' then
+			droHudSearchUI.Connect()
+		end
+
+	end
+
+end
+
+function PANEL:UpdatePlayers()
+
+	local grid = self.grid
+	grid:Clear()
+
+	local plys = droHudSearchUI.GetPlayers()
+	for i = 1, 16 do
+		local ply = plys[i]
+		if not ply then break end
+		local item = vgui.Create('dro_hub.ui.search.Item')
+		item:SetData(ply)
+		grid:AddItem(item)
+	end
+
+end
+
+function PANEL:OnPlayerReady(id, ready)
+
+	for _, card in ipairs(self.grid:GetItems()) do
+		if card.id == id then
+			card:OnPlayerReady(ready)
+			return
+		end
+	end
+
+end
+
+function PANEL:OnConnectError(text)
+
+	local modal = droHub.ThrowErrorModal(text)
+
+	function modal.OnRemove()
+		if IsValid(self) then
+			self:Remove()
+		end
+	end
+
+end
+
+function PANEL:SetTeamFoundStage(preparationTime)
+
+	self.stage = 'TeamFound'
+	self.text = LT('droHub.search.teamFound')
+	self.joinButton:SetText(LT('common.ready'))
+	self.joinButton:SetEnabled(true)
+	self.joinButton:SetWide(droSystemUI.scaleH(192))
+	self.joinButton:InvalidateLayout()
+	self.timerMode = 'countdown'
+	self.timerTime = CurTime() + preparationTime
+
+end
+
+function PANEL:SetPreparationStage()
+
+	self.stage = 'Preparation'
+	self.text = LT('droHub.search.waitingServer')
+	self.joinButton:SetText(LT('droHub.search.connect'))
+	self.joinButton:SetEnabled(false)
+	self.joinButton:SetWide(droSystemUI.scaleH(254))
+	self.joinButton:InvalidateLayout()
+	self.timerMode = 'clock'
+	self.timerTime = CurTime()
+
+end
+
+function PANEL:SetGameStartedStage()
+
+	self.stage = 'GameStarted'
+	self.text = LT('droHub.search.gameStarted')
+	self.joinButton:SetText(LT('droHub.search.connect'))
+	self.joinButton:SetEnabled(true)
+	self.joinButton:SetWide(droSystemUI.scaleH(254))
+	self.joinButton:InvalidateLayout()
+	self.timerMode = 'hidden'
+
+end
+
+function PANEL:PerformLayout(w, h)
+
+	local ix, iy, iw, ih = droShopUI.getInnerCont()
+	self.innerCont:SetPos(ix, iy)
+	self.innerCont:SetSize(iw, ih)
+
+end
+
+function PANEL:Think()
+
+	local outdate = self.outdate
+	if outdate then return end
+
+	local stage = self.stage
+	if stage ~= 'Preparation' then return end
+
+	local time = self.timerTime
+	if (CurTime() - time) < 300 then return end
+
+	self.outdate = true
+	self:OnConnectError(LT('droHub.search.serverStartError'))
+
+end
+
+local ellipsisColor = Color(255, 0, 0, 50)
+function PANEL:Paint(w, h)
+
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	surface.SetMaterial(materials.bg)
+	surface.DrawTexturedRect(0, 0, w, h)
+
+	surface.SetMaterial(materials.gradient_radial)
+	surface.SetDrawColor(ellipsisColor)
+	surface.DrawTexturedRect(
+		(w - droSystemUI.scaleH(495)) / 2,
+		self.joinButton:GetY() - droSystemUI.scaleH(68),
+		droSystemUI.scaleH(495),
+		droSystemUI.scaleH(195)
+	)
+
+	draw.TexturedRectRotated(
+		self.joinButton:GetX() + self.joinButton:GetWide() / 2,
+		self.joinButton:GetY() + self.joinButton:GetTall() / 2 - droSystemUI.scaleH(5),
+		droSystemUI.scaleH(250),
+		droSystemUI.scaleH(250),
+		materials.circle_cross,
+		-34
+	)
+
+end
+
+vgui.Register('dro_hub.ui.search.Search', PANEL, 'EditablePanel')
+
+DroHudSearchHotReload() 

@@ -1,0 +1,515 @@
+
+
+local messageUi = droMonopad.userMessages.ui
+local colors = messageUi.colors
+local materials = messageUi.materials
+local scale = messageUi.scale
+local drawText = messageUi.drawText
+local drawTextEllipsis = messageUi.drawTextEllipsis
+local drawMaterial = messageUi.drawMaterial
+local drawRoundedMaterialEx = messageUi.drawRoundedMaterialEx
+local getMenuItemAt = messageUi.getMenuItemAt
+local closeMenuOnOutsideClick = messageUi.closeMenuOnOutsideClick
+local drawLocalHorizontalGradient = messageUi.drawLocalHorizontalGradient
+local firstLetter = messageUi.firstLetter
+local wrapText = messageUi.wrapText
+local wrapTextPreserveBreaks = messageUi.wrapTextPreserveBreaks
+local paintTextEntry = messageUi.paintTextEntry
+local paintSearchBox = messageUi.paintSearchBox
+local buildCirclePoly = messageUi.buildCirclePoly
+local paintAvatar = messageUi.paintAvatar
+local drawRoundedOutlinedBox = messageUi.drawRoundedOutlinedBox
+local drawRoundedBorder = messageUi.drawRoundedBorder
+local drawKebab = messageUi.drawKebab
+local drawClose = messageUi.drawClose
+local drawStubIcon = messageUi.drawStubIcon
+local getContextMenuHeight = messageUi.getContextMenuHeight
+local getContextMenuWidth = messageUi.getContextMenuWidth
+local positionContextMenu = messageUi.positionContextMenu
+local drawContextMenu = messageUi.drawContextMenu
+local setupTextImageInput = messageUi.setupTextImageInput
+local isOwnMessage = messageUi.isOwnMessage
+local shouldDrawMessageAuthor = messageUi.shouldDrawMessageAuthor
+local getCharacterSkinId = messageUi.getCharacterSkinId
+local getChatAvatarCharacter = messageUi.getChatAvatarCharacter
+local drawAvatarInnerHighlight = messageUi.drawAvatarInnerHighlight
+local drawAvatarInnerShadow = messageUi.drawAvatarInnerShadow
+local drawGroupCheckbox = messageUi.drawGroupCheckbox
+local drawGroupAvatarMarker = messageUi.drawGroupAvatarMarker
+local drawLeftRoundedRect = messageUi.drawLeftRoundedRect
+local drawRightRoundedRect = messageUi.drawRightRoundedRect
+local isChatBlocked = messageUi.isChatBlocked
+local getChatContextActions = messageUi.getChatContextActions
+local runChatContextAction = messageUi.runChatContextAction
+
+do
+
+	local PANEL = {}
+	local CONTENT_OFFSET_Y = -2
+	local MINE_TIME_GAP = 28
+	local SYSTEM_LINE_HEIGHT = 18
+	local SYSTEM_PILL_PADDING_X = 20
+	local SYSTEM_PILL_PADDING_Y = 16
+	local SYSTEM_TEXT_OFFSET_Y = 2
+
+	function PANEL:Init()
+
+		self:SetTall(scale(92))
+		hook.Add('DRO.Monopad.ImagesEnabledChanged', self, function(panel)
+
+			if panel.message then
+				panel:SetMessage(panel.chat, panel.message)
+			end
+
+		end)
+
+		local overButton = self:Add('DRO.Monopad.Button')
+		self.overButton = overButton
+		overButton:SetText('')
+		overButton:SetPaintBackground(false)
+		function overButton.DoRightClick()
+			if not self.mine or self.message.deleted then return end
+
+			if IsValid(self.ownerPanel) and self.ownerPanel.OpenMessageContextMenu then
+				self.ownerPanel:OpenMessageContextMenu(self.message, self)
+			end
+		end
+
+		local image = self:Add('DRO.URLImage')
+		self.image = image
+		image:SetVisible(false)
+		image:SetImageBorder(scale(12))
+	end
+
+	function PANEL:SetOwner(owner)
+		self.ownerPanel = owner
+	end
+
+	function PANEL:SetMessage(chat, message)
+		self.chat = chat
+		self.message = message
+		self.mine = isOwnMessage(message)
+		self.drawAuthor = shouldDrawMessageAuthor(message, self.mine)
+		self.textLayout = nil
+		self.systemLayout = nil
+
+		if IsValid(self.overButton) then
+			self.overButton:SetMouseInputEnabled(not message.system and not message.deleted)
+		end
+		if IsValid(self.image) then
+			self.image:SetVisible(false)
+		end
+
+		if message.system then
+			local lines = wrapTextPreserveBreaks(octolib.upper(message.text or ''), 'Roboto Bold 12', scale(520))
+			local maxTextW = 0
+			surface.SetFont('Roboto Bold 12')
+			for _, line in ipairs(lines) do
+				maxTextW = math.max(maxTextW, surface.GetTextSize(line))
+			end
+			self.systemLayout = {
+				lines = lines,
+				maxTextW = maxTextW,
+			}
+			self:SetTall(message.system == 'body_found' and scale(64) or scale(48 + #lines * SYSTEM_LINE_HEIGHT))
+			return
+		end
+
+		self.isImage = message.image and droMonopad.AreImagesEnabled() or false
+		if self.isImage then
+			if IsValid(self.image) then
+				self.image:SetImage(isstring(message.image) and message.image or message.text or '')
+			end
+			self:SetTall(scale(164))
+			return
+		end
+
+		local text = message.deleted and LT('monopad.messenger.deletedMessage') or tostring(message.text or '')
+		local bubbleMaxW = scale(self.mine and 472 or 474)
+		local leftIconOffset = message.deleted and scale(28) or 0
+		local textMaxW = bubbleMaxW - scale(26) - scale(44) - leftIconOffset
+		surface.SetFont('Roboto Regular 10')
+		local timeW = surface.GetTextSize(message.time or '')
+		local firstLineMaxW = self.mine and (textMaxW - timeW - scale(MINE_TIME_GAP)) or nil
+		local lines = self:_WrapBubbleText(text, 'Roboto Medium 18', textMaxW, firstLineMaxW)
+		local titleH = self.drawAuthor and scale(29) or 0
+		local gapH = self.drawAuthor and scale(6) or 0
+		local bodyH = math.max(scale(22), #lines * scale(22))
+		local readH = self.mine and message.read and scale(12) or 0
+		local maxContentW = 0
+		surface.SetFont('Roboto Medium 18')
+		for _, line in ipairs(lines) do
+			maxContentW = math.max(maxContentW, surface.GetTextSize(line))
+		end
+		local firstLineW = surface.GetTextSize(lines[1] or '')
+
+		local author = self.drawAuthor and message.author or nil
+		local authorW = 0
+		if author then
+			surface.SetFont('Roboto SemiBold 24')
+			authorW = surface.GetTextSize(author)
+		end
+
+		self.textLayout = {
+			lines = lines,
+			timeW = timeW,
+			firstLineW = firstLineW,
+			maxContentW = maxContentW,
+			author = author,
+			authorW = authorW,
+			titleH = titleH,
+			gapH = gapH,
+			bodyH = bodyH,
+			readH = readH,
+			leftIconOffset = leftIconOffset,
+		}
+		self:SetTall(scale(24) + titleH + gapH + bodyH + scale(26) + readH)
+	end
+
+	function PANEL:Paint(w, h)
+		local msg = self.message
+		if not msg then return end
+
+		if msg.system then
+			self:_PaintSystemMessage(w, h, msg)
+			return
+		end
+
+		local sidePad = scale(24)
+		local bubbleMaxW = scale(self.mine and 472 or 474)
+		local bubbleY = scale(12)
+
+		if self.isImage then
+			self:_PaintImageMessage(w, h, msg, sidePad)
+			return
+		end
+
+		local layout = self.textLayout
+		if not layout then return end
+
+		local lineH = scale(22)
+		local leftIconOffset = layout.leftIconOffset
+		local timeText = msg.time or ''
+		local timeW = layout.timeW
+		local lines = layout.lines
+		local maxContentW = layout.maxContentW
+		local firstLineW = layout.firstLineW
+		local author = layout.author
+		local authorW = layout.authorW
+
+		local titleRowW = author and (authorW + scale(18) + timeW) or timeW
+		local mineContentW = math.max(maxContentW + leftIconOffset, firstLineW + leftIconOffset + timeW + scale(MINE_TIME_GAP))
+		local contentMinW = self.mine and mineContentW or math.max(maxContentW + leftIconOffset, titleRowW)
+		local bubbleW = math.min(bubbleMaxW, math.max(scale(self.mine and 180 or 260), contentMinW + scale(26)))
+		local bodyH = layout.bodyH
+		local titleH = layout.titleH
+		local gapH = layout.gapH
+		local readH = layout.readH
+		local bubbleH = titleH + gapH + bodyH + scale(26) + readH
+		local bubbleX = self.mine and (w - sidePad - bubbleW) or sidePad
+		local radius = scale(12)
+		local fillColor = self.mine and colors.bubbleMine or colors.bubble
+		local borderColor = self.mine and colors.bubbleMineBorder or colors.bubbleBorder
+
+		draw.RoundedBox(radius, bubbleX, bubbleY, bubbleW, bubbleH, fillColor)
+		drawRoundedBorder(self, radius, bubbleX, bubbleY, bubbleW, bubbleH, borderColor)
+
+		local contentX = bubbleX + scale(13)
+		local contentY = bubbleY + scale(13)
+
+		if author then
+			local authorColor = msg.deleted and colors.titleMuted or colors.title
+			drawTextEllipsis(author, 'Roboto SemiBold 24', authorColor, contentX, contentY + scale(CONTENT_OFFSET_Y), math.max(0, bubbleW - scale(26) - timeW - scale(14)), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			drawText(msg.time or '', 'Roboto Regular 10', colors.timeText, bubbleX + bubbleW - scale(13), contentY + scale(6 + CONTENT_OFFSET_Y), TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+			contentY = contentY + titleH + gapH
+		end
+
+		if msg.deleted then
+			drawStubIcon('trash', contentX, contentY + scale(1), scale(18), colors.textMuted)
+		end
+
+		local textColor = msg.deleted and colors.textMuted or colors.messageText
+		local textX = contentX + leftIconOffset
+		local textY = contentY + scale(CONTENT_OFFSET_Y)
+		for i, line in ipairs(lines) do
+			drawText(line, 'Roboto Medium 18', textColor, textX, textY + (i - 1) * lineH, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		end
+
+		if self.mine and timeText ~= '' then
+			drawText(timeText, 'Roboto Regular 10', colors.timeText, bubbleX + bubbleW - scale(13), contentY + scale(4 + CONTENT_OFFSET_Y), TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+		end
+
+		if self.mine and msg.read then
+			drawMaterial(materials.messageRead, bubbleX + bubbleW - scale(27), bubbleY + bubbleH - scale(19), scale(14), scale(12), colors.messageRead)
+		end
+	end
+
+	function PANEL:_PaintImageMessage(w, h, msg, sidePad)
+		local bubbleH = scale(132)
+		local bubbleY = scale(12)
+		local radius = scale(12)
+		local pad = scale(6)
+		local imageRatio = 337 / 120
+		if materials.imageStub and materials.imageStub.Width and materials.imageStub.Height then
+			local imageW = materials.imageStub:Width()
+			local imageH = materials.imageStub:Height()
+			if imageW > 0 and imageH > 0 then
+				imageRatio = imageW / imageH
+			end
+		end
+
+		local bubbleW = math.floor((bubbleH - pad * 2) * imageRatio + pad * 2)
+		local bubbleX = self.mine and (w - sidePad - bubbleW) or sidePad
+
+		draw.RoundedBox(radius, bubbleX, bubbleY, bubbleW, bubbleH, colors.bubble)
+
+		if IsValid(self.image) then
+			self.image:SetVisible(true)
+			self.image:SetPos(bubbleX + pad, bubbleY + pad)
+			self.image:SetSize(bubbleW - pad * 2, bubbleH - pad * 2)
+		else
+			drawRoundedMaterialEx(radius, bubbleX + pad, bubbleY + pad, bubbleW - pad * 2, bubbleH - pad * 2, materials.imageStub, color_white, true, true, true, true)
+		end
+	end
+
+	function PANEL:_PaintSystemMessage(w, h, msg)
+		if msg.system == 'body_found' then
+			local rowH = scale(41)
+			local timeFont = 'Montserrat SemiBold 12'
+			surface.SetFont(timeFont)
+			local _, timeH = surface.GetTextSize(msg.time or '')
+			local rowY = math.floor((h - rowH - timeH) / 2)
+			local title = octolib.upper(msg.text or LT('monopad.messenger.bodyFound'))
+			local font = 'Roboto Bold 18'
+			local iconSize = scale(33)
+			local iconTextGap = scale(10)
+			local containerPadX = scale(12)
+			local lineGap = scale(13)
+
+			surface.SetFont(font)
+			local textW, textH = surface.GetTextSize(title)
+			local contentW = iconSize + iconTextGap + textW
+			local containerW = contentW + containerPadX * 2
+			local containerX = w / 2 - containerW / 2
+			local lineW = math.max(0, (w - containerW - lineGap * 2) / 2)
+			local lineY = rowY + rowH / 2 - scale(3) / 2
+			local lineH = scale(3)
+			local redTransparent = Color(83, 22, 27, 0)
+			local redMid = Color(185, 48, 60, 255)
+			local redLight = Color(255, 128, 139, 255)
+			local fadeW = lineW * 0.81731
+			local brightW = lineW - fadeW
+
+			drawLocalHorizontalGradient(0, lineY, fadeW, lineH, redTransparent, redMid)
+			drawLocalHorizontalGradient(fadeW, lineY, brightW, lineH, redMid, redLight)
+			drawLocalHorizontalGradient(containerX + containerW + lineGap, lineY, brightW, lineH, redLight, redMid)
+			drawLocalHorizontalGradient(containerX + containerW + lineGap + brightW, lineY, fadeW, lineH, redMid, redTransparent)
+
+			local contentX = containerX + containerPadX
+			local contentY = rowY + (rowH - iconSize) / 2
+			drawMaterial(materials.body, contentX, contentY, iconSize, iconSize, colors.textWarm)
+			drawText(title, font, colors.textWarm, contentX + iconSize + iconTextGap, rowY + rowH / 2 - textH / 2, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			drawText(msg.time or '', timeFont, colors.title, w / 2, rowY + rowH, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+			return
+		end
+
+		local layout = self.systemLayout
+		if not layout then return end
+
+		local lines = layout.lines
+		local lineH = scale(SYSTEM_LINE_HEIGHT)
+		local textH = #lines * lineH
+		local maxTextW = layout.maxTextW
+
+		local textX = w / 2
+		local textY = math.floor((h - textH) / 2)
+		local lineColor = colors.systemBorder
+
+		local pillW = maxTextW + scale(SYSTEM_PILL_PADDING_X * 2)
+		local pillH = textH + scale(SYSTEM_PILL_PADDING_Y)
+		local pillX = textX - pillW / 2
+		local pillY = textY - scale(SYSTEM_PILL_PADDING_Y / 2)
+		drawRoundedOutlinedBox(self, scale(256), pillX, pillY, pillW, pillH, colors.systemPill, lineColor, true, true, true, true)
+
+		for i, line in ipairs(lines) do
+			drawText(line, 'Roboto Bold 12', colors.systemText, textX, textY + scale(SYSTEM_TEXT_OFFSET_Y) + (i - 1) * lineH, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+		end
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.overButton:SetSize(w, h)
+	end
+
+	function PANEL:_WrapBubbleText(text, font, maxW, firstLineMaxW)
+		local lines = wrapTextPreserveBreaks(text, font, maxW)
+
+		surface.SetFont(font)
+		while firstLineMaxW and firstLineMaxW < maxW and #lines > 0 and surface.GetTextSize(lines[1]) > firstLineMaxW do
+			local prefix, lastWord = lines[1]:match('^(.*%S)%s+(%S+)$')
+			if not prefix or prefix == '' then break end
+
+			lines[1] = prefix
+			table.insert(lines, 2, lastWord)
+		end
+
+		local out = {}
+		for _, line in ipairs(lines) do
+			self:_AppendWrappedLine(out, line, font, maxW, firstLineMaxW)
+		end
+
+		return out
+	end
+
+	function PANEL:_AppendWrappedLine(out, line, font, maxW, firstLineMaxW)
+		surface.SetFont(font)
+
+		local limit = #out == 0 and firstLineMaxW or maxW
+		if line == '' or surface.GetTextSize(line) <= (limit or maxW) then
+			out[#out + 1] = line
+			return
+		end
+
+		local chunk = ''
+		local len = utf8.len(line) or #line
+		for i = 1, len do
+			local char = utf8.sub(line, i, i)
+			local candidate = chunk .. char
+			limit = #out == 0 and firstLineMaxW or maxW
+			if chunk ~= '' and surface.GetTextSize(candidate) > (limit or maxW) then
+				out[#out + 1] = chunk
+				chunk = char
+			else
+				chunk = candidate
+			end
+		end
+
+		if chunk ~= '' then
+			out[#out + 1] = chunk
+		end
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageBubble', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetMouseInputEnabled(true)
+		self:SetVisible(false)
+		self.items = {
+			{'edit', LT('monopad.messenger.action.edit')},
+			{'trash', LT('monopad.messenger.action.delete')},
+		}
+		self:SetSize(getContextMenuWidth(self.items), getContextMenuHeight(#self.items))
+	end
+
+	function PANEL:SetMessage(chatPanel, controller, chat, message)
+		self.chatPanel = chatPanel
+		self.controller = controller
+		self.chat = chat
+		self.message = message
+	end
+
+	function PANEL:Paint(w, h)
+		drawContextMenu(self, self.items)
+	end
+
+	function PANEL:OnMousePressed()
+		if self._ignoreOutsideClick and self._ignoreOutsideClick > CurTime() then return end
+
+		local index = getMenuItemAt(self)
+		if not index then
+			self:SetVisible(false)
+			return
+		end
+
+		local item = self.items[index]
+		if not item then return end
+
+		local message = self.message
+		if not message then return end
+
+		local chat = self.chat
+		if not chat then return end
+
+		if item[1] == 'trash' then
+			local controller = self.controller
+			if controller and controller.OpenDeleteMessagePopup then
+				controller:OpenDeleteMessagePopup(chat, message)
+			end
+		elseif item[1] == 'edit' then
+			local chatPanel = self.chatPanel
+			if IsValid(chatPanel) and chatPanel.StartEditMessage then
+				chatPanel:StartEditMessage(message)
+			end
+		else
+			hook.Run('DRO.Monopad.Messages.MessageContextAction', chat.id, message.id or 0, item[1])
+		end
+
+		self:SetVisible(false)
+	end
+
+	function PANEL:Think()
+		closeMenuOnOutsideClick(self)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageBubbleContextMenu', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetMouseInputEnabled(true)
+		self:SetVisible(false)
+		self.items = {}
+		self:RebuildItems()
+	end
+
+	function PANEL:SetChat(chat)
+		self.chat = chat
+		self:RebuildItems()
+	end
+
+	function PANEL:RebuildItems()
+		self.items = getChatContextActions(self.chat)
+		self:SetSize(getContextMenuWidth(self.items), getContextMenuHeight(#self.items))
+	end
+
+	function PANEL:Paint(w, h)
+		drawContextMenu(self, self.items)
+	end
+
+	function PANEL:OnMousePressed()
+		local index = getMenuItemAt(self)
+		if not index then
+			self:SetVisible(false)
+			return
+		end
+
+		local parent = self:GetParent()
+		if not IsValid(parent) then return end
+
+		local item = self.items[index]
+		if not item then return end
+
+		local chat = parent.chat
+		if not chat then return end
+
+		runChatContextAction(self, chat, item[1])
+
+		self:SetVisible(false)
+	end
+
+	function PANEL:Think()
+		closeMenuOnOutsideClick(self)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageActionMenu', PANEL, 'EditablePanel')
+end
+
+monoui.TestUiHotReload()
+ 

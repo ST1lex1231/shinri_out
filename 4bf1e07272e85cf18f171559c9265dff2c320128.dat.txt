@@ -1,0 +1,1681 @@
+
+
+
+local mats = {}
+local matsDescs = {}
+local matsKeys = {}
+local matsFav = octolib.getVar('droMatSelector.favorites') or {}
+
+local function MatsFavToggle(key)
+	matsFav[key] = not matsFav[key]
+	if not matsFav[key] then
+		matsFav[key] = nil
+	end
+
+	octolib.setVar('droMatSelector.favorites', matsFav, true)
+end
+
+function DROMatSelectorAdd(key, val, desc)
+	val = val and utf8.lower(val)
+
+	mats[key] = mats[key] or {}
+	mats[key][val] = true
+	matsKeys[val] = key
+
+	if not desc then return end
+	matsDescs[val] = desc
+end
+
+
+
+
+surface.CreateFont('droMatSelector.regular', {
+	font = 'Forma DJR Cyrillic Micro',
+	size = 18,
+	weight = 300,
+	extended = true,
+})
+
+surface.CreateFont('droMatSelector.small', {
+	font = 'Forma DJR Cyrillic Micro',
+	size = 12,
+	weight = 300,
+	extended = true,
+})
+
+local color_grey = Color(149, 149, 149)
+local color_bg = Color(203, 35, 39)
+local color_bg_hovered = Color(185, 31, 33)
+
+local function MatCategoryLabel(categoryId)
+	if categoryId == 'all' then
+		return LT('matSelector.all')
+	end
+
+	return LT('matSelector.categories.' .. categoryId)
+end
+
+local function MakeBtn(frame, pnlLeftScroll)
+	local btn = pnlLeftScroll:Add('DRO.Button')
+
+	btn:Dock(TOP)
+	btn:DockMargin(0, 0, 0, 5)
+	btn:SetFont('droMatSelector.regular')
+	btn:SetHeight(26)
+
+	function btn:Paint( w, h )
+		if self.id == frame.selected then
+			if self.Hovered then
+				draw.RoundedBox(8, 0, 0, w, h, color_bg_hovered)
+			else
+				draw.RoundedBox(8, 0, 0, w, h, color_bg)
+			end
+		end
+
+		draw.SimpleText( self:GetText(), self:GetFont(), self:GetWide() / 2, self:GetTall() / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
+		return true
+	end
+
+	return btn
+end
+
+
+
+
+function DROMatSelector(callback)
+	local frame = vgui.Create('DFrame')
+	frame:SetTitle(LT('matSelector.title'))
+	frame:SetSize(495, 620)
+	frame:Center()
+	frame:MakePopup()
+	frame:ShowCloseButton(false)
+	frame.selected = 0
+	frame.selectedCategory = 'all'
+	frame.curMat = ''
+
+	local pnlDesc = frame:Add('DPanel')
+	pnlDesc:Dock(BOTTOM)
+	pnlDesc:SetHeight(104)
+	pnlDesc:SetPaintBackground(false)
+	pnlDesc:SetAlpha(0)
+
+	local imgDesc = pnlDesc:Add('DRO.URLImage')
+	imgDesc:Dock(LEFT)
+	imgDesc:DockMargin(24, 24, 12, 24)
+	imgDesc:SetImage('')
+	imgDesc:SetSize(56, 56)
+
+	local pnlDescBtns = pnlDesc:Add('DPanel')
+	pnlDescBtns:SetWide(96)
+	pnlDescBtns:Dock(RIGHT)
+	pnlDescBtns:DockMargin(0, 24, 24, 24)
+	pnlDescBtns:SetPaintBackground(false)
+
+	local pnlDescText = pnlDesc:Add('DPanel')
+	pnlDescText:Dock(FILL)
+	pnlDescText:DockMargin(0, 24, 0, 24)
+	pnlDescText:SetPaintBackground(false)
+
+	frame.descTexts = {}
+	for i = 1 ,3 do
+		local pnlDescTextLine = pnlDescText:Add('DPanel')
+		pnlDescTextLine:Dock(TOP)
+		pnlDescTextLine:DockMargin(0, 0, 0, 10)
+		pnlDescTextLine:SetHeight(12)
+		pnlDescTextLine:SetPaintBackground(false)
+
+		local img = pnlDescTextLine:Add('DImage')
+		img:Dock(LEFT)
+		img:DockMargin(0, 0, 6, 0)
+		img:SetWide(12)
+		img:SetMaterial('dro/sprites/mat_selector/' .. i .. '.png')
+
+		local text = pnlDescTextLine:Add('DLabel')
+		text:Dock(FILL)
+		text:SetText('test')
+		text:SetFont('droMatSelector.small')
+		text:SetColor(color_grey)
+		frame.descTexts[i] = text
+	end
+
+	local pnlLeft = frame:Add('DPanel')
+	pnlLeft:SetWide(120)
+	pnlLeft:Dock(LEFT)
+	pnlLeft:DockMargin(0, 12, 0, 0)
+
+	local pnlLeftScroll = pnlLeft:Add('DScrollPanel')
+	pnlLeftScroll:Dock(FILL)
+	pnlLeftScroll:DockMargin(5, 5, 5, 5)
+
+	local pnlRight = frame:Add('DPanel')
+	pnlRight:Dock(FILL)
+	pnlRight:DockMargin(5, 0, 0, 0)
+	pnlRight:SetPaintBackground(false)
+
+	local search = pnlRight:Add('DRO.TextEntry')
+	search:Dock(TOP)
+	search:DockMargin(0, 12, 0, 24)
+	search:SetHeight(36)
+	search:SetPlaceholderText(LT('matSelector.search'))
+	search:SetPlaceholderColor(color_grey)
+	search:SetFont('droMatSelector.regular')
+
+	local pnlRightScroll = pnlRight:Add('DScrollPanel')
+	pnlRightScroll:Dock(FILL)
+	pnlRightScroll:DockMargin(5, 5, 5, 5)
+
+	local rightGrid = pnlRightScroll:Add('DGrid')
+	rightGrid:Dock(FILL)
+	rightGrid:SetCols(5)
+	rightGrid:SetColWide(68)
+	rightGrid:SetRowHeight(68)
+
+	function frame:Desc(matPath)
+		if not matPath or matPath == '' then
+			pnlDesc:SetAlpha(0)
+			frame.curMat = ''
+			return
+		end
+
+		imgDesc:SetImage(matPath)
+		frame.descTexts[1]:SetText(MatCategoryLabel(matsKeys[matPath] or frame.selectedCategory))
+		frame.descTexts[2]:SetText(matPath)
+		frame.descTexts[3]:SetText(matsDescs[matPath] or LT('matSelector.noTags'))
+		pnlDesc:SetAlpha(255)
+
+		frame.curMat = matPath
+	end
+
+	function frame:RightButtons(vals)
+		frame:Desc()
+		rightGrid:Clear()
+
+		local function addBtn(tex)
+			local btnBG = vgui.Create('DPanel')
+			btnBG:SetPos(-5, -5)
+			btnBG:SetSize(64, 64)
+			btnBG:SetZPos(5)
+			btnBG:SetMouseInputEnabled(false)
+			btnBG.tex = tex
+			btnBG.search = utf8.lower( Format('%s&%s', tex, matsDescs[tex] or '') )
+			function btnBG:Paint(w, h)
+				if self.tex ~= frame.selectedMat then return end
+				surface.GMOD_SetDrawColor(203, 35, 39)
+				surface.DrawRect(0, 0, w, h)
+			end
+
+			local btn = btnBG:Add('DRO.URLImageButton')
+			btn:SetImage(tex)
+			btn:SetTooltip(tex)
+			btn:SetSize(56, 56)
+			btn:SetZPos(10)
+			btn:SetPos(4, 4)
+			rightGrid:AddItem(btnBG)
+
+			local fav = btn:Add('DImageButton')
+			fav:SetPos(42, 2)
+			fav:SetSize(12, 12)
+
+			function btn:Think()
+				if not self:IsHovered() then return end
+				frame:Desc(tex)
+			end
+
+			function btn:DoClick()
+				if not callback then return end
+				callback(frame.curMat)
+			end
+
+			function fav:ImgUpd()
+				if matsFav[tex] then
+					fav:SetMaterial('dro/sprites/mat_selector/star_on.png')
+				else
+					fav:SetMaterial('dro/sprites/mat_selector/star_off.png')
+				end
+			end
+			function fav:DoClick()
+				MatsFavToggle(tex)
+				frame:RightButtons(vals)
+			end
+			fav:ImgUpd()
+		end
+
+
+		for tex in SortedPairs(vals) do
+			if not matsFav[tex] then continue end
+			addBtn(tex)
+		end
+
+		for tex in SortedPairs(vals) do
+			if matsFav[tex] then continue end
+			addBtn(tex)
+		end
+
+		search:OnChange()
+	end
+
+	local allMats = {}
+	for name, vals in pairs(mats) do
+		for val in pairs(vals) do
+			allMats[val] = true
+		end
+	end
+
+	function frame:BuildLeft()
+		pnlLeftScroll:GetCanvas():Clear()
+
+		local allBtn = MakeBtn(frame, pnlLeftScroll)
+		allBtn:SetText(LT('matSelector.all'))
+		allBtn.id = 0
+		allBtn.categoryId = 'all'
+		allBtn.vals = allMats
+
+		function allBtn:DoClick()
+			frame.selected = 0
+			frame.selectedCategory = 'all'
+			frame:RightButtons(self.vals)
+		end
+
+		local i = 1
+		for categoryId, vals in SortedPairs(mats) do
+			local btn = MakeBtn(frame, pnlLeftScroll)
+			btn:SetText(MatCategoryLabel(categoryId))
+			btn.id = i
+			btn.categoryId = categoryId
+			btn.vals = vals
+
+			function btn:DoClick()
+				frame.selected = self.id
+				frame.selectedCategory = self.categoryId
+				frame:RightButtons(self.vals)
+			end
+			if i == 1 then
+				btn:DoClick()
+			end
+
+			i = i + 1
+		end
+	end
+	frame:BuildLeft()
+
+	function search:OnChange()
+		local txt = self:GetValue()
+		local btns = rightGrid:GetChildren()
+
+		for _,btn in pairs(btns) do
+			if txt == '' then
+				btn:Show()
+				continue
+			end
+
+			local pos = string.find( btn.search, utf8.lower(txt), 1, true )
+			btn:SetVisible(pos ~= nil)
+		end
+
+		rightGrid:InvalidateLayout(true)
+		pnlRightScroll:Rebuild()
+	end
+
+	return frame
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+local materialsData = {
+	["characters"] = {
+		"dro/models/player/characters1/char1/body",
+		"dro/models/player/characters1/char1/body2",
+		"dro/models/player/characters1/char1/bodyff",
+		"dro/models/player/characters1/char1/bodyhp",
+		"dro/models/player/characters1/char1/expressions",
+		"dro/models/player/characters1/char1/hair",
+		"dro/models/player/characters1/char1/iris",
+		"dro/models/player/characters1/char1/logo",
+		"dro/models/player/characters1/char1/necktieff",
+		"dro/models/player/characters1/char1/necktiehp",
+		"dro/models/player/characters1/char1/pants",
+		"dro/models/player/characters1/char1/pantsff",
+		"dro/models/player/characters1/char1/pantshp",
+		"dro/models/player/characters1/char1/shoes",
+		"dro/models/player/characters1/char1/shoesff",
+		"dro/models/player/characters1/char1/shoeshp",
+		"dro/models/player/characters1/char1/skin",
+		"dro/models/player/characters1/char1/tieff",
+		"dro/models/player/characters1/char1/tiehp",
+		"dro/models/player/characters1/char1/white",
+		"dro/models/player/characters1/char10/badge",
+		"dro/models/player/characters1/char10/cape",
+		"dro/models/player/characters1/char10/case",
+		"dro/models/player/characters1/char10/eyebrows",
+		"dro/models/player/characters1/char10/eyestock",
+		"dro/models/player/characters1/char10/g",
+		"dro/models/player/characters1/char10/glass",
+		"dro/models/player/characters1/char10/glasses",
+		"dro/models/player/characters1/char10/hair",
+		"dro/models/player/characters1/char10/mole",
+		"dro/models/player/characters1/char10/mouth",
+		"dro/models/player/characters1/char10/pupils",
+		"dro/models/player/characters1/char10/r",
+		"dro/models/player/characters1/char10/scissors",
+		"dro/models/player/characters1/char10/tex1",
+		"dro/models/player/characters1/char10/tex2",
+		"dro/models/player/characters1/char10/tex2_skin",
+		"dro/models/player/characters1/char10/tex3",
+		"dro/models/player/characters1/char10/tex4",
+		"dro/models/player/characters1/char10/tex4_skin",
+		"dro/models/player/characters1/char10/tex5_trans",
+		"dro/models/player/characters1/char10/tie",
+		"dro/models/player/characters1/char11/bandage",
+		"dro/models/player/characters1/char11/bandaid",
+		"dro/models/player/characters1/char11/eyebrows",
+		"dro/models/player/characters1/char11/eyes",
+		"dro/models/player/characters1/char11/hair",
+		"dro/models/player/characters1/char11/hairclip",
+		"dro/models/player/characters1/char11/jacket",
+		"dro/models/player/characters1/char11/pupils",
+		"dro/models/player/characters1/char11/shoes",
+		"dro/models/player/characters1/char11/shorts",
+		"dro/models/player/characters1/char11/skin",
+		"dro/models/player/characters1/char11/sleeves",
+		"dro/models/player/characters1/char11/socks",
+		"dro/models/player/characters1/char11/undershirt",
+		"dro/models/player/characters1/char11/zipper",
+		"dro/models/player/characters1/char12/bandages1",
+		"dro/models/player/characters1/char12/bandages2",
+		"dro/models/player/characters1/char12/bracelets",
+		"dro/models/player/characters1/char12/cloak",
+		"dro/models/player/characters1/char12/ears",
+		"dro/models/player/characters1/char12/face",
+		"dro/models/player/characters1/char12/facial",
+		"dro/models/player/characters1/char12/hair",
+		"dro/models/player/characters1/char12/pupil",
+		"dro/models/player/characters1/char12/shoes",
+		"dro/models/player/characters1/char12/skirt",
+		"dro/models/player/characters1/char12/tex2",
+		"dro/models/player/characters1/char12/tex3",
+		"dro/models/player/characters1/char12/tie",
+		"dro/models/player/characters1/char12/underpants",
+		"dro/models/player/characters1/char13/anger",
+		"dro/models/player/characters1/char13/bag",
+		"dro/models/player/characters1/char13/blue",
+		"dro/models/player/characters1/char13/cheekblush",
+		"dro/models/player/characters1/char13/clothes",
+		"dro/models/player/characters1/char13/eyebrows",
+		"dro/models/player/characters1/char13/glasses",
+		"dro/models/player/characters1/char13/pants",
+		"dro/models/player/characters1/char13/pupils",
+		"dro/models/player/characters1/char13/red",
+		"dro/models/player/characters1/char13/shoes",
+		"dro/models/player/characters1/char13/skin",
+		"dro/models/player/characters1/char13/sweat2",
+		"dro/models/player/characters1/char13/tie",
+		"dro/models/player/characters1/char13/white",
+		"dro/models/player/characters1/char14/belt",
+		"dro/models/player/characters1/char14/blackeye",
+		"dro/models/player/characters1/char14/body",
+		"dro/models/player/characters1/char14/dunno",
+		"dro/models/player/characters1/char14/eyebrowstrand",
+		"dro/models/player/characters1/char14/eyelash1",
+		"dro/models/player/characters1/char14/eyemucosal",
+		"dro/models/player/characters1/char14/hige",
+		"dro/models/player/characters1/char14/higewa",
+		"dro/models/player/characters1/char14/highlight",
+		"dro/models/player/characters1/char14/jacket",
+		"dro/models/player/characters1/char14/line",
+		"dro/models/player/characters1/char14/liquidbody",
+		"dro/models/player/characters1/char14/logo",
+		"dro/models/player/characters1/char14/metal",
+		"dro/models/player/characters1/char14/mouthinside",
+		"dro/models/player/characters1/char14/nails",
+		"dro/models/player/characters1/char14/noseshadow",
+		"dro/models/player/characters1/char14/pants",
+		"dro/models/player/characters1/char14/shoe",
+		"dro/models/player/characters1/char14/shoebottom",
+		"dro/models/player/characters1/char14/shoestring",
+		"dro/models/player/characters1/char14/socks",
+		"dro/models/player/characters1/char14/teeth",
+		"dro/models/player/characters1/char14/tongue",
+		"dro/models/player/characters1/char14/tshirt",
+		"dro/models/player/characters1/char14/whiteeye",
+		"dro/models/player/characters1/char15/06_hagakure_cloth_d",
+		"dro/models/player/characters1/char15/06_hagakure_face_d",
+		"dro/models/player/characters1/char15/06_hagakure_hair_d",
+		"dro/models/player/characters1/char15/belt",
+		"dro/models/player/characters1/char15/buttons1",
+		"dro/models/player/characters1/char15/buttons2",
+		"dro/models/player/characters1/char15/eyeball_l",
+		"dro/models/player/characters1/char15/eyeball_r",
+		"dro/models/player/characters1/char15/hand_acc",
+		"dro/models/player/characters1/char15/haramaki",
+		"dro/models/player/characters1/char15/jacket",
+		"dro/models/player/characters1/char15/pants",
+		"dro/models/player/characters1/char15/sandal_left",
+		"dro/models/player/characters1/char15/sandal_right",
+		"dro/models/player/characters1/char15/shirt",
+		"dro/models/player/characters1/char15/undershirt",
+		"dro/models/player/characters1/char16/blush",
+		"dro/models/player/characters1/char16/blush2",
+		"dro/models/player/characters1/char16/collar",
+		"dro/models/player/characters1/char16/eyebrows",
+		"dro/models/player/characters1/char16/face",
+		"dro/models/player/characters1/char16/facial",
+		"dro/models/player/characters1/char16/hair",
+		"dro/models/player/characters1/char16/pale",
+		"dro/models/player/characters1/char16/pupils",
+		"dro/models/player/characters1/char16/ribbon",
+		"dro/models/player/characters1/char16/shirt",
+		"dro/models/player/characters1/char16/shoes",
+		"dro/models/player/characters1/char16/shoes2",
+		"dro/models/player/characters1/char16/skin",
+		"dro/models/player/characters1/char16/skirt",
+		"dro/models/player/characters1/char16/skirt2",
+		"dro/models/player/characters1/char16/socks",
+		"dro/models/player/characters1/char16/tattoo",
+		"dro/models/player/characters1/char16/wshirt",
+		"dro/models/player/characters1/char16/wshirt2",
+		"dro/models/player/characters1/char2/02_togami_face_d",
+		"dro/models/player/characters1/char2/02_togami_hair_d",
+		"dro/models/player/characters1/char2/belt",
+		"dro/models/player/characters1/char2/blazer",
+		"dro/models/player/characters1/char2/buttons_and_badge",
+		"dro/models/player/characters1/char2/chain",
+		"dro/models/player/characters1/char2/emblem",
+		"dro/models/player/characters1/char2/glasses",
+		"dro/models/player/characters1/char2/lines",
+		"dro/models/player/characters1/char2/pants",
+		"dro/models/player/characters1/char2/pupils",
+		"dro/models/player/characters1/char2/shirt",
+		"dro/models/player/characters1/char2/shoes",
+		"dro/models/player/characters1/char3/b_bt",
+		"dro/models/player/characters1/char3/b_ue",
+		"dro/models/player/characters1/char3/black",
+		"dro/models/player/characters1/char3/buttons",
+		"dro/models/player/characters1/char3/eyestock",
+		"dro/models/player/characters1/char3/face",
+		"dro/models/player/characters1/char3/face_hand",
+		"dro/models/player/characters1/char3/fuku",
+		"dro/models/player/characters1/char3/gray",
+		"dro/models/player/characters1/char3/hb",
+		"dro/models/player/characters1/char3/hb2",
+		"dro/models/player/characters1/char3/hb2_white",
+		"dro/models/player/characters1/char3/hitomi_i",
+		"dro/models/player/characters1/char3/kaoc_aka",
+		"dro/models/player/characters1/char3/kaoc_ao",
+		"dro/models/player/characters1/char3/kaoc_ho",
+		"dro/models/player/characters1/char3/kaoc_kage",
+		"dro/models/player/characters1/char3/kaoc_kuma",
+		"dro/models/player/characters1/char3/kaoc_oko",
+		"dro/models/player/characters1/char3/patch",
+		"dro/models/player/characters1/char3/shirt",
+		"dro/models/player/characters1/char3/shirt_tuxedo",
+		"dro/models/player/characters1/char3/tie",
+		"dro/models/player/characters1/char3/white",
+		"dro/models/player/characters1/char3/white_trans",
+		"dro/models/player/characters1/char3/wp",
+		"dro/models/player/characters1/char4/bandages",
+		"dro/models/player/characters1/char4/belt",
+		"dro/models/player/characters1/char4/belt2",
+		"dro/models/player/characters1/char4/black",
+		"dro/models/player/characters1/char4/eyestock",
+		"dro/models/player/characters1/char4/hand_band",
+		"dro/models/player/characters1/char4/hitomi_o",
+		"dro/models/player/characters1/char4/kami1",
+		"dro/models/player/characters1/char4/kami2",
+		"dro/models/player/characters1/char4/kao",
+		"dro/models/player/characters1/char4/kaoc_aka",
+		"dro/models/player/characters1/char4/kaoc_ao",
+		"dro/models/player/characters1/char4/kaoc_ho",
+		"dro/models/player/characters1/char4/kaoc_kuma",
+		"dro/models/player/characters1/char4/kaoc_kuro",
+		"dro/models/player/characters1/char4/kaoz_pi",
+		"dro/models/player/characters1/char4/kaoz_pi2",
+		"dro/models/player/characters1/char4/s_sita",
+		"dro/models/player/characters1/char4/s_tehuku",
+		"dro/models/player/characters1/char4/s_uwagi",
+		"dro/models/player/characters1/char4/shoes",
+		"dro/models/player/characters1/char4/shoes2",
+		"dro/models/player/characters1/char4/sita",
+		"dro/models/player/characters1/char4/tehuku",
+		"dro/models/player/characters1/char4/undershirt",
+		"dro/models/player/characters1/char4/uwagi",
+		"dro/models/player/characters1/char4/white_trans",
+		"dro/models/player/characters1/char5/buttons",
+		"dro/models/player/characters1/char5/cape",
+		"dro/models/player/characters1/char5/eye",
+		"dro/models/player/characters1/char5/eyestock",
+		"dro/models/player/characters1/char5/hujihuku",
+		"dro/models/player/characters1/char5/hujisakiasi",
+		"dro/models/player/characters1/char5/hujisakiasi2",
+		"dro/models/player/characters1/char5/hujisakihada",
+		"dro/models/player/characters1/char5/hujisakihada2",
+		"dro/models/player/characters1/char5/hujisuka",
+		"dro/models/player/characters1/char5/hujisuka2",
+		"dro/models/player/characters1/char5/hujisuka3",
+		"dro/models/player/characters1/char5/kami",
+		"dro/models/player/characters1/char5/ribbon",
+		"dro/models/player/characters1/char5/shoes",
+		"dro/models/player/characters1/char5/trans",
+		"dro/models/player/characters1/char6/5_body_0_0_0",
+		"dro/models/player/characters1/char6/5_hair_0_0_0",
+		"dro/models/player/characters1/char6/5_head_0_0_0",
+		"dro/models/player/characters1/char6/blazer",
+		"dro/models/player/characters1/char6/blouse",
+		"dro/models/player/characters1/char6/buttonszipper",
+		"dro/models/player/characters1/char6/emblem",
+		"dro/models/player/characters1/char6/gloves",
+		"dro/models/player/characters1/char6/pupils",
+		"dro/models/player/characters1/char6/ribbon",
+		"dro/models/player/characters1/char6/shoes",
+		"dro/models/player/characters1/char6/skirt",
+		"dro/models/player/characters1/char6/tie",
+		"dro/models/player/characters1/char6/underwear",
+		"dro/models/player/characters1/char7/eye",
+		"dro/models/player/characters1/char7/eye2",
+		"dro/models/player/characters1/char7/face",
+		"dro/models/player/characters1/char7/hair",
+		"dro/models/player/characters1/char7/hair_acc",
+		"dro/models/player/characters1/char7/huku1",
+		"dro/models/player/characters1/char7/huku2",
+		"dro/models/player/characters1/char7/logo",
+		"dro/models/player/characters1/char7/pupils",
+		"dro/models/player/characters1/char7/ribbon",
+		"dro/models/player/characters1/char7/shoes",
+		"dro/models/player/characters1/char7/skirt",
+		"dro/models/player/characters1/char7/top",
+		"dro/models/player/characters1/char7/underwear",
+		"dro/models/player/characters1/char8/black",
+		"dro/models/player/characters1/char8/earrings",
+		"dro/models/player/characters1/char8/face",
+		"dro/models/player/characters1/char8/face_aka",
+		"dro/models/player/characters1/char8/face_ao",
+		"dro/models/player/characters1/char8/face_ho",
+		"dro/models/player/characters1/char8/face_kage",
+		"dro/models/player/characters1/char8/face_kuma",
+		"dro/models/player/characters1/char8/hair",
+		"dro/models/player/characters1/char8/hair_bando",
+		"dro/models/player/characters1/char8/hand_ribbon",
+		"dro/models/player/characters1/char8/head_ribbon",
+		"dro/models/player/characters1/char8/hitomi_c",
+		"dro/models/player/characters1/char8/jacket",
+		"dro/models/player/characters1/char8/leg_ribbon",
+		"dro/models/player/characters1/char8/neck_ribbon",
+		"dro/models/player/characters1/char8/pink",
+		"dro/models/player/characters1/char8/pink2",
+		"dro/models/player/characters1/char8/ring",
+		"dro/models/player/characters1/char8/shirt",
+		"dro/models/player/characters1/char8/shoes",
+		"dro/models/player/characters1/char8/skirt",
+		"dro/models/player/characters1/char8/skirt_decoration",
+		"dro/models/player/characters1/char8/skirt_up",
+		"dro/models/player/characters1/char8/stockings",
+		"dro/models/player/characters1/char8/tie",
+		"dro/models/player/characters1/char8/white",
+		"dro/models/player/characters1/char9/badge",
+		"dro/models/player/characters1/char9/black",
+		"dro/models/player/characters1/char9/body",
+		"dro/models/player/characters1/char9/bow",
+		"dro/models/player/characters1/char9/buttons",
+		"dro/models/player/characters1/char9/choker",
+		"dro/models/player/characters1/char9/eye",
+		"dro/models/player/characters1/char9/eyestock",
+		"dro/models/player/characters1/char9/face",
+		"dro/models/player/characters1/char9/glasses",
+		"dro/models/player/characters1/char9/hair",
+		"dro/models/player/characters1/char9/kuro",
+		"dro/models/player/characters1/char9/ribbon",
+		"dro/models/player/characters1/char9/shadow",
+		"dro/models/player/characters1/char9/shiro",
+		"dro/models/player/characters1/char9/shirt",
+		"dro/models/player/characters1/char9/shirt2",
+		"dro/models/player/characters1/char9/shoes",
+		"dro/models/player/characters1/char9/shoes2",
+		"dro/models/player/characters1/char9/skirt",
+		"dro/models/player/characters1/char9/tie",
+		"dro/models/player/characters1/char9/under",
+		"dro/models/player/characters1/char9/underwear",
+		"dro/models/player/characters1/char9/fake/bow_fake",
+		"dro/models/player/characters1/char9/fake/face_fake",
+		"dro/models/player/characters1/char9/fake/tie_fake",
+		"dro/models/player/characters1/char9/fake/under_fake",
+		"dro/models/player/characters1/char9/fake/underwear_fake",
+		"dro/models/player/characters10/char1/belly",
+		"dro/models/player/characters10/char1/blades",
+		"dro/models/player/characters10/char1/eye",
+		"dro/models/player/characters10/char1/eyel",
+		"dro/models/player/characters10/char1/innerface",
+		"dro/models/player/characters10/char1/left",
+		"dro/models/player/characters10/char1/nose",
+		"dro/models/player/characters10/char1/right",
+		"dro/models/player/characters10/char1/snout",
+		"dro/models/player/characters10/char1/teeth",
+		"dro/models/player/characters10/char2/belly",
+		"dro/models/player/characters10/char2/buttons",
+		"dro/models/player/characters10/char2/ears",
+		"dro/models/player/characters10/char2/eye",
+		"dro/models/player/characters10/char2/ga-n",
+		"dro/models/player/characters10/char2/heso",
+		"dro/models/player/characters10/char2/hoho",
+		"dro/models/player/characters10/char2/kinoko",
+		"dro/models/player/characters10/char2/lefteye",
+		"dro/models/player/characters10/char2/mouth",
+		"dro/models/player/characters10/char2/navel",
+		"dro/models/player/characters10/char2/nose",
+		"dro/models/player/characters10/char2/omutsu",
+		"dro/models/player/characters10/char2/pink",
+		"dro/models/player/characters10/char2/ribon",
+		"dro/models/player/characters10/char2/righteye",
+		"dro/models/player/characters10/char2/sniff",
+		"dro/models/player/characters10/char2/sweat",
+		"dro/models/player/characters10/char2/white",
+		"dro/models/player/characters10/char2/white_trans",
+		"dro/models/player/characters10/char2/usami/ears",
+		"dro/models/player/characters10/char2/usami/eye",
+		"dro/models/player/characters10/char2/usami/eyes",
+		"dro/models/player/characters10/char2/usami/ga-n",
+		"dro/models/player/characters10/char2/usami/hoho",
+		"dro/models/player/characters10/char2/usami/hoseki",
+		"dro/models/player/characters10/char2/usami/kinoko",
+		"dro/models/player/characters10/char2/usami/mouth",
+		"dro/models/player/characters10/char2/usami/nose",
+		"dro/models/player/characters10/char2/usami/ribon",
+		"dro/models/player/characters10/char2/usami/skirt",
+		"dro/models/player/characters10/char2/usami/sniff",
+		"dro/models/player/characters10/char2/usami/sweat",
+		"dro/models/player/characters10/char2/usami/tubasa",
+		"dro/models/player/characters10/char2/usami/white",
+		"dro/models/player/characters10/char2/usami/white_trans",
+		"dro/models/player/characters10/char2/usami/yodarefuki",
+		"dro/models/player/characters10/char3/accessories",
+		"dro/models/player/characters10/char3/belly",
+		"dro/models/player/characters10/char3/claw",
+		"dro/models/player/characters10/char3/eyel",
+		"dro/models/player/characters10/char3/eyer",
+		"dro/models/player/characters10/char3/face",
+		"dro/models/player/characters10/char3/glasses",
+		"dro/models/player/characters10/char3/left",
+		"dro/models/player/characters10/char3/leftcheek",
+		"dro/models/player/characters10/char3/lips",
+		"dro/models/player/characters10/char3/mouth",
+		"dro/models/player/characters10/char3/nose",
+		"dro/models/player/characters10/char3/right",
+		"dro/models/player/characters10/char3/rightcheek",
+		"dro/models/player/characters10/char3/sniff",
+		"dro/models/player/characters10/char3/teeth",
+		"dro/models/player/characters10/char3/tongue",
+		"dro/models/player/characters10/char3/yellow",
+		"dro/models/player/characters10/char4/accessories",
+		"dro/models/player/characters10/char4/belly",
+		"dro/models/player/characters10/char4/bra",
+		"dro/models/player/characters10/char4/claw",
+		"dro/models/player/characters10/char4/eyel",
+		"dro/models/player/characters10/char4/eyer",
+		"dro/models/player/characters10/char4/face",
+		"dro/models/player/characters10/char4/flower",
+		"dro/models/player/characters10/char4/left",
+		"dro/models/player/characters10/char4/leftcheek",
+		"dro/models/player/characters10/char4/lips",
+		"dro/models/player/characters10/char4/mouth",
+		"dro/models/player/characters10/char4/nose",
+		"dro/models/player/characters10/char4/right",
+		"dro/models/player/characters10/char4/rightcheek",
+		"dro/models/player/characters10/char4/sniff",
+		"dro/models/player/characters10/char4/teeth",
+		"dro/models/player/characters10/char4/tongue",
+		"dro/models/player/characters10/char4/yellow",
+		"dro/models/player/characters10/char5/belly",
+		"dro/models/player/characters10/char5/black",
+		"dro/models/player/characters10/char5/eyel",
+		"dro/models/player/characters10/char5/eyer",
+		"dro/models/player/characters10/char5/face",
+		"dro/models/player/characters10/char5/grey",
+		"dro/models/player/characters10/char5/left",
+		"dro/models/player/characters10/char5/leftcheek",
+		"dro/models/player/characters10/char5/lips",
+		"dro/models/player/characters10/char5/metal",
+		"dro/models/player/characters10/char5/mouth",
+		"dro/models/player/characters10/char5/nose",
+		"dro/models/player/characters10/char5/right",
+		"dro/models/player/characters10/char5/rightcheek",
+		"dro/models/player/characters10/char5/sniff",
+		"dro/models/player/characters10/char5/teeth",
+		"dro/models/player/characters10/char6/accessories",
+		"dro/models/player/characters10/char6/armor",
+		"dro/models/player/characters10/char6/belly",
+		"dro/models/player/characters10/char6/claw",
+		"dro/models/player/characters10/char6/eyel",
+		"dro/models/player/characters10/char6/eyer",
+		"dro/models/player/characters10/char6/face",
+		"dro/models/player/characters10/char6/left",
+		"dro/models/player/characters10/char6/leftcheek",
+		"dro/models/player/characters10/char6/lips",
+		"dro/models/player/characters10/char6/mouth",
+		"dro/models/player/characters10/char6/nose",
+		"dro/models/player/characters10/char6/right",
+		"dro/models/player/characters10/char6/rightcheek",
+		"dro/models/player/characters10/char6/sniff",
+		"dro/models/player/characters10/char6/teeth",
+		"dro/models/player/characters10/char6/tongue",
+		"dro/models/player/characters10/char6/yellow",
+		"dro/models/player/characters10/char7/accessories",
+		"dro/models/player/characters10/char7/belly",
+		"dro/models/player/characters10/char7/claw",
+		"dro/models/player/characters10/char7/eyel",
+		"dro/models/player/characters10/char7/eyer",
+		"dro/models/player/characters10/char7/face",
+		"dro/models/player/characters10/char7/left",
+		"dro/models/player/characters10/char7/leftcheek",
+		"dro/models/player/characters10/char7/lips",
+		"dro/models/player/characters10/char7/mouth",
+		"dro/models/player/characters10/char7/nose",
+		"dro/models/player/characters10/char7/right",
+		"dro/models/player/characters10/char7/rightcheek",
+		"dro/models/player/characters10/char7/scarf",
+		"dro/models/player/characters10/char7/sniff",
+		"dro/models/player/characters10/char7/teeth",
+		"dro/models/player/characters10/char7/tongue",
+		"dro/models/player/characters10/char7/yellow",
+		"dro/models/player/characters2/char1/eye_l",
+		"dro/models/player/characters2/char1/eye_r",
+		"dro/models/player/characters2/char1/eyestock",
+		"dro/models/player/characters2/char1/h1",
+		"dro/models/player/characters2/char1/hinahada",
+		"dro/models/player/characters2/char1/hinahada2",
+		"dro/models/player/characters2/char1/hinahada3",
+		"dro/models/player/characters2/char1/hinakami",
+		"dro/models/player/characters2/char1/huku1",
+		"dro/models/player/characters2/char1/huku3",
+		"dro/models/player/characters2/char1/shoes",
+		"dro/models/player/characters2/char1/socks",
+		"dro/models/player/characters2/char1/tie",
+		"dro/models/player/characters2/char1/trinket",
+		"dro/models/player/characters2/char10/body",
+		"dro/models/player/characters2/char10/camera",
+		"dro/models/player/characters2/char10/eye",
+		"dro/models/player/characters2/char10/eyestock",
+		"dro/models/player/characters2/char10/face",
+		"dro/models/player/characters2/char10/mahirubod",
+		"dro/models/player/characters2/char10/mahiruhair",
+		"dro/models/player/characters2/char10/photo",
+		"dro/models/player/characters2/char10/shoes",
+		"dro/models/player/characters2/char10/skirt",
+		"dro/models/player/characters2/char10/socks",
+		"dro/models/player/characters2/char10/tie",
+		"dro/models/player/characters2/char10/wear",
+		"dro/models/player/characters2/char10/wear_white",
+		"dro/models/player/characters2/char11/body",
+		"dro/models/player/characters2/char11/bodybody2",
+		"dro/models/player/characters2/char11/eyebrows",
+		"dro/models/player/characters2/char11/face",
+		"dro/models/player/characters2/char11/face_cheekblush",
+		"dro/models/player/characters2/char11/mat2",
+		"dro/models/player/characters2/char11/mat3",
+		"dro/models/player/characters2/char11/mat4",
+		"dro/models/player/characters2/char11/pants",
+		"dro/models/player/characters2/char11/pocket",
+		"dro/models/player/characters2/char11/pupils",
+		"dro/models/player/characters2/char11/shirt",
+		"dro/models/player/characters2/char11/shirtfront",
+		"dro/models/player/characters2/char11/shoes",
+		"dro/models/player/characters2/char11/skirt",
+		"dro/models/player/characters2/char11/tailhaird",
+		"dro/models/player/characters2/char12/belt",
+		"dro/models/player/characters2/char12/black",
+		"dro/models/player/characters2/char12/brown",
+		"dro/models/player/characters2/char12/brown2",
+		"dro/models/player/characters2/char12/brown3",
+		"dro/models/player/characters2/char12/brown4",
+		"dro/models/player/characters2/char12/brown5",
+		"dro/models/player/characters2/char12/cats",
+		"dro/models/player/characters2/char12/cats2",
+		"dro/models/player/characters2/char12/eyes",
+		"dro/models/player/characters2/char12/green",
+		"dro/models/player/characters2/char12/kaoh",
+		"dro/models/player/characters2/char12/kaoh2",
+		"dro/models/player/characters2/char12/nails",
+		"dro/models/player/characters2/char12/pink1",
+		"dro/models/player/characters2/char12/pink12",
+		"dro/models/player/characters2/char12/pink2",
+		"dro/models/player/characters2/char12/pink22",
+		"dro/models/player/characters2/char12/pink32",
+		"dro/models/player/characters2/char12/pink5",
+		"dro/models/player/characters2/char12/pink6",
+		"dro/models/player/characters2/char12/sandal",
+		"dro/models/player/characters2/char12/socks",
+		"dro/models/player/characters2/char12/white",
+		"dro/models/player/characters2/char12/yellow",
+		"dro/models/player/characters2/char13/badge",
+		"dro/models/player/characters2/char13/belt",
+		"dro/models/player/characters2/char13/buttons",
+		"dro/models/player/characters2/char13/eyebrows",
+		"dro/models/player/characters2/char13/eyes",
+		"dro/models/player/characters2/char13/eyestock",
+		"dro/models/player/characters2/char13/glasses",
+		"dro/models/player/characters2/char13/hair",
+		"dro/models/player/characters2/char13/mouth",
+		"dro/models/player/characters2/char13/pants",
+		"dro/models/player/characters2/char13/shirt",
+		"dro/models/player/characters2/char13/shoes",
+		"dro/models/player/characters2/char13/skin",
+		"dro/models/player/characters2/char13/tex00_face_blue",
+		"dro/models/player/characters2/char13/tex00_face_red",
+		"dro/models/player/characters2/char13/tex00_glasses_cheeks",
+		"dro/models/player/characters2/char13/tex00_glasses_cheeks2",
+		"dro/models/player/characters2/char13/tex00_jacket_inside",
+		"dro/models/player/characters2/char13/tex1",
+		"dro/models/player/characters2/char13/tex2",
+		"dro/models/player/characters2/char13/tie",
+		"dro/models/player/characters2/char14/badge",
+		"dro/models/player/characters2/char14/buttons",
+		"dro/models/player/characters2/char14/chain",
+		"dro/models/player/characters2/char14/eyebrows",
+		"dro/models/player/characters2/char14/geta1",
+		"dro/models/player/characters2/char14/geta2",
+		"dro/models/player/characters2/char14/hair",
+		"dro/models/player/characters2/char14/jacket",
+		"dro/models/player/characters2/char14/lightning",
+		"dro/models/player/characters2/char14/mouth",
+		"dro/models/player/characters2/char14/nails",
+		"dro/models/player/characters2/char14/pants",
+		"dro/models/player/characters2/char14/pupils",
+		"dro/models/player/characters2/char14/red",
+		"dro/models/player/characters2/char14/shirt",
+		"dro/models/player/characters2/char14/skin",
+		"dro/models/player/characters2/char14/sweat",
+		"dro/models/player/characters2/char14/tears",
+		"dro/models/player/characters2/char14/teeth",
+		"dro/models/player/characters2/char14/towel",
+		"dro/models/player/characters2/char14/white",
+		"dro/models/player/characters2/char14/whiteeyes",
+		"dro/models/player/characters2/char15/apron",
+		"dro/models/player/characters2/char15/body1",
+		"dro/models/player/characters2/char15/bow",
+		"dro/models/player/characters2/char15/buttons",
+		"dro/models/player/characters2/char15/eyebrows",
+		"dro/models/player/characters2/char15/eyes",
+		"dro/models/player/characters2/char15/face1",
+		"dro/models/player/characters2/char15/face2",
+		"dro/models/player/characters2/char15/face3",
+		"dro/models/player/characters2/char15/hair",
+		"dro/models/player/characters2/char15/hat",
+		"dro/models/player/characters2/char15/nosewater",
+		"dro/models/player/characters2/char15/pants",
+		"dro/models/player/characters2/char15/scalf1",
+		"dro/models/player/characters2/char15/scalf2",
+		"dro/models/player/characters2/char15/shirt",
+		"dro/models/player/characters2/char15/shoes",
+		"dro/models/player/characters2/char15/stars",
+		"dro/models/player/characters2/char15/teru4",
+		"dro/models/player/characters2/char16/badge",
+		"dro/models/player/characters2/char16/eyebrows",
+		"dro/models/player/characters2/char16/eyelids",
+		"dro/models/player/characters2/char16/hairs",
+		"dro/models/player/characters2/char16/hat",
+		"dro/models/player/characters2/char16/nails",
+		"dro/models/player/characters2/char16/overalls",
+		"dro/models/player/characters2/char16/pupils",
+		"dro/models/player/characters2/char16/shirt",
+		"dro/models/player/characters2/char16/shoes",
+		"dro/models/player/characters2/char16/skin",
+		"dro/models/player/characters2/char16/tacks",
+		"dro/models/player/characters2/char16/trinket2",
+		"dro/models/player/characters2/char16/trinkets",
+		"dro/models/player/characters2/char16/whiteeyes",
+		"dro/models/player/characters2/char2/chain",
+		"dro/models/player/characters2/char2/hood",
+		"dro/models/player/characters2/char2/huku1",
+		"dro/models/player/characters2/char2/huku2",
+		"dro/models/player/characters2/char2/huku3",
+		"dro/models/player/characters2/char2/komahada",
+		"dro/models/player/characters2/char2/komahada2",
+		"dro/models/player/characters2/char2/komakami",
+		"dro/models/player/characters2/char2/pants",
+		"dro/models/player/characters2/char2/pupils",
+		"dro/models/player/characters2/char2/shoes",
+		"dro/models/player/characters2/char2/sleeves",
+		"dro/models/player/characters2/char2/tie",
+		"dro/models/player/characters2/char2/trans",
+		"dro/models/player/characters2/char3/badge",
+		"dro/models/player/characters2/char3/belt",
+		"dro/models/player/characters2/char3/black",
+		"dro/models/player/characters2/char3/buttons",
+		"dro/models/player/characters2/char3/cloak",
+		"dro/models/player/characters2/char3/earring1",
+		"dro/models/player/characters2/char3/earring2",
+		"dro/models/player/characters2/char3/hair",
+		"dro/models/player/characters2/char3/necklace",
+		"dro/models/player/characters2/char3/pants",
+		"dro/models/player/characters2/char3/pupils",
+		"dro/models/player/characters2/char3/ring",
+		"dro/models/player/characters2/char3/shirt",
+		"dro/models/player/characters2/char3/shoes",
+		"dro/models/player/characters2/char3/skin",
+		"dro/models/player/characters2/char3/sleeves",
+		"dro/models/player/characters2/char3/syal",
+		"dro/models/player/characters2/char3/syal2",
+		"dro/models/player/characters2/char3/tex4",
+		"dro/models/player/characters2/char3/tex5",
+		"dro/models/player/characters2/char3/tex7",
+		"dro/models/player/characters2/char3/tie",
+		"dro/models/player/characters2/char3/white",
+		"dro/models/player/characters2/char3/white_trans",
+		"dro/models/player/characters2/char4/16",
+		"dro/models/player/characters2/char4/3",
+		"dro/models/player/characters2/char4/badge",
+		"dro/models/player/characters2/char4/buttons",
+		"dro/models/player/characters2/char4/eyeball2",
+		"dro/models/player/characters2/char4/eyeball3",
+		"dro/models/player/characters2/char4/eyeball4",
+		"dro/models/player/characters2/char4/eyeball_l",
+		"dro/models/player/characters2/char4/eyeball_r",
+		"dro/models/player/characters2/char4/facial",
+		"dro/models/player/characters2/char4/head",
+		"dro/models/player/characters2/char4/jacket",
+		"dro/models/player/characters2/char4/kamiiro",
+		"dro/models/player/characters2/char4/nails",
+		"dro/models/player/characters2/char4/pants",
+		"dro/models/player/characters2/char4/rings",
+		"dro/models/player/characters2/char4/shirt",
+		"dro/models/player/characters2/char4/shoes",
+		"dro/models/player/characters2/char4/shy",
+		"dro/models/player/characters2/char4/skin",
+		"dro/models/player/characters2/char4/sleeves",
+		"dro/models/player/characters2/char4/taic",
+		"dro/models/player/characters2/char4/tie",
+		"dro/models/player/characters2/char4/underhead",
+		"dro/models/player/characters2/char5/acccesary",
+		"dro/models/player/characters2/char5/aozame",
+		"dro/models/player/characters2/char5/bod",
+		"dro/models/player/characters2/char5/braceletl",
+		"dro/models/player/characters2/char5/braceletr",
+		"dro/models/player/characters2/char5/cloak",
+		"dro/models/player/characters2/char5/clothes",
+		"dro/models/player/characters2/char5/eye",
+		"dro/models/player/characters2/char5/eye2",
+		"dro/models/player/characters2/char5/eye3",
+		"dro/models/player/characters2/char5/eye4",
+		"dro/models/player/characters2/char5/eyestock",
+		"dro/models/player/characters2/char5/face",
+		"dro/models/player/characters2/char5/face2",
+		"dro/models/player/characters2/char5/hair",
+		"dro/models/player/characters2/char5/hair1",
+		"dro/models/player/characters2/char5/hair2",
+		"dro/models/player/characters2/char5/hair3",
+		"dro/models/player/characters2/char5/leg",
+		"dro/models/player/characters2/char5/necklace",
+		"dro/models/player/characters2/char5/ribbon",
+		"dro/models/player/characters2/char5/rings",
+		"dro/models/player/characters2/char5/shoes",
+		"dro/models/player/characters2/char5/skirt",
+		"dro/models/player/characters2/char5/skirt2",
+		"dro/models/player/characters2/char5/sleeve",
+		"dro/models/player/characters2/char5/white",
+		"dro/models/player/characters2/char6/badge",
+		"dro/models/player/characters2/char6/belt",
+		"dro/models/player/characters2/char6/bracelet",
+		"dro/models/player/characters2/char6/brooch",
+		"dro/models/player/characters2/char6/button",
+		"dro/models/player/characters2/char6/eyestock",
+		"dro/models/player/characters2/char6/hair",
+		"dro/models/player/characters2/char6/neko_ears",
+		"dro/models/player/characters2/char6/ribbon1",
+		"dro/models/player/characters2/char6/ribbon2",
+		"dro/models/player/characters2/char6/shoes",
+		"dro/models/player/characters2/char6/shoes2",
+		"dro/models/player/characters2/char6/skirt1",
+		"dro/models/player/characters2/char6/skirt2",
+		"dro/models/player/characters2/char6/tex1",
+		"dro/models/player/characters2/char6/tex2",
+		"dro/models/player/characters2/char6/tex2_skin",
+		"dro/models/player/characters2/char6/tex3",
+		"dro/models/player/characters2/char6/tex4",
+		"dro/models/player/characters2/char6/tex4_skin",
+		"dro/models/player/characters2/char6/tex5",
+		"dro/models/player/characters2/char6/tex6",
+		"dro/models/player/characters2/char6/underwear",
+		"dro/models/player/characters2/char7/bag",
+		"dro/models/player/characters2/char7/belt",
+		"dro/models/player/characters2/char7/body1",
+		"dro/models/player/characters2/char7/buttons",
+		"dro/models/player/characters2/char7/emblem",
+		"dro/models/player/characters2/char7/face",
+		"dro/models/player/characters2/char7/face2",
+		"dro/models/player/characters2/char7/hair",
+		"dro/models/player/characters2/char7/hair_acc",
+		"dro/models/player/characters2/char7/hoodie",
+		"dro/models/player/characters2/char7/jacket",
+		"dro/models/player/characters2/char7/nose",
+		"dro/models/player/characters2/char7/pupils",
+		"dro/models/player/characters2/char7/ribbon",
+		"dro/models/player/characters2/char7/shirt",
+		"dro/models/player/characters2/char7/shoes",
+		"dro/models/player/characters2/char7/skirt",
+		"dro/models/player/characters2/char7/socks",
+		"dro/models/player/characters2/char8/apron",
+		"dro/models/player/characters2/char8/bandage",
+		"dro/models/player/characters2/char8/body1",
+		"dro/models/player/characters2/char8/face",
+		"dro/models/player/characters2/char8/face2",
+		"dro/models/player/characters2/char8/h1",
+		"dro/models/player/characters2/char8/hair1",
+		"dro/models/player/characters2/char8/hair2",
+		"dro/models/player/characters2/char8/nose",
+		"dro/models/player/characters2/char8/pupils",
+		"dro/models/player/characters2/char8/ribbon1",
+		"dro/models/player/characters2/char8/ribbon2",
+		"dro/models/player/characters2/char8/shirt",
+		"dro/models/player/characters2/char8/shoes",
+		"dro/models/player/characters2/char8/skirt",
+		"dro/models/player/characters2/char8/socks",
+		"dro/models/player/characters2/char8/underwear",
+		"dro/models/player/characters2/char9/bandage",
+		"dro/models/player/characters2/char9/cloak",
+		"dro/models/player/characters2/char9/eyestock",
+		"dro/models/player/characters2/char9/glasses",
+		"dro/models/player/characters2/char9/hair",
+		"dro/models/player/characters2/char9/lens",
+		"dro/models/player/characters2/char9/logo",
+		"dro/models/player/characters2/char9/pupils",
+		"dro/models/player/characters2/char9/ribbon",
+		"dro/models/player/characters2/char9/shoes",
+		"dro/models/player/characters2/char9/skirt",
+		"dro/models/player/characters2/char9/tex1",
+		"dro/models/player/characters2/char9/tex2",
+		"dro/models/player/characters2/char9/tex3",
+		"dro/models/player/characters2/char9/tex3_face",
+		"dro/models/player/characters2/char9/tex4",
+		"dro/models/player/characters2/char9/tex4_face",
+		"dro/models/player/characters2/char9/tex5",
+		"dro/models/player/characters2/char9/tie",
+		"dro/models/player/characters2/char9/tights",
+		"dro/models/player/characters3/char1/buttons",
+		"dro/models/player/characters3/char1/expressions",
+		"dro/models/player/characters3/char1/eyes",
+		"dro/models/player/characters3/char1/garments",
+		"dro/models/player/characters3/char1/hair",
+		"dro/models/player/characters3/char1/hat",
+		"dro/models/player/characters3/char1/head",
+		"dro/models/player/characters3/char1/head2",
+		"dro/models/player/characters3/char1/leg",
+		"dro/models/player/characters3/char1/lines",
+		"dro/models/player/characters3/char1/outerwear",
+		"dro/models/player/characters3/char1/pants",
+		"dro/models/player/characters3/char1/pupils",
+		"dro/models/player/characters3/char1/shirt",
+		"dro/models/player/characters3/char1/shoe",
+		"dro/models/player/characters3/char1/shoes",
+		"dro/models/player/characters3/char1/skirt",
+		"dro/models/player/characters3/char1/socks",
+		"dro/models/player/characters3/char10/bando",
+		"dro/models/player/characters3/char10/bow",
+		"dro/models/player/characters3/char10/bows",
+		"dro/models/player/characters3/char10/buttons",
+		"dro/models/player/characters3/char10/cape",
+		"dro/models/player/characters3/char10/eyebrows",
+		"dro/models/player/characters3/char10/eyestock",
+		"dro/models/player/characters3/char10/necklace",
+		"dro/models/player/characters3/char10/sandal",
+		"dro/models/player/characters3/char10/skin",
+		"dro/models/player/characters3/char10/skirt",
+		"dro/models/player/characters3/char10/sleeves",
+		"dro/models/player/characters3/char10/socks",
+		"dro/models/player/characters3/char10/tyabaeye",
+		"dro/models/player/characters3/char10/tyabahair",
+		"dro/models/player/characters3/char10/tyabahuku",
+		"dro/models/player/characters3/char10/tyabasyuriken",
+		"dro/models/player/characters3/char10/underwear",
+		"dro/models/player/characters3/char11/badge",
+		"dro/models/player/characters3/char11/bow",
+		"dro/models/player/characters3/char11/buttons",
+		"dro/models/player/characters3/char11/cape",
+		"dro/models/player/characters3/char11/collar",
+		"dro/models/player/characters3/char11/eyebrows",
+		"dro/models/player/characters3/char11/eyestock",
+		"dro/models/player/characters3/char11/goggles",
+		"dro/models/player/characters3/char11/iruma_eye",
+		"dro/models/player/characters3/char11/iruma_face",
+		"dro/models/player/characters3/char11/iruma_hair",
+		"dro/models/player/characters3/char11/iruma_lower_skin",
+		"dro/models/player/characters3/char11/iruma_upper",
+		"dro/models/player/characters3/char11/iruma_upper_skin",
+		"dro/models/player/characters3/char11/lower_belts",
+		"dro/models/player/characters3/char11/necklace",
+		"dro/models/player/characters3/char11/pad",
+		"dro/models/player/characters3/char11/shoes",
+		"dro/models/player/characters3/char11/skirt",
+		"dro/models/player/characters3/char11/sleeves",
+		"dro/models/player/characters3/char11/socks",
+		"dro/models/player/characters3/char11/underwear",
+		"dro/models/player/characters3/char11/upper_belts",
+		"dro/models/player/characters3/char11/white",
+		"dro/models/player/characters3/char11/props/green",
+		"dro/models/player/characters3/char11/props/grey",
+		"dro/models/player/characters3/char11/props/hunmmer",
+		"dro/models/player/characters3/char11/props/red",
+		"dro/models/player/characters3/char12/blazer",
+		"dro/models/player/characters3/char12/body",
+		"dro/models/player/characters3/char12/buttons",
+		"dro/models/player/characters3/char12/cane",
+		"dro/models/player/characters3/char12/cloak",
+		"dro/models/player/characters3/char12/expressions",
+		"dro/models/player/characters3/char12/eye",
+		"dro/models/player/characters3/char12/eyestock",
+		"dro/models/player/characters3/char12/face",
+		"dro/models/player/characters3/char12/glasses",
+		"dro/models/player/characters3/char12/grey",
+		"dro/models/player/characters3/char12/hair",
+		"dro/models/player/characters3/char12/hair_pin",
+		"dro/models/player/characters3/char12/hat",
+		"dro/models/player/characters3/char12/shirt",
+		"dro/models/player/characters3/char12/shoes",
+		"dro/models/player/characters3/char12/skirt",
+		"dro/models/player/characters3/char12/sleeves",
+		"dro/models/player/characters3/char12/sleeves_pins",
+		"dro/models/player/characters3/char12/stars",
+		"dro/models/player/characters3/char12/tights",
+		"dro/models/player/characters3/char12/waistcoat",
+		"dro/models/player/characters3/char13/apron",
+		"dro/models/player/characters3/char13/badge",
+		"dro/models/player/characters3/char13/bando1",
+		"dro/models/player/characters3/char13/bando2",
+		"dro/models/player/characters3/char13/buttons",
+		"dro/models/player/characters3/char13/collar",
+		"dro/models/player/characters3/char13/eyestock",
+		"dro/models/player/characters3/char13/gloves",
+		"dro/models/player/characters3/char13/rings",
+		"dro/models/player/characters3/char13/shirt",
+		"dro/models/player/characters3/char13/shoes",
+		"dro/models/player/characters3/char13/skin",
+		"dro/models/player/characters3/char13/skirt",
+		"dro/models/player/characters3/char13/skirt2",
+		"dro/models/player/characters3/char13/skirt3",
+		"dro/models/player/characters3/char13/tie",
+		"dro/models/player/characters3/char13/tights",
+		"dro/models/player/characters3/char13/tojo_eye",
+		"dro/models/player/characters3/char13/tojo_face",
+		"dro/models/player/characters3/char13/tojo_hair",
+		"dro/models/player/characters3/char14/bow",
+		"dro/models/player/characters3/char14/buttons",
+		"dro/models/player/characters3/char14/buttons2",
+		"dro/models/player/characters3/char14/expressions",
+		"dro/models/player/characters3/char14/eye",
+		"dro/models/player/characters3/char14/eye2",
+		"dro/models/player/characters3/char14/eyestock",
+		"dro/models/player/characters3/char14/face",
+		"dro/models/player/characters3/char14/glasses",
+		"dro/models/player/characters3/char14/hair",
+		"dro/models/player/characters3/char14/jacket",
+		"dro/models/player/characters3/char14/shirt",
+		"dro/models/player/characters3/char14/shoes",
+		"dro/models/player/characters3/char14/skin",
+		"dro/models/player/characters3/char14/skirt",
+		"dro/models/player/characters3/char14/socks",
+		"dro/models/player/characters3/char14/tooth",
+		"dro/models/player/characters3/char14/underwear",
+		"dro/models/player/characters3/char14/white",
+		"dro/models/player/characters3/char15/acc_hand",
+		"dro/models/player/characters3/char15/acc_leg",
+		"dro/models/player/characters3/char15/acc_neck",
+		"dro/models/player/characters3/char15/belt",
+		"dro/models/player/characters3/char15/body",
+		"dro/models/player/characters3/char15/body_w",
+		"dro/models/player/characters3/char15/bra",
+		"dro/models/player/characters3/char15/clothes_y",
+		"dro/models/player/characters3/char15/eyestock",
+		"dro/models/player/characters3/char15/kao",
+		"dro/models/player/characters3/char15/kao_b",
+		"dro/models/player/characters3/char15/logo",
+		"dro/models/player/characters3/char15/pupils",
+		"dro/models/player/characters3/char15/shoes",
+		"dro/models/player/characters3/char15/skin",
+		"dro/models/player/characters3/char15/skirt",
+		"dro/models/player/characters3/char15/touk",
+		"dro/models/player/characters3/char15/underwear",
+		"dro/models/player/characters3/char15/uv",
+		"dro/models/player/characters3/char16/badge",
+		"dro/models/player/characters3/char16/belt",
+		"dro/models/player/characters3/char16/chain",
+		"dro/models/player/characters3/char16/eye",
+		"dro/models/player/characters3/char16/eyestock",
+		"dro/models/player/characters3/char16/face1",
+		"dro/models/player/characters3/char16/face2",
+		"dro/models/player/characters3/char16/fuku2",
+		"dro/models/player/characters3/char16/grey2",
+		"dro/models/player/characters3/char16/hair",
+		"dro/models/player/characters3/char16/jacket",
+		"dro/models/player/characters3/char16/knit",
+		"dro/models/player/characters3/char16/pants",
+		"dro/models/player/characters3/char16/pink",
+		"dro/models/player/characters3/char16/shirt",
+		"dro/models/player/characters3/char16/shoes",
+		"dro/models/player/characters3/char16/skin",
+		"dro/models/player/characters3/char16/white",
+		"dro/models/player/characters3/char2/belt",
+		"dro/models/player/characters3/char2/belt_betac",
+		"dro/models/player/characters3/char2/belt_chains",
+		"dro/models/player/characters3/char2/black_shoes",
+		"dro/models/player/characters3/char2/buttons_jacket",
+		"dro/models/player/characters3/char2/buttons_pants",
+		"dro/models/player/characters3/char2/buttons_uniform",
+		"dro/models/player/characters3/char2/cape",
+		"dro/models/player/characters3/char2/cape_clip",
+		"dro/models/player/characters3/char2/cape_inner",
+		"dro/models/player/characters3/char2/eyeball_l",
+		"dro/models/player/characters3/char2/eyeball_l2",
+		"dro/models/player/characters3/char2/eyeball_r",
+		"dro/models/player/characters3/char2/eyeball_r2",
+		"dro/models/player/characters3/char2/fastener",
+		"dro/models/player/characters3/char2/hair_back",
+		"dro/models/player/characters3/char2/hair_front",
+		"dro/models/player/characters3/char2/hairshadow",
+		"dro/models/player/characters3/char2/hat",
+		"dro/models/player/characters3/char2/hat_betac",
+		"dro/models/player/characters3/char2/jacket",
+		"dro/models/player/characters3/char2/jacket_betac",
+		"dro/models/player/characters3/char2/kokichi_face01",
+		"dro/models/player/characters3/char2/kokichi_face02",
+		"dro/models/player/characters3/char2/kokichi_face_details",
+		"dro/models/player/characters3/char2/kokichi_jacket",
+		"dro/models/player/characters3/char2/kokichi_mouth",
+		"dro/models/player/characters3/char2/kokichi_shoes",
+		"dro/models/player/characters3/char2/mask",
+		"dro/models/player/characters3/char2/mouth_mask",
+		"dro/models/player/characters3/char2/ouma_metal",
+		"dro/models/player/characters3/char2/panta",
+		"dro/models/player/characters3/char2/pants",
+		"dro/models/player/characters3/char2/pants_betac",
+		"dro/models/player/characters3/char2/pants_straps",
+		"dro/models/player/characters3/char2/pants_uniform",
+		"dro/models/player/characters3/char2/pins",
+		"dro/models/player/characters3/char2/purple_buttons",
+		"dro/models/player/characters3/char2/purple_shoes_rubber",
+		"dro/models/player/characters3/char2/sash_black",
+		"dro/models/player/characters3/char2/sash_checkered",
+		"dro/models/player/characters3/char2/scarf",
+		"dro/models/player/characters3/char2/school_uniform",
+		"dro/models/player/characters3/char2/shirt_uniform",
+		"dro/models/player/characters3/char2/shoes",
+		"dro/models/player/characters3/char2/shoes_betac",
+		"dro/models/player/characters3/char2/shoes_uniform",
+		"dro/models/player/characters3/char2/skin",
+		"dro/models/player/characters3/char2/skin_betac",
+		"dro/models/player/characters3/char2/studs",
+		"dro/models/player/characters3/char2/undershirt_betac",
+		"dro/models/player/characters3/char2/underwear",
+		"dro/models/player/characters3/char2/underwear_band",
+		"dro/models/player/characters3/char2/xs",
+		"dro/models/player/characters3/char2/xs_betac",
+		"dro/models/player/characters3/char3/armor_body",
+		"dro/models/player/characters3/char3/armor_shoes",
+		"dro/models/player/characters3/char3/backpack_wires",
+		"dro/models/player/characters3/char3/cloth_body",
+		"dro/models/player/characters3/char3/collar_silver",
+		"dro/models/player/characters3/char3/display",
+		"dro/models/player/characters3/char3/earmuffs",
+		"dro/models/player/characters3/char3/eye",
+		"dro/models/player/characters3/char3/eyeball_l",
+		"dro/models/player/characters3/char3/eyeball_r",
+		"dro/models/player/characters3/char3/eyes_black",
+		"dro/models/player/characters3/char3/face",
+		"dro/models/player/characters3/char3/glow_buttons",
+		"dro/models/player/characters3/char3/green_body",
+		"dro/models/player/characters3/char3/gun_glow",
+		"dro/models/player/characters3/char3/hair",
+		"dro/models/player/characters3/char3/jetpack_armor",
+		"dro/models/player/characters3/char3/jetpack_buttons",
+		"dro/models/player/characters3/char3/jetpack_glow",
+		"dro/models/player/characters3/char3/jetpack_metal",
+		"dro/models/player/characters3/char3/jetpack_silver",
+		"dro/models/player/characters3/char3/jetpack_wires",
+		"dro/models/player/characters3/char3/kiibo_mouth",
+		"dro/models/player/characters3/char3/lower_armor_body",
+		"dro/models/player/characters3/char3/mask_down",
+		"dro/models/player/characters3/char3/mask_down2",
+		"dro/models/player/characters3/char3/mask_up",
+		"dro/models/player/characters3/char3/mask_up2",
+		"dro/models/player/characters3/char3/red_body",
+		"dro/models/player/characters3/char3/silver_body",
+		"dro/models/player/characters3/char3/upper_armor_body",
+		"dro/models/player/characters3/char4/badge",
+		"dro/models/player/characters3/char4/black",
+		"dro/models/player/characters3/char4/brown",
+		"dro/models/player/characters3/char4/buttons",
+		"dro/models/player/characters3/char4/buttons_jacket",
+		"dro/models/player/characters3/char4/complex_blue",
+		"dro/models/player/characters3/char4/ear",
+		"dro/models/player/characters3/char4/eye2",
+		"dro/models/player/characters3/char4/eyestock",
+		"dro/models/player/characters3/char4/face_anger",
+		"dro/models/player/characters3/char4/face_black",
+		"dro/models/player/characters3/char4/face_blood",
+		"dro/models/player/characters3/char4/face_blue",
+		"dro/models/player/characters3/char4/face_purple",
+		"dro/models/player/characters3/char4/face_red",
+		"dro/models/player/characters3/char4/face_sweat",
+		"dro/models/player/characters3/char4/hair",
+		"dro/models/player/characters3/char4/jacket",
+		"dro/models/player/characters3/char4/jacket_inner",
+		"dro/models/player/characters3/char4/jacket_outer",
+		"dro/models/player/characters3/char4/pants",
+		"dro/models/player/characters3/char4/pupils",
+		"dro/models/player/characters3/char4/purple",
+		"dro/models/player/characters3/char4/sandal",
+		"dro/models/player/characters3/char4/shirt",
+		"dro/models/player/characters3/char4/shy",
+		"dro/models/player/characters3/char4/skin",
+		"dro/models/player/characters3/char4/skin2",
+		"dro/models/player/characters3/char4/white",
+		"dro/models/player/characters3/char5/bracelet_l",
+		"dro/models/player/characters3/char5/bracelet_r",
+		"dro/models/player/characters3/char5/earring",
+		"dro/models/player/characters3/char5/eyestock",
+		"dro/models/player/characters3/char5/hada",
+		"dro/models/player/characters3/char5/huku",
+		"dro/models/player/characters3/char5/kami",
+		"dro/models/player/characters3/char5/necklace",
+		"dro/models/player/characters3/char5/pants",
+		"dro/models/player/characters3/char5/pupils",
+		"dro/models/player/characters3/char5/ring_l",
+		"dro/models/player/characters3/char5/ring_r",
+		"dro/models/player/characters3/char5/shoes",
+		"dro/models/player/characters3/char5/touka",
+		"dro/models/player/characters3/char5/trinket",
+		"dro/models/player/characters3/char6/badge",
+		"dro/models/player/characters3/char6/chain",
+		"dro/models/player/characters3/char6/eyestock",
+		"dro/models/player/characters3/char6/hair",
+		"dro/models/player/characters3/char6/hair2",
+		"dro/models/player/characters3/char6/hat",
+		"dro/models/player/characters3/char6/houtai",
+		"dro/models/player/characters3/char6/huku",
+		"dro/models/player/characters3/char6/huku2",
+		"dro/models/player/characters3/char6/huku3",
+		"dro/models/player/characters3/char6/huku_p",
+		"dro/models/player/characters3/char6/mask",
+		"dro/models/player/characters3/char6/metal",
+		"dro/models/player/characters3/char6/mouth",
+		"dro/models/player/characters3/char6/pants",
+		"dro/models/player/characters3/char6/pupils",
+		"dro/models/player/characters3/char6/skin",
+		"dro/models/player/characters3/char6/skin_2",
+		"dro/models/player/characters3/char6/skin_s",
+		"dro/models/player/characters3/char6/under",
+		"dro/models/player/characters3/char7/badge",
+		"dro/models/player/characters3/char7/bag",
+		"dro/models/player/characters3/char7/box",
+		"dro/models/player/characters3/char7/box2",
+		"dro/models/player/characters3/char7/buttons",
+		"dro/models/player/characters3/char7/eyestock",
+		"dro/models/player/characters3/char7/glasses",
+		"dro/models/player/characters3/char7/jacket",
+		"dro/models/player/characters3/char7/lens",
+		"dro/models/player/characters3/char7/pants",
+		"dro/models/player/characters3/char7/shirt",
+		"dro/models/player/characters3/char7/texture_eyes",
+		"dro/models/player/characters3/char7/texture_eyes2",
+		"dro/models/player/characters3/char7/texture_hair",
+		"dro/models/player/characters3/char7/texture_morph",
+		"dro/models/player/characters3/char7/texture_prolog",
+		"dro/models/player/characters3/char7/texture_skin",
+		"dro/models/player/characters3/char7/texture_skin2",
+		"dro/models/player/characters3/char7/tie",
+		"dro/models/player/characters3/char8/backpack",
+		"dro/models/player/characters3/char8/eyes",
+		"dro/models/player/characters3/char8/face",
+		"dro/models/player/characters3/char8/hair",
+		"dro/models/player/characters3/char8/hands",
+		"dro/models/player/characters3/char8/logo",
+		"dro/models/player/characters3/char8/mouth",
+		"dro/models/player/characters3/char8/pins",
+		"dro/models/player/characters3/char8/shirt",
+		"dro/models/player/characters3/char8/shoes",
+		"dro/models/player/characters3/char8/skin",
+		"dro/models/player/characters3/char8/skirt",
+		"dro/models/player/characters3/char8/socks",
+		"dro/models/player/characters3/char8/sweat",
+		"dro/models/player/characters3/char8/tears",
+		"dro/models/player/characters3/char8/tie",
+		"dro/models/player/characters3/char8/underwear",
+		"dro/models/player/characters3/char8/waistcoat",
+		"dro/models/player/characters3/char9/badge",
+		"dro/models/player/characters3/char9/barrette",
+		"dro/models/player/characters3/char9/boots",
+		"dro/models/player/characters3/char9/bracelet",
+		"dro/models/player/characters3/char9/cape",
+		"dro/models/player/characters3/char9/earrings",
+		"dro/models/player/characters3/char9/expression",
+		"dro/models/player/characters3/char9/eye",
+		"dro/models/player/characters3/char9/eyestock",
+		"dro/models/player/characters3/char9/face",
+		"dro/models/player/characters3/char9/flower",
+		"dro/models/player/characters3/char9/hair",
+		"dro/models/player/characters3/char9/mole",
+		"dro/models/player/characters3/char9/more",
+		"dro/models/player/characters3/char9/pin",
+		"dro/models/player/characters3/char9/ribbon",
+		"dro/models/player/characters3/char9/shirt",
+		"dro/models/player/characters3/char9/shirt2",
+		"dro/models/player/characters3/char9/skin",
+		"dro/models/player/characters3/char9/skirt",
+		"dro/models/player/characters3/char9/socks",
+		"dro/models/player/characters3/char9/tooth",
+		"dro/models/player/characters3/char9/underwear",
+		"dro/models/player/characters3/char9/white",
+		"dro/models/player/characters4/char1/body_d1",
+		"dro/models/player/characters4/char1/bra",
+		"dro/models/player/characters4/char1/bracelet_d",
+		"dro/models/player/characters4/char1/cloak",
+		"dro/models/player/characters4/char1/eyebrows",
+		"dro/models/player/characters4/char1/eyelids",
+		"dro/models/player/characters4/char1/eyes",
+		"dro/models/player/characters4/char1/eyestock",
+		"dro/models/player/characters4/char1/hair_d",
+		"dro/models/player/characters4/char1/head_d",
+		"dro/models/player/characters4/char1/logo",
+		"dro/models/player/characters4/char1/shoes",
+		"dro/models/player/characters4/char1/skin_d2",
+		"dro/models/player/characters4/char1/skin_d3",
+		"dro/models/player/characters4/char1/skirt",
+		"dro/models/player/characters4/char1/socks",
+		"dro/models/player/characters4/char1/tie",
+		"dro/models/player/characters4/char1/underpants",
+		"dro/models/player/characters4/char2/apron",
+		"dro/models/player/characters4/char2/backpack",
+		"dro/models/player/characters4/char2/black",
+		"dro/models/player/characters4/char2/bracelet",
+		"dro/models/player/characters4/char2/buttons",
+		"dro/models/player/characters4/char2/expression",
+		"dro/models/player/characters4/char2/eyes",
+		"dro/models/player/characters4/char2/eyestock",
+		"dro/models/player/characters4/char2/legs",
+		"dro/models/player/characters4/char2/logo",
+		"dro/models/player/characters4/char2/mask1",
+		"dro/models/player/characters4/char2/mask2",
+		"dro/models/player/characters4/char2/mask3",
+		"dro/models/player/characters4/char2/mask4",
+		"dro/models/player/characters4/char2/metal",
+		"dro/models/player/characters4/char2/mouth",
+		"dro/models/player/characters4/char2/pipe",
+		"dro/models/player/characters4/char2/pupils",
+		"dro/models/player/characters4/char2/seam",
+		"dro/models/player/characters4/char2/shirt",
+		"dro/models/player/characters4/char2/shoes",
+		"dro/models/player/characters4/char2/shorts",
+		"dro/models/player/characters4/char2/skin",
+		"dro/models/player/characters4/char2/socks",
+		"dro/models/player/characters4/char2/tie",
+		"dro/models/player/characters4/char2/tools",
+		"dro/models/player/characters4/char2/white",
+		"dro/models/player/characters4/char3/bracelet",
+		"dro/models/player/characters4/char3/eyebrows",
+		"dro/models/player/characters4/char3/eyelids",
+		"dro/models/player/characters4/char3/eyestock",
+		"dro/models/player/characters4/char3/hair_d",
+		"dro/models/player/characters4/char3/head_d",
+		"dro/models/player/characters4/char3/headphones",
+		"dro/models/player/characters4/char3/logo",
+		"dro/models/player/characters4/char3/pupils",
+		"dro/models/player/characters4/char3/shirt",
+		"dro/models/player/characters4/char3/shoes",
+		"dro/models/player/characters4/char3/shorts",
+		"dro/models/player/characters4/char3/skin_d1",
+		"dro/models/player/characters4/char3/skin_d2",
+		"dro/models/player/characters4/char3/socks",
+		"dro/models/player/characters4/char3/waistcoat",
+		"dro/models/player/characters4/char4/badges",
+		"dro/models/player/characters4/char4/blazer",
+		"dro/models/player/characters4/char4/bow",
+		"dro/models/player/characters4/char4/buttons",
+		"dro/models/player/characters4/char4/eyebrows",
+		"dro/models/player/characters4/char4/eyelids",
+		"dro/models/player/characters4/char4/eyestock",
+		"dro/models/player/characters4/char4/hair_d",
+		"dro/models/player/characters4/char4/head_d",
+		"dro/models/player/characters4/char4/logo",
+		"dro/models/player/characters4/char4/pupils",
+		"dro/models/player/characters4/char4/scarf",
+		"dro/models/player/characters4/char4/shirt",
+		"dro/models/player/characters4/char4/shoes",
+		"dro/models/player/characters4/char4/shorts",
+		"dro/models/player/characters4/char4/skin_d",
+		"dro/models/player/characters4/char4/socks",
+		"dro/models/player/characters4/char5/badge",
+		"dro/models/player/characters4/char5/blazer",
+		"dro/models/player/characters4/char5/bow1",
+		"dro/models/player/characters4/char5/bow2",
+		"dro/models/player/characters4/char5/bow3",
+		"dro/models/player/characters4/char5/buttons",
+		"dro/models/player/characters4/char5/eyebrows",
+		"dro/models/player/characters4/char5/eyelids",
+		"dro/models/player/characters4/char5/eyestock",
+		"dro/models/player/characters4/char5/hair_d",
+		"dro/models/player/characters4/char5/head_d",
+		"dro/models/player/characters4/char5/headband",
+		"dro/models/player/characters4/char5/lashes_d",
+		"dro/models/player/characters4/char5/logo",
+		"dro/models/player/characters4/char5/pupils",
+		"dro/models/player/characters4/char5/shirt",
+		"dro/models/player/characters4/char5/shoes1",
+		"dro/models/player/characters4/char5/shoes2",
+		"dro/models/player/characters4/char5/skin_d1",
+		"dro/models/player/characters4/char5/skirt",
+		"dro/models/player/characters4/char5/socks",
+		"dro/models/player/characters4/char5/underwear",
+		"dro/models/player/characters4/char6/bow",
+		"dro/models/player/characters4/char6/cape",
+		"dro/models/player/characters4/char6/collar",
+		"dro/models/player/characters4/char6/dress",
+		"dro/models/player/characters4/char6/eyebrows",
+		"dro/models/player/characters4/char6/eyeliner",
+		"dro/models/player/characters4/char6/eyestock",
+		"dro/models/player/characters4/char6/hair_d",
+		"dro/models/player/characters4/char6/hairbow",
+		"dro/models/player/characters4/char6/head_d",
+		"dro/models/player/characters4/char6/lashes_d",
+		"dro/models/player/characters4/char6/logo",
+		"dro/models/player/characters4/char6/pupils",
+		"dro/models/player/characters4/char6/shoes",
+		"dro/models/player/characters4/char6/skin_d",
+		"dro/models/player/characters4/char6/socks",
+		"dro/models/player/characters4/char6/underpants",
+		"dro/models/player/characters5/char1/blazer",
+		"dro/models/player/characters5/char1/bow",
+		"dro/models/player/characters5/char1/eyebrows",
+		"dro/models/player/characters5/char1/eyeliner",
+		"dro/models/player/characters5/char1/eyes",
+		"dro/models/player/characters5/char1/eyestock",
+		"dro/models/player/characters5/char1/face",
+		"dro/models/player/characters5/char1/hair",
+		"dro/models/player/characters5/char1/logo",
+		"dro/models/player/characters5/char1/logosocks",
+		"dro/models/player/characters5/char1/mouth",
+		"dro/models/player/characters5/char1/pupils",
+		"dro/models/player/characters5/char1/shirt",
+		"dro/models/player/characters5/char1/shoes",
+		"dro/models/player/characters5/char1/skin",
+		"dro/models/player/characters5/char1/skirt",
+		"dro/models/player/characters5/char1/socks",
+		"dro/models/player/characters5/char1/teeth",
+		"dro/models/player/characters5/char1/tongue",
+		"dro/models/player/characters5/char1/underpants",
+		"dro/models/player/characters5/char1/white"
+	},
+
+	["misc"] = {
+		"Invisible"
+	},
+
+	["rubber"] = {
+		"pyro_rubber_black",
+		"pyro_rubber_blue",
+		"pyro_rubber_red",
+		"pyro_rubber_white",
+	},
+
+	["emissive"] = {
+		"lights/white",
+		"effects/combineshield/comshieldwall"
+	},
+
+	["water"] = {
+		"models/shadertest/predator",
+		"models/props/de_inferno/offwndwb_break"
+	},
+
+	["glass"] = {
+		"glass/glass-white"
+	},
+
+	["colors"] = {
+		"debug/env_cubemap_model",
+		"dro/submaterials/colors/blue_0",
+		"dro/submaterials/colors/blue_1",
+		"dro/submaterials/colors/blue_2",
+		"dro/submaterials/colors/blue_3",
+		"dro/submaterials/colors/blue_4",
+		"dro/submaterials/colors/brown",
+		"dro/submaterials/colors/brown_1",
+		"dro/submaterials/colors/green_1",
+		"dro/submaterials/colors/green_2",
+		"dro/submaterials/colors/green_3",
+		"dro/submaterials/colors/pink_0",
+		"dro/submaterials/colors/pink_1",
+		"dro/submaterials/colors/pink_2",
+		"dro/submaterials/colors/pink_3",
+		"dro/submaterials/colors/pink_4",
+		"dro/submaterials/colors/purple_1",
+		"dro/submaterials/colors/purple_2",
+		"dro/submaterials/colors/purple_3",
+		"dro/submaterials/colors/red_1",
+		"dro/submaterials/colors/red_2",
+		"dro/submaterials/colors/red_3",
+		"dro/submaterials/colors/white_0",
+		"dro/submaterials/colors/white_1",
+		"dro/submaterials/colors/white_2",
+		"dro/submaterials/colors/white_3",
+		"dro/submaterials/colors/white_6",
+		"dro/submaterials/colors/white_7",
+		"dro/submaterials/colors/yellow_0",
+		"dro/submaterials/colors/yellow_1",
+		"dro/submaterials/colors/yellow_2",
+		"dro/submaterials/colors/yellow_3",
+		"dro/submaterials/colors/yellow_4",
+	},
+}
+
+for group, list in pairs(materialsData) do
+	for _, item in pairs(list) do
+		DROMatSelectorAdd(group, item, "?")
+	end
+end
+ 

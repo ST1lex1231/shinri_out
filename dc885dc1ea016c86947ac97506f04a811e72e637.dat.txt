@@ -1,0 +1,1204 @@
+adminmenu = {}
+
+local function AM(key, data)
+    return LT('adminmenu.' .. key, data)
+end
+
+local issuedWeapons = {
+    [AM('weapons.fubar')] = 'tfa_nmrih_fubar',
+    [AM('weapons.asaw')] = 'tfa_nmrih_asaw',
+    [AM('weapons.bat')] = 'tfa_nmrih_bat',
+    [AM('weapons.chainsaw')] = 'tfa_nmrih_chainsaw',
+    [AM('weapons.wrench')] = 'tfa_nmrih_wrench',
+    [AM('weapons.pickaxe')] = 'tfa_nmrih_pickaxe',
+    [AM('weapons.sledge')] = 'tfa_nmrih_sledge',
+    [AM('weapons.kknife')] = 'tfa_nmrih_kknife',
+    [AM('weapons.cleaver')] = 'tfa_nmrih_cleaver',
+    [AM('weapons.crowbar')] = 'tfa_nmrih_crowbar',
+    [AM('weapons.spade')] = 'tfa_nmrih_spade',
+    [AM('weapons.machete')] = 'tfa_nmrih_machete',
+    [AM('weapons.bcd')] = 'tfa_nmrih_bcd',
+    [AM('weapons.etool')] = 'tfa_nmrih_etool',
+    [AM('weapons.lpipe')] = 'tfa_nmrih_lpipe',
+    [AM('weapons.fireaxe')] = 'tfa_nmrih_fireaxe',
+    [AM('weapons.hatchet')] = 'tfa_nmrih_hatchet',
+}
+
+local allCharacters = drp.systems.character.GetAllCharacters()
+local subMenuIconPath = "dro/icons/ui/"
+
+local function drawCharacterComboBox(self, width, height)
+    derma.SkinHook("Paint", "ComboBox", self, width, height)
+    draw.TexturedRectCenter(height / 2 + 4, height / 2, height * 0.9, height * 0.9,
+        drp.systems.character.Materials(self.charIndex, "Pixel_Ico"), color_white)
+end
+
+local function drawCharacterMenuOption(self, width, height)
+    derma.SkinHook("Paint", "MenuOption", self, width, height)
+    draw.TexturedRectCenter(height / 2 + 4, height / 2, height * 0.9, height * 0.9,
+        drp.systems.character.Materials(self.charIndex, "Pixel_Ico"), color_white)
+end
+
+local function drawCharacterSkinMenuOption(self, width, height)
+    derma.SkinHook("Paint", "MenuOption", self, width, height)
+    draw.TexturedRectCenter(height / 2 + 4, height / 2, height * 0.9, height * 0.9,
+        drp.systems.character.MaterialsEx(self.charIndex, self.skinIndex, "Pixel_Ico"), color_white)
+end
+
+local function drawCollectionMenuOption(self, width, height)
+    derma.SkinHook("Paint", "MenuOption", self, width, height)
+    draw.TexturedRectCenter(height / 2 + 4, height / 2, height * 0.8, height * 0.8, octolib.GetUIIconMaterial(self.iconPath), color_white)
+end
+
+function adminmenu.menuOpen(target, extra, corpse, stun)
+    if not droAdmin.CL_CanUseMonomenu() then return end
+
+    local m = DermaMenu()
+    adminmenu.CreateMenu(m, target, extra, corpse, stun)
+    m:Open()
+    m:SetPos((ScrW() - m:GetWide()) / 2, (ScrH() - m:GetTall()) / 2)
+    return m
+end
+
+local function AddRanksToMenu(Menu, target, extra, corpse, stun)
+    local targetRankData = target:DROGetRankData()
+    local rankSubMenu, rankOption = Menu:AddSubMenu(targetRankData.print_name)
+
+    if targetRankData.icon and targetRankData.icon ~= '' then
+        rankOption:SetIcon(targetRankData.icon)
+    else
+        rankOption:SetIcon('icon16/picture_error.png')
+    end
+
+    if target == LocalPlayer() then
+        local option = rankSubMenu:AddOption(AM('ranks.cannotChangeSelf'), function() end)
+        option:SetIcon("icon16/error.png")
+        option:SetDisabled(true)
+        option:SetAlpha(100)
+    else
+        for id, rankData in SortedPairsByMemberValue(droAdmin.GetRanks(), 'immunity', true) do
+            local function giveRank()
+                droAdmin.RunCommand("setrank", '#' .. target:EntIndex(), id, "0")
+            end
+
+            local function giveRankDay()
+                droAdmin.RunCommand("setrank", '#' .. target:EntIndex(), id, "1440")
+            end
+
+            local function giveRankTimed()
+                Derma_StringRequest(AM('ranks.durationTitle'), AM('ranks.durationPrompt'), 1440, function(s)
+                    local time = tonumber(s)
+                    if time and time > 0 then
+                        droAdmin.RunCommand("setrank", '#' .. target:EntIndex(), id, tostring(time))
+                    end
+                end, nil, AM('ranks.giveRank'), AM('admin.cancel'))
+            end
+
+            local submenu, option = rankSubMenu:AddSubMenu(rankData.print_name, giveRank)
+
+            if rankData.icon and rankData.icon ~= '' then
+                option:SetIcon(rankData.icon)
+            else
+                option:SetIcon('icon16/picture_error.png')
+            end
+
+            submenu:AddOption(AM('ranks.forever'), giveRank):SetIcon("dro/icons/color/clock.png")
+            submenu:AddOption(AM('ranks.oneDay'), giveRankDay):SetIcon("dro/icons/color/clock.png")
+            submenu:AddOption(AM('ranks.custom'), giveRankTimed):SetIcon("dro/icons/color/clock.png")
+        end
+    end
+end
+
+local function AddCharactersToMenu(Menu, target, extra, corpse, stun)
+    local charIndex = drp.systems.character.GetCharacter(target)
+    local character = drp.systems.character.Get(charIndex)
+    local currentRole = character.role
+
+    local roleToName = {
+        player = AM('roles.player'),
+        host = AM('roles.host'),
+        helper = AM('roles.helper'),
+        spectator = AM('roles.spectator'),
+    }
+
+    local roleToIcon = {
+        player = "dro/icons/material rounded/people.png",
+        host = "dro/icons/material rounded/evil.png",
+        helper = "dro/icons/material rounded/agent.png"
+    }
+
+    local hasPermsToSetHost = not drp.IsLobbyMode() or LocalPlayer():IsSuperAdmin()
+
+    if currentRole ~= "spectator" and hasPermsToSetHost then
+        local setRoleMenu, setRoleOption = Menu:AddSubMenu(roleToName[currentRole])
+        setRoleOption:SetIcon(roleToIcon[currentRole])
+
+        local function setRole(steamId, role)
+            if drp.systems.character.GetCharacter(player.GetBySteamID64(steamId)) == "spectator" then
+                LocalPlayer():ChatPrint(AM('roles.cannotChangeSpectator'))
+                return
+            end
+
+            drp.systems.character.Get(drp.systems.character.GetCharacter(player.GetBySteamID64(steamId))).role = role
+            nethook.Start("drp.adminlool.setRole")
+            net.WriteString(steamId)
+            net.WriteString(role)
+            nethook.SendToServer()
+        end
+
+        setRoleMenu:AddOption(AM('roles.player'), function()
+            setRole(target:SteamID64(), "player")
+        end):SetIcon(roleToIcon.player)
+
+        setRoleMenu:AddOption(AM('roles.host'), function()
+            setRole(target:SteamID64(), "host")
+        end):SetIcon(roleToIcon.host)
+
+        setRoleMenu:AddOption(AM('roles.helper'), function()
+            setRole(target:SteamID64(), "helper")
+        end):SetIcon(roleToIcon.helper)
+    end
+
+    local collectionMenu, collectionMenuOption = Menu:AddSubMenu(target:RPName())
+    if charIndex ~= "spectator" then
+        collectionMenuOption.charIndex = charIndex
+        collectionMenuOption.Paint = drawCharacterMenuOption
+    else
+        collectionMenuOption:SetIcon("dro/icons/material rounded/eye.png")
+    end
+
+    local spectatorOption = collectionMenu:AddOption(AM('roles.spectator'), function()
+        droAdmin.RunCommand("setchar", '#' .. target:EntIndex(), "spectator")
+    end)
+    spectatorOption.Paint = function(self, width, height)
+        derma.SkinHook("Paint", "MenuOption", self, width, height)
+        draw.TexturedRectCenter(height / 2 + 4, height / 2, height * 0.8, height * 0.8,
+            Material("dro/icons/material rounded/eye.png"), Color(255, 255, 255))
+    end
+
+    local submenus = {
+        { smenu = collectionMenu:AddSubMenu(AM('collections.thh')),  icon = "logo_dr1.png" },
+        { smenu = collectionMenu:AddSubMenu(AM('collections.dr2')),  icon = "logo_dr2.png" },
+        { smenu = collectionMenu:AddSubMenu(AM('collections.drv3')), icon = "logo_drv3.png" },
+        { smenu = collectionMenu:AddSubMenu(AM('collections.udg')),  icon = "logo_drudg.png" },
+        { smenu = collectionMenu:AddSubMenu(AM('collections.zero')), icon = "logo_drzero.png" },
+    }
+
+    if hasPermsToSetHost then
+        submenus[10] = { smenu = collectionMenu:AddSubMenu(AM('collections.hosts')), icon = "logo_monokuma.png" }
+    end
+    submenus[11] = { smenu = collectionMenu:AddSubMenu(AM('collections.custom')), icon = "logo_custom.png" }
+
+    for i, menuData in pairs(submenus) do
+        if not menuData then continue end
+        local submenu = menuData.smenu
+        submenu:GetParent().iconPath = subMenuIconPath .. menuData.icon
+        if i == 0 then
+            submenu:GetParent().iconPath = menuData.icon
+        end
+        submenu:GetParent().Paint = drawCollectionMenuOption
+    end
+
+    allCharacters = drp.systems.character.GetAllCharacters()
+    for charIndex, charData in SortedPairsByMemberValue(allCharacters, "rpname", false) do
+        if not submenus[charData.collection] then continue end
+        if charIndex == "spectator" then continue end
+        if drp.IsMonokuma(charIndex) and not hasPermsToSetHost then continue end
+
+        local submenu = submenus[charData.collection]["smenu"]
+
+        local option = submenu:AddOption(drp.systems.character.GetRPName(charData.index),
+            function() droAdmin.RunCommand("setchar", '#' .. target:EntIndex(), charIndex) end)
+
+        option.charIndex = charIndex
+        option.Paint = drawCharacterMenuOption
+    end
+
+    if not droAdmin.CL_HasPermission("Set Skin") then return end
+    if not character.skins then return end
+
+    local currentSkin = target:CharacterSkin()
+
+    local skinMenu, skinMenuOption = Menu:AddSubMenu(
+        currentSkin and drp.systems.character.GetSkinName(charIndex, currentSkin) or AM('skin.none')
+    )
+
+    skinMenuOption.charIndex = charIndex
+    skinMenuOption.skinIndex = currentSkin
+    skinMenuOption.Paint = currentSkin and drawCharacterSkinMenuOption or drawCharacterMenuOption
+
+    if currentSkin then
+        skinMenu:AddOption(AM('skin.none'), function()
+            nethook.Start("drp.admintool.setskin")
+            net.WriteEntity(target)
+            net.WriteString('')
+            nethook.SendToServer()
+        end)
+    end
+
+    for skinID, skinData in pairs(character.skins) do
+        local skinOption = skinMenu:AddOption(drp.systems.character.GetSkinName(charIndex, skinID), function()
+            nethook.Start("drp.admintool.setskin")
+            net.WriteEntity(target)
+            net.WriteString(skinID)
+            nethook.SendToServer()
+        end)
+
+        skinOption.charIndex = charIndex
+        skinOption.skinIndex = skinID
+        skinOption.Paint = drawCharacterSkinMenuOption
+    end
+end
+
+local function AddStatesToMenu(Menu, target, extra, corpse, stun)
+    local function setPlayerState()
+        local data = {
+            health,
+            armor,
+            hunger,
+
+            sleepiness,
+            status
+        }
+
+        local width = 400
+
+        local mainFrame = vgui.Create("DFrame")
+        mainFrame:SetSize(width, 430)
+        mainFrame:Center()
+        mainFrame:MakePopup()
+        mainFrame:SetTitle(AM('characterState.title'))
+
+        local healthS = octolib.numberWang(mainFrame, AM('characterState.health'), 0, 0, 10000)
+        local armorS = octolib.numberWang(mainFrame, AM('characterState.armor'), 0, 0, 10000)
+        local hungerS = octolib.numberWang(mainFrame, AM('characterState.hunger'), 0, 0, 100)
+        local temperatureS = octolib.numberWang(mainFrame, AM('characterState.temperature'), 0, 0, 100)
+
+        local sleepinessS = octolib.numberWang(mainFrame, AM('characterState.sleepiness'), 0, 0, 100)
+        local killsS = octolib.numberWang(mainFrame, AM('characterState.kills'), 0, 0, 2)
+        local statusS = octolib.textEntry(mainFrame, AM('characterState.status'))
+
+        temperatureS:SetDecimals(1)
+
+        function healthS:OnValueChanged(v)
+            data.health = math.Round(v)
+        end
+
+        function armorS:OnValueChanged(v)
+            data.armor = math.Round(v)
+        end
+
+        function hungerS:OnValueChanged(v)
+            data.hunger = math.Round(v)
+        end
+
+        function temperatureS:OnValueChanged(v)
+            data.temperature = v
+        end
+
+
+
+
+
+        function sleepinessS:OnValueChanged(v)
+            data.sleepiness = math.Round(v)
+        end
+
+        function killsS:OnValueChanged(v)
+            data.kills = math.Round(v)
+        end
+
+        local onChange = function(self)
+            data.status = self:GetValue()
+        end
+        statusS.OnValueChange = onChange
+        statusS.OnLoseFocus = onChange
+
+        nethook.Start("drp.admintool.staterequest")
+        net.WriteString(target:SteamID64())
+        nethook.SendToServer()
+
+        nethook.Hook("drp.adminlool.staterecive", function()
+            data = net.ReadTable()
+
+            healthS:SetValue(data.health)
+            armorS:SetValue(data.armor)
+            hungerS:SetValue(data.hunger)
+            temperatureS:SetValue(data.temperature)
+
+            sleepinessS:SetValue(data.sleepiness)
+            killsS:SetValue(data.kills)
+            statusS:SetValue(data.status or "")
+        end)
+
+        local buttonsPanel = vgui.Create("DPanel", mainFrame)
+        buttonsPanel:Dock(TOP)
+        buttonsPanel:SetSize(0, 25)
+
+        local leftButton = octolib.button(buttonsPanel, AM('characterState.applyPlayer'), function()
+            nethook.Start("drp.systems.life.changestate")
+            net.WriteString(target:SteamID64())
+            net.WriteTable(data)
+            nethook.SendToServer()
+            mainFrame:Close()
+        end)
+        leftButton:SetWidth(width / 2 - 7)
+        leftButton:Dock(LEFT)
+
+        local rightButton = octolib.button(buttonsPanel, AM('characterState.applyAll'), function()
+            nethook.Start("drp.systems.life.changestate")
+            net.WriteString("players")
+            net.WriteTable(data)
+            nethook.SendToServer()
+            mainFrame:Close()
+        end)
+        rightButton:SetWidth(width / 2 - 7)
+        rightButton:Dock(RIGHT)
+    end
+
+    Menu:AddSpacer()
+
+    Menu.playerHealthOption = Menu:AddOption(AM('stats.health', { current = '', max = '' }), setPlayerState)
+    Menu.playerHealthOption:SetIcon("dro/icons/color/heart_with_pulse.png")
+
+    Menu.playerArmorOption = Menu:AddOption(AM('stats.armor', { current = '', max = '' }), setPlayerState)
+    Menu.playerArmorOption:SetIcon("dro/icons/color/bulletproof_vest_1.png")
+
+    Menu.playerHungerOption = Menu:AddOption(AM('stats.hunger', { current = '', max = '' }), setPlayerState)
+    Menu.playerHungerOption:SetIcon("dro/icons/color/food_1.png")
+
+    Menu.playerTemperatureOption = Menu:AddOption(AM('stats.temperature', { value = '' }), setPlayerState)
+    Menu.playerTemperatureOption:SetIcon("dro/icons/temperature.png")
+
+    Menu.playerSleepinessOption = Menu:AddOption(AM('stats.sleepiness', { current = '', max = '' }), setPlayerState)
+    Menu.playerSleepinessOption:SetIcon("dro/icons/color/sleep_1.png")
+
+    Menu.playerKillsOption = Menu:AddOption(AM('stats.kills', { current = '', max = '' }), setPlayerState)
+    Menu.playerKillsOption:SetIcon("dro/icons/color/army_knife.png")
+
+    Menu.playerStatusOption = Menu:AddOption(AM('characterState.changeDescription'), setPlayerState)
+    Menu.playerStatusOption:SetIcon("dro/icons/color/edit.png")
+
+    Menu:AddSpacer()
+
+    Menu.fingerprintOption = Menu:AddOption(AM('stats.fingerprint', { value = '' }), function() end)
+    Menu.fingerprintOption:SetIcon("dro/icons/fingerprint.png")
+
+    Menu.footprintOption = Menu:AddOption(AM('stats.footprint', { value = '' }), function() end)
+    Menu.footprintOption:SetIcon("dro/icons/footsteps.png")
+end
+
+local function AddInventoryToMenu(Menu, target, extra, corpse, stun)
+    local canOpen = droAdmin.CL_HasPermission('Open Player Inventory')
+    local canEditItems = droAdmin.CL_HasPermission('Edit Items')
+    local canGiveWeapon = droAdmin.CL_HasPermission('Give Weapon')
+    local canGiveAmmo = droAdmin.CL_HasPermission('Give Ammo')
+    local canClear = droAdmin.CL_HasPermission('Clear Inventory')
+
+    if not (canOpen or canEditItems or canGiveWeapon or canGiveAmmo or canClear) then
+        return
+    end
+
+    local corpseOrTarget = corpse or target
+    local invMenu, invOption = Menu:AddSubMenu(AM('inventory.title') .. (corpse and AM('inventory.corpseSuffix') or ''),
+        function()
+            if not canOpen then return end
+            nethook.Start("drp.admintool.openinv")
+            net.WriteEntity(corpseOrTarget)
+            nethook.SendToServer()
+        end)
+    invOption:SetIcon("dro/icons/color/inbox.png")
+
+    if canOpen then
+        invMenu:AddOption(AM('inventory.open'), function()
+            nethook.Start("drp.admintool.openinv")
+            net.WriteEntity(corpseOrTarget)
+            nethook.SendToServer()
+        end):SetIcon("dro/icons/color/search_1.png")
+        invMenu:AddOption(AM('inventory.close'), function()
+            nethook.Start("drp.admintool.invClosing")
+            net.WriteEntity(corpseOrTarget)
+            nethook.SendToServer()
+        end):SetIcon("dro/icons/color/exit_sign.png")
+    end
+
+    if canEditItems or canGiveWeapon or canGiveAmmo then
+        local invGiveMenu, invGiveOption = invMenu:AddSubMenu(AM('inventory.give'))
+        invGiveOption:SetIcon("dro/icons/color/weapons.png")
+
+        if canEditItems then
+            local extraGroups = {
+                {
+                    name = AM('inventory.items'),
+                    icon = "dro/icons/color/open_box.png",
+                    list = {
+                        {
+                            name = AM('inventory.monopad'),
+                            icon = "dro/icons/monopad.png",
+                            type = "octoinv",
+                            itemid = "phone"
+                        }
+                    }
+                }
+            }
+
+            for _, group in ipairs(extraGroups) do
+                local invGiveGroupMenu, invGiveGroupOption = invGiveMenu:AddSubMenu(group.name)
+                invGiveGroupOption:SetIcon(group.icon)
+                for _, v in ipairs(group.list) do
+                    local option = invGiveGroupMenu:AddOption(v.name, function()
+                        if v.type == "octoinv" then
+                            nethook.Start("drp.admintool.giveItem")
+                            net.WriteEntity(corpseOrTarget)
+                            net.WriteString(v.itemid)
+                            nethook.SendToServer()
+                        end
+                    end)
+                    option.iconPath = v.icon or "dro/icons/cross.png"
+                    option.Paint = drawCollectionMenuOption
+                end
+            end
+        end
+
+        if canGiveWeapon then
+            local weaponGroups = {
+                { name = AM('inventory.melee'),    category = "[ST] Melee",    icon = "dro/icons/color/army_knife.png" },
+                { name = AM('inventory.firearms'), category = "[ST] Firearms", icon = "dro/icons/color/gun_1.png" },
+                { name = AM('inventory.unique'),   category = "[ST] Other",    icon = "dro/icons/color/grenade.png" }
+            }
+
+            local weaponMenus = {}
+            for _, group in ipairs(weaponGroups) do
+                local invGiveGroupMenu, invGiveGroupOption = invGiveMenu:AddSubMenu(group.name)
+                invGiveGroupOption:SetIcon(group.icon)
+                weaponMenus[group.category] = invGiveGroupMenu
+            end
+
+            for _, weapon in pairs(weapons.GetList()) do
+                local cat = weapon.Category
+                if weaponMenus[cat] then
+                    local option = weaponMenus[cat]:AddOption(weapon.PrintName, function()
+                        nethook.Start("drp.admintool.giveWeapon")
+                        net.WriteEntity(corpseOrTarget)
+                        net.WriteString(weapon.ClassName)
+                        nethook.SendToServer()
+                    end)
+                    option.iconPath = weapon.Icon or "dro/icons/cross.png"
+                    option.Paint = drawCollectionMenuOption
+                end
+            end
+        end
+
+        if canGiveAmmo then
+            local invGiveAmmoMenu, invGiveAmmoOption = invGiveMenu:AddSubMenu(AM('inventory.ammo'), function()
+                local weapon = target:GetActiveWeapon()
+                if not IsValid(weapon) then return end
+                nethook.Start("drp.admintool.giveAmmo")
+                net.WriteEntity(target)
+                net.WriteString(weapon.Primary.Ammo)
+                net.WriteInt(wep.Primary.ClipSize * 3, 12)
+                nethook.SendToServer()
+            end)
+            invGiveAmmoOption:SetIcon("dro/icons/color/bullet.png")
+
+            invGiveAmmoMenu:AddOption(AM('inventory.ammoPrimary'), function()
+                local weapon = target:GetActiveWeapon()
+                if not IsValid(weapon) then return end
+                nethook.Start("drp.admintool.giveAmmo")
+                net.WriteEntity(target)
+                net.WriteString(weapon.Primary.Ammo)
+                net.WriteInt(wep.Primary.ClipSize * 3, 12)
+                nethook.SendToServer()
+            end):SetIcon("dro/icons/color/bullet.png")
+
+            invGiveAmmoMenu:AddOption(AM('inventory.ammoSecondary'), function()
+                local weapon = target:GetActiveWeapon()
+                if not IsValid(weapon) then return end
+                nethook.Start("drp.admintool.giveAmmo")
+                net.WriteEntity(target)
+                net.WriteString(weapon.Secondary.Ammo)
+                net.WriteInt(wep.Secondary.ClipSize * 3, 12)
+                nethook.SendToServer()
+            end):SetIcon("dro/icons/color/grenade.png")
+        end
+    end
+
+    if canClear then
+        local invClearMenu, invClearOption = invMenu:AddSubMenu(AM('inventory.clear'))
+        invClearOption:SetIcon("dro/icons/color/waste_1.png")
+        invClearMenu:AddOption(AM('inventory.clearAll'), function()
+            nethook.Start("drp.admintool.invclear")
+            net.WriteEntity(corpseOrTarget)
+            net.WriteString("all")
+            nethook.SendToServer()
+        end):SetIcon("dro/icons/color/waste_1.png")
+        invClearMenu:AddOption(AM('inventory.clearWeaponsOnly'), function()
+            nethook.Start("drp.admintool.invclear")
+            net.WriteEntity(corpseOrTarget)
+            net.WriteString("weapons")
+            nethook.SendToServer()
+        end):SetIcon("dro/icons/color/no_weapons.png")
+    end
+
+    Menu:AddSpacer()
+end
+
+local function AddReplacementsToMenu(Menu, target, extra, corpse, stun)
+    if not drp.InGame(target) then
+        Menu:AddOption(AM('life.revive'), function()
+            local mainFrame = vgui.Create("DFrame")
+            mainFrame:SetSize(400, 160)
+            mainFrame:Center()
+            mainFrame:MakePopup()
+            mainFrame:SetTitle(AM('life.reviveTitle'))
+
+            local teleportCheck = octolib.checkBox(mainFrame, AM('life.tpDeathPos'))
+            local inventoryCheck = octolib.checkBox(mainFrame, AM('life.transferCorpseInv'))
+            local lifeCheck = octolib.checkBox(mainFrame, AM('life.restoreState'))
+            local effectsCheck = octolib.checkBox(mainFrame, AM('life.restoreEffects'))
+
+            teleportCheck:SetValue(true)
+            inventoryCheck:SetValue(true)
+            lifeCheck:SetValue(true)
+            effectsCheck:SetValue(true)
+
+            octolib.button(mainFrame, AM('life.revive'), function()
+                nethook.Start("drp.admintool.return")
+                net.WriteEntity(target)
+                net.WriteBool(teleportCheck:GetChecked())
+                net.WriteBool(lifeCheck:GetChecked())
+                net.WriteBool(inventoryCheck:GetChecked())
+                net.WriteBool(effectsCheck:GetChecked())
+                nethook.SendToServer()
+
+                mainFrame:Close()
+            end)
+        end):SetImage("dro/icons/color/halo.png")
+    else
+        Menu:AddOption(AM('life.kill'), function()
+            nethook.Start("drp.admintool.kill")
+            net.WriteEntity(target)
+            nethook.SendToServer()
+        end):SetImage("dro/icons/color/skull.png")
+    end
+end
+
+local function AddWakeupToMenu(Menu, target, extra, corpse, stun)
+    if dro.systems.life.IsSleeping(target) or target:GetNetVar('playerStun.hasRagdoll') then
+        Menu:AddOption(AM('life.wakeUp'), function()
+            nethook.Start("drp.admintool.wakeup")
+            net.WriteEntity(target)
+            nethook.SendToServer()
+        end):SetImage("dro/icons/color/clock.png")
+    end
+end
+
+local function AddTeleportsToMenu(Menu, target, extra, corpse, stun)
+    local tpMenu, tpOption = Menu:AddSubMenu(AM('teleport.title'), function()
+        droAdmin.RunCommand("goto", '#' .. target:EntIndex())
+    end)
+    tpOption:SetIcon("dro/icons/color/direction.png")
+
+    tpMenu:AddOption(AM('teleport.toTarget'), function()
+        droAdmin.RunCommand("goto", '#' .. target:EntIndex())
+    end):SetImage("dro/icons/color/arrow_right.png")
+
+    tpMenu:AddOption(AM('teleport.toSelf'), function()
+        droAdmin.RunCommand("bring", '#' .. target:EntIndex())
+    end):SetImage("dro/icons/color/arrow_left.png")
+
+    tpMenu:AddOption(AM('teleport.returnBack'), function()
+        droAdmin.RunCommand("return", '#' .. target:EntIndex())
+    end):SetImage("dro/icons/color/arrow_u_turn_to_left.png")
+
+    tpMenu:AddOption(AM('teleport.adminZone'), function()
+        nethook.Start("drp.admintool.tp")
+        net.WriteEntity(target)
+        net.WriteString("admin")
+        nethook.SendToServer()
+    end):SetImage("dro/icons/color/arrow_circular_arrows.png")
+
+    tpMenu:AddOption(AM('teleport.lobby'), function()
+        nethook.Start("drp.admintool.tp")
+        net.WriteEntity(target)
+        net.WriteString("lobby")
+        nethook.SendToServer()
+    end):SetImage("dro/icons/color/arrow_circular_arrows.png")
+
+    tpMenu:AddOption(AM('teleport.gameSpawn'), function()
+        nethook.Start("drp.admintool.tp")
+        net.WriteEntity(target)
+        net.WriteString("game")
+        nethook.SendToServer()
+    end):SetImage("dro/icons/color/arrow_circular_arrows.png")
+end
+
+
+local function showModal(value, callback, errmsg)
+    local msg = AM('timer.prompt')
+    if errmsg then
+        msg = msg .. "\n" .. errmsg
+    end
+    Derma_StringRequest(AM('timer.title'), msg, value, callback)
+end
+
+local function SetTimerModal(duration, callback)
+    assert(callback)
+
+    if not drp.IsMonokuma(LocalPlayer()) and not droAdmin.CL_CanUseMonomenu() then
+        return
+    end
+
+    local function confirm(str)
+        local min, sec = str:match("^(%d+):(%d+)$")
+        min, sec = tonumber(min), tonumber(sec)
+        if not min or min > 99 or sec > 59 then
+            showModal(str, confirm, AM('timer.invalidInput'))
+            return
+        end
+        callback(min * 60 + sec)
+    end
+    ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+    showModal(duration, confirm)
+end
+
+local function AddEffectsToMenu(Menu, target, extra, corpse, stun)
+    local giveMenu, giveOption = Menu:AddSubMenu(AM('effects.apply'))
+    giveOption:SetIcon("dro/icons/color/light_on.png")
+
+    for id, data in SortedPairs(droEffects.effects) do
+        if not data.managed then
+            local option = giveMenu:AddOption(LT(data.name), function()
+                local investigationStatus = drp.GetGameStatusTable("investigation")
+                SetTimerModal("0:30", function(dur)
+                    net.Start('droEffects.startEffect')
+                    net.WriteEntity(target)
+                    net.WriteString(id)
+                    net.WriteUInt(dur, 32)
+                    net.SendToServer()
+                end)
+            end)
+            octolib.ApplyMenuIcon(option, data.icon)
+        end
+    end
+
+    local stopMenu, stopOption = Menu:AddSubMenu(AM('effects.remove'))
+    stopOption:SetIcon("dro/icons/color/light_off.png")
+
+    local currentEffects = droEffects.currentPlayerEffects[target] or {}
+
+    local canStopAll = false
+    for id, data in SortedPairs(currentEffects) do
+        local name = LT(data.name)
+        if data.managed then
+            name = name .. AM('effects.cannotRemove')
+        else
+            canStopAll = true
+        end
+        local option = stopMenu:AddOption(name, function()
+            if data.managed then
+                return
+            end
+            net.Start('droEffects.stopEffect')
+            net.WriteEntity(target)
+            net.WriteString(id)
+            net.SendToServer()
+        end)
+        octolib.ApplyMenuIcon(option, data.icon)
+    end
+
+    if canStopAll then
+        stopMenu:AddOption(AM('effects.removeAll'), function()
+            net.Start('droEffects.stopAllEffects')
+            net.WriteEntity(target)
+            net.SendToServer()
+        end)
+    end
+end
+
+local function AddPoisonEffectsToMenu(Menu, target, extra, corpse, stun)
+    Menu:AddOption(AM('effects.stopPoisonTimers'), function()
+        net.Start('droPoisons.stopAllPoisonTimers')
+        net.WriteEntity(target)
+        net.SendToServer()
+    end):SetIcon("dro/icons/color/heart_with_pulse.png")
+end
+
+local function RequestCredentials(target, kind)
+    nethook.Start("drp.adminTool.copyCredentials")
+        net.WriteString(kind)
+        net.WritePlayer(target)
+    nethook.SendToServer()
+end
+
+function adminmenu.CreateMenu(Menu, target, extra, corpse, stun)
+    if not droAdmin.CL_CanUseMonomenu() then return end
+
+    if not IsValid(target) then
+        return
+    end
+
+    nethook.Start("drp.admintool.menuopen")
+    net.WritePlayer(target)
+    nethook.SendToServer()
+
+    Menu._admintoolTarget = target
+
+    function Menu:OnRemove()
+        nethook.Start("drp.admintool.menuclose")
+        net.WritePlayer(self._admintoolTarget)
+        nethook.SendToServer()
+    end
+
+    function Menu:Think()
+        if not IsValid(target) then return end
+        self.playerTimeOption:SetText(time.GetFormatTime(playertime.GetTime(target)))
+
+        self.playerHealthOption:SetText(AM('stats.health', {
+            current = tostring(target:Health()),
+            max = tostring(target:GetMaxHealth()),
+        }))
+        self.playerArmorOption:SetText(AM('stats.armor', {
+            current = tostring(target:Armor()),
+            max = '100',
+        }))
+        self.playerHungerOption:SetText(AM('stats.hunger', {
+            current = tostring(math.floor(drp.systems.life.GetAdminCachedParam(target, "hunger", 100))),
+            max = '100',
+        }))
+        self.playerTemperatureOption:SetText(AM('stats.temperature', {
+            value = ('%0.2f'):format(drp.systems.life.GetAdminCachedParam(target, "temperature", 0)),
+        }))
+        self.playerSleepinessOption:SetText(AM('stats.sleepiness', {
+            current = tostring(math.floor(drp.systems.life.GetAdminCachedParam(target, "sleepiness", 100))),
+            max = '100',
+        }))
+        self.playerKillsOption:SetText(AM('stats.kills', {
+            current = tostring(math.floor(drp.systems.life.GetAdminCachedParam(target, "kills", 0))),
+            max = '2',
+        }))
+
+        local char = drp.systems.character.GetCharacter(target)
+        self.fingerprintOption:SetText(AM('stats.fingerprint', {
+            value = droFingerprints.charFingerLetters[char] or '–',
+        }))
+        self.footprintOption:SetText(AM('stats.footprint', {
+            value = droFingerprints.charFootLetters[char] or '–',
+        }))
+    end
+
+    Menu:AddOption((corpse and AM('player.corpsePrefix') or '') .. target:GetName(), function()
+        gui.OpenURL("http://steamcommunity.com/profiles/" .. target:SteamID64())
+    end):SetIcon("dro/icons/color/person.png")
+
+    AddRanksToMenu(Menu, target, extra, corpse, stun)
+
+    local copy, option = Menu:AddSubMenu(LT('tickets.actions.copy'))
+    option:SetIcon('icon16/page_paste.png')
+    copy:AddOption('SteamID', function() SetClipboardText(target:SteamID()) end):SetIcon('games/16/all.png')
+    copy:AddOption('SteamID64', function() SetClipboardText(target:SteamID64()) end):SetIcon('games/16/all.png')
+
+    copy:AddOption('DiscordID', function() RequestCredentials(target, "DiscordID") end):SetIcon('icon16/status_online.png')
+    copy:AddOption('UID', function() RequestCredentials(target, "DROUserID") end):SetIcon('icon16/vcard.png')
+    copy:AddOption('Никнейм', function() SetClipboardText(target:DRONick()) end):SetIcon('icon16/style.png')
+
+    local playerTimeOption = Menu:AddOption(time.GetFormatTime(playertime.GetTime(target)))
+    playerTimeOption:SetIcon("dro/icons/color/clock.png")
+    Menu.playerTimeOption = playerTimeOption
+
+    Menu:AddSpacer()
+
+    AddCharactersToMenu(Menu, target, extra, corpse, stun)
+
+    local modelpath = target:GetModel()
+    local modelMenu, modelOption = Menu:AddSubMenu(AM('player.modelMenu'), function()
+        SetClipboardText(modelpath)
+        chat.AddText(AM('player.modelCopied', { name = target:Name() }))
+    end)
+    modelOption:SetIcon("dro/icons/color/body_1.png")
+
+    modelMenu:AddOption(modelpath, function()
+        SetClipboardText(modelpath)
+        chat.AddText(AM('player.modelCopied', { name = target:Name() }))
+    end):SetIcon("dro/icons/color/copy.png")
+
+    modelMenu:AddOption(AM('player.changeModel'), function()
+        local frame = vgui.Create('DFrame')
+
+        frame:SetTitle(AM('player.selectModel'))
+        frame:SetSize(450, 500)
+        frame:SetSizable(true)
+        frame:SetMinWidth(frame:GetWide())
+        frame:SetMinHeight(frame:GetTall())
+        frame:Center()
+
+        frame:MakePopup()
+
+        local PanelSelect
+        local function addModelsToList(filter)
+            if not IsValid(PanelSelect) then return end
+
+            PanelSelect:Clear()
+
+            for name, mdl in SortedPairs(player_manager.AllValidModels()) do
+                if filter and not mdl:find(filter, 1, true) then continue end
+
+                local icon = vgui.Create("SpawnIcon")
+                icon:SetModel(mdl)
+                icon:SetSize(64, 64)
+                icon:SetTooltip(name)
+                icon.playermodel = name
+                icon.model_path = mdl
+
+                PanelSelect:AddPanel(icon)
+            end
+        end
+
+        local searchBar = frame:Add("DTextEntry")
+        searchBar:Dock(TOP)
+        searchBar:DockMargin(0, 0, 0, 5)
+        searchBar:SetUpdateOnType(true)
+        searchBar:SetPlaceholderText(AM('player.filterPlaceholder'))
+        searchBar.OnValueChange = octolib.debounce(function(_, text)
+            addModelsToList(text)
+        end, 0.75)
+
+        local modelListPnl = frame:Add("DPanel")
+        modelListPnl:Dock(FILL)
+
+        PanelSelect = modelListPnl:Add("DPanelSelect")
+        PanelSelect:Dock(FILL)
+        function PanelSelect:OnActivePanelChanged(pnlOld, pnlNew)
+            nethook.Start("drp.admintool.setmodel")
+            net.WriteEntity(target)
+            net.WriteString(pnlNew.model_path or character.model)
+            nethook.SendToServer()
+            frame:Close()
+        end
+
+        addModelsToList()
+    end):SetIcon("dro/icons/color/edit.png")
+
+    modelMenu:AddOption(AM('player.resetModel'), function()
+        local charIndex = drp.systems.character.GetCharacter(target)
+        local character = drp.systems.character.Get(charIndex)
+        nethook.Start("drp.admintool.setmodel")
+        net.WriteEntity(target)
+        net.WriteString(character.model)
+        nethook.SendToServer()
+    end):SetIcon("dro/icons/color/reset.png")
+
+    AddStatesToMenu(Menu, target, extra, corpse, stun)
+
+    AddInventoryToMenu(Menu, target, extra, corpse, stun)
+
+    AddReplacementsToMenu(Menu, target, extra, corpse, stun)
+
+    AddWakeupToMenu(Menu, target, extra, corpse, stun)
+
+    AddTeleportsToMenu(Menu, target, extra, corpse, stun)
+
+    AddEffectsToMenu(Menu, target, extra, corpse, stun)
+
+    AddPoisonEffectsToMenu(Menu, target, extra, corpse, stun)
+
+    hook.Run('DRO.Monomenu.Player.PopulateButtons', Menu, target, extra, corpse, stun)
+
+    local adminMenu, adminOption = Menu:AddSubMenu(AM('admin.title'))
+    adminOption:SetIcon("dro/icons/color/police.png")
+
+    local function toggleMonoWallhack(b)
+        target.monowallhackBlue = b
+        nethook.Start("drp.modules.monowallhack")
+        net.WriteEntity(target)
+        net.WriteBool(b)
+        nethook.SendToServer()
+    end
+
+    if not target.monowallhackBlue then
+        adminMenu:AddOption(AM('admin.highlight'), function() toggleMonoWallhack(true) end):SetIcon(
+        "dro/icons/color/light_on.png")
+    else
+        adminMenu:AddOption(AM('admin.removeHighlight'), function() toggleMonoWallhack(false) end):SetIcon(
+        "dro/icons/color/light_off.png")
+    end
+
+    local function changePlayer()
+        local mainFrame = vgui.Create("DFrame")
+        mainFrame:SetSize(400, 320)
+        mainFrame:Center()
+        mainFrame:MakePopup()
+        mainFrame:SetTitle(AM('replaceOnGame.title'))
+
+        local targetPlayerCombo = octolib.comboBox(mainFrame, AM('replaceOnGame.player'))
+        local choises = 0
+        for charIndex, charData in pairs(drp.GetCharactersInGame()) do
+            local plyName = AM('replaceOnGame.disconnect')
+            if player.GetBySteamID64(charData.steamID) then
+                plyName = player.GetBySteamID64(charData.steamID):GetName()
+            end
+            local char = drp.systems.character.Get(charIndex)
+            targetPlayerCombo:AddChoice(drp.systems.character.GetRPName(charIndex) .. " (" .. plyName .. ")", charIndex)
+            choises = choises + 1
+        end
+        function targetPlayerCombo:OnMenuOpened(menu)
+            for i = 1, menu:ChildCount() do
+                local option = menu:GetChild(i)
+                option.charIndex = targetPlayerCombo:GetOptionData(i)
+                option.Paint = drawCharacterMenuOption
+            end
+        end
+
+        local replacementPlayerCombo = octolib.comboBox(mainFrame, AM('replaceOnGame.replacement'))
+        for _, ply in player.Iterator() do
+            replacementPlayerCombo:AddChoice(ply:GetName(), ply:SteamID64())
+        end
+
+        local replacementCharIndex
+
+        local replacementCharCombo = octolib.comboBox(mainFrame, AM('replaceOnGame.replacementChar'))
+
+        function replacementCharCombo:DoClick()
+            local charMenu = DermaMenu()
+            charMenu:Open()
+
+            local submenusChar = {
+                [1]  = { smenu = charMenu:AddSubMenu(AM('collections.thh')), icon = "logo_dr1.png" },
+                [2]  = { smenu = charMenu:AddSubMenu(AM('collections.dr2')), icon = "logo_dr2.png" },
+                [3]  = { smenu = charMenu:AddSubMenu(AM('collections.drv3')), icon = "logo_drv3.png" },
+                [4]  = { smenu = charMenu:AddSubMenu(AM('collections.udg')), icon = "logo_drudg.png" },
+                [5]  = { smenu = charMenu:AddSubMenu(AM('collections.zero')), icon = "logo_drzero.png" },
+                [11] = { smenu = charMenu:AddSubMenu(AM('collections.custom')), icon = "logo_custom.png" },
+            }
+
+            for _, menuData in pairs(submenusChar) do
+                if not menuData then continue end
+                local submenu = menuData.smenu
+                submenu:GetParent().iconPath = subMenuIconPath .. menuData.icon
+                submenu:GetParent().Paint = drawCollectionMenuOption
+            end
+
+            for charIndex, charData in SortedPairsByMemberValue(allCharacters, "rpname", false) do
+                if not submenusChar[charData.collection] then continue end
+                if charIndex == "spectator" then continue end
+
+                local submenu = submenusChar[charData.collection]["smenu"]
+                local charName = drp.systems.character.GetRPName(charIndex)
+
+                local option = submenu:AddOption(charName, function()
+                    replacementCharCombo:SetValue("         " .. charName)
+                    replacementCharIndex = charIndex
+                    replacementCharCombo.charIndex = charIndex
+                    replacementCharCombo.Paint = drawCharacterComboBox
+                end)
+
+                option.charIndex = charIndex
+                option.Paint = drawCharacterMenuOption
+            end
+        end
+
+        local teleportCheck = octolib.checkBox(mainFrame, AM('replaceOnGame.tpToTarget'))
+        local inventoriCheck = octolib.checkBox(mainFrame, AM('replaceOnGame.transferInv'))
+        local lifeCheck = octolib.checkBox(mainFrame, AM('replaceOnGame.transferState'))
+        local evidenceCheck = octolib.checkBox(mainFrame, AM('replaceOnGame.transferEvidence'))
+
+        teleportCheck:SetValue(true)
+
+        function targetPlayerCombo:OnSelect(index, name, data)
+            targetPlayerCombo:SetValue("         " .. name)
+            targetPlayerCombo.charIndex = data
+            targetPlayerCombo.Paint = drawCharacterComboBox
+            local charInGame = drp.GetCharactersInGame()
+            if player.GetBySteamID64(charInGame[data].steamID) then
+                evidenceCheck:SetDisabled(false)
+            else
+                evidenceCheck:SetDisabled(true)
+                evidenceCheck:SetValue(false)
+            end
+        end
+
+        for i = 0, choises do
+            local data = targetPlayerCombo:GetOptionData(i)
+            if data == drp.systems.character.GetCharacter(target) then
+                targetPlayerCombo:ChooseOptionID(i)
+            end
+        end
+
+        octolib.button(mainFrame, AM('replaceOnGame.replace'), function()
+            local _, targetChar = targetPlayerCombo:GetSelected()
+            local _, replacementPly = replacementPlayerCombo:GetSelected()
+            local replacementChar = replacementCharIndex
+
+            if not targetChar or not replacementPly or not replacementChar then
+                chat.AddText(LocalPlayer(), Color(255, 0, 0), AM('replaceOnGame.fieldNotFilled'))
+                return
+            end
+
+
+            nethook.Start("drp.adminlool.changeplayer")
+            net.WriteString(targetChar)
+            net.WriteString(replacementPly)
+            net.WriteString(replacementChar)
+            net.WriteBool(teleportCheck:GetChecked())
+            net.WriteBool(lifeCheck:GetChecked())
+            net.WriteBool(inventoriCheck:GetChecked())
+            net.WriteBool(evidenceCheck:GetChecked())
+            nethook.SendToServer()
+
+            mainFrame:Close()
+        end)
+    end
+    adminMenu:AddOption(AM('admin.replaceOnGame'), changePlayer):SetImage("dro/icons/color/replace_player.png")
+
+    if not FSpectate.isSpectating() or FSpectate.getSpecEnt() ~= target then
+        adminMenu:AddOption(AM('admin.spectate'), function()
+            RunConsoleCommand("fspectate", target:UserID())
+        end):SetIcon("dro/icons/color/eye.png")
+    end
+
+
+
+
+
+
+
+
+
+    if not target:IsOnFire() then
+        adminMenu:AddOption(AM('admin.ignite'), function()
+            droAdmin.RunCommand("ignite", '#' .. target:EntIndex())
+        end):SetIcon("dro/icons/color/fire.png")
+    else
+        adminMenu:AddOption(AM('admin.extinguish'), function()
+            droAdmin.RunCommand("extinguish", '#' .. target:EntIndex())
+        end):SetIcon("dro/icons/color/water.png")
+    end
+
+    local frozenState = target:IsFrozen()
+    adminMenu:AddOption(frozenState and AM('admin.unfreeze') or AM('admin.freeze'), function()
+        if frozenState then
+            droAdmin.RunCommand("unfreeze", '#' .. target:EntIndex())
+        else
+            droAdmin.RunCommand("freeze", '#' .. target:EntIndex())
+        end
+    end):SetIcon("dro/icons/color/snowflake.png")
+
+    if not droAdmin.IsMuted(target) then
+        adminMenu:AddOption(AM('admin.mute'), function()
+            Derma_StringRequest(AM('admin.muteLengthTitle'), AM('admin.muteLengthPrompt'), "", function(length)
+                Derma_StringRequest(AM('admin.muteReasonTitle'), AM('admin.muteReasonPrompt'), "", function(text)
+                    droAdmin.RunCommand("mute", '#' .. target:EntIndex(), length, text)
+                end, nil, AM('admin.accept'), AM('admin.cancel'))
+            end, nil, AM('admin.next'), AM('admin.cancel'))
+        end):SetIcon("dro/icons/color/chat_mute.png");
+    else
+        adminMenu:AddOption(AM('admin.unmute'), function()
+        Derma_StringRequest(AM('admin.muteReasonTitle'), AM('admin.muteReasonPrompt'), "", function(text)
+            droAdmin.RunCommand("unmute", '#' .. target:EntIndex(), text)
+        end, nil, AM('admin.accept'), AM('admin.cancel'))
+        end):SetIcon("dro/icons/color/chat.png")
+    end
+
+    adminMenu:AddOption(AM('admin.kick'), function()
+        Derma_StringRequest(AM('admin.kickReasonTitle'), AM('admin.kickReasonPrompt'), "", function(text)
+            droAdmin.RunCommand("kick", '#' .. target:EntIndex(), text)
+        end, nil, AM('admin.accept'), AM('admin.cancel'))
+    end):SetImage("dro/icons/color/exit_sign.png")
+
+    adminMenu:AddOption(AM('admin.ban'), function()
+        Derma_StringRequest(AM('admin.banLengthTitle'), AM('admin.banLengthPrompt'), "", function(length)
+            Derma_StringRequest(AM('admin.banReasonTitle'), AM('admin.banReasonPrompt'), "", function(text)
+                droAdmin.RunCommand("ban", '#' .. target:EntIndex(), length, text)
+            end, nil, AM('admin.accept'), AM('admin.cancel'))
+        end, nil, AM('admin.next'), AM('admin.cancel'))
+    end):SetImage("dro/icons/color/hammer.png")
+
+    if stun then
+        adminMenu:AddOption(AM('admin.unstun'), function()
+            droAdmin.RunCommand("unstun", '#' .. target:EntIndex())
+        end):SetImage("dro/icons/color/body_1.png")
+    else
+        local stunSubMenu, stunSubMenuOption = adminMenu:AddSubMenu(AM('admin.stun'))
+        stunSubMenuOption:SetImage("dro/icons/color/body_1.png")
+
+        stunSubMenu:AddOption(AM('admin.stunSeconds', { seconds = playerStun.StunDefaultLength }), function()
+            droAdmin.RunCommand("stun", '#' .. target:EntIndex(), playerStun.StunDefaultLength)
+        end)
+
+        stunSubMenu:AddOption(AM('admin.stunCustom'), function()
+            local slider, NumSlider = Derma_SliderRequest(AM('admin.stunSliderTitle'), AM('admin.stunSliderPrompt'), AM('admin.stunSliderLabel'),
+                playerStun.StunDefaultLength, 5, 300, function(len)
+                droAdmin.RunCommand("stun", '#' .. target:EntIndex(), len)
+            end, nil, AM('admin.accept'), AM('admin.cancel'))
+            NumSlider.Scratch:SetVisible(false)
+        end)
+    end
+
+    if extra then
+        Menu:AddSpacer()
+
+        Menu:AddOption(AM('whitelist.add'), function()
+            Derma_StringRequest(AM('whitelist.steamIdTitle'), AM('whitelist.steamIdPrompt'), "", function(steamID)
+                RunConsoleCommand("auth_allowentry", unpack(string.Split(steamID, " ")))
+            end, function(text) end, AM('admin.accept'), AM('admin.cancel'))
+        end):SetIcon("dro/icons/color/key_plus.png")
+
+        Menu:AddOption(AM('whitelist.remove'), function()
+            Derma_StringRequest(AM('whitelist.steamIdTitle'), AM('whitelist.steamIdPrompt'), "", function(steamID)
+                RunConsoleCommand("auth_denyentry", unpack(string.Split(steamID, " ")))
+            end, function(text) end, AM('admin.accept'), AM('admin.cancel'))
+        end):SetIcon("dro/icons/color/key_minus.png")
+
+        local entryImmunLevelSubMenu, entryImmunLevelOption = Menu:AddSubMenu(AM('whitelist.entryLevel'))
+
+        entryImmunLevelOption:SetIcon("dro/icons/color/key_gear.png")
+
+        entryImmunLevelSubMenu:AddOption(AM('whitelist.allPlayers'), function()
+            RunConsoleCommand("entry_immunlvl", "user")
+        end)
+
+        entryImmunLevelSubMenu:AddOption(AM('whitelist.developers'), function()
+            RunConsoleCommand("entry_immunlvl", "developer")
+        end)
+    end
+end
+
+nethook.Hook("drp.adminlool.getevdata", function()
+    local replacement = net.ReadString()
+
+    local data = {
+        arg = investigation.arguments.data,
+        evi = investigation.evidenceData,
+        sec = investigation.secrets.data
+    }
+
+    nethook.Start("drp.adminlool.sendevdata")
+    net.WriteString(replacement)
+    net.WriteTable(data)
+    nethook.SendToServer()
+end)
+
+nethook.Hook("drp.adminlool.setev", function()
+    local data = net.ReadTable()
+    investigation.arguments.data = data.arg
+    investigation.evidenceData = data.evi
+    investigation.secrets.data = data.sec
+
+    investigation.arguments.SaveArgumentsData()
+    investigation.evidence.SaveEvidenceData()
+end)
+
+nethook.Hook("drp.adminlool.setRoleSv", function()
+    local steamId = net.ReadString()
+    local role = net.ReadString()
+
+    local ply = player.GetBySteamID64(steamId)
+    if not IsValid(ply) then return end
+
+    local charData = ply:CharacterData()
+    if charData.notDefine then return end
+
+    charData.role = role
+end)
+ 

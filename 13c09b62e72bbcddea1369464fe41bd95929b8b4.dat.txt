@@ -1,0 +1,1243 @@
+local function HasPermission()
+	return droAdmin.CL_HasPermission('Edit Game')
+end
+
+local save = octolib.debounce(function(data)
+	netstream.Heavy('drp.modules.editors.octoinv.save', data)
+end, .15 )
+
+local matArrow = Material('dro/icons/color-64/arrow_left2.png')
+local function paintIcon(self, w, h)
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	surface.SetMaterial(self.icon)
+	surface.DrawTexturedRect(w/2 - 32, h/2 - 32, 64, 64)
+	if self.text then
+		draw.Text({
+			text = self.text,
+			pos = { w/2 + 3, h/2 - 1 },
+			xalign = TEXT_ALIGN_CENTER,
+			yalign = TEXT_ALIGN_CENTER,
+			color = color_white,
+		})
+	end
+end
+
+local charactersCollections = {
+	{ name = 'Danganronpa: THH' },
+	{ name = 'Danganronpa 2: GD' },
+	{ name = 'Danganronpa V3: KH' },
+	{ name = 'Danganronpa: UDG' },
+	{ name = 'Danganronpa/Zero' },
+	{ nameKey = 'editors.octoinv.collectionHosts', id = 10 },
+
+	{ nameKey = 'editors.octoinv.collectionCustom', id = 11 },
+}
+
+
+local contsCraft
+local contsProd
+local function loadProds()
+	contsCraft = {}
+	contsProd = {}
+
+	if droStation and droStation.types then
+		for stationType, info in pairs(droStation.types) do
+			contsCraft[stationType] = {
+				name = info.name,
+				icon = info.icon,
+				craft = true,
+			}
+		end
+	end
+
+	local entsTable = scripted_ents.GetList()
+	for class, entData in pairs(entsTable) do
+		if not string.StartsWith(class, 'dro_station_') then continue end
+
+		local t = entData.t
+		if t.StationType and not contsCraft[t.StationType] then
+			contsCraft[t.StationType] = {
+				name = t.StationName,
+				icon = t.StationIcon,
+				craft = true,
+			}
+		end
+	end
+end
+hook.Add('InitPostEntity', 'octoinv.loadProds', loadProds)
+loadProds()
+
+
+
+
+local function createItemPanel(parent, item)
+	if item[1] then
+		local temp = {class = item[1], amount = item[2]}
+		return octoinv.createItemPanel(parent, temp, true)
+	end
+
+	if item.wepclass then
+		local temp = octoinv.GetItemDataFromWeapon(item.wepclass)
+		table.Merge(temp, item)
+		return octoinv.createItemPanel(parent, temp, true)
+	end
+
+	return octoinv.createItemPanel(parent, item, true)
+end
+
+local function itemKeepUsefulValues(item)
+	return item
+end
+
+local function isClassAmountOnly(item)
+	local keys = table.GetKeys(item)
+
+	if #keys == 1 and item.class then
+		return true
+	end
+
+	if #keys == 2 and item.class and item.amount then
+		return true
+	end
+
+	return false
+end
+
+local function setupLabel(parent, text)
+
+	local l = parent:Add 'DLabel'
+	l:Dock(TOP)
+	l:DockMargin(5, 0, 5, 0)
+	l:SetTall(30)
+	l:SetFont('octoinv-help.subheading')
+	l:SetText(text)
+
+	return l
+
+end
+
+local function setupEntry(parent, text, val, onUpdate)
+
+	setupLabel(parent, text)
+
+	local e = parent:Add 'DTextEntry'
+	e:Dock(TOP)
+	e:DockMargin(0,0,0,5)
+	e:SetTall(25)
+	e:SetUpdateOnType(true)
+	e:SetPlaceholderText(text)
+	e:SetValue(val)
+	e.OnValueChange = onUpdate
+
+	return e
+
+end
+
+local function setupCombo(parent, text, opts, onUpdate)
+
+	setupLabel(parent, text)
+
+	local e = parent:Add 'DComboBox'
+	e:Dock(TOP)
+	e:DockMargin(0,0,0,5)
+	e:SetTall(25)
+	for i, v in ipairs(opts) do e:AddChoice(unpack(v)) end
+	e.OnSelect = onUpdate
+
+	return e
+
+end
+
+local function setupCheckBox(parent, text, bool, onUpdate)
+
+	local e = parent:Add 'DCheckBoxLabel'
+	e:Dock(TOP)
+	e:DockMargin(0,0,0,5)
+	e:SetTall(25)
+	e:SetText(text)
+	e:SetValue(bool or false)
+	e.OnChange = onUpdate
+
+	return e
+end
+
+
+
+
+
+editors.octoinv = {}
+
+local editorFrame
+function editors.octoinv.Edit(inputData)
+	local data = inputData and table.Copy(inputData) or { }
+
+	data.crafts = data.crafts or { }
+	data.prods = data.prods or { }
+
+	if not HasPermission() then return end
+	if IsValid(editorFrame) then editorFrame:Remove() end
+
+	editorFrame = vgui.Create 'DFrame'
+	editorFrame:SetSize(940, 760)
+	editorFrame:SetTitle(LT('editors.octoinv.title'))
+	editorFrame:Center()
+	editorFrame:MakePopup()
+	octoinv.editorFrame = editorFrame
+
+
+	do
+		local treePnl = editorFrame:Add 'DPanel'
+		treePnl:Dock(LEFT)
+		treePnl:SetWide(300)
+
+		local tree
+
+		local factoryReset = treePnl:Add 'DButton'
+		factoryReset:Dock(BOTTOM)
+		factoryReset:DockMargin(5, 0, 5, 3)
+		factoryReset:SetText(LT('editors.octoinv.clearAll'))
+
+		function factoryReset:DoClick()
+			Derma_Query(
+				LT('editors.octoinv.clearAllConfirm'),
+				LT('editors.common.confirmAction'),
+				LT('editors.common.yes'),
+				function()
+					table.Empty(data)
+
+					data.crafts = data.crafts or { }
+					data.prods = data.prods or { }
+
+					editorFrame:updTree()
+					save(data)
+				end,
+				LT('editors.common.no')
+			)
+		end
+
+		local btnsPnl = treePnl:Add 'DPanel'
+		btnsPnl:Dock(BOTTOM)
+		btnsPnl:DockMargin(5, 0, 5, 3)
+		btnsPnl:SetPaintBackground(false)
+
+		local b1 = btnsPnl:Add 'DButton'
+		b1:Dock(LEFT)
+		b1:SetText(LT('editors.octoinv.newCraft'))
+		b1:SetWide(140)
+		function b1:DoClick()
+			tree:SetSelectedItem(nil)
+			editorFrame:SetupCraft( {
+				id = #data.crafts + 1,
+				type = 'craft',
+				name = '',
+				time = 1,
+				conts = {},
+				finish = {},
+			} )
+		end
+
+		local b22 = btnsPnl:Add 'DButton'
+		b22:Dock(RIGHT)
+		b22:DockMargin(4, 0, 0, 0)
+		b22:SetText(LT('editors.octoinv.export'))
+		b22:SetWide(68)
+		function b22:DoClick()
+			SetClipboardText(util.TableToJSON(data.crafts))
+			octolib.notify(LT('editors.octoinv.recipesCopied'))
+		end
+
+		local b21 = btnsPnl:Add 'DButton'
+		b21:Dock(RIGHT)
+		b21:SetText(LT('editors.octoinv.import'))
+		b21:SetWide(68)
+
+		local function validateRecipes(crafts)
+			if not crafts or type(crafts) ~= 'table' then
+				return
+			end
+
+			for _, v in pairs(crafts) do
+				if type(v) ~= 'table' then
+					return
+				end
+				if v[1] then
+					return
+				end
+			end
+			return true
+		end
+		function b21:DoClick()
+			tree:SetSelectedItem(nil)
+			octolib.guiRequest({
+				{
+					name = LT('editors.octoinv.importTitle'),
+					desc = LT('editors.octoinv.importDesc'),
+					type = 'strLong',
+				}
+			}, function(_data)
+				if not istable(_data) or not isstring(_data[1]) then return end
+				local crafts = util.JSONToTable(_data[1])
+				if not validateRecipes(crafts) then
+					octolib.notify('warning', LT('editors.octoinv.importFailed'))
+					return
+				end
+				data.crafts = crafts
+				editorFrame:updTree()
+				save(data)
+				octolib.notify('hint', LT('editors.octoinv.importSuccess'))
+			end)
+		end
+
+		tree = treePnl:Add 'DTree'
+		tree:SetPaintBackground(false)
+		tree:Dock(FILL)
+		function tree:OnNodeSelected(node)
+			if node.craft then
+				local temp = table.Copy(node.craft)
+				temp.id = node.cId
+				temp.type = 'craft'
+				tree.selected = 'craft'
+
+				editorFrame:SetupCraft( temp )
+			elseif node.prod then
+				local temp = table.Copy(node.prod)
+				temp.id = node.pId
+				temp.type = 'proc'
+				tree.selected = 'proc'
+
+				editorFrame:SetupProcess( temp )
+			end
+		end
+
+		function editorFrame:updTree(reselect)
+			tree:Clear()
+
+			local selectCraft, selectProd
+			if reselect and editorFrame.data then
+				selectCraft = editorFrame.data.type == 'craft' and editorFrame.data.id
+				selectProd = editorFrame.data.type == 'proc' and {
+					id = editorFrame.data.id,
+					pId = contsProd[editorFrame.data.craftPlace].prodClass,
+				}
+			end
+
+			local craftNode = tree:AddNode(LT('editors.octoinv.crafts'), octolib.icon16('hammer'))
+			for id, craft in pairs(data.crafts) do
+				local node = craftNode:AddNode(octoinv.GetCraftName(craft), octolib.icon16('hammer'))
+				node.cId = id
+				node.craft = craft
+
+				function node:DoRightClick()
+					local menu = DermaMenu()
+
+					menu:AddOption(LT('editors.common.delete'), function()
+						Derma_Query(
+							LT('editors.octoinv.deleteRecipeConfirm'),
+							LT('editors.common.confirmAction'),
+							LT('editors.common.yes'),
+							function()
+								if isstring(id) then
+									data.crafts[id] = nil
+								else
+									table.remove(data.crafts, id)
+								end
+								editorFrame:updTree()
+								save(data)
+							end,
+							LT('editors.common.no')
+						)
+					end )
+
+					menu:Open()
+				end
+
+				if selectCraft == id then
+					craftNode:SetExpanded(true, true)
+					tree:SetSelectedItem(node)
+					selectCraft = true
+				end
+			end
+
+			local processNode = tree:AddNode(LT('editors.octoinv.processes'), octolib.icon16('time'))
+			for pId, prod in pairs(data.prods) do
+				for id, craft in pairs(prod) do
+					local node = processNode:AddNode(octoinv.GetCraftName(craft), octolib.icon16('time'))
+					node.pId = id
+					node.prod = craft
+
+					function node:DoRightClick()
+						local menu = DermaMenu()
+
+						menu:AddOption(LT('editors.common.delete'), function()
+							Derma_Query(
+								LT('editors.octoinv.deleteRecipeConfirm'),
+								LT('editors.common.confirmAction'),
+								LT('editors.common.yes'),
+								function()
+									table.remove(prod, id)
+									editorFrame:updTree()
+									save(data)
+								end,
+								LT('editors.common.no')
+							)
+						end )
+
+						menu:Open()
+					end
+
+					if not istable(selectProd) then continue end
+					if selectProd.id == id and selectProd.pId == pId then
+						processNode:SetExpanded(true, true)
+						tree:SetSelectedItem(node)
+						selectProd = true
+					end
+				end
+			end
+
+			if not reselect then
+				if tree.selected == 'craft' then
+					craftNode:SetExpanded(true, true)
+				end
+
+				if tree.selected == 'proc' then
+					processNode:SetExpanded(true, true)
+				end
+			end
+
+			if (selectCraft and selectCraft ~= true) or (selectProd and selectProd ~= true) then
+				editorFrame:ClearRight()
+			end
+		end
+		editorFrame:updTree()
+	end
+
+
+
+
+
+
+	local right = editorFrame:Add('DScrollPanel')
+	right:Dock(FILL)
+	right:SetPaintBackground(false)
+
+	local function SaveReceipt(reselect)
+		local dataCopy = table.Copy(editorFrame.data)
+
+		local dataId = dataCopy.id
+		local isNew = dataId == 'new'
+		dataCopy.id = nil
+
+		local isCraft = dataCopy.type == 'craft'
+		dataCopy.type = nil
+
+		if isCraft then
+			data.crafts[dataId] = dataCopy
+		else
+			local pId = dataCopy.craftPlace
+			local craftPlace = contsProd[pId].prodClass
+			dataCopy.craftPlace = nil
+
+			local oldCraftPlace = dataCopy.oldCraftPlace
+			dataCopy.oldCraftPlace = nil
+
+			data.prods[craftPlace] = data.prods[craftPlace] or {}
+			if isNew then
+				editorFrame.data.oldCraftPlace = craftPlace
+				dataId = #data.prods[craftPlace] + 1
+			elseif oldCraftPlace ~= craftPlace then
+				if oldCraftPlace and data.prods[oldCraftPlace] then
+					table.remove(data.prods[oldCraftPlace], dataId)
+				end
+				dataId = #data.prods[craftPlace] + 1
+			end
+			editorFrame.data.id = dataId
+
+			dataCopy.out = {
+				[pId] = dataCopy.out,
+			}
+			dataCopy.ins = {
+				[pId] = dataCopy.ins,
+			}
+
+			data.prods[craftPlace][dataId] = dataCopy
+		end
+
+		editorFrame:updTree(reselect)
+		save(data)
+	end
+
+	function editorFrame:SetupShared()
+		local receiptData = editorFrame.data
+
+		local p2 = right
+
+
+
+
+		editorFrame.shared = p2
+
+		setupLabel(p2, LT('editors.octoinv.recipeType', {
+			type = receiptData.type == 'craft' and LT('editors.octoinv.typeCraft') or LT('editors.octoinv.typeProcess'),
+		}))
+
+		setupEntry(p2, LT('editors.octoinv.recipeName'), LT(receiptData.name or ''), function(_, val)
+			receiptData.name = val
+			SaveReceipt()
+		end )
+
+		setupEntry(p2, LT('editors.octoinv.craftTime'), receiptData.time or '1', function(_, val)
+			receiptData.time = tonumber(val) or 0
+			SaveReceipt()
+		end )
+
+		return p2
+	end
+
+	function editorFrame:SetupCraft(craft)
+		editorFrame.data = craft
+
+		right:Clear()
+
+		local p1 = right:Add 'DPanel'
+		p1:Dock(TOP)
+		p1:DockMargin(0,0,0,10)
+		p1:DockPadding(10,5,10,5)
+		p1:SetPaintBackground(false)
+
+		local from = p1:Add 'DIconLayout'
+		from:Dock(RIGHT)
+		from:SetWide(200)
+		from:SetSpaceX(4)
+		from:SetSpaceY(4)
+
+
+		local l = from:Add 'DLabel'
+		l:SetFont('octoinv-help.subheading')
+		l:SetSize(200, 30)
+		l:SetText(LT('editors.octoinv.ingredients'))
+		l.OwnLine = true
+		craft.ings = craft.ings or {}
+		for i, item in ipairs(craft.ings) do
+			local itemBtn = createItemPanel(from, item)
+			itemBtn.iId = i
+			itemBtn.iData = item
+			itemBtn.iClass = item[1] or item.class
+			itemBtn.iType = 'ing'
+
+			function itemBtn:DoClick()
+				local menu = DermaMenu()
+
+				menu:AddOption(LT('editors.common.edit'), function()
+					octoinv.OpenGiveWindow(function(newItem)
+						if octoinv.items[newItem.class].nostack then
+							newItem.amount = 1
+						end
+
+						if not isClassAmountOnly(newItem) then
+							craft.ings[i] = itemKeepUsefulValues(newItem)
+						else
+							craft.ings[i] = {newItem.class, newItem.amount or 1}
+						end
+
+						SaveReceipt()
+						editorFrame:SetupCraft(craft)
+					end, self.item)
+				end ):SetIcon( octolib.icon16('pencil') )
+
+				menu:AddOption(LT('editors.octoinv.duplicateToInventory'), function()
+					netstream.Start('octoinv.create', LocalPlayer():EntIndex(), 'bag', self.item)
+					octolib.notify('hint', LT('editors.common.copied'))
+				end ):SetIcon( octolib.icon16('page_copy') )
+
+				menu:AddOption(LT('editors.common.delete'), function()
+					Derma_Query(
+						LT('editors.octoinv.deleteIngredientConfirm'),
+						LT('editors.common.confirmAction'),
+						LT('editors.common.yes'),
+						function()
+							local id = self.iId
+							table.remove(craft.ings, id)
+							self:Remove()
+							for k,v in pairs(from:GetChildren()) do
+								if v.iType ~= 'ing' then continue end
+								if v.iId > id then
+									v.iId = v.iId - 1
+								end
+							end
+							SaveReceipt()
+						end,
+						LT('editors.common.no')
+					)
+				end ):SetIcon( octolib.icon16('delete') )
+
+				menu:Open()
+			end
+			itemBtn.DoRightClick = itemBtn.DoClick
+		end
+
+		local addBtn = from:Add 'DButton'
+		addBtn:SetSize(64, 64)
+		addBtn:SetText(LT('editors.common.add'))
+		function addBtn:DoClick()
+			octoinv.OpenGiveWindow( function(item)
+				if not IsValid(editorFrame) then return end
+				craft.ings = craft.ings or {}
+
+				if octoinv.items[item.class].nostack then
+					item.amount = 1
+				end
+
+				if not isClassAmountOnly(item) then
+					craft.ings[#craft.ings + 1] = itemKeepUsefulValues(item)
+				else
+					craft.ings[#craft.ings + 1] = {item.class, item.amount or 1}
+				end
+
+				SaveReceipt()
+				editorFrame:SetupCraft(craft)
+			end )
+		end
+
+
+		local l = from:Add 'DLabel'
+		l:SetFont('octoinv-help.subheading')
+		l:SetSize(200, 30)
+		l:SetText(LT('editors.octoinv.tools'))
+		l.OwnLine = true
+		craft.tools = craft.tools or {}
+		for i, item in ipairs(craft.tools) do
+			local itemBtn = createItemPanel(from, item)
+			itemBtn.iId = i
+			itemBtn.iData = item
+			itemBtn.iClass = item[1] or item.class
+			itemBtn.iType = 'tool'
+
+			function itemBtn:DoClick()
+				local menu = DermaMenu()
+
+				menu:AddOption(LT('editors.common.edit'), function()
+					octoinv.OpenGiveWindow(function(newItem)
+						if octoinv.items[newItem.class].nostack then
+							newItem.amount = 1
+						end
+
+						if not isClassAmountOnly(newItem) then
+							craft.tools[i] = itemKeepUsefulValues(newItem)
+						else
+							craft.tools[i] = {newItem.class, newItem.amount or 1}
+						end
+
+						SaveReceipt()
+						editorFrame:SetupCraft(craft)
+					end, self.item)
+				end ):SetIcon( octolib.icon16('pencil') )
+
+				menu:AddOption(LT('editors.octoinv.duplicateToInventory'), function()
+					netstream.Start('octoinv.create', LocalPlayer():EntIndex(), 'bag', self.item)
+					octolib.notify('hint', LT('editors.common.copied'))
+				end ):SetIcon( octolib.icon16('page_copy') )
+
+				menu:AddOption(LT('editors.common.delete'), function()
+					Derma_Query(
+						LT('editors.octoinv.deleteToolConfirm'),
+						LT('editors.common.confirmAction'),
+						LT('editors.common.yes'),
+						function()
+							local id = self.iId
+							table.remove(craft.tools, id)
+							self:Remove()
+							for k,v in pairs(from:GetChildren()) do
+								if v.iType ~= 'tool' then continue end
+								if v.iId > id then
+									v.iId = v.iId - 1
+								end
+							end
+							SaveReceipt()
+						end,
+						LT('editors.common.no')
+					)
+				end ):SetIcon( octolib.icon16('delete') )
+
+				menu:Open()
+			end
+			itemBtn.DoRightClick = itemBtn.DoClick
+		end
+
+		local addBtn = from:Add 'DButton'
+		addBtn:SetSize(64, 64)
+		addBtn:SetText(LT('editors.common.add'))
+		function addBtn:DoClick()
+			octoinv.OpenGiveWindow( function(item)
+				if not IsValid(editorFrame) then return end
+				craft.tools = craft.tools or {}
+
+				if octoinv.items[item.class].nostack then
+					item.amount = 1
+				end
+
+				if not isClassAmountOnly(item) then
+					craft.tools[#craft.tools + 1] = itemKeepUsefulValues(item)
+				else
+					craft.tools[#craft.tools + 1] = {item.class, item.amount or 1}
+				end
+
+				SaveReceipt()
+				editorFrame:SetupCraft(craft)
+			end )
+		end
+		from:PerformLayout()
+
+		local to = p1:Add 'DIconLayout'
+		to:Dock(LEFT)
+		to:SetWide(132)
+		to:SetSpaceX(4)
+		to:SetSpaceY(4)
+		if istable(craft.finish) then
+			local l = to:Add 'DLabel'
+			l:SetFont('octoinv-help.subheading')
+			l:SetSize(64, 30)
+			l:SetText(LT('editors.octoinv.result'))
+			l.OwnLine = true
+			for i, item in ipairs(craft.finish) do
+				if not istable(item) then continue end
+
+				local itemBtn
+				if item[1] then
+					if not item[2] or type(item[2]) == 'number' then
+						itemBtn = octoinv.createItemPanel(to, {class = item[1], amount = item[2] or 1}, true)
+					elseif type(item[2]) == 'table' then
+						local t = {class = item[1]}
+						table.Merge(t, item[2])
+						itemBtn = octoinv.createItemPanel(to, t, true)
+					end
+				else
+					itemBtn = octoinv.createItemPanel(to, item, true)
+				end
+
+				itemBtn.iId = i
+				itemBtn.iData = item
+				itemBtn.iClass = item[1] or item.class
+				itemBtn.iType = 'finish'
+
+				function itemBtn:DoClick()
+					local menu = DermaMenu()
+
+					menu:AddOption(LT('editors.common.edit'), function()
+						octoinv.OpenGiveWindow(function(newItem)
+							if octoinv.items[newItem.class].nostack then
+								newItem.amount = 1
+							end
+
+							if not isClassAmountOnly(item) then
+								craft.finish[i] = itemKeepUsefulValues(item)
+							else
+								craft.finish[i] = {item.class, item.amount or 1}
+							end
+
+							SaveReceipt()
+							editorFrame:SetupCraft(craft)
+						end, self.item)
+					end ):SetIcon( octolib.icon16('pencil') )
+
+					menu:AddOption(LT('editors.octoinv.duplicateToInventory'), function()
+						netstream.Start('octoinv.create', LocalPlayer():EntIndex(), 'bag', self.item)
+						octolib.notify('hint', LT('editors.common.copied'))
+					end ):SetIcon( octolib.icon16('page_copy') )
+
+					menu:AddOption(LT('editors.common.delete'), function()
+						Derma_Query(
+							LT('editors.octoinv.deleteIngredientConfirm'),
+							LT('editors.common.confirmAction'),
+							LT('editors.common.yes'),
+							function()
+								local id = self.iId
+								table.remove(craft.finish, id)
+								self:Remove()
+								for k,v in pairs(to:GetChildren()) do
+									if v.iType ~= 'finish' then continue end
+									if v.iId > id then
+										v.iId = v.iId - 1
+									end
+								end
+								SaveReceipt()
+							end,
+							LT('editors.common.no')
+						)
+					end ):SetIcon( octolib.icon16('delete') )
+
+					menu:Open()
+				end
+				itemBtn.DoRightClick = itemBtn.DoClick
+			end
+		else
+			octoinv.createItemPanel(to, {
+				class = 'souvenir',
+				name = craft.name and octoinv.GetCraftName(craft) or LT('editors.octoinv.placeholderAction'),
+				desc = craft.desc or LT('editors.octoinv.noDescription'),
+				icon = octolib.GetUIIconMaterial(iconPath(craft.icon)),
+				mass = 0,
+				volume = 0,
+			}, true)
+		end
+
+		local addBtn = to:Add 'DButton'
+		addBtn:SetSize(64, 64)
+		addBtn:SetText(LT('editors.common.add'))
+		function addBtn:DoClick()
+			octoinv.OpenGiveWindow( function(item)
+				if not IsValid(editorFrame) then return end
+				if not istable(craft.finish) then
+					craft.finish = {}
+				end
+
+				if octoinv.items[item.class].nostack then
+					item.amount = 1
+				end
+
+				if not isClassAmountOnly(item) then
+					craft.finish[#craft.finish + 1] = itemKeepUsefulValues(item)
+				else
+					craft.finish[#craft.finish + 1] = {item.class, item.amount or 1}
+				end
+
+				SaveReceipt()
+				editorFrame:SetupCraft(craft)
+			end )
+		end
+
+		to:PerformLayout()
+
+		local arrow = p1:Add 'DPanel'
+		arrow:Dock(FILL)
+		arrow:DockMargin(0,32,0,0)
+		arrow.Paint = paintIcon
+		arrow.icon = matArrow
+
+		p1:SizeToChildren(false, true)
+		local ph = p1:GetTall()
+		p1:SetTall(p1:GetTall() + 10)
+		local fh, th = from:GetTall(), to:GetTall()
+		if fh ~= th then
+			local m = (ph - (fh > th and th or fh)) / 2
+			(fh > th and to or from):DockMargin(0, m, 0, m)
+		end
+
+		local shared = editorFrame:SetupShared()
+
+		local customConts = table.Copy(craft.conts)
+
+		local availableProds = {}
+		for id, data in pairs(contsCraft) do
+			customConts[id] = nil
+			availableProds[#availableProds + 1] = {data.name, id}
+		end
+
+		local customContsList = {}
+		for id in pairs(customConts) do
+			table.insert(customContsList, id)
+		end
+
+		local function cleanCustom()
+			for k, v in pairs(craft.conts) do
+				if not contsCraft[k] then
+					craft.conts[k] = nil
+				end
+			end
+		end
+
+		setupLabel(shared, LT('editors.octoinv.craftPlaces'))
+		for _, prod in pairs(availableProds) do
+			setupCheckBox( shared, LT(prod[1]), craft.conts[prod[2]], function(_, val)
+				craft.conts[prod[2]] = val or nil
+				SaveReceipt()
+			end )
+		end
+
+		setupEntry(shared, LT('editors.octoinv.customWorkbenchIds'), table.concat(customContsList, ' '), function(_, val)
+			cleanCustom()
+			local list = string.Split(val, ' ')
+			for _, v in ipairs(list) do
+				v = string.Trim(v)
+				if v ~= '' then
+					craft.conts[v] = true
+				end
+			end
+			SaveReceipt()
+		end)
+
+		craft.chars = craft.chars or {}
+
+		local visibility = shared:Add 'DButton'
+		visibility:Dock(TOP)
+		visibility:DockMargin(0,0,0,5)
+		visibility:SetText(LT('editors.octoinv.visibility'))
+		visibility:SetWide(160)
+		function visibility:DoClick()
+			local visFrame = vgui.Create('DFrame')
+			visFrame:SetSize(380, 760)
+			visFrame:SetTitle(LT('editors.octoinv.visibilityEditorTitle'))
+			visFrame:Center()
+			visFrame:MakePopup()
+			editors.AddToLayer(visFrame)
+
+			setupCheckBox(visFrame, LT('editors.octoinv.recipePublic'), craft.visibility, function(_, val)
+				craft.visibility = val
+				SaveReceipt()
+			end)
+
+			local label = visFrame:Add('DLabel')
+			label:Dock(TOP)
+			label:DockMargin(5, 0, 5, 0)
+			label:SetText(LT('editors.octoinv.recipeChars'))
+
+			local allCharacters = drp.systems.character.GetAllCharacters()
+			local catList = visFrame:Add('DCategoryList')
+			catList:Dock(FILL)
+
+			for k,v in ipairs(charactersCollections) do
+				local id = v.id or k
+
+				local cat = catList:Add(v.nameKey and LT(v.nameKey) or v.name)
+				local contents = vgui.Create( 'DPanel' )
+				cat:SetContents(contents)
+
+				for charIndex, charData in SortedPairsByMemberValue(allCharacters, 'rpname', false) do
+					if charData.collection ~= id then continue end
+					if charData.index == 'spectator' then continue end
+
+					local charBoxPanel = contents:Add('DButton')
+					charBoxPanel:Dock(TOP)
+					charBoxPanel:DockMargin(5, 5, 5, 0)
+					function charBoxPanel:Paint() return true end
+					charBoxPanel:SetMouseInputEnabled(true)
+
+					local charBox = charBoxPanel:Add('DCheckBox')
+					charBox:Dock(LEFT)
+					charBox:DockMargin(0, 0, 5, 0)
+					charBox.charIndex = charIndex
+
+					local charBoxImage = charBoxPanel:Add('DImage')
+					charBoxImage:Dock(LEFT)
+					charBoxImage:SetWide(24)
+					charBoxImage:DockMargin(0, 0, 5, 0)
+					charBoxImage:SetMaterial( drp.systems.character.Materials(charIndex, 'Pixel_Ico') )
+					charBoxImage:SetMouseInputEnabled(false)
+
+					local charBoxLabel = charBoxPanel:Add('DLabel')
+					charBoxLabel:Dock(LEFT)
+					charBoxLabel:SetWide(300)
+					charBoxLabel:SetText(drp.systems.character.GetRPName(charIndex))
+					charBoxLabel:SetMouseInputEnabled(false)
+
+					function charBoxPanel:DoClick()
+						charBox:Toggle()
+					end
+					if craft.chars[charIndex] then
+						charBox:SetValue(true)
+					end
+
+					function charBox:OnChange(val)
+						craft.chars[self.charIndex] = val or nil
+						SaveReceipt()
+					end
+				end
+			end
+
+			catList:InvalidateLayout(true)
+		end
+
+		setupCheckBox(shared, LT('editors.octoinv.repair'), craft.repair, function(_, val)
+			craft.repair = val or nil
+			SaveReceipt()
+		end )
+
+		setupEntry(shared, LT('editors.octoinv.description'), craft.desc or '', function(_, val)
+			if val == '' then
+				craft.desc = nil
+			else
+				craft.desc = val
+			end
+			SaveReceipt()
+		end):SetMaximumCharCount(100)
+	end
+
+	function editorFrame:SetupProcess(proc)
+		editorFrame.data = proc
+
+		if not proc.craftPlace then
+			proc.craftPlace = table.GetKeys(proc.ins)[1]
+			proc.ins = proc.ins[proc.craftPlace]
+			proc.out = proc.out[proc.craftPlace]
+
+			if not proc.oldCraftPlace and proc.id ~= 'new' then
+				proc.oldCraftPlace = contsProd[proc.craftPlace].prodClass
+			end
+		end
+
+		right:Clear()
+
+		local p1 = right:Add 'DPanel'
+		p1:Dock(TOP)
+		p1:DockMargin(0,0,0,10)
+		p1:DockPadding(10,5,10,5)
+		p1:SetPaintBackground(false)
+
+		local from = p1:Add 'DIconLayout'
+		from:Dock(RIGHT)
+		from:SetWide(200)
+		from:SetSpaceX(4)
+		from:SetSpaceY(4)
+
+		local l = from:Add 'DLabel'
+		l:SetFont('octoinv-help.subheading')
+		l:SetSize(200, 30)
+		l:SetText(LT('editors.octoinv.ingredients'))
+		l.OwnLine = true
+		for i, item in ipairs(proc.ins) do
+			local itemBtn = createItemPanel(from, item)
+			itemBtn.iId = i
+			itemBtn.iData = item
+			itemBtn.iClass = item[1] or item.class
+			itemBtn.iType = 'in'
+
+			function itemBtn:DoClick()
+				local menu = DermaMenu()
+
+				menu:AddOption(LT('editors.common.edit'), function()
+					octoinv.OpenGiveWindow(function(newItem)
+						if octoinv.items[newItem.class].nostack then
+							newItem.amount = 1
+						end
+
+						if not isClassAmountOnly(newItem) then
+							proc.ins[i] = itemKeepUsefulValues(newItem)
+						else
+							proc.ins[i] = {newItem.class, newItem.amount or 1}
+						end
+
+						SaveReceipt()
+						editorFrame:SetupProcess(proc)
+					end, self.item)
+				end ):SetIcon( octolib.icon16('pencil') )
+
+				menu:AddOption(LT('editors.octoinv.duplicateToInventory'), function()
+					netstream.Start('octoinv.create', LocalPlayer():EntIndex(), 'bag', self.item)
+					octolib.notify('hint', LT('editors.common.copied'))
+				end ):SetIcon( octolib.icon16('page_copy') )
+
+				menu:AddOption(LT('editors.common.delete'), function()
+					Derma_Query(
+						LT('editors.octoinv.deleteIngredientConfirm'),
+						LT('editors.common.confirmAction'),
+						LT('editors.common.yes'),
+						function()
+							local id = self.iId
+							table.remove(proc.ins, id)
+							self:Remove()
+							for k,v in pairs(from:GetChildren()) do
+								if v.iType ~= 'in' then continue end
+								if v.iId > id then
+									v.iId = v.iId - 1
+								end
+							end
+							SaveReceipt()
+						end,
+						LT('editors.common.no')
+					)
+				end ):SetIcon( octolib.icon16('delete') )
+
+				menu:Open()
+			end
+			itemBtn.DoRightClick = itemBtn.DoClick
+		end
+
+		local addBtn = from:Add 'DButton'
+		addBtn:SetSize(64, 64)
+		addBtn:SetText(LT('editors.common.add'))
+		function addBtn:DoClick()
+			octoinv.OpenGiveWindow( function(item)
+				if not IsValid(editorFrame) then return end
+				proc.ins = proc.ins or {}
+
+				if octoinv.items[item.class].nostack then
+					item.amount = 1
+				end
+
+				if not isClassAmountOnly(item) then
+					proc.ins[#proc.ins + 1] = itemKeepUsefulValues(item)
+				else
+					proc.ins[#proc.ins + 1] = {item.class, item.amount or 1}
+				end
+
+				SaveReceipt()
+				editorFrame:SetupProcess(proc)
+			end )
+		end
+		from:PerformLayout()
+
+		local to = p1:Add 'DIconLayout'
+		to:Dock(LEFT)
+		to:SetWide(132)
+		to:SetSpaceX(4)
+		to:SetSpaceY(4)
+		if istable(proc.out) then
+			local l = to:Add 'DLabel'
+			l:SetFont('octoinv-help.subheading')
+			l:SetSize(64, 30)
+			l:SetText(LT('editors.octoinv.result'))
+			l.OwnLine = true
+			for i, item in ipairs(proc.out) do
+				if not istable(item) then continue end
+
+				local itemBtn
+				if istable(item[2]) then
+					local temp = {class = item[1]}
+					for k, v in pairs(item[2]) do temp[k] = v end
+					itemBtn = octoinv.createItemPanel(to, temp, true)
+				else
+					itemBtn = octoinv.createItemPanel(to, {class = item[1], amount = item[2] or 1}, true)
+				end
+				itemBtn.iId = i
+				itemBtn.iData = item
+				itemBtn.iClass = item[1] or item.class
+				itemBtn.iType = 'out'
+
+				function itemBtn:DoClick()
+					local menu = DermaMenu()
+
+					menu:AddOption(LT('editors.common.edit'), function()
+						octoinv.OpenGiveWindow(function(newItem)
+							if octoinv.items[newItem.class].nostack then
+								newItem.amount = 1
+							end
+
+							local class = newItem.class
+							newItem.class = nil
+
+							proc.out[i] = {class, newItem}
+
+							SaveReceipt()
+							editorFrame:SetupProcess(proc)
+						end, self.item)
+					end ):SetIcon( octolib.icon16('pencil') )
+
+					menu:AddOption(LT('editors.octoinv.duplicateToInventory'), function()
+						netstream.Start('octoinv.create', LocalPlayer():EntIndex(), 'bag', self.item)
+						octolib.notify('hint', LT('editors.common.copied'))
+					end ):SetIcon( octolib.icon16('page_copy') )
+
+					menu:AddOption(LT('editors.common.delete'), function()
+						Derma_Query(
+							LT('editors.octoinv.deleteIngredientConfirm'),
+							LT('editors.common.confirmAction'),
+							LT('editors.common.yes'),
+							function()
+								local id = self.iId
+								table.remove(proc.out, id)
+								self:Remove()
+								for k,v in pairs(to:GetChildren()) do
+									if v.iType ~= 'out' then continue end
+									if v.iId > id then
+										v.iId = v.iId - 1
+									end
+								end
+								SaveReceipt()
+							end,
+							LT('editors.common.no')
+						)
+					end ):SetIcon( octolib.icon16('delete') )
+
+					menu:Open()
+				end
+				itemBtn.DoRightClick = itemBtn.DoClick
+			end
+		else
+			octoinv.createItemPanel(to, {
+				class = 'souvenir',
+				name = proc.name or LT('editors.octoinv.placeholderAction'),
+				desc = proc.desc or LT('editors.octoinv.noDescription'),
+				icon = octolib.GetUIIconMaterial(iconPath(proc.icon)),
+				mass = 0,
+				volume = 0,
+			}, true)
+		end
+
+		local addBtn = to:Add 'DButton'
+		addBtn:SetSize(64, 64)
+		addBtn:SetText(LT('editors.common.add'))
+		function addBtn:DoClick()
+			octoinv.OpenGiveWindow( function(item)
+				if not IsValid(editorFrame) then return end
+				if not istable(proc.out) then
+					proc.out = {proc.out}
+				end
+
+				if octoinv.items[item.class].nostack then
+					item.amount = 1
+				end
+
+				local class = item.class
+				item.class = nil
+
+				proc.out[#proc.out + 1] = {class, item}
+
+				SaveReceipt()
+				editorFrame:SetupProcess(proc)
+			end )
+		end
+
+		to:PerformLayout()
+
+		local arrow = p1:Add 'DPanel'
+		arrow:Dock(FILL)
+		arrow:DockMargin(0,32,0,0)
+		arrow.Paint = paintIcon
+		arrow.icon = matArrow
+
+		p1:SizeToChildren(false, true)
+		local ph = p1:GetTall()
+		p1:SetTall(p1:GetTall() + 10)
+		local fh, th = from:GetTall(), to:GetTall()
+		if fh ~= th then
+			local m = (ph - (fh > th and th or fh)) / 2
+			(fh > th and to or from):DockMargin(0, m, 0, m)
+		end
+
+		local shared = editorFrame:SetupShared()
+
+		local availableProds = {}
+		for id, data in pairs(contsProd) do
+			local name = data.name
+			if data.prodClass ~= id then
+				name = Format('%s (%s)', data.name, contsProd[data.prodClass].name)
+			end
+
+			availableProds[#availableProds + 1] = {name, id, proc.craftPlace == id}
+		end
+
+		setupCombo(shared, LT('editors.octoinv.craftPlace'), availableProds, function(_, _, _, prodId)
+			proc.craftPlace = prodId
+			SaveReceipt(true)
+		end )
+	end
+
+	function editorFrame:ClearRight()
+		editorFrame.data = nil
+		right:Clear()
+	end
+
+	local bottomPanel = editorFrame:Add('DPanel')
+	bottomPanel:Dock(BOTTOM)
+	bottomPanel:DockMargin(10, 10, 10, 10)
+	bottomPanel:SetTall(25)
+	bottomPanel:SetPaintBackground(false)
+
+	local warningText = octolib.label(bottomPanel, '')
+	warningText:Dock(FILL)
+	warningText:DockMargin(10, 0, 0, 0)
+	warningText:SetColor(Color(255, 117, 117))
+	warningText:SetContentAlignment(6)
+	editorFrame.warningText = warningText
+
+	return editorFrame
+end 

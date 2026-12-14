@@ -1,0 +1,261 @@
+return droLocale.TypeText, {
+	mlogs = {
+		title = '[ST] Server logs | ',
+		all = 'All',
+		ok = 'OK',
+		cancel = 'Cancel',
+		loading = 'Loading...',
+		search = 'Search',
+		gotoPage = 'Go to page',
+		gotoPagePrompt = 'Which page to go to?',
+		invalidPage = 'Enter a valid page number!',
+		copiedToClipboard = 'You copied `{text}` to your clipboard!',
+		loadFailed = 'Sorry, we could not load the logs at the moment. Try re-opening the logger!',
+		noAccess = 'You do not have access to this command!',
+		page = 'Page {page}/{total}',
+		tabs = {
+			logs = 'Logs',
+			settings = 'Settings',
+		},
+		columns = {
+			time = 'Time',
+			category = 'Category',
+			log = 'Log',
+		},
+		copy = {
+			time = 'Copy time',
+			category = 'Copy category',
+			log = 'Copy log',
+		},
+		fileHeader = [[-----------------------------------------------------
+This is the readable mLogs log for {category}
+-----------------------------------------------------
+
+]],
+		messages = {
+			PlayerSay = '{player} said {text}',
+			PlayerDeath = {
+				suicide = '{attacker} suicided',
+				kill = '{attacker} killed {victim} using {weapon}',
+			},
+			EntityTakeDamage = '{attacker} hurt {victim} using {weapon} for {damage} damage',
+			EntityTakeDamageImmunity = '{attacker} tried to damage {victim}, but immunity prevented it',
+			PlayerAuthed = '{player} has connected{extra}',
+			PlayerDisconnected = '{player} has disconnected: {reason}',
+			PlayerSpawnedProp = '{player} spawned a prop: {model}',
+			CanTool = '{player} used the {tool} tool',
+			['DRO.Logs.PlayerPM'] = {
+				player = '{from} -> {to} : {message}',
+				console = 'Console -> {to} : {message}',
+			},
+			SAM = {
+				RanCommand = '{player} ran command: {command} with args {args}',
+			},
+			drp = {
+				gameStatusChanged = 'Game status changed from {oldStatus} to {newStatus}',
+				adminPhysgunPlayers = {
+					pickup = '{player} picked up {target}',
+					drop = '{player} dropped {target}',
+				},
+				adminSpectatePlayers = {
+					start = '{player} started spectating {target}',
+					stop = '{player} stopped spectating',
+				},
+				systems = {
+					character = {
+						playerChangedCharacter = {
+							set = 'Player {player} was assigned character {character}{skinSuffix}',
+							change = 'Player {player} changed character from {oldCharacter} to {newCharacter}{skinSuffix}',
+							skinSuffix = ' (Skin {skinName})',
+						},
+					},
+				},
+			},
+			gameEvents = {
+				gameEventStarted = 'Game event {name} has started',
+				gameEventStopped = 'Game event {name} has ended',
+			},
+			playerRepairs = {
+				electrical_panel = 'Electrical panel',
+				air_purifier = 'Air purifier',
+				server_room = 'Supercomputer',
+			},
+			playerTie = {
+				playerEquipped = '{player1} put {item} on {player2}',
+				playerTakenOff = '{player1} removed {item} from {player2}',
+				playerStartedTwist = '{player1} twisted {player2}',
+				playerStoppedTwist = '{player1} released {player2} from the twist',
+				playerStartedPropTie = '{player1} started tying up {player2}',
+				playerStoppedPropTie = '{player1} stopped tying up {player2}',
+				playerPropTied = '{player1} tied up {player2}',
+				playerPropUntied = '{player1} untied {player2}',
+				playerSelfPropUntied = '{player} was untied from the environment',
+			},
+			playerInteractions = {
+				playerStunned = '{player1} stunned {player2}',
+				playerDefensed = '{player1} defended {player2}',
+				playerPushed = '{player1} pushed {player2}',
+				playerSearched = '{player1} searched {player2}',
+				playerCarry = '{player1} carried {player2}',
+				playerUncarry = '{player1} released {player2} from the carry',
+				playerRepair = '{player} repaired {class}',
+				playerSleep = '{player} slept on the bed',
+				playerWakeup = '{player} woke up from the bed',
+				playerSmokenade = '{player1} knocked out {player2} with a Somnus grenade',
+				playerFoundCorpse = '{player1} found the body of {player2}',
+			},
+			playerRdm = '{attacker} reached the limit of {max} kills and paid with their life',
+			playerTraps = {
+				placeTrap = '{player} placed a trap {trap}',
+				activateTrap = '{player} activated a trap {trap}',
+				deactivateTrap = '{player} deactivated a trap {trap}',
+			},
+			playerDetailedDeath = {
+				backKilled = '{attacker} stealth killed {victim}',
+				diedByBackKill = '{victim} was killed by a stealth kill',
+				stunKilled = '{attacker} killed {victim} by stunning',
+				diedByStun = '{victim} was killed by stunning',
+				poisonKilled = '{attacker} killed {victim} with poison',
+				diedByPoison = '{victim} was killed with poison',
+				poisoningKilled = '{attacker} killed {victim} by poisoning',
+				diedByPoisoning = '{victim} was killed by poisoning',
+				trapKilled = '{attacker} killed {victim} with a trap',
+				diedByTrap = '{victim} was killed by a trap',
+				hungerKilled = '{attacker} killed {victim} by starvation',
+				diedByHunger = '{victim} was killed by starvation',
+				temperatureHighKilled = '{attacker} killed {victim} by high temperature',
+				diedByTemperatureHigh = '{victim} was killed by high temperature',
+				temperatureLowKilled = '{attacker} killed {victim} by low temperature',
+				diedByTemperatureLow = '{victim} was killed by low temperature',
+				bleedKilled = '{attacker} killed {victim} by bleeding',
+				diedByBleed = '{victim} was killed by bleeding',
+				sleepinessKilled = '{attacker} killed {victim} by sleepiness',
+				diedBySleepiness = '{victim} was killed by sleepiness',
+				fallKilled = '{attacker} killed {victim} by a fall',
+				diedByFall = '{victim} was killed by a fall',
+				hypotermiaKilled = '{attacker} killed {victim} by hypothermia',
+				diedByHypotermia = '{victim} was killed by hypothermia',
+				hypertermiaKilled = '{attacker} killed {victim} by hyperthermia',
+				diedByHypertermia = '{victim} was killed by hyperthermia',
+			},
+			playerTrades = {
+				tradeRequested = '{player1} requested a trade with {player2}',
+				tradeAccepted = '{player1} accepted a trade from {player2}',
+				tradeRejected = '{player1} rejected a trade from {player2}',
+				tradeTimedOut = 'The trade request from {player1} with {player2} timed out',
+				tradeProcessed = '{player1} traded with {player2}',
+			},
+		},
+		settings = {
+			welcome = [[Welcome to the mLogs Settings Menu! Here you can edit permissions of individual hooks that mLog viewers are able to see!
+If no specific permissions are set then a "*" will appear!
+
+This menu shows who has access to view {name}]],
+			editInConfig = 'You need to edit these settings in the config file!',
+			add = 'Add',
+			remove = 'Remove',
+			addPromptTitle = 'Add a Group/SteamID/SteamID64',
+			addPromptText = 'Enter a Group/SteamID/SteamID64',
+			selectRowToRemove = 'Please select a row to remove!',
+			allowedColumn = 'Allowed Groups/SteamID/SteamID64',
+		},
+		hooks = {
+			all = {
+				name = 'All',
+			},
+			view_mlogs = {
+				name = 'mLogs',
+				description = 'Global mLogs access',
+			},
+			PlayerSay = {
+				name = 'Chat',
+				description = 'The chat logs of all players',
+			},
+			PlayerDeath = {
+				name = 'Kills/Deaths',
+				description = 'The kills/deaths logs of all players',
+			},
+			EntityTakeDamage = {
+				name = 'Damage',
+				description = 'The damage logs of all players',
+			},
+			PlayerAuthed = {
+				name = 'Connections',
+				description = 'The connection logs of all players',
+			},
+			PlayerDisconnected = {
+				name = 'Disconnects',
+				description = 'The disconnect logs of all players',
+			},
+			PlayerSpawnedProp = {
+				name = 'Prop Spawn',
+				description = 'Shows when someone spawns a prop',
+			},
+			CanTool = {
+				name = 'Tool',
+				description = 'Shows when someone has used a tool',
+			},
+			['DRO.Logs.GameEvents'] = {
+				name = 'Game events',
+				description = 'Game event logs',
+			},
+			['DRO.Logs.PlayerPM'] = {
+				name = 'PM',
+				description = 'Shows players\' private messages',
+			},
+			['DRO.Logs.PlayerInteractions'] = {
+				name = 'Interactions',
+				description = 'Shows player interactions',
+			},
+			['DRO.Logs.PlayerTie'] = {
+				name = 'Restraints',
+				description = 'Player restraint logs',
+			},
+			['DRO.Logs.PlayerTrades'] = {
+				name = 'Trades',
+				description = 'Shows player trades',
+			},
+			['DRO.Logs.PlayerTraps'] = {
+				name = 'Traps',
+				description = 'Shows player traps',
+			},
+			['DRO.Logs.PlayerDeath'] = {
+				name = 'Detailed deaths',
+				description = 'Detailed player death logs',
+			},
+			['DRO.Logs.PlayerRDM'] = {
+				name = 'RDM',
+				description = 'RDM protection logs',
+			},
+			SAM = {
+				RanCommand = {
+					name = 'Commands',
+					description = 'Shows who ran admin system commands',
+				},
+			},
+			drp = {
+				gameStatusChanged = {
+					name = 'Game status change',
+					description = 'Game status change logs',
+				},
+				adminPhysgunPlayers = {
+					name = 'Physgun players',
+					description = 'Logs of admins picking up and dropping players',
+				},
+				adminSpectatePlayers = {
+					name = 'Spectating players',
+					description = 'Logs of admins spectating players',
+				},
+				systems = {
+					character = {
+						playerChangedCharacter = {
+							name = 'Character change',
+							description = 'Character change logs for all players',
+						},
+					},
+				},
+			},
+		},
+	},
+}
+ 

@@ -1,0 +1,467 @@
+local TICKET_Z_POS = 32767
+
+local PANEL = {}
+
+function PANEL:CreateHeader()
+
+	local headerContainer = self:Add('EditablePanel')
+	self.headerContainer = headerContainer
+	headerContainer:Dock(TOP)
+	headerContainer:SetMouseInputEnabled(true)
+	headerContainer:SetCursor('hand')
+
+	function headerContainer.OnMousePressed()
+
+		if not self.m_bIsOwn then return end
+
+		self.m_tblDragData = { self:ScreenToLocal(input.GetCursorPos()) }
+
+	end
+
+	function headerContainer.OnMouseReleased()
+
+		if self.m_bIsOwn then
+			self.m_tblDragData = nil
+			return
+		end
+
+		self:ToggleMinimized()
+
+	end
+
+	do
+		local timeLabel = headerContainer:Add('DLabel')
+		self.m_pTimeLabel = timeLabel
+		timeLabel:Dock(LEFT)
+		timeLabel:SetTextInset(8, 0)
+		timeLabel:SetContentAlignment(4)
+		timeLabel:SetFont('Montserrat SemiBold 12')
+		timeLabel:SetText('(00:00:00)')
+		timeLabel:SizeToContentsX()
+	end
+
+	do
+		local ownerLabel = headerContainer:Add('DLabel')
+		self.m_pOwnerLabel = ownerLabel
+		ownerLabel:Dock(LEFT)
+		ownerLabel:DockMargin(8, 0, 0, 0)
+		ownerLabel:SetContentAlignment(4)
+		ownerLabel:SetFont('Montserrat SemiBold 12')
+		ownerLabel:SetText('Unknown')
+		ownerLabel:SizeToContentsX()
+	end
+
+	do
+		local adminLabel = headerContainer:Add('DLabel')
+		self.m_pAdminLabel = adminLabel
+		adminLabel:Dock(RIGHT)
+		adminLabel:DockMargin(0, 0, 8, 0)
+		adminLabel:SetContentAlignment(4)
+		adminLabel:SetFont('Montserrat SemiBold 12')
+		adminLabel:SetText(LT('tickets.ticket.notAssigned'))
+		adminLabel:SetTextColor(Color(181, 201, 241))
+		adminLabel:SizeToContentsX()
+	end
+
+end
+
+function PANEL:SetCreationTime(time)
+
+	self.m_iCreationTime = time
+
+end
+
+function PANEL:SetOwnerText(text)
+
+	local ownerLabel = self.m_pOwnerLabel
+	ownerLabel:SetText(text)
+	ownerLabel:SizeToContentsX()
+
+end
+
+do
+	local function btnPaint(btn, w, h)
+
+		if btn:IsHovered() then
+			surface.GMOD_SetDrawColor(255, 255, 255, 5)
+			surface.DrawRect(1, 0, w - 2, h)
+		end
+
+	end
+
+	local function createButton(cont)
+
+		local btn = cont:Add('DRO.Image')
+		btn:Dock(TOP)
+		btn:SetKeepSize(16, 16)
+		btn:SetImage('icon16/accept.png')
+		btn:SetTall(cont:GetWide())
+		btn:SetCursor('hand')
+		btn.Paint = btnPaint
+
+		return btn
+
+	end
+
+	function PANEL:CreateButtons()
+
+		local buttonsContainer = self.bodyContainer:Add('EditablePanel')
+		self.buttonsContainer = buttonsContainer
+		buttonsContainer:Dock(LEFT)
+		buttonsContainer:SetWide(droSystemUI.scaleH(32))
+
+		local btn = createButton(buttonsContainer)
+		btn:SetImage('icon16/accept.png')
+		btn:SetTooltip(LT('tickets.ticket.accept'))
+		buttonsContainer.assignButton = btn
+
+		function btn.OnMouseReleased()
+
+			self:ToggleAssign()
+
+		end
+
+		btn = createButton(buttonsContainer)
+		btn:SetImage('icon16/wand.png')
+		btn:SetTooltip(LT('tickets.ticket.actions'))
+
+		function btn.OnMouseReleased()
+
+			self:OpenFastActions(btn)
+
+		end
+
+		btn = createButton(buttonsContainer)
+		btn:SetImage('icon16/report_delete.png')
+		btn:SetTooltip(LT('tickets.ticket.close'))
+
+		function btn.OnMouseReleased()
+
+			self:CloseTicket()
+
+		end
+
+	end
+end
+
+function PANEL:SetAdmin(nick, steamId)
+
+	self.m_strAdminId = steamId
+
+	local adminLabel = self.m_pAdminLabel
+	local assignButton = self.buttonsContainer.assignButton
+
+	if nick then
+		adminLabel:SetText('★ ' .. nick)
+
+		if steamId == LocalPlayer():SteamID() then
+			assignButton:SetImage('icon16/cancel.png')
+			assignButton:SetTooltip(LT('tickets.ticket.unassign'))
+		else
+			assignButton:SetImage('icon16/delete.png')
+			assignButton:SetTooltip(LT('tickets.ticket.taken'))
+		end
+	else
+		adminLabel:SetText(LT('tickets.ticket.notAssigned'))
+
+		assignButton:SetImage('icon16/accept.png')
+		assignButton:SetTooltip(LT('tickets.ticket.accept'))
+	end
+
+	adminLabel:SizeToContentsX()
+
+end
+
+function PANEL:CreateChat()
+
+	local chatContainer = self.bodyContainer:Add('EditablePanel')
+	chatContainer:Dock(FILL)
+
+	do
+		local textEntry = chatContainer:Add('DRO.Tickets.Ticket.TextEntry')
+		textEntry:Dock(BOTTOM)
+		textEntry:SetTall(droSystemUI.scaleH(22))
+
+		function textEntry.OnEnter(_pnl, text)
+			if string.Trim(text) == '' then
+				return
+			end
+
+			return self:SendChatMessage(text)
+
+		end
+	end
+
+	local chatHistory = chatContainer:Add('DRO.Tickets.Ticket.ChatHistory')
+	self.m_pChatHistory = chatHistory
+	chatHistory:Dock(FILL)
+	chatHistory:DockMargin(0, 0, 0, -1)
+
+
+
+
+
+
+
+end
+
+function PANEL:AddChatMessage(nick, text, isAdmin)
+
+	self.m_pChatHistory:AddMessage(nick, text, isAdmin)
+
+end
+
+function PANEL:Init()
+
+	local headerH = droSystemUI.scaleH(31)
+	local bodyH = droSystemUI.scaleH(150)
+	self:SetTall(bodyH + headerH)
+
+	self.m_iMinimizedSizeH = headerH
+	self.m_iFullSizeH = bodyH + headerH
+
+	self:CreateHeader()
+	self.headerContainer:SetTall(headerH)
+
+	do
+		local bodyContainer = self:Add('EditablePanel')
+		self.bodyContainer = bodyContainer
+		bodyContainer:Dock(FILL)
+		bodyContainer:SetTall(bodyH)
+	end
+
+	self:CreateButtons()
+	self:CreateChat()
+
+	self.m_bMinimized = false
+	self.m_bIsOwn = false
+	self.m_strOwnerID = ''
+	self.m_iOwnerUserId = 0
+	self.m_iTargetUserId = 0
+
+	self:SetZPos(TICKET_Z_POS)
+
+end
+
+function PANEL:SetOwnerID(id)
+
+	self.m_strOwnerID = id
+
+end
+
+function PANEL:SetTicketUserIds(ownerUserId, targetUserId, targetSteamId64)
+
+	self.m_iOwnerUserId = ownerUserId or 0
+	self.m_iTargetUserId = targetUserId or 0
+	self.m_strTargetSteamId64 = targetSteamId64
+
+end
+
+do
+	local function btnClosePaint(btn, w, h)
+
+		if btn:IsHovered() then
+			surface.GMOD_SetDrawColor(255, 255, 255, 5)
+			surface.DrawRect(0, 1, w, h - 2)
+		end
+
+	end
+
+	function PANEL:MakeAsOwn()
+
+		do
+			local newBodyH = droSystemUI.scaleH(190)
+			self:SetTall(newBodyH + self.m_iMinimizedSizeH)
+			self.bodyContainer:SetTall(newBodyH)
+		end
+
+		self.buttonsContainer:Hide()
+
+		self:SetOwnerText(LT('tickets.ticket.myReport'))
+
+		do
+			local header = self.headerContainer
+			header:SetCursor('sizeall')
+
+			local closeBtn = header:Add('DLabel')
+			closeBtn:Dock(RIGHT)
+			closeBtn:SetZPos(-1)
+			closeBtn:SetFont('Montserrat SemiBold 12')
+			closeBtn:SetText(LT('tickets.ticket.closeMyReport'))
+			closeBtn:SizeToContentsX(12)
+			closeBtn:SetContentAlignment(5)
+			closeBtn:SetMouseInputEnabled(true)
+			closeBtn:SetCursor('hand')
+			closeBtn.Paint = btnClosePaint
+
+			function closeBtn.DoClick()
+
+				self:CloseTicket()
+
+			end
+		end
+
+		self.m_bIsOwn = true
+
+	end
+end
+
+
+function PANEL:ToggleAssign()
+
+	if self.m_strOwnerID == '' then return end
+	droTickets.AssignTicket(self.m_strOwnerID)
+
+end
+
+function PANEL:OpenFastActions()
+
+	if self.m_strOwnerID == '' then return end
+
+	local ply = player.GetBySteamID64(self.m_strOwnerID)
+	if not ply or not IsValid(ply) then return end
+
+	local fastMenu = DermaMenu()
+
+	do
+		fastMenu:AddOption(LT('tickets.actions.bring'), function()
+
+			droAdmin.RunCommand('bring', '#' .. ply:EntIndex())
+
+		end):SetIcon('icon16/user_go.png')
+
+		fastMenu:AddOption(LT('tickets.actions.returnPlayer'), function()
+
+			droAdmin.RunCommand('return', '#' .. ply:EntIndex())
+
+		end):SetIcon('icon16/arrow_undo.png')
+
+		fastMenu:AddOption(LT('tickets.actions.gotoPlayer'), function()
+
+			droAdmin.RunCommand('goto', '#' .. ply:EntIndex())
+
+		end):SetIcon('icon16/arrow_right.png')
+
+		fastMenu:AddOption(LT('tickets.actions.returnSelf'), function()
+
+			droAdmin.RunCommand('return', '^')
+
+		end):SetIcon('icon16/user_go.png')
+	end
+
+	do
+		local copy, option = fastMenu:AddSubMenu(LT('tickets.actions.copy'))
+		option:SetIcon('icon16/page_paste.png')
+		copy:AddOption('SteamID', function() SetClipboardText(ply:SteamID()) end):SetIcon('games/16/all.png')
+		copy:AddOption('SteamID64', function() SetClipboardText(ply:SteamID64()) end):SetIcon('games/16/all.png')
+
+		local discordId = ply:DiscordID()
+		if discordId then
+			copy:AddOption('DiscordID', function() SetClipboardText(discordId) end):SetIcon('icon16/status_online.png')
+		end
+
+		copy:AddOption(LT('tickets.actions.nickname'), function() SetClipboardText(ply:DRONick()) end):SetIcon('icon16/style.png')
+
+		if self.m_iOwnerUserId > 0 then
+			copy:AddOption('UID', function() SetClipboardText(tostring(self.m_iOwnerUserId)) end):SetIcon('icon16/vcard.png')
+		end
+
+		if self.m_iTargetUserId > 0 then
+			copy:AddOption('UID (цель)', function() SetClipboardText(tostring(self.m_iTargetUserId)) end):SetIcon('icon16/vcard.png')
+		end
+	end
+
+	if self.m_strAdminId == LocalPlayer():SteamID64() then
+		local transferAssign, option = fastMenu:AddSubMenu(LT('tickets.actions.transfer'))
+		option:SetIcon('icon16/user_gray.png')
+
+		for _i, target in player.Iterator() do
+			if not target:IsAdmin() then continue end
+			if target == LocalPlayer() then continue end
+			if target == ply then continue end
+
+			transferAssign:AddOption(target:DRONick(), function()
+
+				droTickets.AssignTicket(self.m_strOwnerID, target:SteamID64())
+
+			end):SetIcon('!' .. drp.systems.character.MaterialsEx(target:Character(), target:CharacterSkin(), 'Pixel_Ico'):GetName())
+		end
+
+		if transferAssign:ChildCount() == 0 then
+			transferAssign:AddOption(LT('tickets.actions.noOtherAdmins')):SetIcon('dro/icons/color-64/emote_question.png')
+		end
+	end
+
+	fastMenu:Open()
+
+end
+
+function PANEL:CloseTicket()
+
+	if self.m_strOwnerID == '' then return end
+	droTickets.CloseTicket(self.m_strOwnerID)
+
+end
+
+function PANEL:SendChatMessage(text)
+
+	if self.m_strOwnerID == '' then return end
+	droTickets.SendMessage(self.m_strOwnerID, text)
+
+end
+
+function PANEL:ToggleMinimized()
+
+	if self.m_bMinimized then
+		self.m_bMinimized = false
+		self.bodyContainer:Show()
+		self:SetTall(self.m_iFullSizeH)
+	else
+		self.m_bMinimized = true
+		self.bodyContainer:Hide()
+		self:SetTall(self.m_iMinimizedSizeH)
+	end
+
+	self:SendSignalUp('ticket_minimized_toggle')
+
+end
+
+function PANEL:Paint(w, h)
+
+	local col = droTickets.MainColor
+	surface.GMOD_SetDrawColor(col.r, col.g, col.b, 200)
+
+	surface.DrawRect(0, 0, w, h)
+
+	if self.headerContainer:IsHovered() and not self.m_bIsOwn then
+		surface.GMOD_SetDrawColor(255, 255, 255, 5)
+		surface.DrawRect(0, 0, w, h)
+	end
+
+	surface.GMOD_SetDrawColor(0, 0, 0)
+	surface.DrawOutlinedRect(0, 0, w, h, 1)
+
+end
+
+function PANEL:Think()
+
+	if self.m_tblDragData then
+		local x, y = input.GetCursorPos()
+		self:SetPos(x - self.m_tblDragData[1], y - self.m_tblDragData[2])
+	end
+
+	if not self.m_iCreationTime then return end
+
+	local timeElapsed = math.Round(CurTime() - self.m_iCreationTime)
+	self.m_pTimeLabel:SetText(time.GetFormatTime(timeElapsed, '(h:m:s)'))
+
+end
+
+function PANEL:OnRemove()
+
+	if self.m_bIsOwn then return end
+	self:SendSignalUp('ticket_removed')
+
+end
+
+vgui.Register('DRO.Tickets.Ticket', PANEL, 'EditablePanel') 

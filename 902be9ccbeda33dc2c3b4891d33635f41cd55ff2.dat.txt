@@ -1,0 +1,509 @@
+droPullbox = droPullbox or {}
+droPullbox.eventsData = droPullbox.eventsData or {}
+droPullbox.activeEvent = droPullbox.activeEvent or {}
+
+function droPullbox.getActiveIngame()
+
+	return droPullbox.activeEvent.ingame
+
+end
+
+function droPullbox.getKeyMaterial()
+
+	local event = droPullbox.getActiveIngame()
+	local path = event and event.key
+	if not path then
+		return
+	end
+
+	local cache = droPullbox.keyMaterials
+	if not cache then
+		cache = {}
+		droPullbox.keyMaterials = cache
+	end
+
+	local mat = cache[path]
+	if not mat then
+		mat = Material(path, 'smooth')
+		cache[path] = mat
+	end
+
+	return mat
+
+end
+
+function droPullbox.getActiveService()
+
+	return droPullbox.activeEvent.service
+
+end
+
+function droPullbox.getReceivedRewards()
+
+	local service = droPullbox.getActiveService()
+	if not service then return {} end
+
+	return service.receivedRewards or service.receivedItemRewards or {}
+
+end
+
+function droPullbox.hasReceivedReward(entry)
+
+	local key = droPullbox.getRewardKey(entry)
+	if key == '' then return false end
+
+	for _, reward in ipairs(droPullbox.getReceivedRewards()) do
+		if droPullbox.getRewardKey(reward) == key then
+			return true
+		end
+	end
+
+	return false
+
+end
+
+function droPullbox.getShopItem(entry)
+
+	if not entry or not entry.slug then
+		return
+	end
+
+	local data = droShopUI.GetItemBySlug(entry.slug)
+	if data then
+		return data
+	end
+
+	for _, shopItem in ipairs(droShopUI.servicesItems or {}) do
+		if shopItem.payload == entry.slug then
+			return droShopUI.GetItemById(shopItem.id)
+		end
+	end
+
+	return droShopUI.overrideData and droShopUI.overrideData[entry.slug]
+
+end
+
+function droPullbox.getRewardDisplay(entry)
+
+	if not entry then
+		return
+	end
+
+	local dropType = entry.dropType
+	if not dropType then
+		dropType = entry.balanceType and droPullbox.DROP_CURRENCY or droPullbox.DROP_ITEM
+	end
+
+	if dropType == droPullbox.DROP_CURRENCY then
+		local amount = entry.amount or 0
+		local name = LT('droHub.shop.currencyNames.' .. (entry.balanceType or ''))
+		if amount > 0 then
+			name = ('%s x%d'):format(name, amount)
+		end
+
+		local path
+		if entry.balanceType == 'DespairFragments' then
+			path = 'dro/sprites/hub/monogames/despair_shard_large.png'
+		else
+			path = droShopUI.balanceTypeMaterialPaths[entry.balanceType]
+		end
+
+		return {
+			name = name,
+			description = '',
+			group = 'currency',
+			iconPath = path,
+			overlayPath = path,
+			iconMat = path and droShopUI.GetProductImageMaterial(path)
+		}
+	end
+
+	local data = droPullbox.getShopItem(entry)
+	if not data then
+		return
+	end
+
+	local name = data.cardname or data.name or data.payload or entry.slug
+	if entry.amount and entry.amount > 1 then
+		name = ('%s ×%d'):format(name, entry.amount)
+	end
+
+	local group = data.group
+	local typeKeys = droPullbox.userInterface and droPullbox.userInterface.groupTypeKeys
+	if (not typeKeys or not typeKeys[group]) and (data.applyType == 'transfer_letter' or data.payload == 'transferLetter') then
+		group = 'letter'
+	end
+
+	local iconPath = droShopUI.GetProductIconPath(data) or data.image_url or data.ingameInventoryPath
+	local overlayPath = iconPath
+	if group == 'skin' then
+		overlayPath = data.gacha_anim_image
+		if not overlayPath then
+			for _, preview in ipairs(data.preview or {}) do
+				if istable(preview) and isstring(preview.path) and preview.path:find('vote_sprite', 1, true) then
+					overlayPath = preview.path
+					break
+				end
+			end
+		end
+		overlayPath = overlayPath or iconPath
+	elseif group == 'banner' and data.payload then
+		local hdPath = ('dro/sprites/user_decoration/banner_hd/%s.png'):format(data.payload)
+		local hdMat = Material(hdPath, 'smooth mips')
+		if not hdMat:IsError() then
+			overlayPath = hdPath
+		end
+	end
+
+	return {
+		name = name,
+		description = data.inGameDescription or data.description or data.desc,
+		group = group,
+		shopItem = data,
+		iconPath = iconPath,
+		overlayPath = overlayPath
+	}
+
+end
+
+function droPullbox.getRemainingRewardCount()
+
+	local event = droPullbox.getActiveIngame()
+	if not event then return 0 end
+
+	local remaining = 0
+	for _, item in ipairs(event.items or {}) do
+		if not droPullbox.hasReceivedReward(item) then
+			remaining = remaining + 1
+		end
+	end
+
+	return remaining
+
+end
+
+function droPullbox.isAvailable()
+
+	local event = droPullbox.activeEvent
+	if not event or not event.ingame then
+		return false
+	end
+
+	local now = droDate():ToUnix()
+	if event.startAt and now < event.startAt then
+		return false
+	end
+
+	if event.endAt and now >= event.endAt then
+		return false
+	end
+
+	return droPullbox.getRemainingRewardCount() > 0
+
+end
+
+function droPullbox.getRollsDistribution()
+
+	local service = droPullbox.getActiveService()
+	local dist = service and service.rollsDistribution
+	local rows = {}
+
+	for _, entry in ipairs(dist or {}) do
+		rows[#rows + 1] = {
+			rollNumber = entry.rollNumber or 0,
+			keyCount = entry.keyCount or 0
+		}
+	end
+
+	if #rows == 0 then
+		rows = {
+			{ rollNumber = 1, keyCount = 0 },
+			{ rollNumber = 2, keyCount = 1 },
+			{ rollNumber = 3, keyCount = 2 },
+			{ rollNumber = 4, keyCount = 4 },
+			{ rollNumber = 5, keyCount = 6 },
+			{ rollNumber = 6, keyCount = 8 },
+			{ rollNumber = 7, keyCount = 11 },
+			{ rollNumber = 8, keyCount = 14 },
+			{ rollNumber = 9, keyCount = 17 },
+			{ rollNumber = 10, keyCount = 21 }
+		}
+	end
+
+	table.sort(rows, function(a, b)
+		return a.rollNumber < b.rollNumber
+	end)
+
+	return rows
+
+end
+
+function droPullbox.leaveShopIfOpen()
+
+	local shop = DroHudShopPanel
+	if not IsValid(shop) then
+		return
+	end
+
+	if shop.screen ~= 'pullbox' and (not shop.menu or shop.menu.selectedTabKey ~= 'pullbox') then
+		return
+	end
+
+	shop:GoToMain()
+
+end
+
+function droPullbox.updateAccess()
+
+	local available = droPullbox.isAvailable()
+	local shop = DroHudShopPanel
+	if IsValid(shop) and IsValid(shop.menu) then
+		local tab = shop.menu.itemsByKey and shop.menu.itemsByKey.pullbox
+		if IsValid(tab) then
+			local event = droPullbox.getActiveIngame()
+			if event and event.name then
+				tab.name = LT(event.name)
+			else
+				tab.name = LT('droHub.pullbox.tab')
+			end
+
+			tab:SetVisible(available)
+			if available then
+				tab:SetTall(droShopUI.Scale(48))
+				tab:DockMargin(0, 0, 0, droShopUI.Scale(16))
+			else
+				tab:SetTall(0)
+				tab:DockMargin(0, 0, 0, 0)
+			end
+			shop.menu:InvalidateLayout(true)
+		end
+	end
+
+	if available or IsValid(droPullbox.rewardOverlay) then
+		return
+	end
+
+	droPullbox.leaveShopIfOpen()
+
+end
+
+function droPullbox.getNextKeysRequired()
+
+	local service = droPullbox.getActiveService()
+	if not service then return 0 end
+
+	local nextRoll = service.nextRollData
+	if nextRoll and nextRoll.available then
+		return nextRoll.keysRequired or 0
+	end
+
+	if droPullbox.getRemainingRewardCount() <= 0 then
+		return 0
+	end
+
+	local completed = #droPullbox.getReceivedRewards()
+	local nextNumber = completed + 1
+	local fallback = 0
+
+	for _, entry in ipairs(service.rollsDistribution or {}) do
+		local rollNumber = entry.rollNumber or 0
+		if rollNumber == nextNumber then
+			return entry.keyCount or 0
+		end
+		if rollNumber > completed then
+			fallback = entry.keyCount or fallback
+		end
+	end
+
+	return fallback
+
+end
+
+function droPullbox.getKeyBundleId()
+
+	local service = droPullbox.getActiveService()
+	if not service then return nil end
+
+	local bundle = service.keyItemBundle
+	if not bundle then return nil end
+
+	return bundle.id
+
+end
+
+function droPullbox.getKeyUnitPrice()
+
+	local service = droPullbox.getActiveService()
+	if not service then return 0 end
+
+	local bundle = service.keyItemBundle
+	if not bundle then return 0 end
+
+	local quote = bundle.prices and bundle.prices.ingame and bundle.prices.ingame.Monocoin
+	if quote then
+		return droServices.cl.itemBundles.getEffectivePrice(quote)
+	end
+
+	local monocoin = bundle.ingamePrices and bundle.ingamePrices.Monocoin
+	if not monocoin then return 0 end
+
+	if istable(monocoin) then
+		return droServices.cl.itemBundles.getEffectivePrice(monocoin)
+	end
+
+	return monocoin
+
+end
+
+function droPullbox.getRemainingKeysNeeded()
+
+	local service = droPullbox.getActiveService()
+	if not service then return 0 end
+
+	local completed = #droPullbox.getReceivedRewards()
+	local remaining = 0
+
+	for _, entry in ipairs(service.rollsDistribution or {}) do
+		if (entry.rollNumber or 0) > completed then
+			remaining = remaining + (entry.keyCount or 0)
+		end
+	end
+
+	if remaining <= 0 then
+		remaining = droPullbox.getNextKeysRequired()
+	end
+
+	return math.max(0, remaining - droPullbox.getOwnedKeyCount())
+
+end
+
+function droPullbox.getOwnedKeyCount()
+
+	local service = droPullbox.getActiveService()
+	if not service then return 0 end
+
+	local keyItem = droShopUI.GetItemById(service.keyItemId)
+	if not keyItem then return 0 end
+
+	return droShop.GetItemAmount(keyItem.group, keyItem.payload)
+
+end
+
+function droPullbox.hasEnoughKeys()
+
+	return droPullbox.getOwnedKeyCount() >= droPullbox.getNextKeysRequired()
+
+end
+
+function droPullbox.openKeyPurchaseModal()
+
+	if IsValid(droPullbox.modalPanel) then
+		droPullbox.modalPanel:Remove()
+	end
+
+	droPullbox.modalPanel = vgui.Create('dro_hub.ui.shop.tab.PullboxModal')
+
+end
+
+function droPullbox.showNotEnoughMonocoin(need, owned)
+
+	if IsValid(droPullbox.modalPanel) then
+		droPullbox.modalPanel:Remove()
+	end
+
+	if IsValid(droShopUI.modal) then
+		droShopUI.modal:Remove()
+	end
+
+	local modal = vgui.Create('dro_hub.ui.shop.NoMoneyModal')
+	droShopUI.modal = modal
+	modal:SetTitleText(LT('droHub.monogames.shinriCoins'))
+	modal:SetMarkupText('droHub.shop.buyModal.notEnoughMonocoin', {
+		need = need,
+		owned = owned,
+	})
+	modal:SetOnSuccess(function()
+		droHub.SwitchPage('shop', nil, nil, function(page)
+			page:GoToCoins()
+		end)
+	end)
+
+end
+
+function droPullbox.purchaseKeys(count)
+
+	if droPullbox.purchasingKeys then
+		return
+	end
+
+	droPullbox.purchasingKeys = true
+
+	count = math.floor(tonumber(count) or 0)
+	if count < 1 then
+		droPullbox.purchasingKeys = false
+		return
+	end
+
+	local needed = droPullbox.getRemainingKeysNeeded()
+	if needed < 1 then
+		droPullbox.purchasingKeys = false
+		return
+	end
+
+	count = math.min(count, needed)
+
+	local bundleId = droPullbox.getKeyBundleId()
+	if not bundleId then
+		droPullbox.purchasingKeys = false
+		return
+	end
+
+	local unitPrice = droPullbox.getKeyUnitPrice()
+	local totalPrice = unitPrice * count
+	local balance = droShopUI.GetBalance('Monocoin')
+
+	if totalPrice > 0 and balance < totalPrice then
+		droPullbox.purchasingKeys = false
+		droPullbox.showNotEnoughMonocoin(totalPrice - balance, balance)
+		return
+	end
+
+	if IsValid(droPullbox.modalPanel) then
+		droPullbox.modalPanel:SetMouseInputEnabled(false)
+	end
+
+	droShop.PurchaseBundle(bundleId, 'Monocoin', count, function(success, err, amount)
+		if not success then
+			droPullbox.purchasingKeys = false
+			if IsValid(droPullbox.modalPanel) then
+				droPullbox.modalPanel:SetMouseInputEnabled(true)
+			end
+			droHub.ThrowErrorModal((istable(err) and (err.message or err.internalName)) or 'PURCHASE_FAILED')
+			return
+		end
+
+		if IsValid(droPullbox.modalPanel) then
+			droPullbox.modalPanel:Close()
+		else
+			droPullbox.purchasingKeys = false
+		end
+
+		local service = droPullbox.getActiveService()
+		local keyItem = service and droShopUI.GetItemById(service.keyItemId)
+		local icon = keyItem and (droShopUI.GetProductIconPath(keyItem) or keyItem.image_url or keyItem.ingameInventoryPath)
+
+		if not icon or icon == '' then
+			local ingame = droPullbox.getActiveIngame()
+			icon = ingame and ingame.key
+		end
+
+		droProfileUI.OnRewards({
+			{
+				icon = icon,
+				count = amount or count,
+				rarity = keyItem and keyItem.rarity or 'legendary'
+			}
+		})
+	end)
+
+end 

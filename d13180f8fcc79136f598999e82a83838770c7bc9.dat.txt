@@ -1,0 +1,1900 @@
+
+local EVENT = droGameEvents.events.roulette
+
+local materials = {
+	bulletBright = Material('dro/sprites/class_trial_public/bullet_bright.png', 'smooth'),
+	gradient = Material('vgui/gradient-r'),
+	targetAim = Material('dro/sprites/ui2026/roulette/aim2.png', 'smooth'),
+	backgroundGlow = Material('dro/sprites/ui2026/roulette/glow.png', 'smooth'),
+}
+
+local view = {}
+local CAMERA_DISTANCE = 110
+local CAMERA_FOV = 30
+local CAMERA_TURN_DURATION = 1.4
+local TARGET_DIM_DURATION = 0.5
+local TARGET_HOVER_DIM = 0.3
+local TARGET_HOVER_CLEAR_DELAY = 0.15
+local TARGET_LOOP_RETRY_DELAY = 0.5
+local TARGET_CAMERA_FADE_DURATION = 0.25
+local BULLET_3D2D_SCALE = 0.1
+local BULLET_START_OFFSET = 50
+local BULLET_HIT_INSET = 4
+local BULLET_BASE_SCALE = 0.5
+local BULLET_SPRITE_W = 92
+local BULLET_SPRITE_H = 55
+local BULLET_TRAIL_SAMPLE = 0.016
+local BULLET_TRAIL_SPEED_SOFT = 40
+local BULLET_TRAIL_SPEED_HARD = 550
+local RESULT_FADE_DURATION = 0.25
+local SPRITE_HOP_DURATION = 0.2
+local SPRITE_HOP_HEIGHT = 1
+local SPRITE_HOP_SCALE = 0.015
+local IMPACT_RING_COUNT = 3
+local IMPACT_SPARK_COUNT = 26
+local IMPACT_STAR_COUNT = 36
+local IMPACT_RING_THICKNESS = 7
+local IMPACT_SPARK_LEN_MIN = 28
+local IMPACT_SPARK_LEN_MAX = 110
+local IMPACT_SPARK_WIDTH = 5
+local BACKGROUND_BLUR_AMOUNT = 4
+local BACKGROUND_BLUR_PASSES = 2
+local blurScreenMaterial = Material('pp/blurscreen')
+local frameBufferMaterial = Material('pp/fb')
+local TARGET_AIM_COLOR = Color(255, 66, 61)
+local TARGET_AIM_SIZE = 165
+local TARGET_HIGHLIGHT_COLOR = Color(255, 198, 82, 100)
+local targetHaloEntities = {}
+local targetHalo = {
+	Ents = targetHaloEntities,
+	Color = Color(TARGET_HIGHLIGHT_COLOR.r, TARGET_HIGHLIGHT_COLOR.g, TARGET_HIGHLIGHT_COLOR.b, TARGET_HIGHLIGHT_COLOR.a),
+	BlurX = 6,
+	BlurY = 6,
+	DrawPasses = 2,
+	Additive = true,
+	IgnoreZ = true,
+}
+local pairLayout
+local pairLayoutKey
+local getPairLayout
+local spriteViewHeights = {}
+local cameraTurnCycle
+local cameraTurnStart
+local stageStartTime
+local targetCameraFadeActive = false
+local cycleCameraFadeStart
+local cycleCameraFadeOutStart
+local bulletDrawCache
+local bulletDrawCacheTarget
+local cameraFadeActive = false
+local impactPunchStart
+local impactContactWorld
+local impactContactScreenX
+local impactContactScreenY
+local hitStopFrozenView
+local blurCacheRT
+local blurCacheMat
+local blurCacheW
+local blurCacheH
+local blurCacheValid = false
+local clearHoverVisuals
+local captureRevealDimStarts
+local drawHoverHighlightGlow
+local aimFade = 0
+local aimChoiceSticky
+local lastNonNilHover
+local pendingHoverClearAt = 0
+local lastSpriteEmotes = {}
+local spriteHopStarts = {}
+local spriteHopOffset = Vector()
+local targetLoopChannel
+local targetLoopPending = false
+local targetLoopRetryAt = 0
+local targetLoopRequest = 0
+local targetLoopWanted = false
+
+EVENT.cameraTurnDuration = CAMERA_TURN_DURATION
+
+local function invalidateBlurCache()
+	blurCacheValid = false
+end
+
+local function clearPairLayout()
+	pairLayout = nil
+	pairLayoutKey = nil
+	invalidateBlurCache()
+end
+
+local function clearSpriteViewHeights()
+	spriteViewHeights = {}
+end
+
+local function clearCameraTurn()
+	cameraTurnCycle = nil
+	cameraTurnStart = nil
+end
+
+local function clearBulletDrawCache()
+	bulletDrawCache = nil
+	bulletDrawCacheTarget = nil
+	impactPunchStart = nil
+	impactContactWorld = nil
+	impactContactScreenX = nil
+	impactContactScreenY = nil
+	hitStopFrozenView = nil
+end
+
+local function clearSpriteHops()
+	table.Empty(lastSpriteEmotes)
+	table.Empty(spriteHopStarts)
+end
+
+local function getSpriteHopProgress(characterId)
+	local startTime = spriteHopStarts[characterId]
+	if not startTime then
+		return
+	end
+
+	local t = (CurTime() - startTime) / SPRITE_HOP_DURATION
+	if t >= 1 then
+		spriteHopStarts[characterId] = nil
+		return
+	end
+
+	return math.Clamp(t, 0, 1)
+end
+
+local function getSpriteHopHeight(characterId)
+	local t = getSpriteHopProgress(characterId)
+	if not t then
+		return 0
+	end
+
+	return math.sin(t * math.pi) * SPRITE_HOP_HEIGHT
+end
+
+local function trackSpriteHopForChar(char)
+	if not char or char == '' then
+		return
+	end
+
+	local spot = EVENT.GetDisplaySpotByChar and EVENT:GetDisplaySpotByChar(char)
+	if not IsValid(spot) then
+		spot = classTrial.GetPlaceByCharacter(char)
+	end
+
+	if not IsValid(spot) then
+		return
+	end
+
+	local emote = spot:GetCharEmote()
+	local prev = lastSpriteEmotes[char]
+	if prev ~= nil and prev ~= emote then
+		spriteHopStarts[char] = CurTime()
+	end
+
+	lastSpriteEmotes[char] = emote
+end
+
+local function updateSpriteHopTracking()
+	if not EVENT:IsActive() then
+		return
+	end
+
+	trackSpriteHopForChar(EVENT.target1)
+	trackSpriteHopForChar(EVENT.target2)
+end
+
+local function getCameraTurnProgress()
+	if EVENT.stage ~= EVENT.Stage.TargetSelect then
+		return 1
+	end
+
+	local cycle = EVENT.currentCycle or 0
+	if cameraTurnCycle ~= cycle then
+		cameraTurnCycle = cycle
+		cameraTurnStart = CurTime()
+	end
+
+	return math.Clamp((CurTime() - cameraTurnStart) / CAMERA_TURN_DURATION, 0, 1)
+end
+
+function EVENT:GetCameraTurnProgress()
+	return getCameraTurnProgress()
+end
+
+local function getBackgroundGlowAlpha()
+	local progress = getCameraTurnProgress()
+	if progress >= 1 then
+		return 255
+	end
+
+	local fadeOutSpan = 0.12
+	local fadeInSpan = 0.28
+	local alpha
+
+	if progress <= fadeOutSpan then
+		alpha = 1 - math.ease.InOutQuad(progress / fadeOutSpan)
+	elseif progress >= 1 - fadeInSpan then
+		alpha = math.ease.InOutQuad((progress - (1 - fadeInSpan)) / fadeInSpan)
+	else
+		alpha = 0
+	end
+
+	return math.floor(255 * alpha + 0.5)
+end
+
+local function isResultStage()
+	return EVENT.stage == EVENT.Stage.TargetDead
+		or EVENT.stage == EVENT.Stage.TargetAlive
+end
+
+function EVENT:GetResultRevealProgress()
+	if not isResultStage() or not stageStartTime then
+		return 0
+	end
+
+	local revealDelay = EVENT.stage == EVENT.Stage.TargetDead
+		and EVENT:GetBulletImpactEndDelay()
+		or 0
+
+	return math.Clamp((CurTime() - stageStartTime - revealDelay) / RESULT_FADE_DURATION, 0, 1)
+end
+
+local function getSelectedChar()
+	if isResultStage() and EVENT.currentTarget and EVENT.currentTarget ~= '' then
+		return EVENT.currentTarget
+	end
+end
+
+local function getCharacterSkin(char)
+	local ply = drp.systems.character.GetPlayer(char)
+	if IsValid(ply) then
+		local skinId = ply:CharacterSkin()
+		if skinId ~= nil then
+			return skinId
+		end
+	end
+
+	return drp.systems.character.ResolveSkinId(char) or ''
+end
+
+local function getSpriteViewHeight(spot, char)
+	char = char or spot:GetCharacter()
+	local skinId = getCharacterSkin(char)
+
+	local cacheKey = tostring(spot:EntIndex()) .. ':' .. tostring(char) .. ':' .. skinId
+	local height = spriteViewHeights[cacheKey]
+	if height then
+		return height
+	end
+
+	local mat = spot:GetFrontSprite(char or spot:GetCharacter(), skinId ~= '' and skinId or false)
+	height = ((mat:Height() - droNewUI.getMaterialStartY(mat)) / mat:Height() + 0.05) * 70
+	spriteViewHeights[cacheKey] = height
+
+	return height
+end
+
+local function getBottomPos(spot, char)
+	return spot:GetBottomPos(nil, spot:GetZOffset(char))
+end
+
+local function isRouletteViewStage()
+	return EVENT.stage == EVENT.Stage.TargetSelect
+		or EVENT.stage == EVENT.Stage.TargetReveal
+		or EVENT.stage == EVENT.Stage.TargetDead
+		or EVENT.stage == EVENT.Stage.TargetAlive
+end
+
+local function shouldBlurBackground()
+	return EVENT:IsActive() and isRouletteViewStage()
+end
+
+local function getPairAngle(spot1, spot2)
+	local forward = spot1:GetAngles():Forward() + spot2:GetAngles():Forward()
+	forward.z = 0
+
+	if forward:LengthSqr() < 1 then
+		forward = spot1:GetAngles():Forward()
+		forward.z = 0
+	end
+
+	forward:Normalize()
+
+	return forward:Angle()
+end
+
+local function makeDrawEntry(spot, char)
+	return {
+		spot = spot,
+		char = char,
+		skin = getCharacterSkin(char),
+	}
+end
+
+local function buildPairLayout()
+	local target1 = EVENT.target1
+	local target2 = EVENT.target2
+	if not target1 or target1 == '' or not target2 or target2 == '' then
+		return
+	end
+
+	local selectedChar = getSelectedChar()
+	if selectedChar and selectedChar ~= '' then
+		local displaySpot = EVENT:GetDisplaySpotByChar(selectedChar)
+		if not IsValid(displaySpot) then
+			displaySpot = classTrial.GetPlaceByCharacter(selectedChar)
+		end
+
+		if not IsValid(displaySpot) then
+			return
+		end
+
+		local bottomPos = getBottomPos(displaySpot, selectedChar)
+		local lookAt = bottomPos + Vector(0, 0, getSpriteViewHeight(displaySpot, selectedChar))
+		local drawEntry = makeDrawEntry(displaySpot, selectedChar)
+
+		return {
+			center = bottomPos,
+			ang = displaySpot:GetAngles(),
+			lookAt = lookAt,
+			singleTarget = true,
+			drawList = { drawEntry },
+			[displaySpot] = drawEntry,
+		}
+	end
+
+	local displaySpot1, displaySpot2, center = EVENT:GetOrientedDisplayPair()
+	if not IsValid(displaySpot1) or not IsValid(displaySpot2) then
+		return
+	end
+
+	local ang = getPairAngle(displaySpot1, displaySpot2)
+	local focus1 = getBottomPos(displaySpot1, target1) + Vector(0, 0, getSpriteViewHeight(displaySpot1, target1))
+	local focus2 = getBottomPos(displaySpot2, target2) + Vector(0, 0, getSpriteViewHeight(displaySpot2, target2))
+	local lookAt = (focus1 + focus2) * 0.5
+	local drawEntry1 = makeDrawEntry(displaySpot1, target1)
+	local drawEntry2 = makeDrawEntry(displaySpot2, target2)
+
+	return {
+		center = center,
+		ang = ang,
+		lookAt = lookAt,
+		drawList = { drawEntry1, drawEntry2 },
+		[displaySpot1] = drawEntry1,
+		[displaySpot2] = drawEntry2,
+	}
+end
+
+local function getPairLayoutCacheKey()
+	return string.format(
+		'%s\0%s\0%s\0%s\0%s',
+		tostring(EVENT.stage),
+		tostring(EVENT.currentCycle or 0),
+		tostring(EVENT.target1 or ''),
+		tostring(EVENT.target2 or ''),
+		tostring(EVENT.currentTarget or '')
+	)
+end
+
+function getPairLayout()
+	local key = getPairLayoutCacheKey()
+	if pairLayout and pairLayoutKey == key then
+		local drawList = pairLayout.drawList
+		if drawList and (not drawList[1] or IsValid(drawList[1].spot)) then
+			return pairLayout
+		end
+	end
+
+	pairLayoutKey = key
+	pairLayout = buildPairLayout()
+
+	return pairLayout
+end
+
+local function getCameraTarget()
+	if EVENT.currentTarget and EVENT.currentTarget ~= '' then
+		return EVENT.currentTarget
+	end
+
+	if EVENT.target1 and EVENT.target1 ~= '' then
+		return EVENT.target1
+	end
+
+	if EVENT.target2 and EVENT.target2 ~= '' then
+		return EVENT.target2
+	end
+
+	return EVENT.shooter
+end
+
+local function getPairView(pairLayout)
+	local lookAt = pairLayout.lookAt
+	local origin = lookAt + pairLayout.ang:Forward() * CAMERA_DISTANCE
+
+	if EVENT.stage == EVENT.Stage.TargetSelect and not pairLayout.singleTarget then
+		local progress = getCameraTurnProgress()
+		if progress < 1 then
+			local eased = math.ease.OutQuad(progress)
+			local trialCenter = classTrial.GetCentralPosition()
+			local turnAngle = Angle(0, 180 * (1 - eased), 0)
+
+			local originOffset = origin - trialCenter
+			local lookAtOffset = lookAt - trialCenter
+
+			originOffset:Rotate(turnAngle)
+			lookAtOffset:Rotate(turnAngle)
+
+			origin = trialCenter + originOffset
+			lookAt = trialCenter + lookAtOffset
+		end
+	end
+
+	view.origin = origin
+	view.angles = (lookAt - view.origin):Angle()
+	view.fov = CAMERA_FOV
+	view.drawviewer = false
+
+	return view
+end
+
+local function getTargetView(char)
+	local spot = char and classTrial.GetPlaceByCharacter(char)
+	if not IsValid(spot) then
+		return
+	end
+
+	local spotAngles = spot:GetAngles()
+
+	view.origin = spot:GetPos() + spotAngles:Forward() * 100 + Vector(0, 0, getSpriteViewHeight(spot))
+	view.angles = (-spotAngles:Forward()):Angle()
+	view.fov = 50
+	view.drawviewer = false
+
+	return view
+end
+
+nethook.Hook('droGameEvents.roulette.Update', function()
+	local cycle = net.ReadUInt(4)
+
+	EVENT.currentCycle = cycle
+	EVENT.shooter = net.ReadString()
+	EVENT.target1 = net.ReadString()
+	EVENT.target2 = net.ReadString()
+	EVENT.currentTarget = nil
+	EVENT.choice = nil
+	EVENT.hoverChoice = nil
+	clearPairLayout()
+	clearSpriteViewHeights()
+	clearCameraTurn()
+	clearBulletDrawCache()
+	clearSpriteHops()
+end)
+
+nethook.Hook('droGameEvents.roulette.Target', function()
+	EVENT.currentTarget = net.ReadString()
+	local choice = net.ReadUInt(2)
+	EVENT.choice = choice ~= 3 and choice or nil
+	EVENT.hoverChoice = EVENT.choice
+	if EVENT.choice ~= nil then
+		aimChoiceSticky = EVENT.choice
+		lastNonNilHover = EVENT.choice
+		pendingHoverClearAt = 0
+	end
+
+	clearPairLayout()
+	clearBulletDrawCache()
+end)
+
+nethook.Hook('droGameEvents.roulette.Hover', function()
+	local choice = net.ReadUInt(2)
+	EVENT.hoverChoice = choice ~= 3 and choice or nil
+
+	if EVENT.hoverChoice ~= nil then
+		aimChoiceSticky = EVENT.hoverChoice
+		lastNonNilHover = EVENT.hoverChoice
+		pendingHoverClearAt = 0
+	end
+end)
+
+nethook.Hook('droGameEvents.roulette.CycleTransition', function()
+	cycleCameraFadeStart = CurTime()
+	cycleCameraFadeOutStart = nil
+	cameraFadeActive = true
+end)
+
+nethook.Hook('droGameEvents.roulette.Stage', function()
+	local oldStage = EVENT.stage
+	EVENT.stage = net.ReadUInt(4)
+	stageStartTime = CurTime()
+	clearPairLayout()
+	clearBulletDrawCache()
+
+	if EVENT.stage ~= EVENT.Stage.TargetSelect then
+		EVENT.hoverChoice = nil
+	end
+
+	if EVENT.stage == EVENT.Stage.TargetReveal then
+		captureRevealDimStarts()
+		targetCameraFadeActive = EVENT.currentTarget ~= nil and EVENT.currentTarget ~= ''
+		if EVENT.choice ~= nil then
+			aimChoiceSticky = EVENT.choice
+			EVENT.hoverChoice = EVENT.choice
+		end
+	elseif not isResultStage() then
+		targetCameraFadeActive = false
+	end
+
+	if EVENT.stage == EVENT.Stage.TargetSelect and cycleCameraFadeStart then
+		cycleCameraFadeStart = nil
+		cycleCameraFadeOutStart = CurTime()
+	end
+
+	if isResultStage() then
+		clearHoverVisuals()
+	end
+
+	cameraFadeActive = targetCameraFadeActive or cycleCameraFadeStart ~= nil or cycleCameraFadeOutStart ~= nil
+
+	hook.Run('droGameEvents.roulette.StageChanged', oldStage, EVENT.stage)
+
+	if EVENT.stage == EVENT.Stage.End then
+		EVENT.currentTarget = nil
+		EVENT.target1 = nil
+		EVENT.target2 = nil
+		EVENT.hoverChoice = nil
+		clearPairLayout()
+		clearSpriteViewHeights()
+		clearCameraTurn()
+		clearBulletDrawCache()
+		clearHoverVisuals()
+		cameraFadeActive = false
+		EVENT:ClearPlaceCaches()
+	end
+end)
+
+local function getTargetCameraFadeAlpha()
+	if not EVENT:IsActive() then
+		targetCameraFadeActive = false
+		return 0
+	end
+
+	if not targetCameraFadeActive or not stageStartTime then
+		return 0
+	end
+
+	local elapsed = CurTime() - stageStartTime
+	if EVENT.stage == EVENT.Stage.TargetReveal then
+		local fadeStart = math.max(EVENT.targetRevealDuration - TARGET_CAMERA_FADE_DURATION, 0)
+		return math.Clamp((elapsed - fadeStart) / TARGET_CAMERA_FADE_DURATION, 0, 1)
+	end
+
+	if isResultStage() then
+		local progress = math.Clamp(elapsed / TARGET_CAMERA_FADE_DURATION, 0, 1)
+		if progress >= 1 then
+			targetCameraFadeActive = false
+		end
+
+		return 1 - progress
+	end
+
+	return 0
+end
+
+local function getCycleCameraFadeAlpha()
+	if not EVENT:IsActive() then
+		cycleCameraFadeStart = nil
+		cycleCameraFadeOutStart = nil
+		return 0
+	end
+
+	if cycleCameraFadeOutStart then
+		local progress = math.Clamp((CurTime() - cycleCameraFadeOutStart) / EVENT.cycleTransitionFadeDuration, 0, 1)
+		if progress >= 1 then
+			cycleCameraFadeOutStart = nil
+		end
+
+		return 1 - progress
+	end
+
+	if cycleCameraFadeStart then
+		return math.Clamp((CurTime() - cycleCameraFadeStart) / EVENT.cycleTransitionFadeDuration, 0, 1)
+	end
+
+	return 0
+end
+
+hook.Add('DrawOverlay', 'droGameEvents.events.roulette.cameraFade', function()
+	if not cameraFadeActive and not targetCameraFadeActive and not cycleCameraFadeStart and not cycleCameraFadeOutStart then
+		return
+	end
+
+	local alpha = math.max(getTargetCameraFadeAlpha(), getCycleCameraFadeAlpha())
+	cameraFadeActive = alpha > 0 or targetCameraFadeActive or cycleCameraFadeStart ~= nil or cycleCameraFadeOutStart ~= nil
+	if alpha <= 0 then
+		return
+	end
+
+	surface.GMOD_SetDrawColor(0, 0, 0, alpha * 255)
+	surface.DrawRect(-1, -1, ScrW() + 2, ScrH() + 2)
+end)
+
+hook.Add('dro_ct_place.GetDrawCharacter', 'droGameEvents.events.roulette', function()
+	if not EVENT:IsActive() or not isRouletteViewStage() then
+		return
+	end
+
+	return false
+end)
+
+local function getBulletDrawCache(target)
+	if bulletDrawCache and bulletDrawCacheTarget == target and IsValid(bulletDrawCache.place) then
+		return bulletDrawCache
+	end
+
+	local place = EVENT:GetDisplaySpotByChar(target)
+	if not IsValid(place) then
+		place = classTrial.GetPlaceByCharacter(target)
+	end
+
+	if not IsValid(place) then
+		return
+	end
+
+	local mat = place:GetFrontSprite(target)
+	local upMul = (mat:Height() - droNewUI.getMaterialStartY(mat)) / mat:Height() + 0.05
+	local pos = place:GetBottomPos(nil, place:GetZOffset(target)) + Vector(0, 0, upMul * 72)
+
+	local ang = place:GetAngles()
+	ang:RotateAroundAxis(ang:Forward(), 90)
+	ang:RotateAroundAxis(ang:Right(), -90)
+
+	local contactX = (BULLET_START_OFFSET - BULLET_HIT_INSET) / BULLET_3D2D_SCALE
+	local travelX = contactX + BULLET_SPRITE_W * BULLET_BASE_SCALE
+	local placeAng = place:GetAngles()
+	local contactWorld = pos - placeAng:Forward() * BULLET_HIT_INSET
+
+	bulletDrawCache = {
+		place = place,
+		origin = pos - ang:Up() * 2 - ang:Forward() * BULLET_START_OFFSET,
+		ang = ang,
+		contactX = contactX,
+		travelX = travelX,
+		contactWorld = contactWorld,
+	}
+	bulletDrawCacheTarget = target
+
+	return bulletDrawCache
+end
+
+local function evaluateBulletAnim(progress, cache)
+	local t = math.Clamp(progress, 0, 1)
+	local tipX = cache.travelX * EVENT:BulletEaseFlight(t)
+	local base = BULLET_BASE_SCALE
+	local appear = Lerp(math.min(t * 5, 1), base * 0.7, base)
+
+	return tipX, appear, appear, tipX >= cache.contactX
+end
+
+local function getBulletTrailStrength(progress, tipX, cache)
+	local prevProgress = math.max(progress - BULLET_TRAIL_SAMPLE, 0)
+	local prevTipX = evaluateBulletAnim(prevProgress, cache)
+	local speed = math.abs(tipX - prevTipX) / BULLET_TRAIL_SAMPLE
+
+	return math.Clamp(
+		(speed - BULLET_TRAIL_SPEED_SOFT) / (BULLET_TRAIL_SPEED_HARD - BULLET_TRAIL_SPEED_SOFT),
+		0,
+		1
+	)
+end
+
+local function getBulletAlpha(tipX, cache)
+	if tipX < cache.contactX then
+		return 255
+	end
+
+	local span = math.max(cache.travelX - cache.contactX, 1)
+	local penetrate = math.Clamp((tipX - cache.contactX) / span, 0, 1)
+	local fade = math.ease.InQuad(penetrate)
+
+	return 255 * (1 - fade * 0.85)
+end
+
+local function getImpactElapsed()
+	if not impactPunchStart then
+		return -1, EVENT.bulletImpactFxDuration
+	end
+
+	return CurTime() - impactPunchStart, EVENT.bulletImpactFxDuration
+end
+
+local function impactUnit(index, salt)
+	local n = math.abs(math.sin((impactPunchStart or 1) * 12.9898 + index * 78.233 + (salt or 0) * 37.719) * 43758.5453)
+	return n - math.floor(n)
+end
+
+local function getImpactFxStrength()
+	local elapsed, duration = getImpactElapsed()
+	if elapsed < 0 or elapsed >= duration then
+		return 0
+	end
+
+	if elapsed < EVENT.bulletHitStopDuration then
+		return 1
+	end
+
+	local fadeT = (elapsed - EVENT.bulletHitStopDuration) / math.max(duration - EVENT.bulletHitStopDuration, 0.0001)
+	return (1 - fadeT) * (1 - fadeT)
+end
+
+local function getImpactPunchStrength()
+	local strength = getImpactFxStrength()
+	if strength <= 0.001 then
+		return 0
+	end
+
+	local elapsed = select(1, getImpactElapsed())
+	if elapsed < EVENT.bulletHitStopDuration then
+		return 0.85
+	end
+
+	return strength * (0.4 + 0.6 * math.abs(math.sin(elapsed * 58)))
+end
+
+local function getImpactGlitchStrength()
+	local elapsed = select(1, getImpactElapsed())
+	local duration = EVENT.bulletGlitchDuration
+	if elapsed < 0 or elapsed >= duration then
+		return 0
+	end
+
+	local peakEnd = math.max(EVENT.bulletHitStopDuration + 0.35, duration * 0.45)
+	if elapsed < peakEnd then
+		return 1
+	end
+
+	local fade = (elapsed - peakEnd) / math.max(duration - peakEnd, 0.0001)
+	return (1 - fade) * (1 - fade)
+end
+
+local function getGlitchAnim(elapsed, strength)
+	local t = elapsed
+	local seed = impactPunchStart or 0
+
+	local pulse = 0.75
+		+ 0.2 * math.abs(math.sin(t * 18 + seed * 3))
+		+ 0.12 * math.abs(math.sin(t * 41 + seed * 7))
+		+ 0.08 * math.abs(math.sin(t * 73))
+
+	local base = droSystemUI.scaleUniform(22 + 40 * strength)
+
+	local wobble = droSystemUI.scaleUniform(
+		8 * math.sin(t * 22 + seed)
+		+ 5 * math.sin(t * 47 + 1.7)
+		+ 3 * math.sin(t * 91)
+	)
+
+	local offset = (base + wobble) * pulse
+	local dir = (math.sin(t * 9 + seed) >= 0) and 1 or -1
+
+	return offset, pulse, dir
+end
+
+local function cacheImpactScreenPos(worldPos)
+	if not worldPos then
+		impactContactScreenX = ScrW() * 0.5
+		impactContactScreenY = ScrH() * 0.48
+		return
+	end
+
+	local screen = worldPos:ToScreen()
+	if screen and screen.x and screen.y then
+		impactContactScreenX = screen.x
+		impactContactScreenY = screen.y
+	else
+		impactContactScreenX = ScrW() * 0.5
+		impactContactScreenY = ScrH() * 0.48
+	end
+end
+
+local function markImpactContact(cache)
+	if impactPunchStart then
+		return
+	end
+
+	impactPunchStart = CurTime()
+	impactContactWorld = cache and cache.contactWorld or nil
+	cacheImpactScreenPos(impactContactWorld)
+	hitStopFrozenView = nil
+end
+
+local function getBulletFlight()
+	if EVENT.stage ~= EVENT.Stage.TargetDead or not stageStartTime then
+		return
+	end
+
+	local bulletProgress = (CurTime() - stageStartTime - EVENT.bulletDelay) / EVENT.bulletDuration
+	if bulletProgress < 0 then
+		return
+	end
+
+	local target = EVENT.currentTarget
+	if not target or target == '' then
+		return
+	end
+
+	local cache = getBulletDrawCache(target)
+	if not cache then
+		return
+	end
+
+	local animProgress = math.min(bulletProgress, 1)
+	local tipX, scaleX, scaleY, penetrating = evaluateBulletAnim(animProgress, cache)
+
+	if bulletProgress >= 1 then
+		markImpactContact(cache)
+	end
+
+	if bulletProgress > 1 then
+		return cache, 1, tipX, scaleX, scaleY, 0, true, 0
+	end
+
+	local trailStrength = getBulletTrailStrength(animProgress, tipX, cache)
+	local alpha = getBulletAlpha(tipX, cache)
+	if penetrating and tipX >= cache.travelX then
+		alpha = 0
+	end
+
+	return cache, animProgress, tipX, scaleX, scaleY, trailStrength, penetrating, alpha
+end
+
+local function drawBulletSprite(x, y, w, h, alpha)
+	if alpha <= 0 then
+		return
+	end
+
+	surface.SetMaterial(materials.bulletBright)
+	surface.GMOD_SetDrawColor(255, 255, 255, math.floor(alpha + 0.5))
+	surface.DrawTexturedRect(x, y, w, h)
+end
+
+local function draw3D2DBullet(cache, tipX, scaleX, scaleY, trailStrength, penetrating, alpha)
+	local bulletW = BULLET_SPRITE_W * scaleX
+	local bulletH = BULLET_SPRITE_H * scaleY
+	local x = tipX - bulletW
+	local y = (BULLET_SPRITE_H * BULLET_BASE_SCALE - bulletH) * 0.5
+
+	cam.Start3D2D(cache.origin, cache.ang, BULLET_3D2D_SCALE)
+		cam.IgnoreZ(true)
+			if trailStrength > 0.02 and alpha > 8 then
+				local trailScale = math.max(scaleX, scaleY)
+				local trailAlpha = math.floor((30 + 50 * trailStrength) * (alpha / 255) + 0.5)
+				surface.GMOD_SetDrawColor(255, 190, 120, trailAlpha)
+				surface.SetMaterial(materials.gradient)
+				surface.DrawTexturedRect(x - 420 * trailScale, y + 2 * scaleY, 440 * trailScale, 52 * scaleY)
+			end
+			drawBulletSprite(x, y, bulletW, bulletH, alpha)
+		cam.IgnoreZ(false)
+	cam.End3D2D()
+end
+
+local function drawImpactCircle(cx, cy, radius, segments, r, g, b, a, thickness)
+	if a <= 1 or radius <= 0.5 then
+		return
+	end
+
+	draw.NoTexture()
+	surface.GMOD_SetDrawColor(r, g, b, math.floor(a + 0.5))
+
+	local step = (math.pi * 2) / segments
+	local half = math.max(thickness, 3) * 0.5
+	local rOuter = radius + half
+	local rInner = math.max(radius - half, 0.5)
+
+	for i = 0, segments - 1 do
+		local a0 = i * step
+		local a1 = (i + 1) * step
+		local c0, s0 = math.cos(a0), math.sin(a0)
+		local c1, s1 = math.cos(a1), math.sin(a1)
+
+		surface.DrawPoly({
+			{ x = cx + c0 * rOuter, y = cy + s0 * rOuter },
+			{ x = cx + c1 * rOuter, y = cy + s1 * rOuter },
+			{ x = cx + c1 * rInner, y = cy + s1 * rInner },
+			{ x = cx + c0 * rInner, y = cy + s0 * rInner },
+		})
+	end
+end
+
+local function drawImpactSparkBeam(x1, y1, x2, y2, width, r, g, b, a)
+	if a <= 1 or width <= 0.5 then
+		return
+	end
+
+	local dx, dy = x2 - x1, y2 - y1
+	local len = math.sqrt(dx * dx + dy * dy)
+	if len < 1 then
+		return
+	end
+
+	local nx, ny = -dy / len * width * 0.5, dx / len * width * 0.5
+	draw.NoTexture()
+	surface.GMOD_SetDrawColor(r, g, b, math.floor(a + 0.5))
+	surface.DrawPoly({
+		{ x = x1 + nx, y = y1 + ny },
+		{ x = x1 - nx, y = y1 - ny },
+		{ x = x2 - nx, y = y2 - ny },
+		{ x = x2 + nx, y = y2 + ny },
+	})
+end
+
+local function getImpactScreenCenter()
+	if impactContactScreenX and impactContactScreenY then
+		return impactContactScreenX, impactContactScreenY
+	end
+
+	if impactContactWorld then
+		cacheImpactScreenPos(impactContactWorld)
+		if impactContactScreenX and impactContactScreenY then
+			return impactContactScreenX, impactContactScreenY
+		end
+	end
+
+	return ScrW() * 0.5, ScrH() * 0.48
+end
+
+local function drawImpactFx2D()
+	local elapsed, duration = getImpactElapsed()
+	if elapsed < 0 or elapsed >= duration or not impactPunchStart then
+		return
+	end
+
+	if impactContactWorld then
+		cacheImpactScreenPos(impactContactWorld)
+	end
+
+	local cx, cy = getImpactScreenCenter()
+	local hitStop = EVENT.bulletHitStopDuration
+	local scale = droSystemUI.scaleUniform(1)
+	local strength = math.max(getImpactFxStrength(), 0.35)
+
+	local ringPhase = math.Clamp(elapsed / duration, 0, 1)
+	local sparkFly = 0
+	if elapsed >= hitStop * 0.35 then
+		sparkFly = math.Clamp((elapsed - hitStop * 0.35) / math.max(duration - hitStop * 0.35, 0.0001), 0, 1)
+	end
+
+	local sparkEase = math.ease.OutCubic(sparkFly)
+	local burstAlpha = elapsed < hitStop and 1 or Lerp(math.Clamp((elapsed - hitStop) / 0.18, 0, 1), 1, 0.15)
+
+	draw.NoTexture()
+
+	for i = 1, IMPACT_STAR_COUNT do
+		local u = impactUnit(i, 1)
+		local v = impactUnit(i, 2)
+		local ang = u * math.pi * 2
+		local cos, sin = math.cos(ang), math.sin(ang)
+		local len = scale * (22 + v * 95) * (0.65 + 0.55 * burstAlpha)
+		local width = scale * (IMPACT_SPARK_WIDTH * 0.55 + v * 2.2)
+		local alpha = burstAlpha * strength * (170 + u * 70)
+		drawImpactSparkBeam(
+			cx + cos * scale * 3,
+			cy + sin * scale * 3,
+			cx + cos * len,
+			cy + sin * len,
+			width,
+			255,
+			175 + v * 55,
+			40,
+			alpha
+		)
+	end
+
+	for i = 1, IMPACT_RING_COUNT do
+		local delay = (i - 1) * 0.06
+		local localT = math.Clamp((ringPhase - delay) / math.max(1 - delay, 0.0001), 0, 1)
+		local eased = math.ease.OutCubic(localT)
+		local radius = scale * Lerp(eased, 18 + i * 14, 95 + i * 95)
+		local thick = scale * (IMPACT_RING_THICKNESS + (1 - localT) * 5)
+		local alpha = (1 - math.ease.InQuad(localT) * 0.92) * strength * 255
+		drawImpactCircle(cx, cy, radius, 72, 255, 100, 35, alpha, thick)
+	end
+
+	local sparkAlphaMul = sparkFly < 0.15 and (sparkFly / 0.15) or (1 - math.ease.InQuad(math.max(sparkFly - 0.55, 0) / 0.45))
+	sparkAlphaMul = math.Clamp(sparkAlphaMul, 0, 1) * strength
+
+	for i = 1, IMPACT_SPARK_COUNT do
+		local u = impactUnit(i, 3)
+		local v = impactUnit(i, 4)
+		local w = impactUnit(i, 5)
+		local ang = u * math.pi * 2
+		local cos, sin = math.cos(ang), math.sin(ang)
+		local dist = scale * (18 + v * 210) * sparkEase
+		local len = scale * Lerp(v, IMPACT_SPARK_LEN_MIN, IMPACT_SPARK_LEN_MAX) * (0.55 + 0.7 * sparkEase)
+		local width = scale * (IMPACT_SPARK_WIDTH + w * 4) * (0.7 + 0.5 * (1 - sparkFly))
+		local sx = cx + cos * dist
+		local sy = cy + sin * dist
+		local ex = sx + cos * len
+		local ey = sy + sin * len
+		local alpha = sparkAlphaMul * (160 + u * 80)
+		drawImpactSparkBeam(sx, sy, ex, ey, width, 255, 150 + v * 70, 30, alpha)
+	end
+end
+
+local function redrawRouletteCharacters()
+	local layout = getPairLayout()
+	local drawList = layout and layout.drawList
+	if not drawList then
+		return
+	end
+
+	local cache, progress, tipX, scaleX, scaleY, trailStrength, penetrating, alpha = getBulletFlight()
+
+	cam.Start3D()
+		for i = 1, #drawList do
+			local entry = drawList[i]
+			local spot = entry.spot
+			if IsValid(spot) then
+				spot:DrawCharacter(entry.char, nil, nil, entry.skin)
+			end
+		end
+
+		drawHoverHighlightGlow(drawList)
+
+		if cache and alpha and alpha > 0 then
+			draw3D2DBullet(cache, tipX, scaleX, scaleY, trailStrength, penetrating, alpha)
+		end
+	cam.End3D()
+end
+
+local function drawImpactGlitch()
+	local strength = getImpactGlitchStrength()
+	if strength <= 0.01 then
+		return
+	end
+
+	local elapsed = select(1, getImpactElapsed())
+	local o, pulse, dir = getGlitchAnim(elapsed, strength)
+	local w, h = ScrW(), ScrH()
+
+	render.UpdateScreenEffectTexture()
+	surface.SetMaterial(frameBufferMaterial)
+
+	surface.GMOD_SetDrawColor(255, 255, 255, 255)
+	surface.DrawTexturedRect(0, 0, w, h)
+
+	local softA = math.floor(50 * strength * pulse + 0.5)
+	surface.GMOD_SetDrawColor(255, 255, 255, softA)
+	surface.DrawTexturedRect(-o * 0.2 * dir, 0, w, h)
+	surface.DrawTexturedRect(o * 0.2 * dir, 0, w, h)
+	surface.GMOD_SetDrawColor(200, 230, 255, math.floor(softA * 0.55))
+	surface.DrawTexturedRect(-o * 0.45 * dir, 0, w, h)
+	surface.DrawTexturedRect(o * 0.45 * dir, 0, w, h)
+
+	local blueA = math.floor(175 * strength * pulse + 0.5)
+	local cyanA = math.floor(140 * strength * pulse + 0.5)
+	local redA = math.floor(155 * strength * pulse + 0.5)
+
+	surface.GMOD_SetDrawColor(30, 90, 255, blueA)
+	surface.DrawTexturedRect(-o * dir, 0, w, h)
+	surface.GMOD_SetDrawColor(20, 140, 255, math.floor(blueA * 0.7))
+	surface.DrawTexturedRect(-o * 1.35 * dir, 0, w, h)
+	surface.GMOD_SetDrawColor(40, 180, 255, math.floor(blueA * 0.4))
+	surface.DrawTexturedRect(-o * 1.8 * dir, 0, w, h)
+
+	surface.GMOD_SetDrawColor(0, 230, 255, cyanA)
+	surface.DrawTexturedRect(o * dir, 0, w, h)
+	surface.GMOD_SetDrawColor(60, 200, 255, math.floor(cyanA * 0.55))
+	surface.DrawTexturedRect(o * 1.4 * dir, 0, w, h)
+
+	surface.GMOD_SetDrawColor(255, 40, 70, redA)
+	surface.DrawTexturedRect(o * 0.55 * dir, 0, w, h)
+
+	local bandCount = 5
+	for i = 1, bandCount do
+		local phase = elapsed * (14 + i * 3) + i * 1.7
+		local u = 0.5 + 0.5 * math.sin(phase + (impactPunchStart or 0))
+		local bandH = droSystemUI.scaleUniform(8 + u * 28)
+		local y = math.floor(h * ((i - 0.5) / bandCount + 0.04 * math.sin(phase * 1.3)) + 0.5)
+		local xOff = o * (0.35 + 0.65 * math.sin(phase * 1.1)) * ((i % 2 == 0) and dir or -dir)
+		local a = math.floor((70 + 50 * strength) * pulse + 0.5)
+
+		render.SetScissorRect(0, y, w, math.min(h, y + bandH), true)
+		surface.GMOD_SetDrawColor(120, 200, 255, a)
+		surface.DrawTexturedRect(xOff, 0, w, h)
+		render.SetScissorRect(0, 0, 0, 0, false)
+	end
+end
+
+local function drawImpactOverlay(withGlitch)
+	if not EVENT:IsActive() or EVENT.stage ~= EVENT.Stage.TargetDead then
+		return
+	end
+
+	if (not impactPunchStart and stageStartTime) and (CurTime() >= stageStartTime + EVENT:GetBulletFlightEndDelay()) then
+		markImpactContact(bulletDrawCache or getBulletDrawCache(EVENT.currentTarget))
+	end
+
+	if not impactPunchStart then
+		return
+	end
+
+	cam.Start2D()
+		drawImpactFx2D()
+		if withGlitch then
+			drawImpactGlitch()
+		end
+	cam.End2D()
+end
+
+hook.Add('PostDrawHUD', 'droGameEvents.events.roulette.impactFx', function()
+	drawImpactOverlay(false)
+end)
+hook.Add('PostRenderVGUI', 'droGameEvents.events.roulette.impactFx', function()
+	drawImpactOverlay(true)
+end)
+
+local function ensureBlurCache()
+	local w, h = ScrW(), ScrH()
+	if blurCacheRT and blurCacheW == w and blurCacheH == h then
+		return
+	end
+
+	blurCacheW, blurCacheH = w, h
+	local rtName = 'dro_roulette_bg_blur_' .. w .. 'x' .. h
+	blurCacheRT = GetRenderTarget(rtName, w, h)
+
+	local matName = 'dro_roulette_bg_blur_mat_' .. w .. 'x' .. h
+	blurCacheMat = CreateMaterial(matName, 'UnlitGeneric', {
+		['$basetexture'] = blurCacheRT:GetName(),
+		['$translucent'] = 0,
+		['$ignorez'] = 1,
+		['$vertexcolor'] = 1,
+		['$vertexalpha'] = 1,
+	})
+	blurCacheMat:SetTexture('$basetexture', blurCacheRT)
+	invalidateBlurCache()
+end
+
+local function shouldRefreshBlurCache()
+	if not blurCacheValid then
+		return true
+	end
+
+	return getCameraTurnProgress() < 1
+end
+
+local function drawBackgroundBlur()
+	ensureBlurCache()
+
+	local scrW, scrH = ScrW(), ScrH()
+
+	local glowAlpha = getBackgroundGlowAlpha()
+	if glowAlpha > 0 then
+		surface.GMOD_SetDrawColor(255, 255, 255, glowAlpha)
+		surface.SetMaterial(materials.backgroundGlow)
+		surface.DrawTexturedRect(0, 0, scrW, scrH)
+	end
+
+	surface.GMOD_SetDrawColor(0, 0, 0, 170)
+	surface.DrawRect(0, 0, scrW, scrH)
+
+	if shouldRefreshBlurCache() then
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(blurScreenMaterial)
+
+		for i = 1, BACKGROUND_BLUR_PASSES do
+			blurScreenMaterial:SetFloat('$blur', (i / BACKGROUND_BLUR_PASSES) * BACKGROUND_BLUR_AMOUNT)
+			blurScreenMaterial:Recompute()
+			render.UpdateScreenEffectTexture()
+			surface.DrawTexturedRect(0, 0, scrW, scrH)
+		end
+
+		render.CopyRenderTargetToTexture(blurCacheRT)
+		blurCacheValid = true
+		return
+	end
+
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	surface.SetMaterial(blurCacheMat)
+	surface.DrawTexturedRect(0, 0, scrW, scrH)
+end
+
+hook.Add('PreDrawHUD', 'droGameEvents.events.roulette.backgroundBlur', function()
+	if not shouldBlurBackground() then
+		return
+	end
+
+	updateSpriteHopTracking()
+
+	cam.Start2D()
+		drawBackgroundBlur()
+	cam.End2D()
+
+	redrawRouletteCharacters()
+end)
+
+local targetAimOffset = Vector()
+local lastSentHover = 3
+local hoverDimMul = {}
+local revealDimStartMul = {}
+local aimScreenX = 0
+local aimScreenY = 0
+local aimScreenVisible = false
+
+local function getTargetLoopVolume()
+	return escmenu.volume:get('effects') * aimFade
+end
+
+local function setTargetLoopVolume()
+	if not IsValid(targetLoopChannel) then
+		return
+	end
+
+	targetLoopChannel:SetVolume(getTargetLoopVolume())
+end
+
+local function stopTargetLoop()
+	targetLoopRequest = targetLoopRequest + 1
+	targetLoopPending = false
+	targetLoopRetryAt = 0
+	targetLoopWanted = false
+
+	if IsValid(targetLoopChannel) then
+		targetLoopChannel:Stop()
+	end
+
+	targetLoopChannel = nil
+end
+
+local function startTargetLoop()
+	if IsValid(targetLoopChannel)
+		or targetLoopPending
+		or SysTime() < targetLoopRetryAt
+	then
+		return
+	end
+
+	targetLoopRequest = targetLoopRequest + 1
+	local request = targetLoopRequest
+	targetLoopPending = true
+
+	sound.PlayFile('sound/' .. EVENT.soundPaths.targetLoop, 'noplay', function(channel)
+		if request == targetLoopRequest then
+			targetLoopPending = false
+		end
+
+		if request ~= targetLoopRequest
+			or not EVENT:IsActive()
+			or EVENT.stage ~= EVENT.Stage.TargetSelect
+			or not targetLoopWanted
+		then
+			if IsValid(channel) then
+				channel:Stop()
+			end
+
+			return
+		end
+
+		if not IsValid(channel) then
+			if request == targetLoopRequest then
+				targetLoopRetryAt = SysTime() + TARGET_LOOP_RETRY_DELAY
+			end
+
+			return
+		end
+
+		targetLoopChannel = channel
+		targetLoopRetryAt = 0
+		channel:EnableLooping(true)
+		channel:SetVolume(getTargetLoopVolume())
+		channel:Play()
+	end)
+end
+
+local function updateTargetLoop(shouldPlay)
+	if shouldPlay then
+		targetLoopWanted = true
+		startTargetLoop()
+		setTargetLoopVolume()
+		return
+	end
+
+	if targetLoopWanted or IsValid(targetLoopChannel) or targetLoopPending then
+		stopTargetLoop()
+	end
+end
+
+clearHoverVisuals = function()
+	stopTargetLoop()
+	hoverDimMul = {}
+	revealDimStartMul = {}
+	aimFade = 0
+	aimChoiceSticky = nil
+	lastNonNilHover = nil
+	pendingHoverClearAt = 0
+	aimScreenVisible = false
+	lastSentHover = 3
+end
+
+captureRevealDimStarts = function()
+	revealDimStartMul = {}
+
+	local target1 = EVENT.target1
+	if target1 and target1 ~= '' then
+		revealDimStartMul[target1] = hoverDimMul[target1] or 1
+	end
+
+	local target2 = EVENT.target2
+	if target2 and target2 ~= '' then
+		revealDimStartMul[target2] = hoverDimMul[target2] or 1
+	end
+end
+
+local function getHighlightChoice()
+	local choice = EVENT.hoverChoice
+	if choice == nil and EVENT.choice ~= nil then
+		choice = EVENT.choice
+	end
+
+	if choice == nil and aimFade > 0.001 then
+		choice = aimChoiceSticky
+	end
+
+	return choice
+end
+
+local function getHoverHighlightChar()
+	local choice = getHighlightChoice()
+	if choice == nil then
+		return
+	end
+
+	if choice == 0 then
+		return EVENT.shooter
+	end
+
+	if choice == 1 then
+		return EVENT.target1
+	end
+
+	if choice == 2 then
+		return EVENT.target2
+	end
+end
+
+drawHoverHighlightGlow = function(drawList)
+	if aimFade <= 0.001 then
+		return
+	end
+
+	local highlightChar = getHoverHighlightChar()
+	if not highlightChar or highlightChar == '' then
+		return
+	end
+
+	local glowSpot
+	local glowEnt
+	local glowSkin
+
+	for i = 1, #drawList do
+		local entry = drawList[i]
+		if entry.char == highlightChar and IsValid(entry.spot) then
+			glowSpot = entry.spot
+			glowEnt = entry.spot:GetSpriteEntity()
+			glowSkin = entry.skin
+			break
+		end
+	end
+
+	if not IsValid(glowEnt) or not IsValid(glowSpot) then
+		return
+	end
+
+	targetHalo.Color.a = TARGET_HIGHLIGHT_COLOR.a * aimFade
+	targetHaloEntities[1] = glowEnt
+
+	local wasNoDraw = glowEnt:GetNoDraw()
+	glowEnt:SetNoDraw(false)
+	halo.Render(targetHalo)
+	glowEnt:SetNoDraw(wasNoDraw)
+	targetHaloEntities[1] = nil
+
+	glowSpot:DrawCharacter(highlightChar, nil, nil, glowSkin)
+end
+
+local function getDesiredHoverDimMul(char)
+	if not EVENT:IsActive() then
+		return 1
+	end
+
+	if EVENT.stage == EVENT.Stage.TargetReveal then
+		local choice = EVENT.choice
+		if choice == 0 then
+			if char == EVENT.target1 or char == EVENT.target2 then
+				return TARGET_HOVER_DIM
+			end
+
+			return 1
+		end
+
+		if choice ~= 1 and choice ~= 2 then
+			return 1
+		end
+
+		local selectedChar = choice == 1 and EVENT.target1 or EVENT.target2
+		if char == selectedChar then
+			return 1
+		end
+
+		if char == EVENT.target1 or char == EVENT.target2 then
+			return TARGET_HOVER_DIM
+		end
+
+		return 1
+	end
+
+	if EVENT.stage ~= EVENT.Stage.TargetSelect then
+		return 1
+	end
+
+	local hover = getHighlightChoice()
+	if hover == nil then
+		return 1
+	end
+
+	local selectedChar = hover == 0 and EVENT.shooter or hover == 1 and EVENT.target1 or EVENT.target2
+	if not selectedChar or selectedChar == '' or char == selectedChar then
+		return 1
+	end
+
+	if char == EVENT.target1 or char == EVENT.target2 then
+		return TARGET_HOVER_DIM
+	end
+
+	return 1
+end
+
+local function updateHoverDimMuls(dt)
+	local speed = (1 - TARGET_HOVER_DIM) / TARGET_DIM_DURATION
+	local step = dt * speed
+	local target1 = EVENT.target1
+	local target2 = EVENT.target2
+
+	if target1 and target1 ~= '' then
+		hoverDimMul[target1] = math.Approach(hoverDimMul[target1] or 1, getDesiredHoverDimMul(target1), step)
+	end
+
+	if target2 and target2 ~= '' then
+		hoverDimMul[target2] = math.Approach(hoverDimMul[target2] or 1, getDesiredHoverDimMul(target2), step)
+	end
+
+	for char in pairs(hoverDimMul) do
+		if char ~= target1 and char ~= target2 then
+			hoverDimMul[char] = nil
+		end
+	end
+end
+
+local function getRouletteDimMul(spot, characterId)
+	local pairLayout = getPairLayout()
+	if not pairLayout or pairLayout.singleTarget then
+		return 1
+	end
+
+	local dimTarget = pairLayout[spot]
+	if not dimTarget then
+		return 1
+	end
+
+	local char = characterId or dimTarget.char
+
+	if EVENT.stage == EVENT.Stage.TargetSelect then
+		local mul = hoverDimMul[char]
+		if mul and mul < 0.999 then
+			return mul
+		end
+
+		return 1
+	end
+
+	if EVENT.stage ~= EVENT.Stage.TargetReveal then
+		return 1
+	end
+
+	local choice = EVENT.choice
+	if choice == 0 then
+		if char ~= EVENT.target1 and char ~= EVENT.target2 then
+			return 1
+		end
+
+		local startMul = revealDimStartMul[char] or hoverDimMul[char] or 1
+		local progress = math.Clamp((CurTime() - stageStartTime) / TARGET_DIM_DURATION, 0, 1)
+		return Lerp(math.ease.OutQuad(progress), startMul, TARGET_HOVER_DIM)
+	end
+
+	if choice ~= 1 and choice ~= 2 then
+		return 1
+	end
+
+	local selectedChar = choice == 1 and EVENT.target1 or EVENT.target2
+	local dimChar = selectedChar == EVENT.target1 and EVENT.target2 or EVENT.target1
+	if char ~= dimChar then
+		return 1
+	end
+
+	local startMul = revealDimStartMul[char] or hoverDimMul[char] or 1
+	local progress = math.Clamp((CurTime() - stageStartTime) / TARGET_DIM_DURATION, 0, 1)
+	return Lerp(math.ease.OutQuad(progress), startMul, TARGET_HOVER_DIM)
+end
+
+local function hasCustomSpriteColorModify()
+	return (EVENT.spriteBrightness or 0) ~= 0
+		or (EVENT.spriteContrast or 1) ~= 1
+		or (EVENT.spriteSaturation or 1) ~= 1
+		or (EVENT.spriteAddR or 0) ~= 0
+		or (EVENT.spriteAddG or 0) ~= 0
+		or (EVENT.spriteAddB or 0) ~= 0
+end
+
+hook.Add('dro_ct_place.GetDrawColorModulation', 'droGameEvents.events.roulette', function(spot, characterId)
+	if not EVENT:IsActive() or not isRouletteViewStage() then
+		return
+	end
+
+	local dim = getRouletteDimMul(spot, characterId)
+	local r = (EVENT.spriteModR or 1) * dim
+	local g = (EVENT.spriteModG or 1) * dim
+	local b = (EVENT.spriteModB or 1) * dim
+
+	if r == 1 and g == 1 and b == 1 then
+		return
+	end
+
+	return Vector(r, g, b)
+end)
+
+hook.Add('dro_ct_place.GetDrawColorModify', 'droGameEvents.events.roulette', function(_, characterId)
+	if not EVENT:IsActive() or not isRouletteViewStage() then
+		return
+	end
+
+	if not hasCustomSpriteColorModify() then
+		return
+	end
+
+	return {
+		brightness = EVENT.spriteBrightness or 0,
+		contrast = EVENT.spriteContrast or 1,
+		colour = EVENT.spriteSaturation or 1,
+		addr = EVENT.spriteAddR or 0,
+		addg = EVENT.spriteAddG or 0,
+		addb = EVENT.spriteAddB or 0,
+	}
+end)
+
+hook.Remove('dro_ct_place.GetDrawColorMul', 'droGameEvents.events.roulette')
+
+hook.Add('dro_ct_place.GetDrawGrayscale', 'droGameEvents.events.roulette', function(_, characterId)
+	if not EVENT:IsActive() or EVENT.stage ~= EVENT.Stage.TargetDead then
+		return
+	end
+
+	if not characterId or characterId ~= EVENT.currentTarget then
+		return
+	end
+
+	if not stageStartTime then
+		return
+	end
+
+	if CurTime() < stageStartTime + EVENT:GetBulletHitDelay() then
+		return
+	end
+
+	return true
+end)
+
+hook.Add('dro_ct_place.GetDrawPosOffset', 'droGameEvents.events.roulette.spriteHop', function(_, characterId)
+	if not EVENT:IsActive() or not characterId then
+		return
+	end
+
+	local height = getSpriteHopHeight(characterId)
+	if height <= 0.001 then
+		return
+	end
+
+	spriteHopOffset:SetUnpacked(0, 0, height)
+	return spriteHopOffset
+end)
+
+hook.Add('dro_ct_place.GetDrawScaleMul', 'droGameEvents.events.roulette', function(_, characterId)
+	if not EVENT:IsActive() or not characterId then
+		return
+	end
+
+	local scale = 1
+
+	local hopT = getSpriteHopProgress(characterId)
+	if hopT then
+		local scaleAmp = SPRITE_HOP_SCALE * (SPRITE_HOP_HEIGHT / 6)
+		scale = scale * (1 + math.sin(hopT * math.pi) * scaleAmp)
+	end
+
+	if EVENT.stage == EVENT.Stage.TargetDead and characterId == EVENT.currentTarget then
+		local punch = getImpactPunchStrength()
+		if punch > 0.001 then
+			scale = scale * (1 + punch * 0.08)
+		end
+	end
+
+	if scale ~= 1 then
+		return scale
+	end
+end)
+
+local function getHoveredChoice(panel)
+	if not IsValid(panel) or not panel.isShooter or panel.choiceSent then
+		return
+	end
+
+	if panel.confirmChoice ~= nil then
+		return panel.confirmChoice
+	end
+
+	if not panel:AreChoiceButtonsInteractive() then
+		return
+	end
+
+	if not IsValid(panel.leftButton) or not IsValid(panel.selfButton) or not IsValid(panel.rightButton) then
+		return
+	end
+
+	if panel.leftButton:IsVisible() and panel.leftButton:IsEnabled() and panel.leftButton:IsHovered() then
+		return 1
+	end
+
+	if panel.selfButton:IsVisible() and panel.selfButton:IsEnabled() and panel.selfButton:IsHovered() then
+		return 0
+	end
+
+	if panel.rightButton:IsVisible() and panel.rightButton:IsEnabled() and panel.rightButton:IsHovered() then
+		return 2
+	end
+end
+
+local function getChoiceTarget(choice)
+	local char = choice == 0 and EVENT.shooter or choice == 1 and EVENT.target1 or choice == 2 and EVENT.target2
+	local spot = choice == 0 and classTrial.GetPlaceByCharacter(char) or EVENT:GetDisplaySpotByChar(char)
+
+	return char, spot
+end
+
+local function syncHoverChoice(choice, force, lock)
+	local encoded = choice == nil and 3 or choice
+	if not force and lastSentHover == encoded then
+		return
+	end
+
+	lastSentHover = encoded
+	if choice ~= nil then
+		lastNonNilHover = choice
+		pendingHoverClearAt = 0
+	end
+
+	nethook.Start('droGameEvents.roulette.Hover')
+	net.WriteUInt(encoded, 2)
+	net.WriteBool(force == true)
+	net.WriteBool(lock == true)
+	nethook.SendToServer()
+end
+
+function EVENT.SyncHoverChoice(choice, force, lock)
+	pendingHoverClearAt = 0
+	syncHoverChoice(choice, force, lock)
+	if force then
+		EVENT.hoverChoice = choice
+		if choice ~= nil then
+			aimChoiceSticky = choice
+			lastNonNilHover = choice
+		end
+	end
+end
+
+local function resolveShooterHover(panel)
+	local localHover = getHoveredChoice(panel)
+	if localHover ~= nil then
+		pendingHoverClearAt = 0
+		lastNonNilHover = localHover
+		return localHover
+	end
+
+	if lastNonNilHover == nil then
+		return nil
+	end
+
+	if pendingHoverClearAt == 0 then
+		pendingHoverClearAt = SysTime() + TARGET_HOVER_CLEAR_DELAY
+	end
+
+	if SysTime() < pendingHoverClearAt then
+		return lastNonNilHover
+	end
+
+	lastNonNilHover = nil
+	pendingHoverClearAt = 0
+	return nil
+end
+
+local function updateAimFade(dt)
+	local visualChoice = EVENT.hoverChoice
+	if visualChoice == nil and EVENT.choice ~= nil then
+		visualChoice = EVENT.choice
+	end
+
+	local wantAim = EVENT:IsActive()
+		and (EVENT.stage == EVENT.Stage.TargetSelect or EVENT.stage == EVENT.Stage.TargetReveal)
+		and visualChoice ~= nil
+
+	if visualChoice ~= nil then
+		aimChoiceSticky = visualChoice
+	end
+
+	aimFade = math.Approach(aimFade, wantAim and 1 or 0, dt / TARGET_DIM_DURATION)
+	updateTargetLoop(EVENT.stage == EVENT.Stage.TargetSelect and (wantAim or aimFade > 0.001))
+
+	if aimFade <= 0 or aimChoiceSticky == nil then
+		aimScreenVisible = false
+		return
+	end
+
+	if aimChoiceSticky == 0 then
+		local panel = EVENT.layoutPanel
+		if not IsValid(panel) or not panel.avatarAimLocalX then
+			aimScreenVisible = false
+			return
+		end
+
+		local px, py = panel:LocalToScreen(panel.avatarAimLocalX, panel.avatarAimLocalY)
+		aimScreenX = px
+		aimScreenY = py + (panel.headerOffsetY or 0)
+		aimScreenVisible = true
+		return
+	end
+
+	local char, spot = getChoiceTarget(aimChoiceSticky)
+	if not IsValid(spot) then
+		aimScreenVisible = false
+		return
+	end
+
+	local aimPos = getBottomPos(spot, char)
+	targetAimOffset:SetUnpacked(0, 0, getSpriteViewHeight(spot, char))
+	aimPos:Add(targetAimOffset)
+	local screenPos = aimPos:ToScreen()
+	aimScreenVisible = screenPos.visible
+	aimScreenX = screenPos.x
+	aimScreenY = screenPos.y
+end
+
+hook.Add('Think', 'droGameEvents.events.roulette.hoverSync', function()
+	local dt = FrameTime()
+	local panel = EVENT.layoutPanel
+	local choicePending = IsValid(panel) and panel.choiceSent and EVENT.choice == nil
+
+	if not EVENT:IsActive() or EVENT.stage ~= EVENT.Stage.TargetSelect or EVENT.choice ~= nil then
+		if lastSentHover ~= 3 and not choicePending and EVENT.choice == nil then
+			syncHoverChoice(nil)
+		end
+
+		if EVENT.stage ~= EVENT.Stage.TargetSelect or not EVENT:IsActive() then
+			EVENT.hoverChoice = nil
+		elseif EVENT.choice ~= nil then
+			EVENT.hoverChoice = EVENT.choice
+			aimChoiceSticky = EVENT.choice
+		elseif choicePending and lastNonNilHover ~= nil then
+			EVENT.hoverChoice = lastNonNilHover
+			aimChoiceSticky = lastNonNilHover
+		end
+
+		updateAimFade(dt)
+		updateHoverDimMuls(dt)
+		return
+	end
+
+	local localChar = LocalPlayer():Character()
+	if localChar == EVENT.shooter and IsValid(panel) and panel.isShooter then
+		if panel.choiceSent then
+			local held = lastNonNilHover or EVENT.hoverChoice
+			if held ~= nil then
+				EVENT.hoverChoice = held
+				aimChoiceSticky = held
+			end
+		else
+			local localHover = resolveShooterHover(panel)
+			syncHoverChoice(localHover)
+			EVENT.hoverChoice = localHover
+			if localHover ~= nil then
+				aimChoiceSticky = localHover
+			end
+		end
+	end
+
+	updateAimFade(dt)
+	updateHoverDimMuls(dt)
+end)
+
+hook.Remove('HUDPaint', 'droGameEvents.events.roulette.targetAim')
+hook.Remove('PostRenderVGUI', 'droGameEvents.events.roulette.targetAim')
+
+function EVENT.DrawHoverAim(panel)
+	if aimFade <= 0.001 or not aimScreenVisible or not IsValid(panel) then
+		return
+	end
+
+	local x, y = panel:ScreenToLocal(aimScreenX, aimScreenY)
+	local size = droSystemUI.scaleUniform(TARGET_AIM_SIZE)
+	local alpha = math.floor(255 * aimFade + 0.5)
+	local oldClipping = DisableClipping(true)
+
+	surface.SetMaterial(materials.targetAim)
+	surface.SetDrawColor(TARGET_AIM_COLOR.r, TARGET_AIM_COLOR.g, TARGET_AIM_COLOR.b, alpha)
+	surface.DrawTexturedRect(x - size * 0.5, y - size * 0.5, size, size)
+
+	DisableClipping(oldClipping)
+end
+
+hook.Add('CalcView', 'droGameEvents.events.roulette', function(ply, origin, angles, fov, znear, zfar)
+	if not EVENT:IsActive() or not isRouletteViewStage() then
+		return
+	end
+
+	local pairLayout = getPairLayout()
+	local targetView = pairLayout and getPairView(pairLayout) or getTargetView(getCameraTarget())
+	if not targetView then
+		return
+	end
+
+	local elapsed = select(1, getImpactElapsed())
+	local inHitStop = elapsed >= 0 and elapsed < EVENT.bulletHitStopDuration
+
+	if inHitStop then
+		if not hitStopFrozenView then
+			hitStopFrozenView = {
+				origin = Vector(targetView.origin),
+				angles = Angle(targetView.angles),
+				fov = CAMERA_FOV + 2,
+			}
+		end
+
+		targetView.origin = hitStopFrozenView.origin
+		targetView.angles = hitStopFrozenView.angles
+		targetView.fov = hitStopFrozenView.fov
+	else
+		hitStopFrozenView = nil
+
+		local punch = getImpactPunchStrength()
+		if punch > 0.001 then
+			local t = CurTime()
+			local right = targetView.angles:Right()
+			local up = targetView.angles:Up()
+			targetView.origin = targetView.origin
+				+ right * (math.sin(t * 73) * punch * 1.25)
+				+ up * (math.cos(t * 91) * punch * 0.95)
+
+			local punchedAngles = Angle(targetView.angles)
+			punchedAngles.p = punchedAngles.p + math.sin(t * 80) * punch * 1.8
+			punchedAngles.y = punchedAngles.y + math.cos(t * 95) * punch * 1.8
+			targetView.angles = punchedAngles
+			targetView.fov = CAMERA_FOV + punch * 4
+		end
+	end
+
+	targetView.znear = znear
+	targetView.zfar = zfar
+
+	return targetView
+end)
+ 

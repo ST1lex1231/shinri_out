@@ -1,0 +1,698 @@
+droLegs = {
+	entity = nil,
+	dummy = nil,
+	model = nil,
+	skin = nil,
+	material = nil,
+	color = nil,
+	sequence = nil,
+	pose = nil,
+	weapon = nil,
+	crouching = false,
+	inVehicle = false,
+	reloading = false,
+	viewOffset = Vector(0, 0, 0),
+	neckOffset = Vector(0, 0, 0),
+	lastTick = 0,
+	nextVisualCheck = 0,
+	entityBones = nil,
+	dummyBones = nil
+}
+
+local VEC_FALLBACK = Vector(0, 0, 0)
+local VEC_OFFSET = Vector(-6, 0, -5)
+local VEC_ZERO = Vector(0, 0, 0)
+local VEC_ONE = Vector(1, 1, 1)
+local VEC_HIDE_BACK = Vector(-128, 128, 0)
+local VEC_HIDE_DOWN = Vector(0, 0, -128)
+local VEC_HIDE_UP = Vector(0, 0, 128)
+local ANG_ZERO = Angle(0, 0, 0)
+
+local VIEW_OFFSETS = {
+	normal = VEC_OFFSET,
+	camera = VEC_OFFSET,
+	fist = VEC_OFFSET,
+	duel = VEC_OFFSET,
+	dual = VEC_OFFSET,
+	passive = VEC_OFFSET,
+	magic = VEC_OFFSET,
+	melee = VEC_OFFSET,
+	melee2 = VEC_OFFSET,
+	grenade = VEC_OFFSET,
+	slam = VEC_OFFSET,
+	knife = VEC_OFFSET,
+	pistol = VEC_OFFSET,
+	revolver = VEC_OFFSET,
+	smg = Vector(-6, 4, -5),
+	ar2 = Vector(-6, 4, -5),
+	rpg = Vector(-6, 4, -5),
+	shotgun = Vector(-6, 4, -5),
+	crossbow = Vector(-6, 4, -5),
+	physgun = Vector(-6, 4, -5),
+	sit = Vector(-4, 0, -5),
+	drive = Vector(2, 0, -4),
+	pod = Vector(-4, 0, -4)
+}
+
+local CUSTOM_VIEW_OFFSET = {
+	customBig = {
+		models = {
+			['models/dro/player/characters3/char7/char7.mdl'] = true,
+			['models/dro/player/characters2/char14/char14.mdl'] = true,
+			['models/dro/player/characters1/char12/char12.mdl'] = true,
+			['models/dro/player/characters2/char13/char13.mdl'] = true
+		},
+		offsets = {
+			normal = Vector(-3, 0, 0),
+			crouching = {
+				magic = Vector(-7, 0, 0)
+			}
+		}
+	},
+	customHifumi = {
+		models = {
+			['models/dro/player/characters1/char13/char13.mdl'] = true
+		},
+		offsets = {
+			normal = Vector(-5, 0, 0),
+			crouching = {
+				magic = Vector(-12, 0, 0)
+			}
+		}
+	}
+}
+
+local POSE_SHOW_ARM = {
+	left = {
+		normal = true,
+		sit = false,
+		drive = true,
+		pod = true
+	},
+	right = {
+		normal = true,
+		sit = false,
+		drive = true,
+		pod = true
+	}
+}
+
+local NAME_SHOW_ARM = {
+	left = {
+		weapon_crowbar = true,
+		weapon_pistol = true,
+		weapon_stunstick = true
+	}
+}
+
+local NAME_HIDE_ARM = {
+	left = {
+		dro_freetime_bucket = true,
+	},
+	right = {
+		dro_freetime_bucket = true,
+		weapon_bugbait = true,
+		weapon_flashlight = true,
+		weapon_uv_flashlight = true
+	}
+}
+
+local FUNC_SHOW_ARM = {
+	right = function(pose, name)
+		if (pose == 'pistol' or pose == 'magic') and name == 'hands' then
+			return true
+		end
+	end
+}
+
+local function cacheBones(ent)
+	if not IsValid(ent) then return nil end
+
+	return {
+		neck = ent:LookupBone('ValveBiped.Bip01_Neck1') or 0,
+		head = ent:LookupBone('ValveBiped.Bip01_Head1') or 0,
+		lClavicle = ent:LookupBone('ValveBiped.Bip01_L_Clavicle') or 0,
+		lUpperarm = ent:LookupBone('ValveBiped.Bip01_L_Upperarm') or 0,
+		lForearm = ent:LookupBone('ValveBiped.Bip01_L_Forearm') or 0,
+		lHand = ent:LookupBone('ValveBiped.Bip01_L_Hand') or 0,
+		rClavicle = ent:LookupBone('ValveBiped.Bip01_R_Clavicle') or 0,
+		rUpperarm = ent:LookupBone('ValveBiped.Bip01_R_Upperarm') or 0,
+		rForearm = ent:LookupBone('ValveBiped.Bip01_R_Forearm') or 0,
+		rHand = ent:LookupBone('ValveBiped.Bip01_R_Hand') or 0
+	}
+end
+
+local function cacheBodygroups(ply)
+	local out = {}
+	local groups = ply:GetBodyGroups()
+
+	for i = 1, #groups do
+		local id = groups[i].id
+		out[id] = ply:GetBodygroup(id)
+	end
+
+	return out
+end
+
+local function getCharSkinData(ply)
+
+	local character = drp.systems.character
+	if not character then return end
+
+	local plyChar = character.GetCharacter(ply)
+	if not plyChar then return end
+
+	local charData = character.characters[plyChar]
+	if not charData then return end
+
+	local charSkin = ply:CharacterSkin()
+	local skinData = charSkin and charData.skins and charData.skins[charSkin]
+
+	return charData, skinData
+
+end
+
+local function cacheSkinBodygroups(ply)
+
+	local _, skinData = getCharSkinData(ply)
+	if not skinData then return end
+
+	local out = {}
+	local groups = ply:GetBodyGroups()
+	local bgOverride = skinData.forceBodygroups and skinData.forceBodygroups.firstPerson
+
+	for i = 1, #groups do
+		local id = groups[i].id
+		local bgName = ply:GetBodygroupName(id)
+		out[id] = (bgOverride and bgOverride[bgName]) or ply:GetBodygroup(id)
+	end
+
+	return out
+
+end
+
+local function cacheForceBones(ply)
+
+	local charData, skinData = getCharSkinData(ply)
+	if not charData then return end
+
+	local fromChar = charData.forceBones and charData.forceBones.firstPerson
+	local fromSkin = skinData and skinData.forceBones and skinData.forceBones.firstPerson
+
+	if not fromChar then return fromSkin end
+	if not fromSkin then return fromChar end
+
+	local out = {}
+	for name, scale in pairs(fromChar) do
+		out[name] = scale
+	end
+
+	for name, scale in pairs(fromSkin) do
+		out[name] = scale
+	end
+
+	return out
+
+end
+
+local function cacheSubmaterials(ply)
+	local out = {}
+	local mats = ply:GetMaterials()
+
+	for i = 1, #mats do
+		out[i - 1] = ply:GetSubMaterial(i - 1)
+	end
+
+	return out
+end
+
+local function applyBodygroups(ent, bodygroups)
+	for id, value in pairs(bodygroups) do
+		ent:SetBodygroup(id, value)
+	end
+end
+
+local function applySubmaterials(ent, submaterials)
+	for id, value in pairs(submaterials) do
+		ent:SetSubMaterial(id, value)
+	end
+end
+
+function droLegs:ShouldDrawAll()
+	local ply = LocalPlayer()
+
+	if not IsValid(self.entity) then return false end
+	if not IsValid(self.dummy) then return false end
+	if ply:Health() <= 0 then return false end
+	if ply:InAdminMode() then return false end
+	if GetViewEntity() ~= ply then return false end
+	if ply:ShouldDrawLocalPlayer() then return false end
+	if ply:GetObserverMode() ~= 0 then return false end
+	if IsValid(ply:GetObserverTarget()) then return false end
+	if IsValid(ply:GetVehicle()) and not ply:GetVehicle():GetNWBool('IsDROSit') then return false end
+	if hook.Run('DRO.Legs.Hide') == true then return false end
+
+	return true
+end
+
+function droLegs:ShouldDrawArm(side)
+	local ply = LocalPlayer()
+	local wep = ply:GetActiveWeapon()
+	local class = IsValid(wep) and wep:GetClass() or ''
+
+	local pose = self.pose or 'normal'
+	if self.reloading then return false end
+	if self.restrained then return false end
+
+	local func = FUNC_SHOW_ARM[side]
+	if func and func(pose, class) then return true end
+
+	local hideName = NAME_HIDE_ARM[side]
+	if hideName and hideName[class] then return false end
+
+	local showName = NAME_SHOW_ARM[side]
+	if showName and showName[class] then return true end
+
+	local showPose = POSE_SHOW_ARM[side]
+	return showPose and showPose[pose] or false
+end
+
+function droLegs:ApplyCustomViewOffset()
+	local ent = self.entity
+	if not IsValid(ent) then return end
+
+	local model = string.lower(ent:GetModel())
+	local pose = self.pose or 'normal'
+	local crouching = LocalPlayer():Crouching()
+
+	for _, info in pairs(CUSTOM_VIEW_OFFSET) do
+		if not info.models[model] then continue end
+
+		local addOffset = nil
+		if crouching and info.offsets.crouching and info.offsets.crouching[pose] then
+			addOffset = info.offsets.crouching[pose]
+		else
+			addOffset = info.offsets.normal
+		end
+
+		if addOffset then
+			self.viewOffset = self.viewOffset + addOffset
+		end
+
+		break
+	end
+end
+
+function droLegs:SetUp()
+	local ply = LocalPlayer()
+	if not IsValid(ply) then return end
+
+	local model = ply:GetModel()
+
+	if not IsValid(self.entity) then
+		self.entity = ClientsideModel(model, RENDERGROUP_OPAQUE)
+		self.entity:SetNoDraw(true)
+		self.entity.GetPlayerColor = function()
+			return ply:GetPlayerColor()
+		end
+	else
+		self.entity:SetModel(model)
+	end
+
+	if not IsValid(self.dummy) then
+		self.dummy = ClientsideModel(model, RENDERGROUP_OPAQUE)
+		self.dummy:SetNoDraw(true)
+	else
+		self.dummy:SetModel(model)
+	end
+
+	self.entityBones = cacheBones(self.entity)
+	self.dummyBones = cacheBones(self.dummy)
+
+	self.model = model
+	self.skin = ply:GetSkin()
+	self.material = ply:GetMaterial()
+	self.color = ply:GetColor()
+	self.bodygroups = cacheBodygroups(ply)
+	self.skinBodygroups = cacheSkinBodygroups(ply)
+	self.forceBones = cacheForceBones(ply)
+	self.submaterials = cacheSubmaterials(ply)
+
+	applyBodygroups(self.entity, ply:CharacterSkin() and self.skinBodygroups or self.bodygroups)
+	applyBodygroups(self.dummy, ply:CharacterSkin() and self.skinBodygroups or self.bodygroups)
+
+	applySubmaterials(self.entity, self.submaterials)
+	applySubmaterials(self.dummy, self.submaterials)
+
+	self.entity:SetSkin(self.skin)
+	self.dummy:SetSkin(self.skin)
+
+	self.entity:SetMaterial(self.material)
+	self.dummy:SetMaterial(self.material)
+
+	self.entity:SetColor(self.color)
+	self.dummy:SetColor(self.color)
+
+	self.sequence = nil
+	self.pose = nil
+	self.layerSequence = nil
+	self.restrained = false
+	self.lastTick = CurTime()
+end
+
+function droLegs:UpdateVisualState()
+	local ply = LocalPlayer()
+	if not IsValid(ply) then return end
+
+	local model = ply:GetModel()
+	local needSetup = false
+
+	if self.model ~= model then
+		needSetup = true
+	end
+
+	if needSetup or not IsValid(self.entity) or not IsValid(self.dummy) then
+		self:SetUp()
+		return
+	end
+
+	local skin = ply:GetSkin()
+	if self.skin ~= skin then
+		self.skin = skin
+		self.entity:SetSkin(skin)
+		self.dummy:SetSkin(skin)
+	end
+
+	local material = ply:GetMaterial()
+	if self.material ~= material then
+		self.material = material
+		self.entity:SetMaterial(material)
+		self.dummy:SetMaterial(material)
+	end
+
+	local color = ply:GetColor()
+	if self.color ~= color then
+		self.color = color
+		self.entity:SetColor(color)
+		self.dummy:SetColor(color)
+	end
+
+	local bodygroups = cacheBodygroups(ply)
+	self.bodygroups = bodygroups
+
+	local skinBodygroups = cacheSkinBodygroups(ply)
+	self.skinBodygroups = skinBodygroups
+	self.forceBones = cacheForceBones(ply)
+
+	applyBodygroups(self.entity, ply:CharacterSkin() and self.skinBodygroups or self.bodygroups)
+	applyBodygroups(self.dummy, ply:CharacterSkin() and self.skinBodygroups or self.bodygroups)
+
+	self:ApplyBoneMask()
+
+	local submaterials = cacheSubmaterials(ply)
+	self.submaterials = submaterials
+	applySubmaterials(self.entity, submaterials)
+	applySubmaterials(self.dummy, submaterials)
+end
+
+function droLegs:GetPose()
+	local ply = LocalPlayer()
+	local seq = ply:GetSequenceName(self.sequence or ply:GetSequence()) or ''
+	local wep = ply:GetActiveWeapon()
+
+	if seq == 'ragdoll' then return 'normal' end
+	if string.StartWith(seq, 'sit') then return 'sit' end
+	if seq == 'drive_pd' then return 'pod' end
+	if string.StartWith(seq, 'drive') then return 'drive' end
+
+	local pos = string.find(seq, '_') or 0
+	local pose = string.sub(seq, pos + 1)
+
+	if IsValid(wep) and wep.DefaultHoldType and wep.DefaultHoldType ~= '' then
+		pose = wep.DefaultHoldType
+	end
+
+	if string.find(pose, 'all', 1, true) then return 'normal' end
+	if pose == 'smg1' then return 'smg' end
+
+	return pose
+end
+
+function droLegs:ApplyBoneMask()
+	local ent = self.entity
+	if not IsValid(ent) then return end
+
+	local bones = self.entityBones
+	if not bones then return end
+
+	for i = 0, ent:GetBoneCount() - 1 do
+		ent:ManipulateBoneScale(i, VEC_ONE)
+		ent:ManipulateBonePosition(i, VEC_ZERO)
+		ent:ManipulateBoneAngles(i, ANG_ZERO)
+	end
+
+	local forceBones = self.forceBones
+	if forceBones then
+		for name, scale in pairs(forceBones) do
+			local bone = ent:LookupBone(name)
+			if not bone then continue end
+
+			if isnumber(scale) then
+				ent:ManipulateBoneScale(bone, Vector(scale, scale, scale))
+			elseif isvector(scale) then
+				ent:ManipulateBoneScale(bone, scale)
+			end
+		end
+	end
+
+	if bones.head ~= 0 then
+		ent:ManipulateBoneScale(bones.head, VEC_ZERO)
+		ent:ManipulateBonePosition(bones.head, VEC_HIDE_BACK)
+		ent:ManipulateBoneAngles(bones.head, ANG_ZERO)
+	end
+
+	if not self:ShouldDrawArm('left') and bones.lUpperarm ~= 0 then
+		ent:ManipulateBoneScale(bones.lUpperarm, VEC_ZERO)
+		ent:ManipulateBonePosition(bones.lUpperarm, VEC_HIDE_DOWN)
+		ent:ManipulateBoneAngles(bones.lUpperarm, ANG_ZERO)
+	end
+
+	if not self:ShouldDrawArm('right') and bones.rUpperarm ~= 0 then
+		ent:ManipulateBoneScale(bones.rUpperarm, VEC_ZERO)
+		ent:ManipulateBonePosition(bones.rUpperarm, VEC_HIDE_UP)
+		ent:ManipulateBoneAngles(bones.rUpperarm, ANG_ZERO)
+	end
+end
+
+function droLegs:UpdatePoseData()
+	local pose = self:GetPose()
+	self.pose = pose
+
+	local poseViewOffset = VIEW_OFFSETS[pose] or VEC_FALLBACK
+	local wep = LocalPlayer():GetActiveWeapon()
+	local holdType = IsValid(wep) and wep:GetHoldType()
+	if holdType == 'wos-dro' then
+		poseViewOffset = Vector(-6, 0, -5)
+	end
+
+	self.viewOffset = poseViewOffset
+	self:ApplyCustomViewOffset()
+	self:ApplyBoneMask()
+end
+
+function droLegs:UpdateAnimation(maxSeqGroundSpeed)
+	local ply = LocalPlayer()
+	if not IsValid(self.entity) then return end
+	if not IsValid(self.dummy) then return end
+
+	local seq = ply:GetSequence()
+	if self.sequence ~= seq then
+		self.sequence = seq
+		self.entity:ResetSequence(seq)
+		self.dummy:ResetSequence(seq)
+		self:UpdatePoseData()
+	end
+
+	local weapon = ply:GetActiveWeapon()
+	if self.weapon ~= weapon then
+		self.weapon = weapon
+		self:UpdatePoseData()
+	end
+
+	local crouching = ply:Crouching()
+	if self.crouching ~= crouching then
+		self.crouching = crouching
+		self:UpdatePoseData()
+	end
+
+	local inVehicle = ply:InVehicle()
+	if self.inVehicle ~= inVehicle then
+		self.inVehicle = inVehicle
+		self:UpdatePoseData()
+	end
+
+	local velocity = ply:GetVelocity():Length2D()
+	local rate = 1
+
+	if velocity > 0.5 then
+		if maxSeqGroundSpeed < 0.001 then
+			rate = 0.01
+		else
+			rate = velocity / maxSeqGroundSpeed
+			rate = math.Clamp(rate, 0.01, 10)
+		end
+	end
+
+	self.entity:SetPlaybackRate(rate)
+	self.dummy:SetPlaybackRate(rate)
+
+	local ct = CurTime()
+	local delta = ct - self.lastTick
+
+	self.entity:FrameAdvance(delta)
+	self.dummy:FrameAdvance(delta)
+	self.lastTick = ct
+
+	local moveX = (ply:GetPoseParameter('move_x') * 2) - 1
+	local moveY = (ply:GetPoseParameter('move_y') * 2) - 1
+	local moveYaw = (ply:GetPoseParameter('move_yaw') * 360) - 180
+	local bodyYaw = (ply:GetPoseParameter('body_yaw') * 180) - 90
+	local spineYaw = (ply:GetPoseParameter('spine_yaw') * 180) - 90
+
+	self.entity:SetPoseParameter('move_x', moveX)
+	self.entity:SetPoseParameter('move_y', moveY)
+	self.entity:SetPoseParameter('move_yaw', moveYaw)
+	self.entity:SetPoseParameter('body_yaw', bodyYaw)
+	self.entity:SetPoseParameter('spine_yaw', spineYaw)
+
+	self.dummy:SetPoseParameter('move_x', moveX)
+	self.dummy:SetPoseParameter('move_y', moveY)
+	self.dummy:SetPoseParameter('move_yaw', moveYaw)
+	self.dummy:SetPoseParameter('body_yaw', bodyYaw)
+	self.dummy:SetPoseParameter('spine_yaw', spineYaw)
+
+	local veh = ply:GetVehicle()
+	if IsValid(veh) then
+		local steer = (veh:GetPoseParameter('vehicle_steer') * 2) - 1
+		self.entity:SetPoseParameter('vehicle_steer', steer)
+		self.dummy:SetPoseParameter('vehicle_steer', steer)
+	end
+
+
+
+
+	local layer = ply:GetLayerSequence(GESTURE_SLOT_CUSTOM)
+	if self.layerSequence ~= layer then
+		self.layerSequence = layer
+
+		local layerName = layer >= 0 and ply:GetSequenceName(layer) or ''
+		local restrained = string.StartWith(layerName, 'dro_action_restraint')
+
+		if self.restrained ~= restrained then
+			self.restrained = restrained
+			self:ApplyBoneMask()
+		end
+	end
+
+	self.dummy:SetRenderOrigin(VEC_ZERO)
+	self.dummy:SetRenderAngles(ANG_ZERO)
+	self.dummy:SetupBones()
+
+	local neckBone = self.dummyBones and self.dummyBones.neck or 0
+	if neckBone ~= 0 then
+		local matrix = self.dummy:GetBoneMatrix(neckBone)
+		if matrix then
+			self.neckOffset = matrix:GetTranslation()
+		end
+	end
+end
+
+function droLegs:GetRenderData()
+	local ply = LocalPlayer()
+	local ang
+
+	local veh = ply:GetVehicle()
+	if IsValid(veh) then
+		ang = veh:GetAngles()
+		ang:RotateAroundAxis(ang:Up(), self.pose == 'pod' and 0 or 90)
+	else
+		local eyes = ply:EyeAngles()
+		ang = Angle(0, eyes.y, 0)
+	end
+
+	local offset = self.viewOffset - self.neckOffset
+	offset:Rotate(ang)
+
+	local pos = EyePos() + offset
+	return pos, ang
+end
+
+function droLegs:Render()
+	if not self:ShouldDrawAll() then return end
+
+	local ent = self.entity
+	if not IsValid(ent) then return end
+
+	local pos, ang = self:GetRenderData()
+	if not pos or not ang then return end
+
+	local col = LocalPlayer():GetColor()
+
+	cam.Start3D(EyePos(), EyeAngles())
+		render.SetColorModulation(col.r / 255, col.g / 255, col.b / 255)
+		render.SetBlend(col.a / 255)
+
+		ent:SetRenderOrigin(pos)
+		ent:SetRenderAngles(ang)
+		ent:SetupBones()
+		ent:DrawModel()
+		ent:SetRenderOrigin()
+		ent:SetRenderAngles()
+
+		render.SetBlend(1)
+		render.SetColorModulation(1, 1, 1)
+	cam.End3D()
+end
+
+hook.Add('UpdateAnimation', 'DRO.Legs', function(ply, _, maxSeqGroundSpeed)
+	if ply ~= LocalPlayer() then return end
+
+	if not IsValid(droLegs.entity) or not IsValid(droLegs.dummy) then
+		droLegs:SetUp()
+		return
+	end
+
+	local ct = CurTime()
+	if droLegs.nextVisualCheck <= ct then
+		droLegs.nextVisualCheck = ct + 0.15
+		droLegs:UpdateVisualState()
+	end
+
+	droLegs:UpdateAnimation(maxSeqGroundSpeed)
+end)
+
+hook.Add('CreateMove', 'DRO.Legs', function(cmd)
+	if not IsValid(droLegs.entity) then return end
+	if not IsValid(droLegs.dummy) then return end
+
+	local veh = LocalPlayer():GetVehicle()
+	if not IsValid(veh) then return end
+	if veh:GetThirdPersonMode() then return end
+
+	local pose = droLegs.pose or 'normal'
+	local limit = pose == 'pod' and 0 or 90
+
+	local max = 65
+	local ang = cmd:GetViewAngles()
+	local yaw = math.Clamp(math.NormalizeAngle(ang.y - limit), -max, max) + limit
+
+	cmd:SetViewAngles(Angle(ang.p, yaw, ang.r))
+end)
+
+hook.Add('PreDrawEffects', 'DRO.Legs', function()
+	droLegs:Render()
+end)
+
+hook.Add('InitPostEntity', 'DRO.Legs', function()
+	droLegs:SetUp()
+end) 

@@ -1,0 +1,473 @@
+local materials = {
+	background = Material('dro/sprites/class_trial_start_anim/background.png'),
+	blood = Material('dro/sprites/game_results/blood.png'),
+	bottomFrame = Material('dro/sprites/game_results/bottom_frame.png'),
+	charGlow = Material('dro/sprites/game_results/char_glow.png'),
+	cross = Material('dro/sprites/game_results/cross.png'),
+	toBeContinued = Material('dro/sprites/game_results/to_be_continued.png'),
+}
+
+local colors = {
+	white = Color(255, 255, 255),
+	gray = Color(142, 142, 142),
+	red = Color(207, 41, 29),
+	yellow = Color(255, 208, 117),
+}
+
+dfont.Create('dro.gresults.chapterNumber', {
+	font = 'Montserrat Bold',
+	extended = true,
+	size = droSystemUI.scaleHGetter(110),
+	weight = 600,
+})
+
+dfont.Create('dro.gresults.chapterNumber.blur', {
+	font = 'Montserrat Bold',
+	extended = true,
+	blursize = 10,
+	size = droSystemUI.scaleHGetter(110),
+	weight = 600,
+})
+
+dfont.Create('dro.gresults.chapterName', {
+	font = 'Montserrat Bold',
+	extended = true,
+	size = droSystemUI.scaleHGetter(170),
+	weight = 600,
+})
+
+dfont.Create('dro.gresults.chapterName.blur', {
+	font = 'Montserrat Bold',
+	extended = true,
+	blursize = 10,
+	size = droSystemUI.scaleHGetter(170),
+	weight = 600,
+})
+
+local function NoClampLerp(t, a, b)
+	return a * (1 - t) + b * t
+end
+
+gresults = { }
+
+local timeOffset = -2
+local duration = 12 - timeOffset
+local timeRate = 1
+
+function gresults.GetStartTime()
+	return gvars.Get('drp.modules.gresults.startTime', -1)
+end
+
+function gresults.GetEndTime()
+	local startTime = gvars.Get('drp.modules.gresults.startTime', -1)
+
+	if startTime == -1 then
+		return -1
+	end
+
+	return startTime + duration / timeRate
+
+end
+
+function gresults.GetTimeFromStart()
+	local startTime = gvars.Get('drp.modules.gresults.startTime', -1)
+
+	if startTime == -1 then
+		return -1
+	end
+
+	return CurTime() - gresults.GetStartTime()
+end
+
+function gresults.IsGoing()
+	local startTime = gresults.GetStartTime()
+	local endTime = gresults.GetEndTime()
+
+	if startTime == -1 then
+		return false
+	end
+
+	local currentTime = CurTime()
+
+	return currentTime >= startTime and currentTime <= endTime
+end
+
+hook.Add('HUDShouldDraw', 'drp.modules.gresults.disableHUD', function(name)
+	if gresults.IsGoing() and (name == 'CHudWeaponSelection' or name == 'DRO.WepSel') then
+		return false
+	end
+end)
+
+local function getProgress(startTime, endTime)
+	local time = (gresults.GetTimeFromStart() + timeOffset) * timeRate
+
+	if time < startTime then
+		return
+	end
+
+	time = math.min(time, endTime)
+
+	return (time - startTime) / (endTime - startTime)
+end
+
+local function paintBackground()
+	local time = getProgress(0, 1) or 0
+
+	local maxShake = 50
+
+	local x, y = 0, 0
+	if time < 0.267 then
+		x, y = 0, 0
+	elseif time < 0.433 then
+		x = math.random(-maxShake, maxShake)
+		y = math.random(-maxShake, maxShake)
+	elseif time < 0.617 then
+		x, y = 0, 0
+	elseif time < 0.817 then
+		x = math.random(-maxShake, maxShake)
+		y = math.random(-maxShake, maxShake)
+	end
+
+	local w, h = ScrW(), ScrH()
+	surface.SetMaterial(materials.background)
+	surface.DrawTexturedRect(x - maxShake, y - maxShake, w + maxShake * 2, h + maxShake * 2)
+end
+
+
+local function paintBottomBoxes(row)
+	local progress = getProgress(1.550, 2)
+	if not progress then
+		return
+	end
+
+	surface.SetMaterial(materials.bottomFrame)
+
+	local w, h = ScrW(), ScrH()
+	local baseY = droSystemUI.scaleH(624)
+	local boxH = (h - baseY) / 3
+
+	local y = NoClampLerp(progress, h, baseY + boxH * row)
+	surface.DrawTexturedRect(0, y, w, boxH)
+end
+
+local function drawBlood()
+	local progress = getProgress(3, 10)
+	if not progress then
+		return
+	end
+
+	progress = math.ease.OutCubic(progress)
+
+	surface.SetMaterial(materials.blood)
+
+	local w, h = ScrW(), ScrH()
+	surface.DrawTexturedRect(0, NoClampLerp(progress, -h, -h * 0.2), w, h)
+end
+
+local function getCharCell(index, count)
+	local row = index % 3
+
+	local col = math.floor((index - 1) / 3) - math.floor((count - 1) / 3) / 2
+
+	if count % 3 == 1 then
+		if row == 0 or row == 2 then
+			col = col + 0.5
+		end
+	else
+		if row == 0 then
+			col = col + 0.5
+		elseif row == 2 then
+			col = col - 0.5
+		end
+	end
+
+	return row, col
+end
+
+
+function drawChars(row)
+	local progress = getProgress(2.133, 2.583)
+	if not progress then
+		return
+	end
+	progress = math.ease.OutBack(progress)
+
+	local redFade = getProgress(3.567, 4) or 0
+
+	local w, h = ScrW(), ScrH()
+	local baseY = droSystemUI.scaleH(624 + 78)
+	local boxH = (h - droSystemUI.scaleH(624)) / 3
+
+	local intervalW = w / 12
+
+	local charsCount = 0
+	for _ in pairs(drp.GetCharactersInGame()) do
+		charsCount = charsCount + 1
+	end
+
+	render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+	render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+	local i = 0
+	for character, gameData in SortedPairs(drp.GetCharactersInGame()) do
+		i = i + 1
+		local _row, col = getCharCell(i, charsCount)
+		if _row == row then
+			local mat = drp.systems.character.MaterialsEx(character, gameData.skinId, 'CT_SpriteUnlit_1')
+
+			local matW, matH = mat:Width(), mat:Height()
+			local charRatio = matW / matH
+
+			local baseMatH = droSystemUI.scaleH(266)
+			local matScale = baseMatH / matH
+
+			local centerX = w / 2 + col * intervalW + NoClampLerp(progress, w * (_row == 1 and -1 or 1), 0)
+			local x = centerX - matW * matScale / 2
+			local y = baseY + _row * boxH - matH * matScale
+
+			local roundOffset = drp.GetGameStatus() == 'end_game' and 0 or -1
+
+			local isGray = not gameData.alive and gameData.round ~= drp.GetRound() + roundOffset
+			local isRed = not gameData.alive and gameData.round == drp.GetRound() + roundOffset
+
+			local matStartY = droNewUI.getMaterialStartY(mat) * matScale * 0.7
+
+			if isRed then
+				local mat = materials.charGlow
+				local matW, matH = mat:Width(), mat:Height()
+				local baseMatH = droSystemUI.scaleH(201)
+				local matScale = baseMatH / matH
+
+				surface.GMOD_SetDrawColor(255, 255, 255, 47 * redFade)
+				surface.SetMaterial(mat)
+
+				local y = y + droSystemUI.scaleH(15) + matStartY
+				local finalMatW = matW * matScale * charRatio * 266 / 144
+				local x = centerX - finalMatW / 2
+				surface.DrawTexturedRect(x, y, finalMatW, baseMatH)
+			end
+
+			if isGray then
+				surface.GMOD_SetDrawColor(142, 142, 142)
+				droNewUI.SetMaterialSaturated(mat, 0)
+			elseif isRed then
+				surface.SetDrawColor(colors.white:Lerp(colors.gray, redFade))
+				droNewUI.SetMaterialSaturated(mat, 1 - redFade)
+			else
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(mat)
+			end
+
+			surface.DrawTexturedRect(x, y, matW * matScale, baseMatH)
+
+			if isGray or isRed then
+				mat = materials.cross
+				local matW, matH = mat:Width(), mat:Height()
+				local baseMatH = droSystemUI.scaleH(96)
+				local matScale = baseMatH / matH
+
+				if isGray then
+					surface.GMOD_SetDrawColor(142, 142, 142)
+				else
+					local c = colors.red
+					surface.GMOD_SetDrawColor(c.r, c.g, c.b, 255 * redFade)
+				end
+				surface.SetMaterial(mat)
+
+				local y = y + droSystemUI.scaleH(41) + matStartY
+				local x = centerX - matW * matScale / 2
+				surface.DrawTexturedRect(x, y, matW * matScale, baseMatH)
+			end
+		end
+	end
+
+	render.PopFilterMag()
+	render.PopFilterMin()
+
+	surface.GMOD_SetDrawColor(255, 255, 255)
+end
+
+local function getMarkupText(text, font, color)
+	return ('<font=%s><colour=%s>%s</colour></font>'):format(
+		font, color, text
+	)
+end
+
+local function getChapterNo()
+	local roundOffset = drp.GetGameStatus() == 'end_game' and 0 or -1
+	local chapterInfo = editors.chapters.GetCurrentChapterInfo(roundOffset)
+	return chapterInfo and chapterInfo.number or '?'
+end
+
+local function getChapterName()
+	local roundOffset = drp.GetGameStatus() == 'end_game' and 0 or -1
+	local chapterInfo = editors.chapters.GetCurrentChapterInfo(roundOffset)
+	return octolib.upper(chapterInfo and LT(chapterInfo.name) or '?')
+end
+
+local function paintChapterNumber()
+	local xp = getProgress(0, 0.35) or 0
+	xp = math.ease.InOutCubic(xp)
+
+	local hp = getProgress(1.5, 2.167) or 0
+	hp = math.ease.OutBack(hp)
+
+	local scalep = getProgress(1.5, 1.933) or 0
+
+	local w = ScrW()
+
+	local x = w / 2 + w * (1 - xp)
+	local y = NoClampLerp(hp, droSystemUI.scaleH(382), droSystemUI.scaleH(230))
+
+	local nameMarkupObj = markup.Parse(getMarkupText(getChapterName(), 'dro.gresults.chapterName', colors.white), w * 0.9)
+	local nameH = nameMarkupObj:GetHeight()
+	y = y - nameH * 0.25
+
+	local text = LT('gresults.chapterNumber', { number = getChapterNo() })
+
+	local matrix = Matrix()
+	local scale = NoClampLerp(scalep, 1, 0.5)
+	matrix:Translate(Vector(w / 2, y, 0))
+	matrix:Scale(Vector(scale, scale, 1))
+	matrix:Translate(-Vector(w / 2, y, 0))
+
+	cam.PushModelMatrix(matrix)
+
+	local markupObj = markup.Parse(getMarkupText(text, 'dro.gresults.chapterNumber.blur', colors.yellow))
+	markupObj:Draw(x, y, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 25, TEXT_ALIGN_CENTER)
+
+	local markupObj = markup.Parse(getMarkupText(text, 'dro.gresults.chapterNumber', colors.yellow))
+	markupObj:Draw(x, y, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 255, TEXT_ALIGN_CENTER)
+
+	cam.PopModelMatrix()
+end
+
+local function paintChapterTitle()
+	local xp = getProgress(0.5, 0.7) or 0
+	xp = math.ease.InOutCubic(xp or 0)
+
+	local hp = getProgress(1.5, 2.167) or 0
+	hp = math.ease.OutBack(hp)
+
+	local scalep = getProgress(1.5, 1.933) or 0
+
+	local w = ScrW()
+
+	local x = w / 2 - w * (1 - xp)
+	local y = NoClampLerp(hp, droSystemUI.scaleH(478), droSystemUI.scaleH(294))
+
+	local nameMarkupObj = markup.Parse(getMarkupText(getChapterName(), 'dro.gresults.chapterName', colors.white), w * 0.9)
+	local nameH = nameMarkupObj:GetHeight()
+	y = y - nameH * 0.25
+
+	local matrix = Matrix()
+	local scale = NoClampLerp(scalep, 1, 0.5)
+	matrix:Translate(Vector(w / 2, y, 0))
+	matrix:Scale(Vector(scale, scale, 1))
+	matrix:Translate(-Vector(w / 2, y, 0))
+
+	cam.PushModelMatrix(matrix)
+
+	local old = DisableClipping(true)
+
+	local markupObj = markup.Parse(getMarkupText(getChapterName(), 'dro.gresults.chapterName.blur', colors.white), w * 0.9)
+	markupObj:Draw(x, y, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 25, TEXT_ALIGN_CENTER)
+
+	nameMarkupObj:Draw(x, y, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 255, TEXT_ALIGN_CENTER)
+
+	DisableClipping(old)
+
+	cam.PopModelMatrix()
+end
+
+local gradMat
+local function getGradMat()
+	if gradMat then
+		return gradMat
+	end
+	gradMat = droNewUI.buildGradientMaterial(Color(255, 63, 63), Color(153, 0, 0), true)
+	return gradMat
+end
+
+local textColor = Color(255, 255, 255, 255)
+local function paintTBC()
+	local p = getProgress(5, 8) or 0
+	p = math.ease.InOutCubic(p)
+
+	local p2 = getProgress(10, 11) or 0
+	if p2 > 0 then
+		p = math.ease.InOutCubic(1 - p2)
+	end
+
+	local text = drp.GetGameStatus() == 'end_game' and LT('gresults.endTitle') or LT('gresults.toBeContinued')
+
+	surface.SetFont('Montserrat Bold 48')
+	local tw, th = surface.GetTextSize(text)
+
+	local y = droSystemUI.scaleH(1080 - 74) - th / 2
+	local x = ScrW() / 2 - tw / 2
+
+	textColor.a = p * 255
+	droNewUI.drawTextGradient(text, 'Montserrat Bold 48', x, y, textColor, getGradMat())
+end
+
+local function paintFade()
+	local time = gresults.GetTimeFromStart() * timeRate
+
+	local alpha = 1
+	if time < 1 then
+		alpha = time
+	elseif time < 2 then
+		alpha = 2 - time
+	elseif time < 11 then
+		alpha = 0
+	elseif time < 12 then
+		alpha = time - 11
+	elseif time < 13 then
+		alpha = 1
+	elseif time < 14 then
+		alpha = 14 - time
+	else
+		alpha = 0
+	end
+
+	surface.GMOD_SetDrawColor(0, 0, 0, 255 * alpha)
+	surface.DrawRect(0, 0, ScrW(), ScrH())
+end
+
+local soundPath = 'dro/sprites/game_results/trial2.ogg'
+local soundPlayed = false
+
+hook.Add('HUDPaintBackground', 'drp.modules.gresult.draw', function()
+	if not gresults.IsGoing() then
+		soundPlayed = false
+		return
+	end
+
+	surface.GMOD_SetDrawColor(255, 255, 255)
+
+	local p = getProgress(-1, 10)
+	local p0 = getProgress(0, 1)
+
+	if p and p < 1 then
+		if not soundPlayed and p0 then
+			local volume = escmenu.volume:get('effects')
+			ui.SoundPlaySingle(soundPath, 100, volume)
+			soundPlayed = true
+		end
+
+		paintBackground()
+		drawBlood()
+
+		for row = 0, 2 do
+			drawChars(row)
+			paintBottomBoxes(row)
+		end
+
+		paintChapterNumber()
+		paintChapterTitle()
+	end
+
+	paintFade()
+	paintTBC()
+end, HOOK_MONITOR_LOW) 

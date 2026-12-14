@@ -1,0 +1,310 @@
+DROCamera.AnimationList = DROCamera.AnimationList or {}
+DROCamera.AnimationGroups = DROCamera.AnimationGroups or {}
+
+local ANIMATION = {}
+ANIMATION.__index = ANIMATION
+
+AccessorFunc(ANIMATION, 'menuName', 'MenuName', FORCE_STRING)
+
+function ANIMATION:GetMenuName()
+
+	local name = self.menuName or self.name or 'idle'
+	if isstring(name) and name:sub(1, 13) == 'cameraSystem.' then
+		return LT(name)
+	end
+
+	return name
+
+end
+
+function ANIMATION:Init(name)
+
+	name = name or 'idle'
+
+	self.buildTable = {}
+	self.name = name
+	self:SetMenuName(name)
+
+end
+
+function ANIMATION:AddPoint(...)
+
+	local buildPoint = {
+		ease = math.ease.None,
+		rtMod = { ... },
+	}
+
+	self.buildPoint = buildPoint
+
+	return self
+
+end
+
+do
+	local function addData(self, key, getMod, data, baseMod)
+
+		self.buildPoint[key] = { getMod = getMod, data = data, baseMod = baseMod, }
+		return self
+
+	end
+
+
+	function ANIMATION:AddStartPos(getMod, data, baseMod) return addData(self, 'startVec', getMod, data, baseMod) end
+	function ANIMATION:AddEndPos(getMod, data, baseMod) return addData(self, 'endVec', getMod, data, baseMod) end
+	function ANIMATION:AddStartAng(getMod, data, baseMod) return addData(self, 'startAng', getMod, data, baseMod) end
+	function ANIMATION:AddEndAng(getMod, data, baseMod) return addData(self, 'endAng', getMod, data, baseMod) end
+
+
+	function ANIMATION:SetCenter(getMod, data, baseMod) return addData(self, 'center', getMod, data, baseMod) end
+	function ANIMATION:SetStartDeg(num) self.buildPoint.startDeg = num return self end
+	function ANIMATION:SetEndDeg(num) self.buildPoint.endDeg = num return self end
+	function ANIMATION:SetStartRadius(num, baseMod) self.buildPoint.startRadius = { data = num, baseMod = baseMod, } return self end
+	function ANIMATION:SetEndRadius(num, baseMod) self.buildPoint.endRadius = { data = num, baseMod = baseMod, } return self end
+	function ANIMATION:SetStartZPos(num) self.buildPoint.startZPos = num return self end
+	function ANIMATION:SetEndZPos(num) self.buildPoint.endZPos = num return self end
+end
+
+function ANIMATION:SetStartFOV(fov)
+
+	self.buildPoint.startFOV = fov
+	return self
+
+end
+
+function ANIMATION:SetEndFOV(fov)
+
+	self.buildPoint.endFOV = fov
+	return self
+
+end
+
+function ANIMATION:SetEaseFunction(easeFunc)
+
+	self.buildPoint.ease = easeFunc
+	return self
+
+end
+
+function ANIMATION:Finish(dur)
+
+	self.buildPoint.duration = dur
+	table.insert(self.buildTable, self.buildPoint)
+	self.buildPoint = nil
+
+	return self
+
+end
+
+function ANIMATION:ChangeDuration(dur, pointIdx)
+
+	if not pointIdx then pointIdx = #self.buildTable end
+	self.buildTable[pointIdx].duration = dur
+
+end
+
+function ANIMATION:BuildOrigin(originData, point, prevPoint, isStarting, args, camData)
+
+	if originData.getMod ~= 'copy' then return Vector() end
+
+	local data = originData.data
+	if isvector(data) then return data * 1 end
+
+	local keyFrameFunc = DROCamera.GetKeyFrame(data)
+	if keyFrameFunc then
+		local vec = keyFrameFunc(self, args, camData)
+		return vec
+	end
+
+	return Vector()
+
+end
+
+function ANIMATION:BuildAngle(angleData, point, prevPoint, isStarting, args, camData)
+
+	local data = angleData.data
+	if isangle(data) then return data * 1 end
+
+	local keyFrameFunc = DROCamera.GetKeyFrame(data)
+
+	if keyFrameFunc then
+		local vec, ang = keyFrameFunc(self, args, camData)
+
+		if angleData.getMod == 'copy' then
+			return ang
+		elseif angleData.getMod == 'to' then
+			return (vec - point[isStarting and 'startVec' or 'endVec']):GetNormalized():Angle()
+		else
+			return Angle()
+		end
+	end
+
+	return Angle()
+
+end
+
+function ANIMATION:BuildNumber(numData, point, prevPoint, isStarting, args)
+
+	local data = numData.data
+	if isnumber(data) then return data end
+
+	local keyFrameFunc = DROCamera.GetKeyFrame(data)
+	if keyFrameFunc then
+		return keyFrameFunc(self, args)
+	end
+
+	return 0
+
+end
+
+function ANIMATION:ApplyBaseModToRadius(numData, isStarting, mod)
+
+	if not mod then return numData end
+
+	for modName, modValue in pairs(mod) do
+		if not modName:StartsWith('num_') then continue end
+
+		local modFunc = DROCamera.GetBaseModifier(modName)
+		if not modFunc then continue end
+
+		if isStarting then
+			numData = modFunc(numData, modValue)
+		else
+			numData = modFunc(numData, modValue)
+		end
+
+	end
+
+	return numData
+
+end
+
+function ANIMATION:ApplyBaseModToVec(originData, point, isStarting, mod)
+
+	if not mod then return originData end
+
+	for modName, modValue in pairs(mod) do
+		if not modName:StartsWith('vec_') then continue end
+
+		local modFunc = DROCamera.GetBaseModifier(modName)
+		if not modFunc then continue end
+
+		if isStarting then
+			originData = modFunc(originData, point.startAng, modValue)
+		else
+			originData = modFunc(originData, point.endAng, modValue)
+		end
+
+	end
+
+	return originData
+
+end
+
+function ANIMATION:ApplyBaseModToAng(angleData, point, isStarting, mod)
+
+	if not mod then return angleData end
+
+	for modName, modValue in pairs(mod) do
+		if not modName:StartsWith('ang_') then continue end
+
+		local modFunc = DROCamera.GetBaseModifier(modName)
+		if not modFunc then continue end
+
+		if isStarting then
+			angleData = modFunc(angleData, point.startAng, modValue)
+		else
+			angleData = modFunc(angleData, point.endAng, modValue)
+		end
+
+	end
+
+	return angleData
+
+end
+
+function ANIMATION:BuildPoint(buildPoint, prevPoint, args, camData)
+
+	local point = {}
+
+	point.duration = buildPoint.duration
+	point.ease = buildPoint.ease
+	point.rtMod = buildPoint.rtMod
+
+	point.startFOV = buildPoint.startFOV
+	point.endFOV = buildPoint.endFOV or point.startFOV
+
+	if buildPoint.startVec then
+		point.startVec = self:BuildOrigin(buildPoint.startVec, point, prevPoint, true, args, camData)
+		point.endVec = buildPoint.endVec and self:BuildOrigin(buildPoint.endVec, point, prevPoint, false, args, camData) or point.startVec
+	end
+
+	point.startAng = self:BuildAngle(buildPoint.startAng, point, prevPoint, true, args, camData)
+	point.endAng = buildPoint.endAng and self:BuildAngle(buildPoint.endAng, point, prevPoint, false, args, camData) or point.startAng
+
+	if buildPoint.startVec then
+		point.startVec = self:ApplyBaseModToVec(point.startVec, point, true, buildPoint.startVec.baseMod)
+		point.endVec = buildPoint.endVec and self:ApplyBaseModToVec(point.endVec, point, false, buildPoint.endVec.baseMod) or point.startVec
+	end
+
+	point.startAng = self:ApplyBaseModToAng(point.startAng, point, true, buildPoint.startAng.baseMod)
+	point.endAng = buildPoint.endAng and self:ApplyBaseModToAng(point.endAng, point, false, buildPoint.endAng.baseMod) or point.startAng
+
+	if buildPoint.center then
+		point.center = self:BuildOrigin(buildPoint.center, point, prevPoint, true, args)
+		point.center = self:ApplyBaseModToVec(point.center, point, true, buildPoint.center.baseMod)
+
+		point.startDeg = buildPoint.startDeg or 0
+		point.endDeg = buildPoint.endDeg or point.startDeg
+
+		point.startRadius = self:BuildNumber(buildPoint.startRadius, point, prevPoint, true, args)
+		point.endRadius = buildPoint.endRadius and self:BuildNumber(buildPoint.endRadius, point, prevPoint, false, args) or point.startRadius
+
+		point.startRadius = self:ApplyBaseModToRadius(point.startRadius, true, buildPoint.startRadius.baseMod)
+		point.endRadius = buildPoint.endRadius and self:ApplyBaseModToRadius(point.endRadius, false, buildPoint.endRadius.baseMod) or point.startRadius
+
+		point.startZPos = buildPoint.startZPos or 0
+		point.endZPos = buildPoint.endZPos or point.startZPos
+	end
+
+	return point
+
+end
+
+function ANIMATION:BuildRoad(args, camData)
+
+	args = args or {}
+
+	local road = {}
+
+	local prevPoint
+	for _, buildPoint in ipairs(self.buildTable) do
+		local point = self:BuildPoint(buildPoint, prevPoint, args, camData)
+		table.insert(road, point)
+		prevPoint = point
+	end
+
+	return road
+
+end
+
+function DROCamera.RegisterAnimation(name, group)
+
+	group = group or 'other'
+
+	local anim = setmetatable({}, ANIMATION)
+	anim:Init(name)
+	anim:SetMenuName('cameraSystem.anims.' .. name)
+
+	DROCamera.AnimationList[name] = anim
+	DROCamera.AnimationGroups[group] = DROCamera.AnimationGroups[group] or {}
+	DROCamera.AnimationGroups[group][name] = anim
+
+	return anim
+
+end
+
+function DROCamera.GetAnimation(name)
+
+	return DROCamera.AnimationList[name]
+
+end 

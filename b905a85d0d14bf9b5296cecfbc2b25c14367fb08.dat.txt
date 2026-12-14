@@ -1,0 +1,366 @@
+voting = voting or {}
+
+include('ui/cl_overlay_results.lua')
+include('ui/cl_overlay_select.lua')
+include('ui/cl_panel.lua')
+
+local sounds = {
+    ['begin'] = 'dro/other/dro_sounds_vote_start.ogg',
+    ['click'] = 'lobby/voting_click.mp3',
+    ['results'] = 'dro/other/dro_sounds_vote_results.ogg',
+    ['results_error'] = 'dro/other/dro_sounds_vote_results.ogg',
+}
+
+local function playSound(name)
+    ui.SoundPlaySingle(sounds[name], nil, escmenu.volume:get('effects'))
+end
+
+local prefireVoteCharId
+
+function voting.prefireVote(charId)
+    prefireVoteCharId = charId
+end
+
+function voting.deleteUI()
+    if IsValid(voting.panel) then
+        voting.panel:Remove()
+    end
+
+    gui.EnableScreenClicker(false)
+end
+
+function voting.createUI()
+    voting.deleteUI()
+
+    votePanel = vgui.Create('dro.vote.mainPanel')
+    votePanel:MakePopup()
+    votePanel:SetSize(ScrW(), ScrH())
+    voting.panel = votePanel
+
+    gui.EnableScreenClicker(true)
+
+    playSound('begin')
+
+    return votePanel
+end
+
+function voting.start(drawnCharacters, endTime, votedCount, skipped, selectedCharId)
+    endTime = endTime or CurTime() + (drawnCharacters and 17 or 32)
+
+    drp.PlayTeleportAnimation()
+    timer.Simple(1.5, function()
+        if not drp.IsGameStatus('voting') then
+            return
+        end
+
+        local votePanel = voting.createUI(drawnCharacters)
+
+        function votePanel:OnSkipPressed()
+            if self.selectOverlay.charVotedFor or not drp.InGame(LocalPlayer()) then
+                return
+            end
+
+            nethook.Start('ST.Statuses.Voting.Skip')
+            nethook.SendToServer()
+        end
+
+        function votePanel:OnVotePressed(selectedCharId)
+            nethook.Start('ST.Statuses.Voting.Vote')
+
+            if self.selectOverlay.charVotedFor then
+                net.WriteBool(false)
+            else
+                net.WriteBool(true)
+                net.WriteString(selectedCharId)
+            end
+
+            nethook.SendToServer()
+
+            playSound('click')
+        end
+
+        if drawnCharacters then
+            votePanel.selectOverlay:InitScrumVoteCharacters(drawnCharacters)
+            votePanel.selectOverlay:SetIsScrumLayout(true)
+        else
+            votePanel.selectOverlay:InitVoteCharacters()
+        end
+
+        votePanel:InitSelect()
+        votePanel:SetAnimProgressTo(1)
+        votePanel.selectOverlay.timer:SetEndTime(endTime)
+        votePanel.selectOverlay.voteProgress:UpdateVoteProgress(votedCount or 0)
+
+        if selectedCharId then
+            votePanel.selectOverlay:SetVotedFor(selectedCharId)
+        elseif skipped then
+            votePanel.selectOverlay:SetVoteSkipped(true)
+        end
+
+        if not drp.InGame(LocalPlayer()) then
+            local bgMat = votePanel.selectOverlay.skipButton.BG_GRAY
+
+            votePanel.selectOverlay.skipButton:SetEnabled(false)
+            votePanel.selectOverlay.skipButton:SetBackgroundMaterial(bgMat)
+            votePanel.selectOverlay.voteButton:SetEnabled(false)
+            votePanel.selectOverlay.voteButton:SetBackgroundMaterial(bgMat)
+        end
+
+        if
+            prefireVoteCharId and
+            prefireVoteCharId ~= drp.systems.character.GetCharacter(LocalPlayer()) and
+            drp.InGame(prefireVoteCharId) and
+            votePanel.selectOverlay:CanVoteForCharacter(prefireVoteCharId)
+        then
+            votePanel.selectOverlay:SelectCharacter(prefireVoteCharId)
+            votePanel:OnVotePressed(prefireVoteCharId)
+        end
+
+        prefireVoteCharId = nil
+    end)
+end
+
+function voting.processResults(charVoteResultsMap, notVoted, hide)
+    local votePanel = voting.panel
+    if not IsValid(votePanel) then
+        return
+    end
+
+    local votesData = {}
+    for charId, votesCount in pairs(charVoteResultsMap) do
+        votesData[#votesData + 1] = {charId, votesCount}
+    end
+
+    votePanel:SetAnimProgressTo(0)
+    timer.Simple(1, function()
+        if IsValid(votePanel) then
+            votePanel:SetAnimProgressTo(1)
+            votePanel:InitResults(votesData, notVoted, hide)
+        end
+    end)
+end
+
+function voting.printVoteResults(charVotesRaw, skippedVotePlys)
+    chat.AddText(Color(19, 171, 209), LT('classTrial.votingChat.header'))
+
+    local charVoteResultsMapDetail = {}
+    for ply, selectedCharId in pairs(charVotesRaw) do
+        local existing = charVoteResultsMapDetail[selectedCharId]
+        if existing then
+            table.insert(charVoteResultsMapDetail[selectedCharId], ply)
+        else
+            charVoteResultsMapDetail[selectedCharId] = {ply}
+        end
+    end
+
+
+    for charId, votedFor in pairs(charVoteResultsMapDetail) do
+        local charData = drp.systems.character.Get(charId)
+        chat.AddText(
+            '\t',
+            charData.color,
+            drp.systems.character.GetRPNameForChar(charId),
+            color_white,
+            LT('classTrial.votingChat.voteLine', {
+                count = tostring(table.Count(votedFor)),
+                names = table.concat(octolib.map(votedFor, FindMetaTable('Player').RPName), ', '),
+            }))
+    end
+
+    if not table.IsEmpty(skippedVotePlys) then
+        chat.AddText(Color(19, 171, 209), LT('classTrial.votingChat.abstained'))
+        local args = {}
+        local neededIters = table.Count(skippedVotePlys)
+        local i = 0
+        for ply in pairs(skippedVotePlys) do
+            local len = #args
+            i = i + 1
+
+            args[len + 1] = drp.systems.character.Get(ply:Character()).color
+            args[len + 2] = ply:RPName()
+            if i < neededIters then
+                args[len + 3] = color_white
+                args[len + 4] = ', '
+            end
+        end
+
+        chat.AddText('\t', unpack(args))
+    end
+
+end
+
+function voting.stop()
+    drp.PlayTeleportAnimation()
+
+    if IsValid(voting.panel) then
+        voting.panel:SetAnimProgressTo(0)
+        voting.panel.createTime = SysTime() + 1
+        timer.Simple(1, function()
+            voting.deleteUI()
+        end)
+    end
+end
+
+do
+    local VOTING_START = 0
+    local VOTING_RESULTS = 1
+    local VOTING_END = 2
+    local VOTING_REPLICA = 3
+
+    local strategies = {
+        [VOTING_START] = function()
+            local drawnCharacters
+            if net.ReadBool() then
+                drawnCharacters = net.ReadTable(true)
+            end
+
+
+
+
+
+            hook.Run('PlayerEndVoice', LocalPlayer())
+
+            local endTime = net.ReadFloat()
+            local votedCount = net.ReadUInt(8)
+            local skipped = net.ReadBool()
+            local selectedCharId
+            if net.ReadBool() then
+                selectedCharId = net.ReadString()
+            end
+
+            voting.start(drawnCharacters, endTime, votedCount, skipped, selectedCharId)
+        end,
+
+        [VOTING_RESULTS] = function()
+            local charVoteResultsMap = {}
+            local votesCount = net.ReadUInt(8)
+            for _ = 1, votesCount do
+                charVoteResultsMap[net.ReadString()] = net.ReadUInt(8)
+            end
+
+            local notVoted = {}
+            local abstainedCount = net.ReadUInt(8)
+            for i = 1, abstainedCount do
+                notVoted[i] = net.ReadString()
+            end
+
+            local noTimer = net.ReadBool()
+
+            local isScrum = net.ReadBool()
+            local isFinalScrum = net.ReadBool()
+            local isDraw = net.ReadBool()
+
+            voting.processResults(charVoteResultsMap, notVoted, gvars.Get('drp.statuses.vote.hideParticipants', false))
+
+            if table.IsEmpty(charVoteResultsMap) then
+                playSound('results_error')
+            else
+                playSound('results')
+            end
+
+            if noTimer then
+                return
+            end
+
+            timer.Simple(10, function()
+                local replicaName = voting.hasResultReplica(isScrum, isFinalScrum, isDraw)
+
+                if replicaName then
+                    drp.PlayTeleportAnimation()
+                end
+
+                if IsValid(voting.panel) then
+                    voting.panel:SetAnimProgressTo(0)
+                    voting.panel.createTime = SysTime() + 1
+                end
+
+                timer.Simple(1, function()
+                    voting.deleteUI()
+                    if not drp.IsGameStatus('voting') then
+                        return
+                    end
+                end)
+            end)
+
+            ui.SoundPlaySingle('dro/other/dro_sounds_vote_results.ogg', nil, escmenu.volume:get('effects'))
+        end,
+
+        [VOTING_END] = voting.stop,
+    }
+
+    nethook.Hook('drp.statuses.voting.status', function()
+
+        strategies[net.ReadUInt(3)]()
+
+    end)
+end
+
+nethook.Hook('drp.statuses.voting.detailedResults', function()
+    voting.printVoteResults(net.ReadTable(), net.ReadTable())
+end)
+
+do
+    local PING_SKIPPED = 0
+    local PING_VOTED_FOR = 1
+
+    local strategies = {
+        [PING_SKIPPED] = function()
+            local newState = net.ReadBool()
+            voting.panel.selectOverlay:SetVoteSkipped(newState)
+        end,
+
+        [PING_VOTED_FOR] = function()
+            local isVoted = net.ReadBool()
+            if isVoted then
+                voting.panel.selectOverlay:SetVotedFor(net.ReadString())
+            else
+                voting.panel.selectOverlay:SetVotedFor(nil)
+            end
+        end,
+    }
+
+    nethook.Hook('drp.statuses.voting.ping', function()
+
+        strategies[net.ReadUInt(1)]()
+
+    end)
+end
+
+nethook.Hook('drp.statuses.voting.votesCount', function()
+
+    if IsValid(voting.panel) then
+        voting.panel.selectOverlay.voteProgress:UpdateVoteProgress(net.ReadUInt(8))
+    end
+
+end)
+
+do
+    local hideHud = octolib.valToKeys({
+        'DRO.WepSel',
+        'CHudWeaponSelection',
+        'drp.hud',
+        'octochat',
+    })
+
+    hook.Add('HUDShouldDraw', 'drp.statuses.voting.disableHUD', function(name)
+        if hideHud[name] and drp.IsGameStatus('voting') then
+            return false
+        end
+    end)
+end
+
+hook.Add('CreateMove', 'drp.statuses.voting.freezePlayer', function(cmd)
+    if drp.IsGameStatus('voting') then
+        cmd:ClearMovement()
+        cmd:ClearButtons()
+    end
+end)
+
+do
+    local votingStatus = drp.GetGameStatusTable('voting')
+
+    function votingStatus.on()
+        drp.PlayTeleportAnimation()
+    end
+end
+ 

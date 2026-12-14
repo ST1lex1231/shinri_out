@@ -1,0 +1,258 @@
+local subMenuIconPath = 'dro/icons/ui/'
+
+local function drawCharacterMenuOption(self, width, height)
+	derma.SkinHook('Paint', 'MenuOption', self, width, height)
+	draw.TexturedRectCenter(
+		height / 2 + 4, height / 2,
+		height * 0.9, height * 0.9,
+		drp.systems.character.MaterialsForChar(self.charIndex, 'Pixel_Ico'),
+		color_white
+	)
+end
+
+local function drawCollectionMenuOption(self, width, height)
+	derma.SkinHook('Paint', 'MenuOption', self, width, height)
+	draw.TexturedRectCenter(
+		height / 2 + 4, height / 2,
+		height * 0.8, height  * 0.8,
+		Material(self.iconPath),
+		color_white
+	)
+end
+
+
+local ownersCache = {}
+
+local function InGameSubMenu(menu, door)
+	local owners = drp.systems.door.room.GetOwners(door)
+	local ownerCount = drp.systems.door.room.GetOwnerCount(door)
+
+	for _, charIndex in ipairs(owners) do
+		local charSubMenu = menu:AddSubMenu(drp.systems.character.GetRPNameForChar(charIndex) or charIndex)
+		charSubMenu:GetParent().charIndex = charIndex
+		charSubMenu:GetParent().Paint = drawCharacterMenuOption
+
+		local charReplaceSubMenu = charSubMenu:AddSubMenu(LT('mapIntegrations.dormDoors.menu.replace'))
+		charReplaceSubMenu:GetParent():SetIcon('icon16/group_edit.png')
+
+		local allCharacters = drp.systems.character.GetAllCharacters()
+		local submenus = {
+			[1] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.thh')),
+				icon = 'logo_dr1.png'
+			},
+			[2] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.dr2')),
+				icon = 'logo_dr2.png'
+			},
+			[3] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.drv3')),
+				icon = 'logo_drv3.png'
+			},
+			[4] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.udg')),
+				icon = 'logo_drudg.png'
+			},
+			[5] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.zero')),
+				icon = 'logo_drzero.png'
+			},
+			[11] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.custom')),
+				icon = 'logo_custom.png'
+			},
+		}
+
+		for _, menuData in pairs(submenus) do
+			if not menuData then continue end
+			local submenu =  menuData.smenu
+			submenu:GetParent().iconPath = subMenuIconPath .. menuData.icon
+			submenu:GetParent().Paint =  drawCollectionMenuOption
+		end
+
+		for listCharIndex, listCharData in SortedPairsByMemberValue(allCharacters, 'rpname', false) do
+			if not submenus[listCharData.collection] or listCharIndex == 'spectator' then continue end
+			if charIndex == listCharIndex then continue end
+
+			local submenu = submenus[listCharData.collection].smenu
+			local charName = drp.systems.character.GetRPName(listCharIndex)
+
+			local option = submenu:AddOption(charName, function()
+				nethook.Start('dro_dorm_doors.Replace')
+					net.WriteEntity(door)
+					net.WriteString(charIndex)
+					net.WriteString(listCharIndex)
+				nethook.SendToServer()
+			end)
+
+			option.charIndex = listCharIndex
+			option.Paint = drawCharacterMenuOption
+		end
+
+		charSubMenu:AddOption(LT('octolib.common.delete'), function()
+			nethook.Start('dro_dorm_doors.Remove')
+				net.WriteEntity(door)
+				net.WriteString(charIndex)
+			nethook.SendToServer()
+		end ):SetIcon('icon16/group_delete.png')
+
+		ownersCache[charIndex] = true
+	end
+
+	if ownerCount == 0 then
+		menu:AddOption(LT('mapIntegrations.dormDoors.menu.freeDoor'), function() end):SetIcon('icon16/group.png')
+	elseif ownerCount >= 4 then return true end
+end
+
+local function NotInGameSubMenu(menu, door)
+	local preOwners = drp.systems.door.room.GetPreOwners(door)
+	local preOwnerCount = drp.systems.door.room.GetPreOwnerCount(door)
+
+	for _, preOwner in ipairs(preOwners) do
+		local charIndex = preOwner
+
+		local charSubMenu = menu:AddSubMenu(drp.systems.character.GetRPNameForChar(charIndex) or charIndex)
+		charSubMenu:GetParent().charIndex = charIndex
+		charSubMenu:GetParent().Paint = drawCharacterMenuOption
+
+		local charReplaceSubMenu = charSubMenu:AddSubMenu(LT('mapIntegrations.dormDoors.menu.replace'))
+		charReplaceSubMenu:GetParent():SetIcon('icon16/group_edit.png')
+
+		local allCharacters = drp.systems.character.GetAllCharacters()
+		local submenus = {
+			[1] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.thh')),
+				icon = 'logo_dr1.png'
+			},
+			[2] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.dr2')),
+				icon = 'logo_dr2.png'
+			},
+			[3] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.drv3')),
+				icon = 'logo_drv3.png'
+			},
+			[4] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.udg')),
+				icon = 'logo_drudg.png'
+			},
+			[5] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.zero')),
+				icon = 'logo_drzero.png'
+			},
+			[11] = {
+				smenu = charReplaceSubMenu:AddSubMenu(LT('adminmenu.collections.custom')),
+				icon = 'logo_custom.png'
+			},
+		}
+
+		for _, menuData in pairs(submenus) do
+			if not menuData then continue end
+			local submenu =  menuData.smenu
+			submenu:GetParent().iconPath = subMenuIconPath .. menuData.icon
+			submenu:GetParent().Paint =  drawCollectionMenuOption
+		end
+
+		for listCharIndex, listCharData in SortedPairsByMemberValue(allCharacters, 'rpname', false) do
+			if not submenus[listCharData.collection] or listCharIndex == 'spectator' then continue end
+			if charIndex == listCharIndex then continue end
+
+			local submenu = submenus[listCharData.collection].smenu
+			local charName = drp.systems.character.GetRPName(listCharIndex)
+
+			local option = submenu:AddOption(charName, function()
+				nethook.Start('dro_dorm_doors.Replace')
+					net.WriteEntity(door)
+					net.WriteString(charIndex)
+					net.WriteString(listCharIndex)
+				nethook.SendToServer()
+			end)
+
+			option.charIndex = listCharIndex
+			option.Paint = drawCharacterMenuOption
+		end
+
+		charSubMenu:AddOption(LT('octolib.common.delete'), function()
+
+			nethook.Start('dro_dorm_doors.Remove')
+				net.WriteEntity(door)
+				net.WriteString(charIndex)
+			nethook.SendToServer()
+
+		end):SetIcon('icon16/group_delete.png')
+
+		ownersCache[charIndex] = true
+	end
+
+	if preOwnerCount == 0 then
+		menu:AddOption(LT('mapIntegrations.dormDoors.menu.randomCharacterWillBeSelected'), function() end):SetIcon('icon16/group.png')
+	elseif preOwnerCount >= 4 then return true end
+end
+
+function droDormDoors.SubMenu(menu, door)
+	ownersCache = {}
+
+	if drp.InGame() then
+		if InGameSubMenu(menu, door) then return end
+	else
+		if NotInGameSubMenu(menu, door) then return end
+	end
+
+	menu:AddSpacer()
+
+	local addMenu = menu:AddSubMenu(LT('octolib.common.add'))
+	addMenu:GetParent():SetIcon('icon16/group_add.png')
+
+	local allCharacters = drp.systems.character.GetAllCharacters()
+	local submenus = {
+		[1] = {
+			smenu = addMenu:AddSubMenu(LT('adminmenu.collections.thh')),
+			icon = 'logo_dr1.png'
+		},
+		[2] = {
+			smenu = addMenu:AddSubMenu(LT('adminmenu.collections.dr2')),
+			icon = 'logo_dr2.png'
+		},
+		[3] = {
+			smenu = addMenu:AddSubMenu(LT('adminmenu.collections.drv3')),
+			icon = 'logo_drv3.png'
+		},
+		[4] = {
+			smenu = addMenu:AddSubMenu(LT('adminmenu.collections.udg')),
+			icon = 'logo_drudg.png'
+		},
+		[5] = {
+			smenu = addMenu:AddSubMenu(LT('adminmenu.collections.zero')),
+			icon = 'logo_drzero.png'
+		},
+		[11] = {
+			smenu = addMenu:AddSubMenu(LT('adminmenu.collections.custom')),
+			icon = 'logo_custom.png'
+		},
+	}
+
+	for _, menuData in pairs(submenus) do
+		if not menuData then continue end
+		local submenu =  menuData.smenu
+		submenu:GetParent().iconPath = subMenuIconPath .. menuData.icon
+		submenu:GetParent().Paint =  drawCollectionMenuOption
+	end
+
+	for charIndex, charData in SortedPairsByMemberValue(allCharacters, 'rpname', false) do
+		if not submenus[charData.collection] or charIndex == 'spectator' then continue end
+		if ownersCache[charIndex] then continue end
+
+		local submenu = submenus[charData.collection].smenu
+		local charName = drp.systems.character.GetRPName(charIndex)
+
+		local option = submenu:AddOption(charName, function()
+			nethook.Start('dro_dorm_doors.Add')
+				net.WriteEntity(door)
+				net.WriteString(charIndex)
+			nethook.SendToServer()
+		end)
+
+		option.charIndex = charIndex
+		option.Paint = drawCharacterMenuOption
+	end
+end 

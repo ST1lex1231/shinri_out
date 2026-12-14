@@ -1,0 +1,619 @@
+GM.Name = "Shinri Trial | Danganronpa"
+GM.Version = "1.8.12.7f80"
+DeriveGamemode("sandbox")
+
+function GM:Initialize()
+    self.BaseClass.Initialize(self)
+end
+
+function GM:GetGameDescription()
+    return self.Name
+end
+
+team.SetUp(1, LT('common.player'), color_white, false)
+team.SetUp(2, LT('common.player'), color_white, false)
+
+TEAM_DEFAULT = 1
+TEAM_NOCOLLIDE = 2
+
+drp = {
+    firstLoading = not drp,
+    initializedEntities = drp and drp.initializedEntities or false,
+    loaded = drp and drp.loaded or false
+}
+
+if dro then
+    _dro = _dro or dro
+    table.Merge(drp, _dro, true)
+end
+
+dro = drp
+
+drp.INCLUDE = {}
+
+do
+    local gameStatuses = {}
+
+    local validStatuses = {}
+    local gameStatusesCount = 0
+
+    function drp.AddGameStatus(name)
+
+        gameStatuses[name] = {}
+
+        gameStatusesCount = gameStatusesCount + 1
+        validStatuses[name] = gameStatusesCount
+
+        return gameStatuses[name]
+
+    end
+
+    function drp.GetGameStatusTable(name)
+
+        return gameStatuses[name]
+
+    end
+
+    function dro.GetValidGameStatuses()
+
+        return validStatuses
+
+    end
+
+    function dro.IsValidGameStatus(name)
+
+        return validStatuses[name] ~= nil
+
+    end
+end
+
+function drp.INCLUDE.MODULAR(includeFolder, debugMode)
+    local includes = { }
+
+    local _, modulesFolders = file.Find(includeFolder .. "*", "LUA")
+
+    for _, moduleName in pairs(modulesFolders) do
+        if  moduleName == "." or
+            moduleName == ".."
+        then
+            continue
+        end
+
+        local path = includeFolder .. moduleName
+
+        includes[moduleName] = function()
+            if SERVER then
+                    if file.Exists(path .. "/shared.lua", "LUA") then
+                        include(path .. "/shared.lua")
+                        AddCSLuaFile(path .. "/shared.lua")
+                    end
+
+                    if file.Exists(path .. "/sv_init.lua", "LUA") then
+                        include(path .. "/sv_init.lua")
+                    end
+
+                    if file.Exists(path .. "/cl_init.lua", "LUA") then
+                        AddCSLuaFile(path .. "/cl_init.lua")
+                    end
+                else
+                    if file.Exists(path .. "/shared.lua", "LUA") then
+                        include(path .. "/shared.lua")
+                    end
+
+                    if file.Exists(path .. "/cl_init.lua", "LUA") then
+                        include(path .. "/cl_init.lua")
+                    end
+                end
+
+            if debugMode then
+                print(path)
+            end
+        end
+    end
+
+    return includes
+end
+
+function drp.INCLUDE.FILES_SERVER(includeFolder, debugMode)
+    if CLIENT then
+        return { }
+    end
+
+    local includes = { }
+
+    local files = file.Find(includeFolder .. "*.lua", "LUA")
+
+    for _, fileName in pairs(files) do
+        local path = includeFolder .. fileName
+
+        includes[string.sub(fileName, 1, -5)] = function()
+            include(path)
+
+            if debugMode then
+                print(path)
+            end
+        end
+    end
+
+    return includes
+end
+
+function drp.INCLUDE.FILES_CLIENT(includeFolder, debugMode)
+    local includes = { }
+
+    local files = file.Find(includeFolder .. "*.lua", "LUA")
+
+    for _, fileName in pairs(files) do
+        local path = includeFolder .. fileName
+
+        includes[string.sub(fileName, 1, -5)] = function()
+            if SERVER then
+                AddCSLuaFile(path)
+            else
+                include(path)
+            end
+
+            if debugMode then
+                print(path)
+            end
+        end
+    end
+
+    return includes
+end
+
+function drp.INCLUDE.FILES(includeFolder, debugMode)
+    local includes = { }
+
+    local files = file.Find(includeFolder .. "*.lua", "LUA")
+
+    for _, fileName in pairs(files) do
+        local path = includeFolder .. fileName
+
+        includes[string.sub(fileName, 1, -5)] = function()
+            if SERVER then
+                AddCSLuaFile(path)
+            end
+
+            include(path)
+
+            if debugMode then
+                print(path)
+            end
+        end
+    end
+
+    return includes
+end
+
+drp.gmFolder = GM.FolderName .. "/gamemode"
+
+
+
+
+
+
+
+
+
+drp.systems = { }
+
+drp.configs = { }
+
+drp.charactersInGame = { }
+
+drp.ignorSoundList = {
+    "melee",
+    "l4d2_oren_katana",
+    ")nmrihimpact",
+    "pl_fallpain1.wav",
+    "pl_fallpain3.wav",
+}
+
+drp.round = 0
+
+function drp.CreateSystem(systemName, save)
+    if save then
+        drp.systems[systemName] = drp.systems[systemName] or { }
+    else
+        drp.systems[systemName] = { }
+    end
+
+    return drp.systems[systemName]
+end
+
+function drp.GetCharactersInGame()
+    return drp.charactersInGame
+end
+
+function drp.GetInGameCharacter(charId)
+    return drp.charactersInGame[charId]
+end
+
+function drp.GetPlayersInGame()
+    local playersInGame = { }
+
+    for _, ply in player.Iterator() do
+        if drp.InGame(ply) then
+            table.insert(playersInGame, ply)
+        end
+    end
+
+    return playersInGame
+end
+
+function drp.GetAliveCharactersInGame()
+    local aliveCharacters = { }
+
+    for charId, info in pairs(drp.GetCharactersInGame()) do
+        if not info.monokuma and dro.IsAlive(charId) then
+            table.insert(aliveCharacters, charId)
+        end
+    end
+
+    return aliveCharacters
+end
+
+function drp.IsLobbyMode()
+    if gvars.Get('drp.lobbyMode') == nil and SERVER then
+        gvars.Set('drp.lobbyMode', CFG.lobbyMode)
+    end
+    return gvars.Get('drp.lobbyMode', false)
+end
+
+function drp.SetLobbyMode(lobbyMode)
+    gvars.Set('drp.lobbyMode', lobbyMode)
+end
+
+local charSelectTimers = {
+    ['autogames.status.waiting'] = true,
+    ['autogames.status.charSelect'] = true
+}
+
+function drp.CharSelectRequired()
+    if drp.IsLobbyMode() then
+        return true
+    end
+
+    if droAutoGames.IsAutoGame() then
+        local startingTimer = droEventTimers.timers['autogame_preparation']
+        if not startingTimer or not charSelectTimers[startingTimer.title] then
+            return false
+        end
+
+        return true
+    end
+
+    return false
+end
+
+do
+    local STRING_META = getmetatable('')
+    local PLAYER_META = FindMetaTable('Player')
+
+    function drp.InGame(character)
+        local argMeta = getmetatable(character)
+        if argMeta == PLAYER_META then
+            character = drp.systems.character.GetCharacter(character)
+        elseif argMeta ~= STRING_META then
+            if CLIENT then
+                character = drp.systems.character.GetCharacter()
+            else
+                return false
+            end
+        end
+
+        return drp.charactersInGame[character] and drp.charactersInGame[character].alive or false
+    end
+
+    function dro.IsAlive(character)
+
+        return drp.InGame(character) or dro.GetDropCause(character) == 'disconnect'
+
+    end
+
+    function dro.GetDropCause(character)
+
+        local argMeta = getmetatable(character)
+        if argMeta == PLAYER_META then
+            character = drp.systems.character.GetCharacter(character)
+        elseif argMeta ~= STRING_META then
+            if CLIENT then
+                character = drp.systems.character.GetCharacter()
+            else
+                return false
+            end
+        end
+
+        return drp.charactersInGame[character] and drp.charactersInGame[character].cause or false
+
+    end
+
+    function drp.IsMonokuma(character)
+        local argMeta = getmetatable(character)
+        if argMeta == PLAYER_META then
+            character = drp.systems.character.GetCharacter(character)
+        elseif argMeta ~= STRING_META then
+            if CLIENT then
+                character = drp.systems.character.GetCharacter()
+            else
+                return false
+            end
+        end
+
+        return (drp.systems.character.Get(character) or {}).role == "host"
+    end
+
+    function drp.IsHelper(character)
+        local argMeta = getmetatable(character)
+        if argMeta == PLAYER_META then
+            character = drp.systems.character.GetCharacter(character)
+        elseif argMeta ~= STRING_META then
+            if CLIENT then
+                character = drp.systems.character.GetCharacter()
+            else
+                return false
+            end
+        end
+
+        return (drp.systems.character.Get(character) or {}).role == "helper"
+    end
+
+    function drp.IsGameStaff(character)
+        local argMeta = getmetatable(character)
+        if argMeta == PLAYER_META then
+            character = drp.systems.character.GetCharacter(character)
+        elseif argMeta ~= STRING_META then
+            if CLIENT then
+                character = drp.systems.character.GetCharacter()
+            else
+                return false
+            end
+        end
+
+        local role = (drp.systems.character.Get(character) or {}).role
+
+        return role == "helper" or role == "host"
+    end
+end
+
+function drp.IsSpectator(character)
+    return not drp.InGame(character) and not drp.IsMonokuma(character) and not drp.IsHelper(character)
+end
+
+function drp.GetMonokuma()
+    for _, ply in player.Iterator() do
+        if drp.IsMonokuma(ply) then
+            return ply
+        end
+    end
+
+    return NULL
+end
+
+function drp.GetMonos()
+    local monos = { }
+
+    for _, ply in player.Iterator() do
+        if drp.IsMonokuma(ply) then
+            monos[#monos + 1] = ply
+        end
+    end
+
+    return monos
+end
+
+do
+    local immuneStatuses = {
+        preparation = true,
+        investigation = true,
+        voting = true,
+        end_game = true,
+    }
+
+    local PLAYER_META = FindMetaTable('Player')
+
+    function drp.HasImmunity(ent)
+        if not IsValid(ent) then
+            return false
+        end
+
+        local isPlayer = getmetatable(ent) == PLAYER_META
+        local isRagdoll = ent:GetClass() == 'prop_ragdoll'
+        local isAnimatable = ent:GetClass() == 'prop_animatable'
+
+        if not (isPlayer or isRagdoll or isAnimatable) then
+            return false
+        end
+
+        local serverImmunity = false
+        if SERVER then
+            if droAutoGames.IsAutoGame() then
+                serverImmunity =
+                    investigation.blackened.IsKillerSet() and not drp.IsGameStatus('event') or
+                    CurTime() < droAutoGames.blockDamageBefore or
+                    droAutoGames.GetGameTime() < 3
+            else
+                serverImmunity = drp.IsGameStatus('investigation')
+            end
+        end
+
+        return
+            gvars.Get('drp.systems.life.playerImmortality', false) or
+            immuneStatuses[drp.GetGameStatus()] or
+            drp.IsClassTrialStatus() or
+            droGameEvents.HasImmunity() or
+            (
+                isPlayer and (
+                    not (drp.InGame(ent) or drp.IsHelper(ent)) or
+                    ent:HasNoClip() or
+                    ent:HasGodMode() or
+                    drp.IsMonokuma(ent) or
+                    droAGPeaceful.IsPlayerCapsuled(ent)
+                )
+            ) or
+            serverImmunity
+    end
+end
+
+function drp.GetPastGameStatus()
+    return gvars.Get("drp.pastGameStatus", "preparation")
+end
+
+function drp.GetGameStatus()
+    return gvars.Get("drp.gameStatus", "preparation")
+end
+
+function drp.GetGameStatusTime()
+    return CurTime() - gvars.Get("drp.gameStatusTime", 0)
+end
+
+function drp.IsGameStatus(status)
+    return gvars.Get("drp.gameStatus", "preparation") == status
+end
+
+function drp.IsGame()
+    return gvars.Get("drp.round", 0) ~= 0
+end
+
+function drp.GetRound()
+    return gvars.Get("drp.round", 0)
+end
+
+function drp.IncludeFolder(...)
+    local arguments = { ... }
+    local argumentsCount = #arguments
+
+    if argumentsCount < 2 then
+        return
+    end
+
+    local currentArgumentIndex = 1
+
+    local folderPath
+    local includeFunctions = { }
+    local includeOrder = { }
+    local debugMode = false
+
+    local folderPath = arguments[currentArgumentIndex]
+
+    currentArgumentIndex = currentArgumentIndex + 1
+
+    if TypeID(arguments[currentArgumentIndex]) == TYPE_TABLE then
+        includeFunctions = arguments[currentArgumentIndex]
+
+        currentArgumentIndex = currentArgumentIndex + 1
+    else
+        while TypeID(arguments[currentArgumentIndex]) == TYPE_FUNCTION do
+            includeFunctions[#includeFunctions + 1] = arguments[currentArgumentIndex]
+
+            currentArgumentIndex = currentArgumentIndex + 1
+        end
+    end
+
+    if TypeID(arguments[currentArgumentIndex]) == TYPE_TABLE then
+        includeOrder = arguments[currentArgumentIndex]
+
+        currentArgumentIndex = currentArgumentIndex + 1
+    end
+
+    debugMode = not not arguments[currentArgumentIndex]
+
+    if TypeID(folderPath) ~= TYPE_STRING then
+        return
+    end
+
+    local includeFolder = drp.gmFolder .. "/" .. folderPath .. "/"
+
+    local commonIncludes = { }
+
+    for _, includeFunction in pairs(includeFunctions) do
+        if TypeID(includeFunction) ~= TYPE_FUNCTION then
+            continue
+        end
+
+        local includes = includeFunction(includeFolder, debugMode)
+
+        if TypeID(includes) ~= TYPE_TABLE then
+            continue
+        end
+
+        for includeName, includeFunction in pairs(includes) do
+            commonIncludes[includeName] = includeFunction
+        end
+    end
+
+    local includeOrderElementsCount = #includeOrder
+
+    for includeOrderElementIndex = 1, includeOrderElementsCount do
+        local includeOrderElement = includeOrder[includeOrderElementIndex]
+
+        if commonIncludes[includeOrderElement] then
+            commonIncludes[includeOrderElement]()
+
+            commonIncludes[includeOrderElement] = nil
+        end
+    end
+
+    for _, commonIncludeFunction in SortedPairs(commonIncludes) do
+        commonIncludeFunction()
+    end
+end
+
+function drp.IncludeConfigsFolder(folderPath, debugMode)
+    local includeFolder = drp.gmFolder .. "/" .. folderPath .. "/"
+
+    local configs = { }
+
+    local configsFiles = file.Find(includeFolder .. "*.lua", "LUA")
+
+    for _, configFile in pairs(configsFiles) do
+        local data = include(includeFolder .. configFile)
+
+        local path = string.sub(configFile, 1, string.len(configFile) - 4)
+        local paths = string.Split(path, ".")
+
+        local pathIndex = 0
+        local countPaths = #paths
+
+        local nextTable = configs
+
+        while true do
+            pathIndex = pathIndex + 1
+
+            if pathIndex >= countPaths then
+                break
+            end
+
+            local path = paths[pathIndex]
+
+            nextTable[path] = nextTable[path] or { }
+            nextTable = nextTable[path]
+        end
+
+        if nextTable[paths[countPaths]] then
+            table.merge(nextTable[paths[countPaths]], data)
+        else
+            nextTable[paths[countPaths]] = data
+        end
+
+        if debugMode then
+            print(includeFolder .. configFile)
+        end
+    end
+
+    return configs
+end
+
+function GM:InitPostEntity()
+    drp.initializedEntities = true
+end
+
+print("Including libraries...")
+
+drp.IncludeFolder(
+    "libraries",
+    drp.INCLUDE.FILES, drp.INCLUDE.MODULAR,
+    { "math", "table", "oop", "hook", "net", "nethook", "netreq" },
+    true)
+ 

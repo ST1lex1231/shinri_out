@@ -1,0 +1,239 @@
+local PANEL = {
+    materials = {
+        bg_line = Material('dro/sprites/class_trial_nd/bg_line.png', 'smooth'),
+        splash1 = Material('dro/sprites/class_trial_public/splash1.png', 'smooth'),
+        splash2 = Material('dro/sprites/class_trial_public/splash2.png', 'smooth'),
+    }
+}
+
+local easeFunc = math.ease.OutQuart
+
+dfont.Create('dro.classTrial.ndStart.small', {
+    font = 'Montserrat Black Italic',
+    extended = true,
+    size = droSystemUI.scaleHGetter(187),
+    weight = 800,
+    antialias = true,
+})
+
+dfont.Create('dro.classTrial.ndStart.big', {
+    font = 'Montserrat Black Italic',
+    extended = true,
+    size = droSystemUI.scaleHGetter(255),
+    weight = 800,
+    antialias = true,
+})
+
+function PANEL:Init()
+end
+
+function PANEL:ResetSounds()
+    self.playedSounds = {}
+end
+
+function PANEL:PlaySound(id, path)
+    local playedSounds = self.playedSounds
+    if playedSounds[id] then
+        return
+    end
+
+    ui.SoundPlaySingle(path, nil, escmenu.volume:get('effects'))
+    playedSounds[id] = true
+end
+
+function PANEL:StartAnimation(stage1Dur, stage2Dur)
+    self:ResetSounds()
+
+    local now = CurTime()
+
+    self.stage = 1
+    self.bgHMul = 0
+
+    self.stage1Start = now
+    self.stage1End = now + stage1Dur
+    self.stage1Dur = stage1Dur
+
+    self.stage2Start = self.stage1End
+    self.stage2End = self.stage1End + stage2Dur
+    self.stage2Dur = stage2Dur
+
+    timer.Simple(stage1Dur, function()
+        if IsValid(self) and self.stage == 1 then
+            self.stage = 2
+        end
+    end)
+end
+
+local degreeRot = Matrix()
+degreeRot:SetTranslation(Vector(0, 0, 0))
+degreeRot:SetAngles(Angle(0, -1, 0))
+degreeRot:SetScale(Vector(1, 1, 1))
+
+do
+    local translationVec = Vector(0, 0, 0)
+
+    function PANEL:PaintStage1(w, h)
+        local splash1 = self.materials.splash1
+        local splash1W, splash1H = droSystemUI.getScaledMaterialSize(splash1)
+    
+        local animProgress = math.Clamp((CurTime() - self.stage1Start) / self.stage1Dur, 0, 1)
+
+        local leftSplashProgress = droNewUI.getPartialProgress(animProgress, 0.3, 0.35)
+        local rightSplashProgress = droNewUI.getPartialProgress(animProgress, 0.35, 0.45)
+        local centerSplashProgress = droNewUI.getPartialProgress(animProgress, 0.35, 0.4)
+
+        translationVec:SetUnpacked(w/2, h/2, 0)
+        degreeRot:SetTranslation(translationVec)
+
+        local splash2 = self.materials.splash2
+        local splash2W, splash2H = droSystemUI.getScaledMaterialSize(splash2)
+        local splash2WSmall, splash2HSmall = splash2W * 0.67, splash2H * 0.67
+
+        local animShiftBy = droSystemUI.scaleW(20)
+
+        surface.GMOD_SetDrawColor(156, 40, 40, 255 * leftSplashProgress)
+        surface.SetMaterial(splash2)
+        surface.DrawTexturedRect(
+            droSystemUI.scaleW(60) - animShiftBy * (1-leftSplashProgress), 
+
+            (h - splash2HSmall) / 2 + droSystemUI.scaleH(75),
+            splash2WSmall, 
+            splash2HSmall)
+
+        surface.GMOD_SetDrawColor(156, 40, 40, 255 * rightSplashProgress)
+        surface.DrawTexturedRectUV(
+            droSystemUI.scaleW(753) + animShiftBy * (1-rightSplashProgress),
+            (h - splash2HSmall) / 2 - droSystemUI.scaleH(60),
+            splash2WSmall,
+            splash2HSmall,
+            1, 1, 0, 0)
+
+        surface.GMOD_SetDrawColor(118, 16, 16, 255 * centerSplashProgress)
+        surface.SetMaterial(splash1)
+        surface.DrawTexturedRect(
+            droSystemUI.scaleW(196),
+            droSystemUI.scaleH(304) - animShiftBy * (1-centerSplashProgress),
+            splash1W,
+            splash1H)
+
+        surface.SetFont('dro.classTrial.ndStart.small')
+        local nonstopWord = LT('classTrial.nonstopUi.nonstop')
+        local debatesWord = LT('classTrial.nonstopUi.debates')
+        local nw, nh = surface.GetTextSize(nonstopWord)
+        local totalW = surface.GetTextSize(nonstopWord .. debatesWord)
+
+        local word1Progress, word2Progress
+
+
+        if animProgress > 0.9 then
+            word1Progress = 1 - droNewUI.getPartialProgress(animProgress, 0.9, 1)
+            word2Progress = word1Progress
+        else
+            word1Progress = easeFunc(droNewUI.getPartialProgress(animProgress, 0.2, 0.3))
+            if word1Progress == 1 then
+                self:PlaySound('word1Progress', 'lobby/classtrial_sound.mp3')
+            end
+
+            word2Progress = easeFunc(droNewUI.getPartialProgress(animProgress, 0.35, 0.45))
+            if word2Progress == 1 then
+                self:PlaySound('word2Progress', 'lobby/classtrial_sound.mp3')
+            end
+        end
+        
+        local word2CurPos = Lerp(word2Progress, ScrW(), nw)
+        local word1CurPos = Lerp(word1Progress, -ScrW(), 0)
+
+        cam.PushModelMatrix(degreeRot)
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+        local old = DisableClipping(true)
+        droNewUI.drawShadowText(nonstopWord, 'dro.classTrial.ndStart.small', word1CurPos - totalW/2, 0, color_white, nil, 1)
+        droNewUI.drawShadowText(debatesWord, 'dro.classTrial.ndStart.small', word2CurPos - totalW/2, 0, color_white, nil, 1)
+        DisableClipping(old)
+        render.PopFilterMin()
+        render.PopFilterMag()
+        cam.PopModelMatrix()
+    end
+end
+
+do
+    local translationVec = Vector(0, 0, 0)
+
+    function PANEL:PaintStage2(w, h)
+        local animProgress = math.Clamp((CurTime() - self.stage2Start) / self.stage2Dur, 0, 1)
+
+        translationVec:SetUnpacked(w/2, h/2, 0)
+        degreeRot:SetTranslation(translationVec)
+
+        local splash2 = self.materials.splash2
+        local splash2W, splash2H = droSystemUI.getScaledMaterialSize(splash2)
+
+        local splashProgress = droNewUI.getPartialProgress(animProgress, 0.15, 0.4)
+        if splashProgress == 0 then
+            self:PlaySound('stage2', 'lobby/classtrial_sound2.mp3')
+        end
+
+        surface.GMOD_SetDrawColor(156, 40, 40, 255 * splashProgress)
+        surface.SetMaterial(splash2)
+        surface.DrawTexturedRect(
+            droSystemUI.scaleW(310), 
+
+            (h - splash2H) / 2 + droSystemUI.scaleH(20),
+            splash2W,
+            splash2H)
+
+        local textProgress = droNewUI.getPartialProgress(animProgress, 0, 0.15)
+        textProgress = easeFunc(textProgress)
+
+        local textYOffset = droSystemUI.scaleH(150) * (1 - textProgress)
+
+        cam.PushModelMatrix(degreeRot)
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+        local old = DisableClipping(true)
+        surface.SetAlphaMultiplier(textProgress)
+        droNewUI.drawShadowText(LT('classTrial.nonstopUi.startExclaim'), 'dro.classTrial.ndStart.big', 0, -textYOffset, color_white, 1, 1)
+        surface.SetAlphaMultiplier(1)
+        DisableClipping(old)
+        render.PopFilterMin()
+        render.PopFilterMag()
+        cam.PopModelMatrix()
+    end
+end
+
+function PANEL:Paint(w, h)
+    local bgMat = self.materials.bg_line
+    local bgW, bgH = droSystemUI.getScaledMaterialSize(bgMat)
+    local now = CurTime()
+
+    local bgHMul = 0.7
+    local scissorX = 0
+    local sw = ScrW()
+
+    if self.stage == 1 then
+        local timeToProceed = self.stage1Dur/2
+        local progress = math.Clamp((now - self.stage1Start) / timeToProceed, 0, 1)
+        progress = math.ease.OutCubic(progress)
+        scissorX = Lerp(progress, sw, 0)
+    else
+        local timeToProceed = self.stage2Dur/2
+        local progress = math.Clamp((now - self.stage2Start) / timeToProceed, 0, 1)
+        bgHMul = Lerp(easeFunc(progress), 0.7, 1)
+    end
+
+    local bgHAnim = bgH * bgHMul
+
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    surface.SetMaterial(bgMat)
+    render.SetScissorRect(scissorX, 0, sw, ScrH(), true)
+    surface.DrawTexturedRect((w - bgW)/2, (h - bgHAnim)/2 + droSystemUI.scaleH(10), bgW, bgHAnim)
+    render.SetScissorRect(0, 0, 0, 0, false)
+
+    if self.stage == 1 then
+        self:PaintStage1(w, h)
+    else
+        self:PaintStage2(w, h)
+    end
+end
+
+vgui.Register('dro.classTrial.nonstopDebateStartAnim', PANEL, 'EditablePanel') 

@@ -1,0 +1,377 @@
+droCapsuleCases.Events = droCapsuleCases.Events or {}
+droCapsuleCases.rolling = false
+droCapsuleCases.awaitingReward = false
+droCapsuleCases.eventCallbacks = droCapsuleCases.eventCallbacks or {}
+
+
+droCapsuleCases.helpContentBuilders = droCapsuleCases.helpContentBuilders or {}
+
+
+function droCapsuleCases.IsRewardFlowActive()
+
+	return droCapsuleCases.awaitingReward
+		or droCapsuleCases.rolling
+		or IsValid(droCapsuleCases.rewardOverlay)
+
+end
+
+function droCapsuleCases.EndRewardFlow()
+
+	droCapsuleCases.awaitingReward = false
+	hook.Run('droCapsuleCases.rewardFlowEnded')
+
+end
+
+function droCapsuleCases.BeginRewardFlow()
+
+	droCapsuleCases.awaitingReward = true
+	hook.Run('droCapsuleCases.rewardFlowStarted')
+
+end
+
+
+
+function droCapsuleCases.GetEventTitle(event)
+
+	if event.nameKey then
+		return LT(event.nameKey)
+	end
+
+	return event.name or ''
+
+end
+
+
+
+function droCapsuleCases.GetActiveEvents(now)
+
+	now = now or droDate():ToUnix()
+	local events = {}
+	for _, event in pairs(droCapsuleCases.Events) do
+		if event.hidden then continue end
+		if not droCapsuleCases.IsListedByService(event.capsuleSlug) then continue end
+		if not droCapsuleCases.IsEventAvailable(event, now) then continue end
+
+		events[#events + 1] = event
+	end
+
+	table.sort(events, function(a, b)
+		local startA, startB = a.startDate or 0, b.startDate or 0
+		if startA ~= startB then
+			return startA > startB
+		end
+
+		return (a.capsuleSlug or '') < (b.capsuleSlug or '')
+	end)
+
+	return events
+
+end
+
+
+
+function droCapsuleCases.GetActiveEvent(now)
+
+	return droCapsuleCases.GetActiveEvents(now)[1]
+
+end
+
+
+
+function droCapsuleCases.GetEventByCaseSlug(caseSlug)
+
+	for _, event in pairs(droCapsuleCases.Events) do
+		if event.caseSlug == caseSlug then return event end
+	end
+
+end
+
+
+function droCapsuleCases.RequestEvents(capsuleSlug, callback)
+
+	if callback then
+		local key = capsuleSlug or ''
+		droCapsuleCases.eventCallbacks[key] = droCapsuleCases.eventCallbacks[key] or {}
+		table.insert(droCapsuleCases.eventCallbacks[key], callback)
+	end
+
+	nethook.Start('droCapsuleCases.getEvents')
+		net.WriteString(capsuleSlug or '')
+	nethook.SendToServer()
+
+end
+
+
+
+function droCapsuleCases.RequestEvent(capsuleSlug, callback)
+
+	droCapsuleCases.RequestEvents(capsuleSlug, function(events)
+		if callback then callback(events[capsuleSlug]) end
+	end)
+
+end
+
+
+
+
+function droCapsuleCases.RequestRoll(capsuleSlug, count)
+
+	if droCapsuleCases.rolling then
+		return false
+	end
+
+	droCapsuleCases.rolling = true
+	droCapsuleCases.lastRollCapsuleSlug = capsuleSlug
+
+	timer.Create('droCapsuleCases.rollWatchdog.' .. capsuleSlug, 20, 1, function()
+		if not droCapsuleCases.rolling then
+			return
+		end
+
+		droCapsuleCases.rolling = false
+		droHub.ThrowErrorModal(droCapsuleCases.ErrorType.ROLL_FAILED)
+	end)
+
+	nethook.Start('droCapsuleCases.roll')
+		net.WriteString(capsuleSlug)
+		net.WriteUInt(count or 1, 5)
+	nethook.SendToServer()
+
+	return true
+
+end
+
+local function scheduleEventBound(timerName, unixTime, now, untilAfter)
+
+	timer.Remove(timerName)
+	if not unixTime then return end
+
+	local delay
+	if untilAfter then
+		if now > unixTime then return end
+		delay = math.max(unixTime - now, 0) + 1.25
+	else
+		if now >= unixTime then return end
+		delay = unixTime - now + 0.25
+	end
+
+	timer.Create(timerName, delay, 1, function()
+		hook.Run('droCapsuleCases.eventsUpdated', droCapsuleCases.Events, droDate():ToUnix())
+
+		if untilAfter then
+			scheduleEventBound(timerName, unixTime, droDate():ToUnix(), true)
+		end
+	end)
+
+end
+
+local function scheduleEventBounds(event)
+
+	local capsuleSlug = event.capsuleSlug
+	if not capsuleSlug then return end
+	if capsuleSlug == '' then return end
+
+	local now = droDate():ToUnix()
+	scheduleEventBound('droCapsuleCases.start.' .. capsuleSlug, event.startDate, now)
+	scheduleEventBound('droCapsuleCases.end.' .. capsuleSlug, event.endDate, now, true)
+
+end
+
+nethook.Hook('droCapsuleCases.events', function()
+
+	local serverTime = net.ReadUInt(32)
+	local requestedCapsuleSlug = net.ReadString()
+	local events = net.ReadTable()
+	for capsuleSlug, event in pairs(events) do
+		droCapsuleCases.Events[capsuleSlug] = event
+
+		local service = droCapsuleCases.GetService(capsuleSlug)
+		if service then
+			droCapsuleCases.ApplyService(capsuleSlug, service)
+		end
+
+		scheduleEventBounds(event)
+	end
+
+	local callbacks = droCapsuleCases.eventCallbacks[requestedCapsuleSlug]
+	droCapsuleCases.eventCallbacks[requestedCapsuleSlug] = nil
+	for _, callback in ipairs(callbacks or {}) do
+		callback(events)
+	end
+
+	hook.Run('droCapsuleCases.eventsUpdated', droCapsuleCases.Events, serverTime)
+	droCapsuleCases.FetchAll()
+
+end)
+
+hook.Add('droCapsuleCases.serviceUpdated', 'droCapsuleCases.rescheduleBanners', function(slug)
+
+	local event = slug and droCapsuleCases.Events[slug]
+	if event then
+		scheduleEventBounds(event)
+		return
+	end
+
+	for _, listed in pairs(droCapsuleCases.Events) do
+		scheduleEventBounds(listed)
+	end
+
+end)
+
+hook.Add('droCapsuleCases.eventsUpdated', 'droCapsuleCases.closeExpiredPage', function()
+
+	if not IsValid(droHub.ui) then return end
+	if droHub.ui.pages:GetCurrentKey() ~= droCapsuleCases.hubPageKey then return end
+
+	local data = droHub.ui.pages:GetPageData(droCapsuleCases.hubPageKey)
+	local page = data and data.page
+	local event = IsValid(page) and page.event
+	if not event then return end
+	if droCapsuleCases.IsEventAvailable(event) then return end
+
+	if IsValid(droCapsuleCases.helpModal) then
+		droCapsuleCases.helpModal:Close()
+	end
+
+	droHub.SwitchPage('main')
+
+end)
+
+function droCapsuleCases.GetEventBundles(event)
+
+	local bundles = event and event.bundles
+	if not istable(bundles) then return end
+	if #bundles == 0 then return end
+
+	return bundles
+
+end
+
+function droCapsuleCases.CollectEventBundles(event)
+
+	local slugs = droCapsuleCases.GetEventBundles(event)
+	if not slugs then
+		return {}
+	end
+
+	local bundles = {}
+
+	for _, slug in ipairs(slugs) do
+		local bundle = droShopUI.GetItemBundleBySlug(slug)
+		if bundle then
+			bundles[#bundles + 1] = bundle
+		end
+	end
+
+	return bundles
+
+end
+
+function droCapsuleCases.RequestEventBundles(event, callback)
+
+	local function finish()
+		callback(droCapsuleCases.CollectEventBundles(event))
+	end
+
+	if droServices.cl.isTransportLost() then
+		finish()
+		return
+	end
+
+	droServices.cl.itemBundles.getGmodVisible(
+		function(bundles)
+			if istable(bundles) then
+				droShopUI.SetServicesItemBundles(bundles)
+			end
+			finish()
+		end,
+		finish
+	)
+
+end
+
+function droCapsuleCases.GetEventPage(event)
+
+	local page = event and event.page
+	if not istable(page) then return end
+	if #page == 0 then return end
+
+	return page
+
+end
+
+function droCapsuleCases.OpenEventPage(event)
+
+	if not droCapsuleCases.GetEventPage(event) then
+		return
+	end
+
+	droHub.SwitchPage(droCapsuleCases.hubPageKey, nil, nil, function(page)
+		if IsValid(page) and page.SetEvent then
+			page:SetEvent(event)
+		end
+	end)
+
+end
+
+nethook.Hook('droCapsuleCases.rollResult', function()
+
+	droCapsuleCases.rolling = false
+
+	local slug = droCapsuleCases.lastRollCapsuleSlug
+	if isstring(slug) and slug ~= '' then
+		timer.Remove('droCapsuleCases.rollWatchdog.' .. slug)
+	end
+
+	if net.ReadBool() then
+		local result = net.ReadTable()
+		hook.Run('droCapsuleCases.rollCompleted', result)
+
+		if result.capsuleSlug then
+			droCapsuleCases.Fetch(result.capsuleSlug)
+		end
+
+		droCapsuleCases.ShowRollResults(result.rewards or {})
+	else
+		droCapsuleCases.EndRewardFlow()
+		local errorData = net.ReadTable()
+		hook.Run('droCapsuleCases.rollFailed', errorData)
+		droHub.ThrowErrorModal(errorData.message or errorData.internalName or droCapsuleCases.ErrorType.ROLL_FAILED)
+	end
+
+end)
+
+function droCapsuleCases.skipRewardOverlay()
+
+	local overlay = droCapsuleCases.rewardOverlay
+	if not IsValid(overlay) then return end
+
+	local rewardPanel = overlay.rewardPanel
+	if IsValid(rewardPanel) and rewardPanel.co then
+		local over = rewardPanel.overButton
+		if over and over.skipAllowedAt and CurTime() < over.skipAllowedAt then
+			return
+		end
+
+		rewardPanel:Skip()
+		return
+	end
+
+	overlay:Remove()
+
+end
+
+function droCapsuleCases.sortRewardsByChance(rewards)
+
+	table.sort(rewards, function(a, b)
+		local chanceA = a.chance or math.huge
+		local chanceB = b.chance or math.huge
+		if chanceA ~= chanceB then
+			return chanceA < chanceB
+		end
+
+		return (a.slug or '') < (b.slug or '')
+	end)
+
+end
+ 

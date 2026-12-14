@@ -1,0 +1,931 @@
+tooltips = tooltips or {}
+
+tooltips.interaction = tooltips.interaction or {}
+include("tooltips/cl_input_tracker.lua")
+
+function tooltips.interaction.getDesc(data)
+    if not data or not data.desc then
+        return
+    end
+
+    return LT(data.desc)
+end
+
+tooltips.interaction.styles = {}
+local styles = tooltips.interaction.styles
+
+styles.panel = {
+    offsetX = 16,
+    offsetY = 4,
+    width = 256 + 128,
+    height = 256,
+    scale = 0.06,
+}
+
+styles.box = {
+    color = Color(255, 221, 143, 8),
+    margin = 4,
+    cornerRadius = 8,
+}
+
+styles.row = {
+    color = Color(50, 50, 50, 220),
+    fontColor = Color(255, 221, 143, 255),
+    height = 64,
+    gap = 4,
+    descriptionGap = 16,
+    cornerRadius = 4,
+}
+
+styles.circle = {
+    backgroundColor = Color(30, 30, 30, 150),
+    color = Color(255, 221, 143, 140),
+    fillColor = Color(255, 100, 100, 200),
+    radius = 0.85 * styles.row.height / 2,
+    border = 0.07 * styles.row.height / 2,
+
+    iconScale = 1.2,
+    iconAttack = Material("dro/sprites/hud/tooltips/mouse-left.png"),
+    iconAttack2 = Material("dro/sprites/hud/tooltips/mouse-right.png"),
+}
+
+
+surface.CreateFont("Montserrat", {
+    font = "Montserrat SemiBold",
+    extended = true,
+    size = 42
+})
+
+surface.CreateFont("Montserrat Small", {
+    font = "Montserrat Medium",
+    extended = true,
+    size = 32
+})
+
+
+local surface_DrawFilledCircle = surface.DrawFilledCircle
+hook.Add("Initialize", "tooltips.surface_DrawFilledCircle", function()
+    surface_DrawFilledCircle = surface.DrawFilledCircle
+end)
+
+
+local actionDataTableMap = {}
+setmetatable(actionDataTableMap, { __mode = "k" })
+local function getActionData(data)
+    local result = actionDataTableMap[data]
+    if result then return result end
+    result = {}
+    actionDataTableMap[data] = result
+    return result
+end
+
+tooltips.interaction.cancelCompletionDuration = 0.3
+tooltips.interaction.alphaFadeDuration = 0.3
+
+local cancelCompletion = octolib.debounce(function()
+    tooltips.interaction.completedAction = nil
+end, tooltips.interaction.cancelCompletionDuration)
+
+tooltips.interaction.completedAction = nil
+tooltips.interaction.lastCompletedAction = nil
+tooltips.interaction.completedEnt = nil
+tooltips.interaction.completedDataType = nil
+tooltips.interaction.completedLocation = nil
+function tooltips.interaction.actionComplete()
+    tooltips.interaction.completedAction = tooltips.interaction.currentAction
+    tooltips.interaction.lastCompletedAction = tooltips.interaction.currentAction
+    cancelCompletion()
+
+    tooltips.interaction.completedEnt = tooltips.interaction.currentEnt
+    tooltips.interaction.completedDataType = tooltips.interaction.currentDataType
+    tooltips.interaction.completedLocation = {
+        center = tooltips.interaction.currentLocation.center,
+        angle = tooltips.interaction.currentLocation.angle,
+    }
+
+    tooltips.interaction.fadeOut()
+end
+
+function tooltips.interaction.isActionComplete()
+    return tooltips.interaction.completedAction == tooltips.interaction.currentAction
+end
+
+local render_SetStencilEnable = render.SetStencilEnable
+local render_SetStencilWriteMask = render.SetStencilWriteMask
+local render_SetStencilTestMask = render.SetStencilTestMask
+local render_SetStencilPassOperation = render.SetStencilPassOperation
+local render_SetStencilFailOperation = render.SetStencilFailOperation
+local render_SetStencilZFailOperation = render.SetStencilZFailOperation
+local render_SetStencilReferenceValue = render.SetStencilReferenceValue
+local render_SetStencilCompareFunction = render.SetStencilCompareFunction
+local render_ClearStencil = render.ClearStencil
+
+local function prepareStencil()
+    render_SetStencilWriteMask(0xFF)
+    render_SetStencilTestMask(0xFF)
+    render_SetStencilFailOperation(STENCIL_KEEP)
+    render_SetStencilZFailOperation(STENCIL_KEEP)
+
+    render_SetStencilEnable(true)
+    render_SetStencilReferenceValue(1)
+    render_SetStencilCompareFunction(STENCIL_ALWAYS)
+    render_SetStencilPassOperation(STENCIL_REPLACE)
+    render_ClearStencil()
+end
+
+
+
+
+
+local actionCircleTypes
+do
+    actionCircleTypes = {}
+
+
+    do
+        local styles_circle_radius = styles.circle.radius
+        local styles_circle_border = styles.circle.border
+        local styles_circle_color = styles.circle.color
+        local styles_circle_backgroundColor = styles.circle.backgroundColor
+
+        actionCircleTypes.press = function(data)
+            local actionData = getActionData(data)
+
+            actionData.radiusMultiplier = actionData.radiusMultiplier or 1
+
+
+            if tooltips.interaction.isActionComplete() then
+                actionData.radiusMultiplier = actionData.radiusMultiplier + FrameTime() * 1.5
+            else
+                actionData.radiusMultiplier = 1
+            end
+
+            local outerRadius = styles_circle_radius * actionData.radiusMultiplier * actionData.radiusMultiplier
+            local innerRadius = outerRadius - styles_circle_border
+
+
+            prepareStencil()
+
+            surface.SetDrawColor(styles_circle_backgroundColor)
+            draw.NoTexture()
+            surface_DrawFilledCircle(0, 0, innerRadius, 32)
+
+            render_SetStencilCompareFunction(STENCIL_NOTEQUAL)
+            render_SetStencilPassOperation(STENCIL_KEEP)
+
+            surface.SetDrawColor(styles_circle_color)
+            surface_DrawFilledCircle(0, 0, outerRadius, 32)
+
+            render_SetStencilEnable(false)
+
+            if tooltips.inputTracker.isPressed(data.binding, data.custombinding) then
+                tooltips.interaction.actionComplete()
+            end
+        end
+    end
+
+
+    do
+        local color_white = Color(255, 255, 255)
+
+        local styles_circle_radius = styles.circle.radius
+        local styles_circle_border = styles.circle.border
+        local styles_circle_color = styles.circle.color
+        local styles_circle_backgroundColor = styles.circle.backgroundColor
+        local styles_circle_fillColor = styles.circle.fillColor
+
+        local sqrt3div2 = math.sqrt(3) / 2
+        local notchMesh = {
+            { x = 0,          y = 1 },
+            { x = -sqrt3div2, y = 0 },
+            { x = sqrt3div2,  y = 0 },
+        }
+        local polyMatrix = Matrix()
+        local surface_DrawPoly = surface.DrawPoly
+        local cam_PushModelMatrix = cam.PushModelMatrix
+        local cam_PopModelMatrix = cam.PopModelMatrix
+        local function drawNotch(x, y, sx, sy)
+            polyMatrix:SetTranslation(Vector(x, y, 0))
+            polyMatrix:SetScale(Vector(sx, sy, 1))
+            cam_PushModelMatrix(polyMatrix, true)
+            surface_DrawPoly(notchMesh)
+            cam_PopModelMatrix()
+        end
+
+        actionCircleTypes.hold = function(data)
+            local actionData = getActionData(data)
+
+            actionData.radiusMultiplier = actionData.radiusMultiplier or 1
+            actionData.notchDropMultiplier = actionData.notchDropMultiplier or 0
+            actionData.progress = actionData.progress or 0
+            actionData.fillAlpha = actionData.fillAlpha or 1
+
+
+            local keyDown = tooltips.inputTracker.get(data.binding, data.custombinding)
+
+            local isActionComplete = tooltips.interaction.isActionComplete()
+            if isActionComplete then
+                actionData.radiusMultiplier = actionData.radiusMultiplier + FrameTime() * 1.5
+            else
+                actionData.radiusMultiplier = 1
+            end
+
+            local outerRadius = styles_circle_radius * actionData.radiusMultiplier ^ 2
+            local innerRadius = outerRadius - styles_circle_border
+
+
+            prepareStencil()
+
+            surface.SetDrawColor(styles_circle_backgroundColor)
+            draw.NoTexture()
+            surface_DrawFilledCircle(0, 0, innerRadius, 32)
+
+            render_SetStencilCompareFunction(STENCIL_NOTEQUAL)
+
+            local s = outerRadius * 0.3
+            drawNotch(0, -outerRadius, s, s)
+
+            render_SetStencilPassOperation(STENCIL_KEEP)
+            render.SetStencilCompareFunction(STENCIL_ALWAYS)
+
+            local dir = keyDown and 1 or -1
+            if not isActionComplete then
+                actionData.notchDropMultiplier = actionData.notchDropMultiplier + dir * FrameTime() * 16
+                actionData.notchDropMultiplier = math.Clamp(actionData.notchDropMultiplier, 0, 1)
+            else
+                actionData.notchDropMultiplier = 1
+            end
+
+            local maxRaise = 0.08
+            local notchY = -outerRadius * (1 + maxRaise - maxRaise * actionData.notchDropMultiplier ^ 2)
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            local notchS = outerRadius * 0.125
+            drawNotch(0, notchY, notchS, notchS)
+
+            render_SetStencilCompareFunction(STENCIL_EQUAL)
+
+            if keyDown and not isActionComplete then
+                if actionData.progress == 0 and data.init then
+                    data:init(LocalPlayer(), tooltips.interaction.currentEnt)
+                end
+                actionData.progress = actionData.progress + FrameTime() / data.time
+                if actionData.progress > 1 then
+                    actionData.progress = 1
+                    tooltips.interaction.actionComplete()
+                end
+            elseif isActionComplete then
+                actionData.progress = 1
+            else
+                actionData.progress = 0
+            end
+
+            local fillColor = styles_circle_fillColor
+            if isActionComplete then
+                fillColor = ColorAlpha(fillColor, actionData.fillAlpha ^ 2 * 255)
+                actionData.fillAlpha = math.max(actionData.fillAlpha - FrameTime() * 3, 0)
+            else
+                actionData.fillAlpha = 1
+            end
+            surface.SetDrawColor(fillColor)
+            render.CullMode(MATERIAL_CULLMODE_CW)
+            surface.DrawRect(
+                -outerRadius, outerRadius,
+                outerRadius * 2, -innerRadius * 2 * actionData.progress
+            )
+            render.CullMode(MATERIAL_CULLMODE_CCW)
+
+            render.SetStencilCompareFunction(STENCIL_NOTEQUAL)
+
+            surface.SetDrawColor(styles_circle_color)
+            surface_DrawFilledCircle(0, 0, outerRadius, 32)
+
+            render_SetStencilEnable(false)
+        end
+    end
+end
+
+
+
+
+
+
+do
+    local styles_circle_iconAttack = styles.circle.iconAttack
+    local styles_circle_iconAttack2 = styles.circle.iconAttack2
+    local styles_circle_backgroundColor = styles.circle.backgroundColor
+    local styles_row_fontColor = styles.row.fontColor
+
+    local iconSize = styles.circle.radius * styles.circle.iconScale
+
+
+    local keyBindingOverrides = {
+        MOUSE1 = function(x, y)
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(styles_circle_iconAttack)
+            surface.DrawTexturedRect(-iconSize / 2, -iconSize / 2 + 1, iconSize, iconSize)
+        end,
+
+        MOUSE2 = function(x, y)
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(styles_circle_iconAttack2)
+            surface.DrawTexturedRect(-iconSize / 2, -iconSize / 2 + 1, iconSize, iconSize)
+        end,
+
+        MOUSE4 = function()
+            draw.SimpleTextOutlined(
+                "M4",
+                "Montserrat Small",
+                0,
+                -2,
+                styles_row_fontColor,
+                TEXT_ALIGN_CENTER,
+                TEXT_ALIGN_CENTER,
+                1,
+                styles_circle_backgroundColor
+            )
+        end,
+
+        MOUSE5 = function()
+            draw.SimpleTextOutlined(
+                "M5",
+                "Montserrat Small",
+                0,
+                -2,
+                styles_row_fontColor,
+                TEXT_ALIGN_CENTER,
+                TEXT_ALIGN_CENTER,
+                1,
+                styles_circle_backgroundColor
+            )
+        end,
+    }
+
+    function tooltips.interaction.drawPrompt(binding, custombindingCommand)
+        local button
+        if binding then
+            button = input.LookupBinding(binding)
+        end
+
+        if custombindingCommand and custombinds then
+            button = custombinds.getBoundKey(custombindingCommand)
+        end
+
+        if not button then return end
+
+        if keyBindingOverrides[button] then
+            local newButton = keyBindingOverrides[button]()
+            if newButton == nil then
+                return
+            else
+                button = newButton
+            end
+        end
+
+        draw.SimpleTextOutlined(
+            string.upper(button),
+            "Montserrat",
+            0,
+            -2,
+            styles_row_fontColor,
+            TEXT_ALIGN_CENTER,
+            TEXT_ALIGN_CENTER,
+            1,
+            styles_circle_backgroundColor
+        )
+    end
+end
+
+
+local surface_PushAlphaMultiplier
+local surface_PopAlphaMultiplier
+do
+    local oldAlphaMultiplier
+    surface_PushAlphaMultiplier = function(alpha)
+        oldAlphaMultiplier = surface.GetAlphaMultiplier()
+        surface.SetAlphaMultiplier(oldAlphaMultiplier * alpha)
+    end
+    surface_PopAlphaMultiplier = function()
+        surface.SetAlphaMultiplier(oldAlphaMultiplier)
+    end
+end
+
+
+local styles_row_descriptionGap = styles.row.descriptionGap
+local styles_row_fontColor = styles.row.fontColor
+
+local globalAlphaMultiplier = 1
+
+local circleTranslationMatrix = Matrix()
+local promptMatrix = Matrix()
+local descAlpha = 255
+function tooltips.interaction.drawAction(x, y, w, h, data)
+    local actionData = getActionData(data)
+    local completedAction = tooltips.interaction.completedAction
+    local lastCompletedAction = tooltips.interaction.lastCompletedAction
+    local iAmCompleted = completedAction == tooltips.interaction.currentAction
+    local iWasCompleted = lastCompletedAction == tooltips.interaction.currentAction
+    local shouldHide = completedAction and iWasCompleted
+
+    local rowAlpha = 1
+    if shouldHide then
+        actionData.rowAlpha = actionData.rowAlpha or 1
+        actionData.rowAlpha = math.max(actionData.rowAlpha - FrameTime() * 4, 0)
+    else
+        actionData.rowAlpha = 1
+    end
+
+    if iWasCompleted then
+        rowAlpha = actionData.rowAlpha * globalAlphaMultiplier
+    end
+
+    surface_PushAlphaMultiplier(rowAlpha)
+
+    circleTranslationMatrix:SetTranslation(Vector(x + h / 2, y + h / 2, 0))
+    cam.PushModelMatrix(circleTranslationMatrix, true)
+    actionCircleTypes[data.type](data)
+    cam.PopModelMatrix()
+
+    actionData.promptScale = actionData.promptScale or 1
+
+    if iAmCompleted then
+        actionData.promptScale = actionData.promptScale + FrameTime()
+    else
+        actionData.promptScale = 1
+    end
+
+    promptMatrix:SetTranslation(Vector(x + h / 2, y + h / 2, 0))
+    promptMatrix:SetScale(Vector(actionData.promptScale, actionData.promptScale, 1))
+    cam.PushModelMatrix(promptMatrix, true)
+    tooltips.interaction.drawPrompt(data.binding, data.custombinding)
+    cam.PopModelMatrix()
+
+    surface_PopAlphaMultiplier()
+
+
+    local fontColor = ColorAlpha(styles_row_fontColor, math.max(255 * rowAlpha ^ 2, 0))
+    draw.SimpleText(tooltips.interaction.getDesc(data), "Montserrat Small",
+        x + h + styles_row_descriptionGap,
+        y + h / 2,
+        fontColor,
+        TEXT_ALIGN_LEFT,
+        TEXT_ALIGN_CENTER
+    )
+end
+
+do
+    local styles_panel_width = styles.panel.width
+    local styles_panel_height = styles.panel.height
+    local styles_row_height = styles.row.height
+    local styles_row_gap = styles.row.gap
+    local styles_box_margin = styles.box.margin
+    local styles_box_cornerRadius = styles.box.cornerRadius
+    local styles_box_color = styles.box.color
+
+    local draw_RoundedBox = draw.RoundedBox
+    local tooltips_interaction_drawAction = tooltips.interaction.drawAction
+    function tooltips.interaction.draw(data, updateRequired)
+        local rowCount = #data
+
+        local boxH = rowCount * (styles_row_height + styles_row_gap) - styles_row_gap +
+            styles_box_margin * 2
+
+        local boxY = styles_panel_height / 2 - boxH / 2
+
+
+
+
+
+
+
+
+        local rowH = rowCount * (styles_row_height + styles_row_gap) - styles_row_gap
+        local rowY = styles_panel_height / 2 - boxH / 2
+
+        for i, actionData in ipairs(data) do
+            tooltips.interaction.currentAction = i
+
+            if updateRequired and actionData.update then
+                actionData:update(LocalPlayer(), tooltips.interaction.currentEnt)
+            end
+
+            local shouldDraw = true
+            if actionData.shouldDraw then
+                shouldDraw = actionData:shouldDraw(LocalPlayer(), tooltips.interaction.currentEnt)
+            end
+
+            if not shouldDraw then
+                if actionData.type == 'hold' then
+                    local ad = getActionData(actionData)
+                    ad.progress = 0
+                    ad.notchDropMultiplier = 0
+                end
+                continue
+            end
+
+            tooltips_interaction_drawAction(
+                styles_box_margin, rowY,
+                styles_panel_width - styles_box_margin * 2, styles_row_height,
+                actionData
+            )
+
+            rowY = rowY + styles_row_height + styles_row_gap
+        end
+
+        tooltips.interaction.currentAction = nil
+    end
+end
+
+local tooltipPanel
+do
+    local styles_panel_height = styles.panel.height
+    local styles_row_height = styles.row.height
+    local styles_row_gap = styles.row.gap
+    local styles_box_margin = styles.box.margin
+
+    local screenEffectMaterial = CreateMaterial("tooltipRenderMat" .. os.time(), "UnlitGeneric", {
+        ['$basetexture'] = render.GetScreenEffectTexture():GetName(),
+        ['$translucent'] = 1,
+        ['$color'] = '[1 1 1]',
+        ['$alpha'] = 1,
+    })
+
+    local tuneDisableHDR = Vector(0.80, 0, 0)
+
+    function tooltips.interaction.drawItemTooltip(data, ent, coord)
+        if not IsValid(tooltipPanel) then
+            tooltipPanel = nil
+        end
+
+        local rowCount = #data
+
+        local boxH = rowCount * (styles_row_height + styles_row_gap) - styles_row_gap +
+            styles_box_margin * 2
+
+        local boxY = styles_panel_height / 2 - boxH / 2
+
+        local itemData = ent:GetNetVar('Item')
+        if not itemData then
+            if tooltipPanel then
+                tooltipPanel:Remove()
+                tooltipPanel = nil
+            end
+            return
+        end
+
+        local class = itemData[1]
+        local amountOrData = itemData[2]
+
+		if ent.tooltipItemData ~= itemData then
+            local data = table.Copy(octoinv.items[class])
+            if type(amountOrData) == 'table' then
+                table.Merge(data, amountOrData)
+            elseif type(amountOrData) == 'number' then
+                data.amount = amountOrData
+            end
+			ent.tooltipItemData = itemData
+            ent.fullItemData = data
+        end
+
+
+        if not tooltipPanel then
+            tooltipPanel = vgui.Create('dro.hud.itemTooltip')
+            tooltipPanel:SetPaintedManually(true)
+            tooltipPanel:SetDrawOnTop(false)
+
+
+            tooltipPanel.innerTooltip.descText:SetVisible(false)
+            tooltipPanel.innerTooltip.bonusList:SetVisible(false)
+
+
+
+
+
+
+
+
+
+
+
+
+        end
+
+        tooltipPanel.framesToRemove = 2
+        if tooltipPanel:SetItem(ent.fullItemData) then
+            local x, y = tooltipPanel:GetPos()
+            local w, h = tooltipPanel:GetSize()
+            tooltipPanel:SetPos((ScrW() - w) / 2, ScrH() * 0.45 - h)
+            return
+        end
+
+        local effectRt = screenEffectMaterial:GetTexture("$basetexture")
+
+        render.PushRenderTarget(effectRt)
+
+        render.Clear(0, 0, 0, 0, true, true)
+
+        local alpha = surface.GetAlphaMultiplier()
+        surface.SetAlphaMultiplier(1)
+        tooltipPanel:PaintManual()
+        surface.SetAlphaMultiplier(alpha)
+
+        render.PopRenderTarget()
+
+        screenEffectMaterial:SetFloat('$alpha', alpha)
+
+        local oldTune = render.GetToneMappingScaleLinear()
+        render.SetToneMappingScaleLinear(tuneDisableHDR)
+
+        render.SetMaterial(screenEffectMaterial)
+        render.DrawScreenQuad()
+
+        render.SetToneMappingScaleLinear(oldTune)
+    end
+end
+
+local PushDisableClipping
+local PopDisableClipping
+do
+    local oldClipping
+    PushDisableClipping = function(b)
+        oldClipping = DisableClipping(b)
+    end
+    PopDisableClipping = function()
+        DisableClipping(oldClipping)
+    end
+end
+
+
+tooltips.interaction.alpha = 1
+tooltips.interaction.alphaTarget = 1
+
+local tooltips_interaction_fadeIn_debounced
+function tooltips.interaction.fadeOut()
+    tooltips.interaction.alphaTarget = 0
+    tooltips_interaction_fadeIn_debounced()
+end
+
+local queueTooltipUpdate
+function tooltips.interaction.fadeIn()
+    queueTooltipUpdate = true
+    tooltips.interaction.alphaTarget = 1
+end
+
+tooltips_interaction_fadeIn_debounced = octolib.debounce(tooltips.interaction.fadeIn,
+    tooltips.interaction.alphaFadeDuration)
+
+
+function tooltips.interaction.reset()
+    tooltips.inputTracker.reset()
+    tooltips.interaction.completedAction = nil
+end
+
+local timeAlphaState = -1
+local timeAlphaRange = { -0.1, 0.1 }
+
+local function getEyeTrace()
+    local ply = LocalPlayer()
+    local _, tr = octolib.getUseTarget(ply)
+    return tr
+end
+
+local function getEyeAngles()
+    local ply = LocalPlayer()
+    if not ply:InVehicle() then
+        return ply:EyeAngles()
+    end
+
+    return ply:GetAimVector():Angle()
+end
+
+tooltips.interaction.currentLocation = {}
+local smoothCenter
+local lastEnt, lastDataType
+hook.Add("PreDrawEffects", "interactionTooltip.draw", function(depth, skybox, draw3Dskybox)
+    if skybox then return end
+
+    if droView.isTaunt then
+        return
+    end
+
+    local tooltipUpdate = false
+    if queueTooltipUpdate then
+        tooltipUpdate = queueTooltipUpdate
+        queueTooltipUpdate = nil
+    end
+
+    local up = tooltips.interaction.alphaTarget > tooltips.interaction.alpha
+    tooltips.interaction.alpha = math.Approach(
+        tooltips.interaction.alpha,
+        tooltips.interaction.alphaTarget,
+        FrameTime() / tooltips.interaction.alphaFadeDuration
+    )
+
+    local eyetrace = getEyeTrace()
+
+    local maxUseRange = CFG.useDist
+
+    local trapPlacingEntity = IsValid(droTraps.placingEntity) and droTraps.placingEntity
+    if trapPlacingEntity then
+        maxUseRange = 1000
+    end
+
+    local fingerprintClient = IsValid(droFingerprints.clientEntity) and
+        droFingerprints.clientEntity.ment and
+        droFingerprints.clientEntity
+
+    local feedPlacing = droFeed and droFeed.IsPlacing and droFeed.IsPlacing()
+    local feedTarget
+    if feedPlacing and droFeed.GetPlacingTarget then
+        feedTarget = droFeed.GetPlacingTarget(LocalPlayer())
+    end
+
+    local maxUseRangeSqr = maxUseRange * maxUseRange
+
+    local completedAction = tooltips.interaction.completedAction
+
+    local ent = tooltips.interaction.currentEnt
+    local dataType = tooltips.interaction.currentDataType
+
+    if not completedAction then
+        local ply = LocalPlayer()
+        ent, eyetrace = octolib.getUseTarget(ply)
+        if eyetrace.HitPos:DistToSqr(ply:EyePos()) > maxUseRangeSqr * (1.25 * 1.25) then
+            ent = nil
+        elseif IsValid(ent) and ent:IsPlayer() and not octolib.plyCanUse(ply, ent) then
+            ent = nil
+        end
+
+        local shouldDraw = hook.Run("interactionTooltip.shouldDraw", ent)
+        shouldDraw = shouldDraw == nil and true or shouldDraw
+        if not shouldDraw then
+            ent = nil
+        end
+
+        local fingerprintEnt
+        if fingerprintClient then
+            local clientTr = util.TraceLine({
+                start = ply:EyePos(),
+                endpos = ply:EyePos() + ply:GetAimVector() * CFG.useDist,
+                filter = ply,
+                hitclientonly = true,
+            })
+            if IsValid(clientTr.Entity) and clientTr.Entity == fingerprintClient then
+                fingerprintEnt = fingerprintClient
+            end
+        end
+
+        if trapPlacingEntity then
+            ent = trapPlacingEntity
+            eyetrace.Entity = trapPlacingEntity
+            eyetrace.HitPos = droTraps.GetTrapPos(ply)
+        elseif fingerprintEnt then
+            ent = fingerprintEnt
+            eyetrace.Entity = fingerprintEnt
+        elseif feedTarget then
+            ent = feedTarget
+        end
+
+        if lastEnt ~= ent then
+            tooltips.interaction.reset()
+            tooltipUpdate = true
+            lastEnt = ent
+            smoothCenter = nil
+        end
+
+        local timeAlphaDelta = RealFrameTime()
+        if not IsValid(ent) then
+            timeAlphaDelta = -timeAlphaDelta
+        else
+            if trapPlacingEntity then
+                dataType = 'trap_placing'
+            elseif fingerprintEnt then
+                dataType = fingerprintEnt.ment.class
+            elseif feedTarget then
+                dataType = 'food_feeding'
+            else
+                dataType = ent.GetInteraction and ent:GetInteraction()
+            end
+
+            local parent = ent:GetParent()
+            if not dataType and IsValid(parent) then
+                dataType = parent.GetInteraction and parent:GetInteraction()
+                if dataType then
+                    ent = parent
+                end
+            end
+
+            if lastDataType ~= dataType then
+                tooltips.interaction.reset()
+                tooltipUpdate = true
+                lastDataType = dataType
+            end
+
+            tooltips.interaction.currentEnt = ent
+            tooltips.interaction.currentDataType = dataType
+        end
+        timeAlphaState = math.Clamp(timeAlphaState + timeAlphaDelta, unpack(timeAlphaRange))
+    else
+        lastEnt = nil
+    end
+
+    ent = tooltips.interaction.currentEnt
+    if not ent or not IsValid(ent) then return end
+    if not dataType then return end
+
+    local center, angle
+
+    local scale = styles.panel.scale
+
+
+    local entCenter = ent:WorldSpaceCenter() or ent:OBBCenter()
+    local direction = entCenter - LocalPlayer():EyePos()
+
+    local directionAngles = direction:Angle()
+    local eyeAngles = getEyeAngles()
+    if eyeAngles.p < 0 then eyeAngles.p = -eyeAngles.p * (eyeAngles.p / 90) end
+    angle = eyeAngles
+    angle:RotateAroundAxis(angle:Up(), -90)
+    angle:RotateAroundAxis(angle:Forward(), 90)
+    angle:RotateAroundAxis(Vector(0, 0, 1), -10)
+
+    center = eyetrace.HitPos +
+        angle:Right() * (styles.panel.offsetY - styles.panel.width / 2 * scale) +
+        angle:Forward() * (styles.panel.offsetX - styles.panel.height / 2 * scale)
+
+
+
+
+
+
+    local distance = center:Distance(LocalPlayer():EyePos())
+    local distanceAlpha = 1 - math.Clamp((distance + (distance - maxUseRange) * 2) / maxUseRange, 0, 1)
+
+    local alpha = octolib.expInOut(tooltips.interaction.alpha)
+
+    tooltips.interaction.currentLocation.center = center
+    tooltips.interaction.currentLocation.angle = angle
+
+    local scaleMod
+    if droThirdPerson.IsEnabled() then
+        local vt = droThirdPerson.GetViewTable()
+        scaleMod = center:Distance(vt.origin) / 50
+    else
+        scaleMod = center:Distance(LocalPlayer():EyePos()) / 50
+    end
+    scaleMod = scaleMod ^ 0.7
+    center = center - (1 / scaleMod) * LocalPlayer():EyeAngles():Up() * 2
+
+    if not smoothCenter then
+        smoothCenter = center
+    else
+        smoothCenter = smoothCenter + (center - smoothCenter) * (1 - 0.75 ^ (60 * FrameTime()))
+    end
+
+    local data = tooltips.types[dataType]
+
+    local ply = LocalPlayer()
+
+    if
+        not data or
+        not ply:Alive() or
+        ply:GetMoveType() == MOVETYPE_OBSERVER or
+        drp.IsClassTrialStatus() or
+        not carry_mount.CanUseEnt(ply, ent) or
+        (dataType ~= 'food_feeding' and not droFeed.CanUseEnt(ply, ent)) or
+        droHug.IsHugging(ply) or
+        not settings.GetParameter('showTooltips', true) or
+        ent:GetNetVar('dro_description', nil) or
+        ent.DRODescription or
+        droGameEvents.events.roulette:IsActive()
+    then
+        return
+    end
+
+    local timeAlpha = math.Clamp(timeAlphaState, 0, timeAlphaRange[2]) / timeAlphaRange[2]
+
+    globalAlphaMultiplier = alpha
+
+    surface.SetAlphaMultiplier(distanceAlpha)
+
+    cam.IgnoreZ(true)
+
+    PushDisableClipping(true)
+
+    tooltips.interaction.currentAlphaMul = distanceAlpha * timeAlpha
+    surface.SetAlphaMultiplier(tooltips.interaction.currentAlphaMul)
+    cam.Start3D2D(center, angle, scale * scaleMod)
+    tooltips.interaction.draw(data, tooltipUpdate)
+    cam.End3D2D()
+
+    if distanceAlpha > 0 and IsValid(eyetrace.Entity) then
+        cam.Start2D()
+        tooltips.interaction.drawItemTooltip(data, ent, center:ToScreen())
+        cam.End2D()
+    end
+
+    PopDisableClipping()
+
+    cam.IgnoreZ(false)
+    surface.SetAlphaMultiplier(1)
+end, HOOK_MONITOR_LOW)
+ 

@@ -1,0 +1,198 @@
+return droLocale.TypeText, {
+	classTrial = {
+		votingChat = {
+			header = 'Результаты голосования:',
+			voteLine = ' - {count} голос(ов) ({names})',
+			abstained = 'Воздержались от голоса:',
+		},
+		votingResults = {
+			drawn = 'НИЧЬЯ',
+			empty1 = 'ГОЛОСОВАНИЕ',
+			empty2 = 'НЕ СОСТОЯЛОСЬ',
+			winner = 'ПОБЕДИТЕЛЬ',
+			votes = 'ГОЛОСОВ',
+			topVotes = 'ТОП ГОЛОСОВ',
+			allVotes = 'ВСЕ ГОЛОСА',
+			didNotVote = 'НЕ ПРОГОЛОСОВАЛИ',
+			noOtherVotes = 'ДРУГИХ\nГОЛОСОВ НЕТ',
+			nobodyVoted = 'НИКТО НЕ\nПРОГОЛОСОВАЛ',
+			everyoneVoted = 'ПРОГОЛОСОВАЛИ\nВСЕ',
+			hidden = 'СКРЫТО'
+		},
+		vote = {
+			votes = 'ГОЛОСОВ',
+			skip = 'Пропуск',
+			vote = 'Голосовать',
+			voteNotCounted = 'ВАШ ГОЛОС НЕ БУДЕТ УЧТЕН',
+			youVoted = 'ВЫ ПРОГОЛОСОВАЛИ',
+			voteSkippedHeader = 'ВЫ ВЫБРАЛИ\nПРОПУСК',
+			voteForPrefix = 'ЗА ',
+			quickSelect = 'Быстрый выбор',
+			voted = 'ПРОГОЛОСОВАЛО',
+			decline = 'ОТКЛОНИТЬ',
+			accept = 'ПРИНЯТЬ'
+		},
+		status = {
+			voting = 'голосование',
+			scrumDebates = 'скрам-дебаты',
+		},
+		votingErrors = {
+			noHostPlace = 'У вас отсутствует место для ведущего!',
+			noTrialPlaces = 'У Вас отсутствует энтити 16 мест классного суда!',
+		},
+		crossDebate = {
+			word1 = 'ЭТО',
+			word2 = 'НЕ',
+			word3 = 'ТАК',
+			debates = 'ДЕБАТЫ',
+			startDebates = 'НАЧАТЬ ДЕБАТЫ',
+			finish = 'ЗАВЕРШИТЬ',
+			finishShort = 'ЗАКОНЧИТЬ',
+			selectCharacter = 'Выбор персонажа',
+			confirm = 'Подтвердить',
+			cancelAction = 'Отмена'
+		},
+		nonstopDebate = {
+			evidence = 'УЛИКИ',
+			energy = 'ЭНЕРГИЯ',
+			energyGenitive = 'ЭНЕРГИИ',
+			energyParen = '({amount} энергии)',
+			energyCost = '(-{amount} {energy})',
+			energyReward = '+{amount} {energy}',
+			agreeMale = 'СОГЛАСЕН!',
+			agreeFemale = 'СОГЛАСНА!',
+			timerTitle = 'Время',
+			timerHint = 'Укажите значение таймера в формате мм:сс:мс',
+			start = 'НАЧАТЬ'
+		},
+		preparation = {
+			playersReady = 'ИГРОКОВ\nГОТОВО',
+			ready = 'ГОТОВ',
+			notReady = 'НЕ ГОТОВ',
+			start = 'НАЧАТЬ',
+			enterReady = 'Готов'
+		},
+		scrum = {
+			nothingToSay = 'НЕЧЕГО СКАЗАТЬ',
+			finish = 'ЗАВЕРШИТЬ',
+			debateSubject = 'КТО УБИЙЦА?',
+			cannotDo = 'Это нельзя cделать во время скрам-дебатов!',
+			tutorialStart = {
+				'О-о-о, похоже ваши мозги закипают от споров! Время для <color={highlight}>скрам-дебатов!</color>',
+				'Я дам вам немного времени, чтобы в последний раз поцарапать друг друга словами и решить — кто же истинный <color={highlight}>убийца?</color>',
+			},
+		},
+		preparationUi = {
+			header = 'ПОДГОТОВКА К СУДУ',
+			chapterFormat = 'Глава {number} ',
+			skills = 'Навыки',
+			evidence = 'Улики',
+			settings = 'Настройки',
+			now = 'СЕЙЧАС',
+			myClassTrial = 'Мой Классный Суд, Наш Классный Суд'
+		},
+		nonstopUi = {
+			proposeVote = 'ПРЕДЛОЖИТЬ\nГОЛОСОВАНИЕ?',
+			startVote = 'НАЧАТЬ ГОЛОСОВАНИЕ',
+			voteFailed = 'Голосование не состоялось',
+			queue = 'ОЧЕРЕДЬ: ',
+			nonstop = 'НОНСТОП ',
+			debates = 'ДЕБАТЫ',
+			startExclaim = 'СТАРТ!',
+			debate = 'Дебаты',
+			voting = 'Голосование',
+			agree = 'Согласие',
+			interrupt = 'Перебить',
+			proposes = ' ПРЕДЛАГАЕТ',
+			cannotDuringTrial = 'Это нельзя cделать во время классного суда или голосования'
+		},
+		tutorial = {
+			skipVote = 'ЗА ПРОПУСК',
+			monokuma = 'МОНОКУМА',
+			introTitle = 'КС: Вступление',
+			listAnd = '{a} и {b}',
+			first = {
+				welcome = 'Добро пожаловать на Классный суд, мои милые ученики!',
+				findKiller = 'Здесь путём обсуждения и последующего голосования вы должны определить <color={highlight}>убийцу {victim_name}</color>.',
+				correctVote = 'Если большинство проголосует правильно, <color={highlight}>убийца будет казнён</color>, и игра продолжится.',
+				wrongVote = 'Если же вы промахнётесь, то убийца получит билет на свободу, а <color={highlight}>вы все отправитесь на казнь</color>.',
+				letsBegin = 'Ну, а теперь давайте приступим к этому безумному, крутому, безумно-крутому суду!',
+			},
+			next = {
+				rulesKnown = 'Итак, правила вам уже до боли знакомы!',
+				findKiller = 'Найдите <color={highlight}>убийцу {victim_name}</color> в этом деле… или умрёте все вместе!',
+				letsBegin = 'Да начнётся Классный суд!',
+			},
+			restriction = 'Это нельзя cделать во время классного суда или голосования',
+		},
+		debateNotify = {
+			cancelledTimeout = { line1 = 'ДЕБАТЫ', line2 = 'ОТМЕНЕНЫ,', line3 = 'ВРЕМЯ ВЫШЛО' },
+			cancelled = { line1 = 'ДЕБАТЫ', line2 = 'ОТМЕНЕНЫ' },
+			finishedHost = { line1 = 'ДЕБАТЫ', line2 = 'ЗАВЕРШЕНЫ', line3 = 'ВЕДУЩИМ' },
+			finishedInitiator = { line1 = 'ДЕБАТЫ', line2 = 'ЗАВЕРШЕНЫ', line3 = 'ИНИЦИАТОРОМ' },
+			draw = { line1 = 'НИЧЬЯ' },
+			scrumStarting = { line1 = 'СКРАМ', line2 = 'ДЕБАТЫ', line3 = 'НАЧИНАЮТСЯ!' }
+		},
+		emotions = {
+			favorites = 'ИЗБРАННОЕ',
+			all = 'ВСЕ ЭМОЦИИ'
+		},
+		votingReplicas = {
+			defaultStart = {
+				'А вот и кульминация! Настало время голосования.',
+				'Выбирайте того, кого считаете <color={highlight}>убийцей</color>!',
+				'Ошибетесь… и поплатитесь сразу все!',
+				'Кроме убийцы, конечно же.',
+			},
+			defaultEnd = {
+				'А сейчас мы узнаем, <color={highlight}>правильно ли</color> вы определили очернённого...',
+			},
+			endAutoGameSuccess = {
+				'И это <color={highlight}>правильный ответ</color>! Вы нашли настоящего убийцу!',
+				'Но вот незадача — ему придётся заплатить за свое преступление жизнью.',
+				'Прежде чем занавес опустится, я дам этому горе-актеру <color={highlight}>последнее слово</color>.',
+			},
+			endAutoGameSuccessKilled = {
+				'И это <color={highlight}>правильный ответ</color>! Вы нашли настоящего убийцу!',
+				'Но… упс, похоже, он уже сыграл в ящик раньше времени!',
+				'Что ж, справедливость всё равно восторжествовала!',
+			},
+			endAutoGameFailure = {
+				'Пу-пу-пу! <color={highlight}>Неправильно</color>! Убийца был совсем другой — <color={highlight}>{killer_name}</color>!',
+				'Теперь <color={highlight}>вы все будете казнены</color> разом, а наш гений-убийца получит заслуженный билет на свободу!',
+				'Но перед тем как занавес опустится, я дам этому счастливчику <color={highlight}>последнее слово</color>.',
+			},
+			endAutoGameFailureKilled = {
+				'Пу-пу-пу! <color={highlight}>Неправильно</color>! Убийца был совсем другой — <color={highlight}>{killer_name}</color>!',
+				'Теперь <color={highlight}>вы все будете казнены</color> разом, а наш гений-убийца получил бы заслуженный билет на свободу, если бы не одна мелочь...',
+				'<color={highlight}>Он уже мёртв!</color> Так что никакого последнего слова — только тишина и ваше коллективное наказание! Ахахаха!',
+			},
+			scrumFirstStart = {
+				'Занавес скрам-дебатов опускается! Сейчас — <color={highlight}>решающий момент</color>.',
+				'<color={highlight}>Проголосуйте</color> в последний раз и укажите, <color={highlight}>кто из этих подозреваемых настоящий убийца</color>.',
+				'Суд ждёт вашего приговора!',
+			},
+			scrumSecondStart = {
+				'Всё. Хватит. Скрам-дебаты окончены! Это был ваш <color={highlight}>последний шанс</color> договориться.',
+				'<color={highlight}>Запомните</color>: если вы <color={highlight}>снова не определитесь и будет ничья, убийца побеждает</color>, а <color={highlight}>все остальные отправятся на казнь</color>.',
+				'Без оправданий. Без повторов. <color={highlight}>Голосуйте</color>!',
+			},
+			scrumEndDraw = {
+				'Хватит тянуть! <color={highlight}>В последний раз</color> запускаю скрам-дебаты — говорите сейчас или молчите вечно.',
+				'Если после этого вы снова не сумеете договориться и останется ничья, то <color={highlight}>казнь ждёт всех</color>, кроме убийцы.',
+				'Поняли, мерзавцы?!',
+			},
+			scrumFinalDraw = {
+				'Пу-пу-пу! <color={highlight}>Неправильно</color>! Убийца был совсем другой — <color={highlight}>{killer_name}</color>!',
+				'Теперь <color={highlight}>вы все будете казнены</color> разом, а наш гений-убийца получит заслуженный билет на свободу!',
+				'Но перед тем как занавес опустится, я дам этому счастливчику <color={highlight}>последнее слово</color>.',
+			},
+			endAutoGameNobodyVote = {
+				'Что за неподобающая нерешительность?!',
+				'Если вы снова откажетесь голосовать, <color={highlight}>вас всех казнят</color>, кроме убийцы. Поняли?',
+				'Одно неверное движение, и занавес опускается на вас всех, ахахаха!',
+			},
+		},
+	}
+}
+ 

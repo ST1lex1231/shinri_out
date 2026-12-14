@@ -1,0 +1,284 @@
+local PANEL = {
+    materials = {
+        listArrow = Material('dro/sprites/evidence_screen/arrow_up.png', 'smooth'),
+    }
+}
+
+local dropdownFont = 'investigation.dropdownFont'
+
+hook.Add('Think', 'investigation.dropdownFont', function()
+    if not dfont then
+        return
+    end
+    dfont.Create(dropdownFont, {
+        font = 'Montserrat SemiBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(26),
+    })
+    hook.Remove('Think', 'investigation.dropdownFont')
+end)
+
+local evidTypeKeys = {
+    'investigation.screen.filterAll',
+    'investigation.screen.filterAvailable',
+    'investigation.screen.filterPresented',
+}
+
+function PANEL:GetTabIndex()
+    return 1
+end
+
+function PANEL:GetSelectedEvidencePath()
+    return {}
+end
+
+function PANEL:SelectEvid(path) end
+
+function PANEL:GetEvidTypeLabel(index)
+    return LT(evidTypeKeys[index])
+end
+
+function PANEL:RefreshLocale()
+    if not IsValid(self.evidDropdown) then
+        return
+    end
+    for i, key in ipairs(evidTypeKeys) do
+        local button = self.evidDropdown.buttons[i]
+        if IsValid(button) then
+            button:SetValue(LT(key))
+        end
+    end
+    self.evidDropdown:SetValue(self:GetEvidTypeLabel(self.currentEvidTypeIndex))
+end
+
+function PANEL:Init()
+    local listPanel = self
+
+    self.currentEvidTypeIndex = 1
+    self.evidCount = 0
+
+    local evidencesScroll = vgui.Create('dro.newUI.scrollPanel', self)
+    self.evidencesScroll = evidencesScroll
+    evidencesScroll.labels = {}
+    evidencesScroll.VBar:SetWide(0)
+
+    local upButton = vgui.Create('DButton', self)
+    self.upButton = upButton
+    upButton:SetText('')
+    function upButton:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(listPanel.materials.listArrow)
+        local pad = -(1 - math.Clamp((CurTime() - (self.ActivateTime or 0)) / 0.2, 0, 1)) * w / 8
+        surface.DrawTexturedRect(-pad, -pad, w + pad * 2, h + pad * 2)
+    end
+    function upButton:DoClick()
+        self.ActivateTime = CurTime()
+        listPanel:PrevEvid()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function upButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local downButton = vgui.Create('DButton', self)
+    self.downButton = downButton
+    downButton:SetText('')
+    function downButton:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(listPanel.materials.listArrow)
+        local pad = -(1 - math.Clamp((CurTime() - (self.ActivateTime or 0)) / 0.2, 0, 1)) * w / 8
+        surface.DrawTexturedRectUV(-pad, -pad, w + pad * 2, h + pad * 2, 0, 1, 1, 0)
+    end
+    function downButton:DoClick()
+        self.ActivateTime = CurTime()
+        listPanel:NextEvid()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function downButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local evidDropdown = vgui.Create("dro.newUI.dropdown", self)
+    self.evidDropdown = evidDropdown
+    evidDropdown.needDrawArrow = true
+    evidDropdown:SetFont(dropdownFont)
+    evidDropdown:SetValue(self:GetEvidTypeLabel(self.currentEvidTypeIndex))
+    for _, key in ipairs(evidTypeKeys) do
+        evidDropdown:AddChoice(LT(key))
+    end
+    function evidDropdown:OnSelect(i)
+        listPanel.currentEvidTypeIndex = i
+        listPanel:UpdateLabelPanels()
+    end
+    function evidDropdown:ButtonThink(btn)
+        inventory.ThinkPlayHoverSound(btn)
+    end
+end
+
+function PANEL:NextEvidType()
+    self.currentEvidTypeIndex = self.currentEvidTypeIndex % #evidTypeKeys + 1
+    self.evidDropdown:ChooseOptionID(self.currentEvidTypeIndex)
+    self:UpdateLabelStates()
+end
+
+function PANEL:GetLabelByPath(path)
+    for i, evidLabel in ipairs(self.evidencesScroll.labels) do
+        if evidLabel:IsPathEqual(path) then
+            return evidLabel
+        end
+    end
+end
+
+function PANEL:NextEvid()
+    self.downButton.ActivateTime = CurTime()
+    local label = self:GetLabelByPath(self:GetSelectedEvidencePath())
+    if not label then
+        return
+    end
+    local localIndex = label:GetLocalIndex()
+    localIndex = localIndex % self.evidCount + 1
+    label = self.evidencesScroll.labels[localIndex]
+    self:SelectEvid(label:GetPath())
+    self:UpdateLabelStates()
+    self:ScrollToSelected()
+end
+
+function PANEL:PrevEvid()
+    self.upButton.ActivateTime = CurTime()
+    local label = self:GetLabelByPath(self:GetSelectedEvidencePath())
+    if not label then
+        return
+    end
+    local localIndex = label:GetLocalIndex()
+    localIndex = (localIndex - 2) % self.evidCount + 1
+    label = self.evidencesScroll.labels[localIndex]
+    self:SelectEvid(label:GetPath())
+    self:UpdateLabelStates()
+    self:ScrollToSelected()
+end
+
+function PANEL:ScrollToSelected()
+    local label = self:GetLabelByPath(self:GetSelectedEvidencePath())
+    if not label then
+        return
+    end
+    self.evidencesScroll:ScrollToChild(label)
+end
+
+function PANEL:UpdateLabelStates()
+    local path = self:GetSelectedEvidencePath()
+    for i, evidLabel in ipairs(self.evidencesScroll.labels) do
+        evidLabel:SetSelected(evidLabel:IsPathEqual(path))
+        evidLabel:CreateMarkupObject(true)
+    end
+end
+
+function PANEL:IterGetEvidInfos()
+    return coroutine.wrap(function()
+        local curCase = investigation.evidence.case
+        local tabIndex = self:GetTabIndex()
+        local evidType = self.currentEvidTypeIndex
+        if tabIndex == 1 then
+            local evidInfos = investigation.evidenceData[curCase]
+            if not evidInfos then
+                return
+            end
+            for i, evidInfo in SortedPairs(evidInfos) do
+                if not evidInfo.saved then
+                    continue
+                end
+                if evidType == 1 then
+                    coroutine.yield(curCase, i, evidInfo)
+                elseif
+                    evidType == 2 and evidInfo.notify ~= INV_NOTIFYTYPE_PRESENT then
+                    coroutine.yield(curCase, i, evidInfo)
+                elseif evidType == 3 and evidInfo.notify == INV_NOTIFYTYPE_PRESENT then
+                    coroutine.yield(curCase, i, evidInfo)
+                end
+            end
+            return
+        end
+        for case, caseEvidenceTable in SortedPairs(investigation.evidenceData, true) do
+            if case ~= curCase then
+                for i, evidInfo in SortedPairs(caseEvidenceTable, true) do
+                    if not evidInfo.saved then
+                        continue
+                    end
+                    coroutine.yield(case, i, evidInfo)
+                end
+            end
+        end
+    end)
+end
+
+function PANEL:UpdateLabelPanels()
+    for _, label in ipairs(self.evidencesScroll.labels) do
+        label:Remove()
+    end
+    self.evidCount = 0
+    local labels = {}
+    self.evidencesScroll.labels = labels
+
+    local selectedPath = self:GetSelectedEvidencePath()
+    for case, index, evidInfo in self:IterGetEvidInfos() do
+        local evidLabel = self.evidencesScroll:Add('investigation.screen.evidLabel')
+        evidLabel:SetPath({case, index})
+        evidLabel:SetSelected(evidLabel:IsPathEqual(selectedPath))
+        evidLabel:SetEvidInfo(evidInfo)
+        evidLabel:SetLocalIndex(#labels + 1)
+        function evidLabel.SelectEvid(_, path)
+            self:SelectEvid(path)
+            self:UpdateLabelStates()
+            self:ScrollToSelected()
+        end
+        evidLabel:UpdateHeight()
+        table.insert(labels, evidLabel)
+        self.evidCount = self.evidCount + 1
+    end
+
+    local label = self:GetLabelByPath(selectedPath)
+    if label or not selectedPath[1] then
+        return
+    end
+
+    if #labels == 0 then
+        self:SelectEvid({})
+        return
+    end
+
+    local lastLabel = labels[#labels]
+
+    self:SelectEvid(lastLabel:GetPath())
+    self:UpdateLabelStates()
+    self:ScrollToSelected()
+end
+
+function PANEL:PerformLayout(w, h)
+    local listY
+
+    local tabIndex = self:GetTabIndex()
+    if tabIndex == 1 then
+        listY = 298 - 48
+    elseif tabIndex == 2 then
+        listY = 218 - 48
+    end
+
+    if tabIndex == 2 then
+        self.evidDropdown:Close()
+    end
+    self.evidDropdown:SetVisible(tabIndex == 1)
+    self.evidDropdown:SetPos(droSystemUI.scale(72, 186))
+    self.evidDropdown:SetSize(droSystemUI.scale(416, 56))
+
+    self.upButton:SetPos(droSystemUI.scale(72 + 205 - (61 - 27) / 2, listY))
+    self.upButton:SetSize(droSystemUI.scaleH(61), droSystemUI.scaleH(56))
+
+    self.downButton:SetPos(droSystemUI.scale(72 + 205 - (61 - 27) / 2, 852 - 16))
+    self.downButton:SetSize(droSystemUI.scaleH(61), droSystemUI.scaleH(56))
+
+    self.evidencesScroll:SetPos(droSystemUI.scale(0, 314 - (298 - 48) + listY))
+    self.evidencesScroll:SetSize(droSystemUI.scale(515 + 24, 510 - listY + 298 - 48))
+end
+
+vgui.Register('investigation.screen.evidList', PANEL, 'EditablePanel')
+ 

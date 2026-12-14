@@ -1,0 +1,404 @@
+local materials = {
+    drop_item_icon = Material('dro/sprites/hud2/drop_item_icon.png', 'smooth'),
+    pickup_item_icon = Material('dro/sprites/hud2/pickup_item_icon.png', 'smooth'),
+    notify_gradient = Material('dro/sprites/hud2/notify_gradient.png', 'smooth'),
+
+    craft_icon = Material('dro/sprites/hud2/player_icons/craft.png', 'smooth'),
+    inventory_icon = Material('dro/sprites/hud2/player_icons/inventory.png', 'smooth'),
+    look_icon = Material('dro/sprites/hud2/player_icons/look.png', 'smooth'),
+    pad_icon = Material('dro/sprites/hud2/player_icons/pad.png', 'smooth'),
+    sleep_icon = Material('dro/sprites/hud2/player_icons/sleep.png', 'smooth'),
+    stun_icon = Material('dro/sprites/hud2/player_icons/stun.png', 'smooth'),
+    talk_icon = Material('dro/sprites/hud2/player_icons/talk.png', 'smooth'),
+    think_icon = Material('dro/sprites/hud2/player_icons/think.png', 'smooth'),
+    trade_icon = Material('dro/sprites/hud2/player_icons/trade.png', 'smooth'),
+    whisper_icon = Material('dro/sprites/hud2/player_icons/whisper.png', 'smooth'),
+    yell_icon = Material('dro/sprites/hud2/player_icons/yell.png', 'smooth'),
+
+    y_key = Material('dro/sprites/keys/y.png', 'smooth'),
+    n_key = Material('dro/sprites/keys/n.png', 'smooth'),
+}
+
+local colors = {
+    yellow = Color(255, 208, 117),
+    gray = Color(132, 132, 132),
+}
+
+local sounds = {
+    default = 'dro/other/dro_sounds_ui_rightnotification.ogg',
+    request = 'dro/other/dro_sounds_ui_trade.ogg',
+    monopad_assignment_new = 'dro/other/dro_sounds_ui_trade.ogg',
+    monopad_assignment_success = 'dro/other/dro_sounds_ui_trade.ogg',
+    monopad_assignment_failed = 'dro/other/dro_sounds_ui_trade.ogg',
+    monopad_assignment_cancelled = 'dro/other/dro_sounds_ui_trade.ogg',
+}
+
+local PANEL = {}
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetTall(droSystemUI.scaleH(24))
+
+        self.mat = materials.y_key
+
+        local icon = self:Add('DImage')
+        self.icon = icon
+        icon:Dock(LEFT)
+        icon:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+        icon:SetMaterial(self.mat)
+
+        local label = self:Add('DLabel')
+        self.label = label
+        label:Dock(LEFT)
+        label:SetText('text')
+        label:SetFont('Montserrat SemiBold 16')
+        label:SizeToContentsX()
+
+        self:InvalidateLayout(true)
+        self:SizeToChildren(true, false)
+    end
+
+    function PANEL:SetMaterial(mat)
+        self.mat = mat
+        self.icon:SetMaterial(mat)
+        self:InvalidateLayout()
+    end
+
+    function PANEL:PerformLayout(w, h)
+        local mw, mh = self.mat:Width(), self.mat:Height()
+        self.icon:SetWide(mw / mh * h)
+        self:SizeToChildren(true, false)
+    end
+
+    function PANEL:SetText(text)
+        self.label:SetText(text)
+        self.label:SizeToContentsX()
+        self:InvalidateLayout()
+    end
+
+    vgui.Register('dro.hud.notif.keyTooltip', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self.iconMat = materials.drop_item_icon
+        self:NoClipping(true)
+    end
+
+    function PANEL:PaintOver(w, h)
+        surface.GMOD_SetDrawColor(255, 208, 117)
+        surface.DrawOutlinedRect(0, 0, w, h, 1)
+        surface.SetMaterial(self.iconMat)
+        local size = droSystemUI.scaleH(28)
+        surface.DrawTexturedRect(w - size / 2, -size / 2, size, size)
+    end
+
+    vgui.Register('dro.hud.notif.itemBox', PANEL, 'dro.inv.gridScroll.invBox')
+end
+
+function PANEL:Init()
+    self:SetAnimState("start")
+
+    self:DockPadding(droSystemUI.scaleH(16 + 24), droSystemUI.scaleH(16), droSystemUI.scaleH(56), droSystemUI.scaleH(16))
+
+    local iconBox = self:Add('EditablePanel')
+    self.iconBox = iconBox
+    iconBox:Dock(LEFT)
+    iconBox:DockMargin(0, 0, droSystemUI.scaleH(24), 0)
+    iconBox:SetWide(droSystemUI.scaleH(40))
+
+    local labelGroup = self:Add('EditablePanel')
+    self.labelGroup = labelGroup
+    labelGroup:Dock(LEFT)
+    labelGroup:SetWide(droSystemUI.scaleH(304))
+
+    local notifTypeLabel = labelGroup:Add('DLabel')
+    self.notifTypeLabel = notifTypeLabel
+    notifTypeLabel:Dock(TOP)
+    notifTypeLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(6))
+    notifTypeLabel:SetTall(droSystemUI.scaleH(20))
+    notifTypeLabel:SetText(LT('hud.notif.tradeOffer'))
+    notifTypeLabel:SetFont('Montserrat SemiBold 16')
+    notifTypeLabel:SetTextColor(colors.gray)
+
+    local notifTitleLabel = labelGroup:Add('DMarkup')
+    self.notifTitleLabel = notifTitleLabel
+    notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+    notifTitleLabel:Dock(TOP)
+    notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+        'Большое имя преложившего обмен'
+    ))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    labelGroup:InvalidateLayout(true)
+    labelGroup:SizeToChildren(false, true)
+
+    self:SetTall(labelGroup:GetTall() + droSystemUI.scaleH(16) * 2)
+
+    self:InvalidateLayout(true)
+end
+
+local animDur = 0.3
+function PANEL:UpdateAnim()
+    local dt = RealTime() - self.animStartTime
+
+    local bottomMargin = droSystemUI.scaleH(16)
+
+    local animPos = 0
+    if self.animState == "start" then
+        animPos = math.Clamp(dt, 0, animDur) / animDur
+        animPos = math.ease.OutExpo(animPos)
+        if dt > animDur then
+            self:SetAnimState("show")
+        end
+    elseif self.animState == "show" then
+        animPos = 1
+    elseif self.animState == "end" then
+        animPos = (animDur - dt) / animDur
+        if dt <= animDur then
+            animPos = math.ease.OutExpo(animPos)
+        elseif dt > animDur and dt < animDur * 2 then
+            bottomMargin = Lerp(math.ease.OutExpo(-animPos), bottomMargin, -self:GetTall())
+        elseif dt >= animDur * 2 then
+            self:Remove()
+        end
+    end
+
+    local wide = droSystemUI.scaleH(464)
+    self:DockMargin((1 - animPos) * wide, 0, animPos * wide, bottomMargin)
+    self:InvalidateParent()
+end
+
+function PANEL:SetAnimState(animState)
+    self.animState = animState
+    self.animStartTime = RealTime()
+    self:UpdateAnim()
+end
+
+function PANEL:Think()
+    self:UpdateAnim()
+    if self.notifType == 'request' and droHudRequest.requestPlayer ~= self.data and self.animState ~= "end" then
+        self:SetAnimState("end")
+    end
+end
+
+function PANEL:GetItemData(item, field)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    return octoinv.getItemData(item, field)
+end
+
+function PANEL:SetNotifTypeAndData(notifType, data)
+    self.notifType = notifType
+    self.data = data
+
+
+
+
+    local notifIcon
+    if notifType == 'dropped' or notifType == 'added' then
+        local itemPanel = vgui.Create('dro.inv.inventoryField.invItemPanel')
+        itemPanel:SetItem(data)
+        itemPanel:EnableActions(false)
+        itemPanel:EnableSound(false)
+
+        notifIcon = self.iconBox:Add('dro.hud.notif.itemBox')
+        notifIcon:SetItemPanel(itemPanel)
+        notifIcon.iconMat = notifType == 'dropped' and materials.drop_item_icon or materials.pickup_item_icon
+
+        self.notifTypeLabel:SetText(notifType == 'dropped' and LT('hud.notif.itemDropped') or LT('hud.notif.itemPicked'))
+
+        self.notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+        self.notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+            self:GetItemData(data, 'name')
+        ))
+    elseif notifType == 'effect_start' then
+        notifIcon = self.iconBox:Add('DImage')
+        notifIcon:SetMaterial(octolib.GetUIIconMaterial(data.icon))
+
+        self.notifTypeLabel:SetText(LT('hud.notif.effectGained'))
+
+        self.notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+        self.notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+            data.name
+        ))
+    elseif notifType == 'tie_take' then
+        notifIcon = self.iconBox:Add('DImage')
+        notifIcon:SetMaterial(octolib.GetUIIconMaterial(droTie.GetIconForItem(data.item)))
+
+        self.notifTypeLabel:SetText(LT('hud.notif.restriction'))
+
+        self.notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+        self.notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+            data.on and (droTie.GetItemLocale(data.item.Class, 'takeOnMessage') or data.item.TakeOnMessage)
+                or (droTie.GetItemLocale(data.item.Class, 'takeOffMessage') or data.item.TakeOffMessage)
+        ))
+    elseif notifType == 'mention'
+        or notifType == 'monopad_message'
+        or notifType == 'monopad_assignment_new'
+        or notifType == 'monopad_assignment_success'
+        or notifType == 'monopad_assignment_failed'
+        or notifType == 'monopad_assignment_cancelled'
+        or notifType == 'monopad_evidence'
+        or notifType == 'monopad_contact'
+        or notifType == 'monopad_data_error' then
+        notifIcon = self.iconBox:Add('DImage')
+        notifIcon:SetMaterial(materials.talk_icon)
+        notifIcon:SetImageColor(colors.yellow)
+
+        self.notifTypeLabel:SetText(LT(notifType == 'mention' and 'hud.notif.chat' or 'hud.notif.monopad'))
+
+        self.notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+        self.notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+            LT(notifType == 'monopad_evidence' and 'investigation.tools.evidence.created'
+                or notifType == 'monopad_message' and 'hud.notif.monopadMessage'
+                or notifType == 'monopad_assignment_new' and 'hud.notif.monopadAssignmentNew'
+                or notifType == 'monopad_assignment_success' and 'hud.notif.monopadAssignmentSuccess'
+                or notifType == 'monopad_assignment_failed' and 'hud.notif.monopadAssignmentFailed'
+                or notifType == 'monopad_assignment_cancelled' and 'hud.notif.monopadAssignmentCancelled'
+                or notifType == 'monopad_contact' and (
+                    data.accepted and 'hud.notif.monopadContactAccepted' or 'hud.notif.monopadContactRejected'
+                )
+                or notifType == 'monopad_data_error' and 'monopad.dataLoading.copyFailed'
+                or 'hud.notif.mentionedInChat')
+        ))
+    elseif notifType == 'temperatureStunned' then
+        notifIcon = self.iconBox:Add('DImage')
+        notifIcon:SetMaterial(materials.stun_icon)
+        notifIcon:SetImageColor(colors.yellow)
+
+        self.notifTypeLabel:SetText(LT('hud.notif.temperature'))
+
+        self.notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+        self.notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+            data.high and LT('hud.notif.temperatureStunHigh') or LT('hud.notif.temperatureStunLow')))
+    elseif notifType == 'hns_forced_exit' then
+        notifIcon = self.iconBox:Add('DImage')
+        notifIcon:SetMaterial(materials.trade_icon)
+        notifIcon:SetImageColor(colors.yellow)
+
+        self.notifTypeLabel:SetText(LT('hud.notif.hideout'))
+
+        self.notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+        self.notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+            LT('hud.notif.forcedFromHideout')
+        ))
+    elseif notifType == 'temperatureStunned' then
+        notifIcon = self.iconBox:Add('DImage')
+        notifIcon:SetMaterial(materials.stun_icon)
+        notifIcon:SetImageColor(colors.yellow)
+
+        self.notifTypeLabel:SetText(LT('hud.notif.temperature'))
+
+        self.notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+        self.notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+            data.high and LT('hud.notif.temperatureStunHigh') or LT('hud.notif.temperatureStunLow')
+        ))
+    elseif notifType == 'dro_trap_electro' then
+        notifIcon = self.iconBox:Add('DImage')
+        notifIcon:SetMaterial(materials.look_icon)
+        notifIcon:SetImageColor(colors.yellow)
+
+        self.notifTypeLabel:SetText(LT('hud.notif.cageBird'))
+
+        self.notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+        self.notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+            LT('hud.notif.trapCaught')
+        ))
+    elseif notifType == 'request' then
+        notifIcon = self.iconBox:Add('DImage')
+        notifIcon:SetMaterial(materials.trade_icon)
+        notifIcon:SetImageColor(colors.yellow)
+
+        self.notifTypeLabel:SetText(droHudRequest.requestMessage or LT('hud.notif.tradeOfferPending'))
+
+        self.notifTitleLabel:SetWide(droSystemUI.scaleH(304))
+        self.notifTitleLabel:SetText(('<font=Montserrat SemiBold 18><color=255,255,255>%s</color></font>'):format(
+            droDisguise.IsIdentityHidden(data) and '???' or data:RPName()
+        ))
+
+        local tooltipGroup = self.labelGroup:Add('EditablePanel')
+        self.tooltipGroup = tooltipGroup
+        tooltipGroup:Dock(TOP)
+        tooltipGroup:DockMargin(0, droSystemUI.scaleH(16), 0, 0)
+        tooltipGroup:SetTall(droSystemUI.scaleH(24))
+
+        local tooltipYes = self.tooltipGroup:Add('dro.hud.notif.keyTooltip')
+        tooltipYes:Dock(LEFT)
+        tooltipYes:DockMargin(0, 0, droSystemUI.scaleH(24), 0)
+        tooltipYes:SetText(LT('common.yes'))
+        tooltipYes:SetMaterial(materials.y_key)
+
+        local tooltipNo = self.tooltipGroup:Add('dro.hud.notif.keyTooltip')
+        tooltipNo:Dock(LEFT)
+        tooltipNo:DockMargin(0, 0, droSystemUI.scaleH(24), 0)
+        tooltipNo:SetText(LT('common.no'))
+        tooltipNo:SetMaterial(materials.n_key)
+
+        ui.SoundPlaySingle(sounds.request, nil, escmenu.volume:get('effects'))
+    end
+
+    if notifType ~= 'request' then
+        timer.Simple(5, function()
+            if IsValid(self) then
+                self:SetAnimState("end")
+            end
+        end)
+
+        local soundPath = sounds[notifType] or sounds.default
+        ui.SoundPlaySingle(soundPath, nil, escmenu.volume:get('effects'))
+    end
+
+    self.notifIcon = notifIcon
+    notifIcon:SetSize(droSystemUI.scaleH(40), droSystemUI.scaleH(40))
+    function notifIcon:PerformLayout(w, h)
+        self:Center()
+    end
+
+    self.labelGroup:InvalidateLayout(true)
+    self.labelGroup:SizeToChildren(false, true)
+
+    self:SetTall(self.labelGroup:GetTall() + droSystemUI.scaleH(16) * 2)
+
+    self:InvalidateLayout(true)
+end
+
+function PANEL:Paint(w, h)
+    surface.GMOD_SetDrawColor(0, 0, 0)
+    hud.DrawFrame(0, 0, w * 2, h)
+
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    surface.SetMaterial(materials.notify_gradient)
+    surface.DrawTexturedRect(w - droSystemUI.scaleH(240), 0, droSystemUI.scaleH(240), h)
+end
+
+vgui.Register('dro.hud.notif', PANEL, 'EditablePanel')
+ 

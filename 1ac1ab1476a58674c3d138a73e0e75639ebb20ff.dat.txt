@@ -1,0 +1,1170 @@
+local progress = droAchievements.progress
+
+droAchievements:CreateAchievement('hugs')
+	:SetName('achievements.names.hugs')
+	:SetDescription('achievements.desc.hugs')
+	:SetCategory('social')
+	:SetStages({ 5, 25, 75, 150 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		hugs = {}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if status == 'end_game' then
+			task.hugs = {}
+		end
+	end)
+	:Hook('droHug.StartHug', function(task, ply, ent)
+		local lobby = drp.IsLobbyMode()
+		local autogame = droAutoGames.IsAutoGame()
+		if not (lobby or autogame) then return end
+
+		local hugs = task.hugs
+		local plySteamId = ply:SteamID()
+		local entSteamId = ent:SteamID()
+
+		if not hugs[plySteamId] then
+			hugs[plySteamId] = {}
+		end
+
+		if not hugs[entSteamId] then
+			hugs[entSteamId] = {}
+		end
+
+		if not hugs[plySteamId][entSteamId] then
+			hugs[plySteamId][entSteamId] = true
+			progress.addProgress(ply, task:GetID(), 1, entSteamId)
+		end
+
+		if not hugs[entSteamId][plySteamId] then
+			hugs[entSteamId][plySteamId] = true
+			progress.addProgress(ent, task:GetID(), 1, plySteamId)
+		end
+	end)
+
+droAchievements:CreateAchievement('shoulders')
+	:SetName('achievements.names.shoulders')
+	:SetDescription('achievements.desc.shoulders')
+	:SetCategory('social')
+	:SetStages({ 5, 25, 75, 150 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		mounts = {}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if status == 'end_game' then
+			task.mounts = {}
+		end
+	end)
+	:Hook('carry_mount.Connected', function(task, ply, ent)
+		local lobby = drp.IsLobbyMode()
+		local autogame = droAutoGames.IsAutoGame()
+
+		if not (lobby or autogame) then return end
+		if not (IsValid(ply) and ply:IsPlayer()) then return end
+		if not (IsValid(ent) and ent:IsPlayer()) then return end
+
+		local mounts = task.mounts
+		local plySteamId = ply:SteamID()
+		local entSteamId = ent:SteamID()
+
+		if not mounts[plySteamId] then
+			mounts[plySteamId] = {}
+		end
+
+		if not mounts[plySteamId][entSteamId] then
+			mounts[plySteamId][entSteamId] = true
+			progress.addProgress(ply, task:GetID(), 1, entSteamId)
+		end
+	end)
+
+droAchievements:CreateAchievement('killer')
+	:SetName('achievements.names.killer')
+	:SetDescription('achievements.desc.killer')
+	:SetCategory('social')
+	:SetStages({ 1, 20, 50, 90 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		rdm = {}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if status == 'end_game' then
+			task.rdm = {}
+		end
+	end)
+	:Hook('drp.PlayerKill', function(task, victimChar, attackerChar)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if victimChar == attackerChar then return end
+
+		local attackerPly = drp.systems.character.GetPlayer(attackerChar)
+		if not IsValid(attackerPly) then return end
+
+		timer.Simple(60, function()
+			if not IsValid(attackerPly) then return end
+			if task.rdm[attackerPly:SteamID()] then return end
+			progress.addProgress(attackerPly, task:GetID(), 1)
+		end)
+	end)
+	:Hook('droAutoGames.rdmKills', function(task, attacker)
+		if IsValid(attacker) then
+			task.rdm[attacker:SteamID()] = true
+		end
+	end)
+
+droAchievements:CreateAchievement('assasin')
+	:SetName('achievements.names.assasin')
+	:SetDescription('achievements.desc.assasin')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		}
+	})
+	:SetData({
+		rdm = {}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if status == 'end_game' then
+			task.rdm = {}
+		end
+	end)
+	:Hook('dro.BackKill', function(task, attacker, victim)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if attacker == victim then return end
+
+		timer.Simple(60, function()
+			if not IsValid(attacker) then return end
+			if task.rdm[attacker:SteamID()] then return end
+			progress.addProgress(attacker, task:GetID(), 1)
+		end)
+	end)
+	:Hook('droAutoGames.rdmKills', function(task, attacker)
+		if IsValid(attacker) then
+			task.rdm[attacker:SteamID()] = true
+		end
+	end)
+
+droAchievements:CreateAchievement('knockout')
+	:SetName('achievements.names.knockout')
+	:SetDescription('achievements.desc.knockout')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:SetData({
+		rdm = {}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if status == 'end_game' then
+			task.rdm = {}
+		end
+	end)
+	:Hook('dro.Stunned', function(task, attacker, victim)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if attacker == victim then return end
+
+		timer.Simple(60, function()
+			if not IsValid(attacker) then return end
+			if task.rdm[attacker:SteamID()] then return end
+			progress.addProgress(attacker, task:GetID(), 1)
+		end)
+	end)
+	:Hook('droAutoGames.rdmKills', function(task, attacker)
+		if IsValid(attacker) then
+			task.rdm[attacker:SteamID()] = true
+		end
+	end)
+
+droAchievements:CreateAchievement('knockdown')
+	:SetName('achievements.names.knockdown')
+	:SetDescription('achievements.desc.knockdown')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		}
+	})
+	:Hook('dro.Defensed', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('thief')
+	:SetName('achievements.names.thief')
+	:SetDescription('achievements.desc.thief')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('octoinv.plymoved', function(task, ply, _, fromCont, toCont)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local fromOwner = fromCont:GetParent().owner
+		if not IsValid(fromOwner) then return end
+		if not fromOwner:IsPlayer() then return end
+
+		local toOwner = toCont:GetParent().owner
+		if not IsValid(toOwner) then return end
+		if not toOwner:IsPlayer() then return end
+
+		if fromOwner ~= toOwner and ply == toOwner then
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('suicide')
+	:SetName('achievements.names.suicide')
+	:SetDescription('achievements.desc.suicide')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('drp.PlayerKill', function(task, victimChar, attackerChar)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local victimPly = drp.systems.character.GetPlayer(victimChar)
+		if not IsValid(victimPly) then return end
+
+		local attackerPly = drp.systems.character.GetPlayer(attackerChar)
+		if not IsValid(attackerPly) then return end
+
+		if victimPly == attackerPly then
+			progress.addProgress(victimPly, task:GetID(), 1)
+		end
+	end)
+	:Hook('drp.systems.life.suicideresponse', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+droAchievements:CreateAchievement('mate')
+	:SetName('achievements.names.mate')
+	:SetDescription('achievements.desc.mate')
+	:SetCategory('social')
+	:SetStages({ 3, 15, 30, 70 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		unique = {}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if status == 'end_game' then
+			task.unique = {}
+		end
+	end)
+	:Hook('dro.PlayerStopStun', function(task, ply, ent)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if ply == ent then return end
+
+		local unique = task.unique
+		local plySteamId = ply:SteamID()
+		local entSteamId = ent:SteamID()
+
+		if not unique[plySteamId] then
+			unique[plySteamId] = {}
+		end
+
+		if not unique[plySteamId][entSteamId] then
+			unique[plySteamId][entSteamId] = true
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+	:Hook('dro.PlayerStopKnockDown', function(task, ply, ent)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if ply == ent then return end
+
+		local unique = task.unique
+		local plySteamId = ply:SteamID()
+		local entSteamId = ent:SteamID()
+
+		if not unique[plySteamId] then
+			unique[plySteamId] = {}
+		end
+
+		if not unique[plySteamId][entSteamId] then
+			unique[plySteamId][entSteamId] = true
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+droAchievements:CreateAchievement('dont_move')
+	:SetName('achievements.names.dont_move')
+	:SetDescription('achievements.desc.dont_move')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('droTie.EquipItem', function(task, plyChar, entChar)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local ply = isstring(plyChar) and drp.systems.character.GetPlayer(plyChar) or plyChar
+		if not IsValid(ply) then return end
+
+		local ent = isstring(entChar) and drp.systems.character.GetPlayer(entChar) or entChar
+		if not IsValid(ent) then return end
+
+		if ply ~= ent then
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('unfading_hope')
+	:SetName('achievements.names.unfading_hope')
+	:SetDescription('achievements.desc.unfading_hope')
+	:SetCategory('social')
+	:SetStages({ 1, 15, 30, 70 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if status ~= 'end_game' then return end
+
+		for char, data in pairs(drp.GetCharactersInGame()) do
+			local ply = drp.systems.character.GetPlayer(char)
+			if IsValid(ply) and data.alive then
+				progress.addProgress(ply, task:GetID(), 1)
+			end
+		end
+	end)
+
+droAchievements:CreateAchievement('spender')
+	:SetName('achievements.names.spender')
+	:SetDescription('achievements.desc.spender')
+	:SetCategory('social')
+	:SetStages({ 100, 500, 2000, 5000 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		whitelist = {
+			dro_station_monoshop = true,
+			dro_station_vending = true
+		}
+	})
+	:Hook('octoinv.crafted', function(task, ply, ent, id, _, amount)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local whitelist = task.whitelist
+		if not whitelist[ent:GetClass()] then return end
+
+		local blueprint = octoinv.getBlueprint(id)
+		if not blueprint then return end
+
+		local ings = blueprint.ings
+		if not ings then return end
+
+		local count = 0
+		for _, ing in ipairs(ings) do
+			if ing[1] == 'money' then
+				count = count + ing[2]
+			end
+		end
+
+		if amount > 1 then
+			count = count * amount
+		end
+
+		if count > 0 then
+			progress.addProgress(ply, task:GetID(), count)
+		end
+	end)
+
+droAchievements:CreateAchievement('syo_victim')
+	:SetName('achievements.names.syo_victim')
+	:SetDescription('achievements.desc.syo_victim')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		}
+	})
+	:SetData({
+		whitelist = {
+			tfa_nmrih_toko_skissors = true
+		}
+	})
+	:Hook('PlayerDeath', function(task, victim, inflictor, attacker)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not IsValid(inflictor) then return end
+		if not IsValid(attacker) then return end
+		if victim == attacker then return end
+		if not droTokoSho.IsTokoChar(attacker) then return end
+		if droTokoSho.IsTokoOrSho(attacker) ~= 'sho' then return end
+
+		local whitelist = task.whitelist
+		if whitelist[inflictor:GetClass()] then
+			progress.addProgress(attacker, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('insomnia')
+	:SetName('achievements.names.insomnia')
+	:SetDescription('achievements.desc.insomnia')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:SetData({
+		counts = {}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if status == 'end_game' then
+			task.counts = {}
+		end
+	end)
+	:PlayerTimer('CountSleepiness', 5, 0, function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local counts = task.counts
+		counts[ply] = counts[ply] or 0
+
+		local sleepiness = drp.systems.life.GetParam(ply, 'sleepiness', 100)
+		if sleepiness < 1 then
+			counts[ply] = counts[ply] + 5
+		else
+			counts[ply] = 0
+		end
+
+		local count = counts[ply]
+		if count > (60 * 3) then
+			counts[ply] = 0
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('wrong_diet')
+	:SetName('achievements.names.wrong_diet')
+	:SetDescription('achievements.desc.wrong_diet')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('dro.PlayerHungerKilled', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('hypothermia')
+	:SetName('achievements.names.hypothermia')
+	:SetDescription('achievements.desc.hypothermia')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('droTemperature.PlayerKilled', function(task, ply, hypertermia)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if hypertermia then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('overheat')
+	:SetName('achievements.names.overheat')
+	:SetDescription('achievements.desc.overheat')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('droTemperature.PlayerKilled', function(task, ply, hypertermia)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not hypertermia then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+	:Hook('drp.PlayerKill', function(task, victimChar, _, dmgInfo)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not dmgInfo then return end
+
+		local victimPly = drp.systems.character.GetPlayer(victimChar)
+		if not IsValid(victimPly) then return end
+
+		if investigation.IsBurnDamage(victimPly, dmgInfo) then
+			progress.addProgress(victimPly, task:GetID(), 1)
+		end
+	end)
+
+
+
+
+
+
+
+
+
+
+
+
+droAchievements:CreateAchievement('explosion')
+	:SetName('achievements.names.explosion')
+	:SetDescription('achievements.desc.explosion')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		}
+	})
+	:SetData({
+		counts = {}
+	})
+	:Hook('drp.PlayerKill', function(task, victimChar, attackerChar, dmgInfo)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not dmgInfo then return end
+		if not dmgInfo:IsExplosionDamage() then return end
+
+		local victimPly = drp.systems.character.GetPlayer(victimChar)
+		if not IsValid(victimPly) then return end
+
+		local attackerPly = drp.systems.character.GetPlayer(attackerChar)
+		if not IsValid(attackerPly) then return end
+
+		local counts = task.counts
+		counts[attackerPly] = counts[attackerPly] or {}
+		counts[attackerPly][victimPly] = true
+
+		timer.Create(('droAchievements.explosion[%s]'):format(attackerPly:SteamID()), 3, 1, function()
+			if not IsValid(attackerPly) then
+				counts[attackerPly] = nil
+				return
+			end
+
+			if counts[attackerPly] and table.Count(counts[attackerPly]) >= 2 then
+				progress.addProgress(attackerPly, task:GetID(), 1)
+			end
+
+			counts[attackerPly] = nil
+		end)
+	end)
+	:Hook('PlayerDisconnected', function(task, ply)
+		task.counts[ply] = nil
+		timer.Remove(('droAchievements.explosion[%s]'):format(ply:SteamID()))
+	end)
+
+droAchievements:CreateAchievement('sweeper')
+	:SetName('achievements.names.sweeper')
+	:SetDescription('achievements.desc.sweeper')
+	:SetCategory('social')
+	:SetStages({ 5, 10, 50, 100 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		whitelist = {
+			dro_bloodpool = true,
+			dro_bloodtrace = true,
+			dro_traptrace = true
+		}
+	})
+	:Hook('dro.CleanedMicroEnt', function(task, ply, ment)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local whitelist = task.whitelist
+		if whitelist[ment.class] then
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('kitty')
+	:SetName('achievements.names.kitty')
+	:SetDescription('achievements.desc.kitty')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:SetData({
+		allowedInputs = {
+			Press = true,
+			PlaySound = true,
+			Use = true
+		}
+	})
+	:Hook('AcceptInput', function(task, ent, name, ply)
+		if not (drp.IsLobbyMode() or droAutoGames.IsAutoGame()) then return end
+		if not IsValid(ent) then return end
+		if not task.allowedInputs[name] then return end
+
+		local class = ent:GetName()
+		if class:find('china_cat_meow_button') then
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('poison')
+	:SetName('achievements.names.poison')
+	:SetDescription('achievements.desc.poison')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('dro.PlayerPoisonDied', function(task, victim)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(victim, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('danganronpa_thh')
+	:SetName('achievements.names.danganronpa_thh')
+	:SetDescription('achievements.desc.danganronpa_thh')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('DRO.AutoGames.ExecutionKillerNotFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local killerData = drp.systems.character.Get(killerId) or {}
+		local killerCollection = killerData.collection or 0
+		local killerPly = drp.systems.character.GetPlayer(killerId)
+
+		if IsValid(killerPly) and killerCollection == 1 then
+			progress.addProgress(killerPly, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('danganronpa_gd')
+	:SetName('achievements.names.danganronpa_gd')
+	:SetDescription('achievements.desc.danganronpa_gd')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('DRO.AutoGames.ExecutionKillerNotFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local killerData = drp.systems.character.Get(killerId) or {}
+		local killerCollection = killerData.collection or 0
+		local killerPly = drp.systems.character.GetPlayer(killerId)
+
+		if IsValid(killerPly) and killerCollection == 2 then
+			progress.addProgress(killerPly, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('danganronpa_kh')
+	:SetName('achievements.names.danganronpa_kh')
+	:SetDescription('achievements.desc.danganronpa_kh')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('DRO.AutoGames.ExecutionKillerNotFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local killerData = drp.systems.character.Get(killerId) or {}
+		local killerCollection = killerData.collection or 0
+		local killerPly = drp.systems.character.GetPlayer(killerId)
+
+		if IsValid(killerPly) and killerCollection == 3 then
+			progress.addProgress(killerPly, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('danganronpa_udg')
+	:SetName('achievements.names.danganronpa_udg')
+	:SetDescription('achievements.desc.danganronpa_udg')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('DRO.AutoGames.ExecutionKillerNotFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local killerData = drp.systems.character.Get(killerId) or {}
+		local killerCollection = killerData.collection or 0
+		local killerPly = drp.systems.character.GetPlayer(killerId)
+
+		if IsValid(killerPly) and killerCollection == 4 then
+			progress.addProgress(killerPly, task:GetID(), 1)
+		end
+	end)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+droAchievements:CreateAchievement('lobby_waiting')
+	:SetName('achievements.names.lobby_waiting')
+	:SetDescription('achievements.desc.lobby_waiting')
+	:SetCategory('social')
+	:SetStages({ 60 * 30, 60 * 60, 60 * 120, 60 * 300 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:Hook('PlayerFinishedLoading', function(task, ply)
+		if not drp.IsLobbyMode() then
+			return
+		end
+
+		timer.Create(('droAchievements.lobbyWaiting[%s]'):format(ply:SteamID()), 60, 0, function()
+			if IsValid(ply) then
+				progress.addProgress(ply, task:GetID(), 60)
+			end
+		end)
+	end)
+	:Hook('PlayerDisconnected', function(task, ply)
+		timer.Remove(('droAchievements.lobbyWaiting[%s]'):format(ply:SteamID()))
+	end)
+
+droAchievements:CreateAchievement('ready_food')
+	:SetName('achievements.names.ready_food')
+	:SetDescription('achievements.desc.ready_food')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:SetData({
+		crafted = {}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if status ~= 'end_game' then return end
+
+		for char, data in pairs(drp.GetCharactersInGame()) do
+			local crafted = task.crafted[char] or 0
+			local ply = drp.systems.character.GetPlayer(char)
+			if IsValid(ply) and crafted == 0 then
+				progress.addProgress(ply, task:GetID(), 1)
+			end
+		end
+
+		task.crafted = {}
+	end)
+	:Hook('drp.droppedFromGame', function(task, data)
+		local autogame = droAutoGames.IsAutoGame()
+		if not autogame then return end
+
+		local info = data.characterInfo
+		if info.cause == 'disconnect' then return end
+
+		local char = data.character
+		if not char then return end
+
+		local ply = data.characterPlayer
+		if not IsValid(ply) then return end
+
+		local crafted = task.crafted[char] or 0
+		if crafted == 0 then
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+	:Hook('octoinv.crafted', function(task, ply, ent, _, _, amount)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if ent:GetClass() ~= 'dro_station_stove' then return end
+
+		local char = ply:Character()
+		local count = task.crafted[char] or 0
+		task.crafted[char] = count + amount
+	end)
+
+droAchievements:CreateAchievement('goodnight')
+	:SetName('achievements.names.goodnight')
+	:SetDescription('achievements.desc.goodnight')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:SetData({
+		counts = {}
+	})
+	:Hook('dro.PlayerStartedSleeping', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local counts = task.counts
+		counts[ply] = CurTime()
+	end)
+	:Hook('dro.PlayerStoppedSleeping', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local timeStarted = task.counts[ply]
+		if not timeStarted then return end
+
+		local timeDiff = CurTime() - timeStarted
+		if timeDiff >= 15 then
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+
+		task.counts[ply] = nil
+	end)
+
+droAchievements:CreateAchievement('treasure_hunter')
+	:SetName('achievements.names.treasure_hunter')
+	:SetDescription('achievements.desc.treasure_hunter')
+	:SetCategory('social')
+	:SetStages({ 10, 100, 250, 500 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		containers = {}
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if status == 'end_game' then
+			task.containers = {}
+		end
+	end)
+	:Hook('octoinv.userAdded', function(task, cont, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local ownerId = cont.ownerID
+		if ownerId and IsValid(Entity(ownerId)) then
+			local ownerClass = Entity(ownerId):GetClass()
+			if ownerClass == 'player' then return end
+			if ownerClass == 'prop_ragdoll' then return end
+			if ownerClass == 'prop_animatable' then return end
+		end
+
+		local steamId = ply:SteamID()
+		local containers = task.containers
+
+		if not containers[steamId] then
+			containers[steamId] = {}
+		end
+
+		if not containers[steamId][cont.uid] then
+			containers[steamId][cont.uid] = true
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('raw_foodist')
+	:SetName('achievements.names.raw_foodist')
+	:SetDescription('achievements.desc.raw_foodist')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:SetData({
+		whitelist = {
+			raw_meat = true,
+			beef_tenderloin = true,
+			bacon = true
+		}
+	})
+	:Hook('octoinv.onAteFood', function(task, ply, item)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local whitelist = task.whitelist
+		if whitelist[item.class] then
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('fix_electricity')
+	:SetName('achievements.names.fix_electricity')
+	:SetDescription('achievements.desc.fix_electricity')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		}
+	})
+	:Hook('QuestEntityRepaired', function(task, ply, _, class)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if class ~= 'electrical_panel' then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('fix_computer')
+	:SetName('achievements.names.fix_computer')
+	:SetDescription('achievements.desc.fix_computer')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		}
+	})
+	:Hook('QuestEntityRepaired', function(task, ply, _, class)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if class ~= 'server_room' then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('fix_air')
+	:SetName('achievements.names.fix_air')
+	:SetDescription('achievements.desc.fix_air')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		}
+	})
+	:Hook('QuestEntityRepaired', function(task, ply, _, class)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if class ~= 'air_purifier' then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('frozen')
+	:SetName('achievements.names.frozen')
+	:SetDescription('achievements.desc.frozen')
+	:SetCategory('social')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('droAGPeaceful.CompleteScan', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end) 

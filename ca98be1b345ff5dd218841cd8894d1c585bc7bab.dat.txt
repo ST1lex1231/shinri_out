@@ -1,0 +1,633 @@
+AddCSLuaFile()
+
+TOOL.Category = 'ST'
+TOOL.Name = LT('investigation.tools.evidence.name')
+TOOL.Information = {
+	{name = 'left', stage = 0},
+	{name = 'right', stage = 0},
+}
+
+
+
+TOOL.ClientConVar['name']        = LT('investigation.tools.evidence.defaultName')
+TOOL.ClientConVar['icon']        = 'dro/icons/evidence.png'
+TOOL.ClientConVar['background']  = 'dro/sprites/newui/pattern_red.png'
+TOOL.ClientConVar['category']    = LT('investigation.tools.evidence.defaultCategory')
+TOOL.ClientConVar['visibility']  = '10'
+
+
+
+local evidID = evidID or 0
+function GAMEMODE:Initialize()
+	local files = file.Find('materials/dro/icons/*.png', 'GAME')
+
+	for _, file in ipairs(files) do
+		list.Add('EvidenceIcons', 'materials/dro/icons/' .. file)
+	end
+
+	evidID = 1
+end
+
+if CLIENT then
+	language.Add('tool.evidence.name', LT('investigation.tools.evidence.name'))
+	language.Add('tool.evidence.desc', LT('investigation.tools.evidence.desc'))
+	language.Add('tool.evidence.left', LT('investigation.tools.evidence.left'))
+	language.Add('tool.evidence.right', LT('investigation.tools.evidence.right'))
+end
+
+if SERVER then
+
+	function TOOL:NotifyOwner(ply, key, notifyType, duration)
+		local msg = LT(key):gsub('\\', '\\\\'):gsub("'", "\\'")
+		ply:SendLua(("surface.PlaySound('buttons/button10.wav'); notification.AddLegacy('%s', %s, %d)"):format(msg, notifyType, duration or 4))
+	end
+
+	investigation.evidenceBuffer = investigation.evidenceBuffer or {}
+
+	util.AddNetworkString('evidence.variable.text')
+
+	net.Receive('evidence.variable.text', function(_, sender)
+		investigation.evidenceBuffer[sender:SteamID64()] = net.ReadString()
+	end)
+
+end
+
+
+
+function TOOL:LeftClick(trace)
+
+	if CLIENT then return true end
+
+	if self.nextLeftClick and self.nextLeftClick > CurTime() then
+		return
+	end
+
+	local owner = self:GetOwner()
+
+	local oldPos, oldAng
+	if IsValid(trace.Entity) and trace.Entity:GetClass() == 'evidence' then
+		local ent = trace.Entity
+		trace.Entity = nil
+		oldPos = ent:GetPos()
+		oldAng = ent:GetAngles()
+		ent:Remove()
+	elseif trace.Entity:IsPlayer() then
+		self:NotifyOwner(owner, 'investigation.tools.evidence.errorOnPlayer', 'NOTIFY_ERROR')
+		return
+	elseif trace.Entity:IsNPC() then
+		self:NotifyOwner(owner, 'investigation.tools.evidence.errorOnNpc', 'NOTIFY_ERROR')
+		return
+	end
+
+	local ang = trace.HitNormal:Angle()
+	ang:RotateAroundAxis(ang:Right(), -90)
+
+	local evidence = ents.Create('evidence')
+	if not IsValid(evidence) then return end
+
+	local name = self:GetClientInfo('name')
+	evidence:SetEvidenceName(name)
+	evidence:SetEvidenceIcon(self:GetClientInfo('icon'))
+	evidence:SetEvidenceIconBackground(self:GetClientInfo('background'))
+	evidence:SetEvidenceCategory(self:GetClientInfo('category'))
+	evidence:SetEvidenceVisibility(self:GetClientInfo('visibility'))
+
+	local stemID64 = owner:SteamID64()
+	evidence.EvidenceText = investigation.evidenceBuffer[stemID64] or ''
+	evidence:SetNetVar("EvidenceText", evidence.EvidenceText)
+
+	evidence:SetPos(oldPos or trace.HitPos)
+	evidence:SetAngles(oldAng or ang)
+	evidence:Spawn()
+	evidence:SetCollisionGroup(COLLISION_GROUP_WORLD)
+
+	constraint.Weld(evidence, trace.Entity, 0, trace.PhysicsBone, 0, true, true)
+	evidence:GetPhysicsObject():EnableMotion(false)
+
+	undo.Create('Evidence')
+	undo.AddEntity(evidence)
+	undo.SetPlayer(owner)
+	undo.SetCustomUndoText(LT('investigation.tools.evidence.undoRemoved'))
+	undo.Finish()
+
+	evidID = evidID + 1
+	owner:AddCount('evidence', evidence)
+	owner:AddCleanup('evidence', evidence)
+	self:NotifyOwner(owner, 'investigation.tools.evidence.created', 'NOTIFY_GENERIC', 2)
+
+	hook.Run('evidence.Created', name, owner:RPName())
+
+	return true
+
+end
+
+function TOOL:RightClick(trace)
+
+	local isEvidenceEntity = IsValid(trace.Entity) and trace.Entity:GetClass() == 'evidence'
+
+	if SERVER then
+		if isEvidenceEntity then
+			self.nextLeftClick = CurTime() + 0.5
+		end
+		return true
+	end
+
+	if not IsFirstTimePredicted() then
+		return
+	end
+
+	if isEvidenceEntity then
+		local evidence = trace.Entity
+
+		local data = {
+			category = evidence:GetEvidenceCategory(),
+			name = evidence:GetEvidenceName(),
+			visibility = evidence:GetEvidenceVisibility(),
+			text = evidence:GetNetVar('EvidenceText') or '',
+			icon = evidence:GetEvidenceIcon(),
+			background = evidence:GetEvidenceIconBackground(),
+		}
+
+		GetConVar('evidence_background'):SetString(data.background)
+		GetConVar('evidence_icon'):SetString(data.icon)
+
+		net.Start('evidence.variable.text')
+		net.WriteString(data.text)
+		net.SendToServer()
+
+		self:RebuildControlPanel(data)
+
+		notification.AddLegacy(LT('investigation.tools.evidence.copied'), NOTIFY_GENERIC, 2)
+	end
+
+	return true
+
+end
+
+function TOOL:Think()
+end
+
+function TOOL.BuildCPanel(self, data)
+
+	self:SetName(LT('investigation.tools.evidence.name'))
+
+	local function SaveToData(evidData)
+
+		local str = file.Read('danganronparp/investigation_evidence_data.json', 'DATA')
+
+		local data = str ~= nil and util.JSONToTable(str) or {}
+
+		data = data or {}
+
+		local id = util.CRC(RealTime())
+
+		data[id] = {
+			time = evidData.time,
+			cate = evidData.cate,
+			name = evidData.name,
+			visi = evidData.visi,
+			text = evidData.text,
+			icon = evidData.icon
+		}
+
+		str = util.TableToJSON(data)
+
+		file.CreateDir('danganronparp')
+		file.Write('danganronparp/investigation_evidence_data.json', str)
+
+
+		return id
+
+	end
+
+	local function RemoveFromData(id)
+
+		local str = file.Read('danganronparp/investigation_evidence_data.json', 'DATA')
+		local data = util.JSONToTable(str)
+
+		data = data or {}
+
+		data[id] = nil
+
+		str = util.TableToJSON(data)
+
+		file.CreateDir('danganronparp')
+		file.Write('danganronparp/investigation_evidence_data.json', str)
+
+	end
+
+	local function LoadFromData()
+
+		local str = file.Read('danganronparp/investigation_evidence_data.json', 'DATA')
+
+		if str == nil then return false end
+
+		local table = util.JSONToTable(str)
+
+		return table ~= nil and table or false
+
+	end
+
+	local function ListRefresh(savesList)
+
+		local data = LoadFromData()
+
+		if data then
+			savesList:Clear()
+
+			for id, v in pairs(data) do
+				savesList:AddLine(id, v.time, v.name)
+			end
+		end
+
+	end
+
+
+	local savesList = vgui.Create('DListView')
+	savesList:SetSize(0, 150)
+	savesList:SetMultiSelect(true)
+	savesList:AddColumn('ID')
+	savesList:AddColumn(LT('investigation.shared.columnCreatedAt'))
+	savesList:AddColumn(LT('investigation.shared.columnTitle'))
+	function savesList:DoDoubleClick(_, line)
+
+		if not line then return end
+
+		local id = line:GetColumnText(1)
+
+		local data = LoadFromData()
+		if not data then return end
+
+		data = data[id]
+
+		GetConVar('evidence_name'):SetString(data.name)
+		GetConVar('evidence_icon'):SetString(data.icon)
+		GetConVar('evidence_category'):SetString(data.cate)
+		GetConVar('evidence_visibility'):SetString(data.visi)
+
+		local text = data.text or ''
+
+		if self.descriptionTextEntry then
+			self.descriptionTextEntry:SetValue(text)
+		end
+
+		local icon = data.icon or ''
+
+		if self.iconTextEntry then
+			self.iconTextEntry:SetValue(icon)
+		end
+
+		net.Start('evidence.variable.text')
+		net.WriteString(text)
+		net.SendToServer()
+
+	end
+
+	ListRefresh( savesList )
+
+	local function CreateConfirm()
+
+		local confirm = vgui.Create('DFrame')
+
+		confirm:SetSize(240, 130)
+		confirm:Center()
+		confirm:SetTitle(LT('investigation.tools.shared.deleteSavedTitle'))
+
+		confirm:SetPaintShadow(true)
+		confirm:SetVisible(true)
+		confirm:MoveToFront()
+		confirm:MakePopup()
+
+		confirm.btnMaxim:SetVisible(false)
+		confirm.btnClose:SetVisible(false)
+		confirm.btnMinim:SetVisible()
+
+		function confirm:Paint(w, h)
+
+			draw.RoundedBox(0, 0, 0, w, 25, Color(100, 100, 100))
+			draw.RoundedBox(0, 0, 25, w, h - 25, Color(50, 50, 50))
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawOutlinedRect(0, 0, w, h)
+
+		end
+
+		local butClose = vgui.Create('DButton', confirm)
+		butClose:SetText('')
+		butClose:SetSize(30, 30)
+		butClose:SetPos(210, 0)
+		butClose.DoClick = function()
+			confirm:SetVisible(false)
+		end
+
+		function butClose:Paint(w, h)
+			w, h = w - 10, h - 5
+
+			if self.Hovered then
+				draw.RoundedBox(0, 0, 2, w, w, Color(240, 71, 71))
+				surface.GMOD_SetDrawColor(254, 232, 232)
+			else
+				surface.GMOD_SetDrawColor(149, 150, 151)
+			end
+
+			surface.DrawLine(5, 7, w - 4, w - 2)
+			surface.DrawLine(5, w - 3, w - 4, 6)
+		end
+
+		local confText = vgui.Create('DLabel', confirm)
+		confText:SetPos(10, 10)
+		confText:SetSize(220, 100)
+		confText:SetFont('evid.Time')
+		confText:SetColor(Color(255, 100, 100, 255))
+		confText:SetText(LT('investigation.tools.shared.deleteSavedConfirm'))
+
+		local yes = vgui.Create('DButton', confirm)
+		yes:SetText(LT('investigation.shared.yes'))
+		yes:SetPos(15, 100)
+		yes:SetSize(70, 20)
+
+		function yes:Paint(w)
+
+			if self.Hovered then
+				draw.RoundedBox(0, 0, 2, w, w, Color(150, 150, 150))
+			else
+				draw.RoundedBox(0, 0, 2, w, w, Color(200, 200, 200))
+			end
+
+		end
+
+		yes.DoClick = function()
+
+			local lines = savesList:GetSelected()
+
+			for _, v in pairs(lines) do
+
+				local id = v:GetColumnText(1)
+
+				RemoveFromData(id)
+			end
+
+			ListRefresh(savesList)
+
+			confirm:Remove()
+
+		end
+
+		local no = vgui.Create('DButton', confirm)
+		no:SetText(LT('investigation.shared.no'))
+		no:SetPos(155, 100)
+		no:SetSize(70, 20)
+
+		function no:Paint(w)
+
+			if self.Hovered then
+				draw.RoundedBox(0, 0, 2, w, w, Color(150, 150, 150))
+			else
+				draw.RoundedBox(0, 0, 2, w, w, Color(200, 200, 200))
+			end
+
+		end
+
+		no.DoClick = function()
+			confirm:Remove()
+		end
+
+	end
+
+
+	local buttonDelete = vgui.Create('DButton')
+	buttonDelete:SetSize(0, 20)
+	buttonDelete:SetText(LT('octolib.common.delete'))
+	function buttonDelete:DoClick()
+
+		local lines = savesList:GetSelected()
+		if #lines == 0 then return end
+
+		CreateConfirm()
+
+	end
+
+
+	local visibSlider = vgui.Create('DNumSlider')
+	visibSlider:SetConVar('evidence_visibility')
+	visibSlider:SetDark(true)
+	visibSlider:SetText(LT('investigation.tools.evidence.visibility'))
+	visibSlider:SetMin(1)
+	visibSlider:SetMax(10)
+	visibSlider:SetDecimals(0)
+
+	local visibDscr = {}
+	for i = 1, 10 do
+		visibDscr[i] = LT('investigation.tools.evidence.visibilityDesc.' .. i)
+	end
+
+	local DLabel = vgui.Create('DLabel', self)
+	DLabel:SetTextColor(Color(0, 170, 255))
+	DLabel:DockMargin(50, 0, 0, 0)
+	DLabel:SetWrap(true)
+	DLabel:SetAutoStretchVertical(true)
+	visibSlider.OnValueChanged = function(self)
+		DLabel:SetText(visibDscr[math.floor(self:GetValue()) or 1] or 'null')
+	end
+
+	visibSlider:OnValueChanged()
+
+
+	local description = vgui.Create('DTextEntry', self)
+	description:SetSize(0, 200)
+	description:SetMultiline(true)
+	description.MaxChars = 2500
+	description.OldText = ''
+	savesList.descriptionTextEntry = description
+
+	local counter = vgui.Create('DLabel', description)
+	counter:SetColor(Color(0, 150, 0))
+	counter:SetText(description.MaxChars .. '\\' .. 0)
+	counter:SetPos(3, 180)
+
+	description.OnTextChanged = function( self )
+
+		net.Start('evidence.variable.text')
+		net.WriteString(self:GetValue())
+		net.SendToServer()
+
+		local text = self:GetValue()
+		local length = string.len(text)
+		counter:SetText(description.MaxChars .. '\\' .. length or 0)
+
+		if length > self.MaxChars - 1 then
+			counter:SetColor(Color(255, 50, 50))
+			self:SetText(self.OldText)
+			self:SetValue(self.OldText)
+		else
+			counter:SetColor(Color(0, 150, 0))
+			self.OldText = text
+		end
+
+	end
+
+
+	local buttonSave = vgui.Create('DButton')
+	buttonSave:SetSize( 0, 20 )
+	buttonSave:SetText(LT('octolib.common.save'))
+	buttonSave.DoClick = function()
+
+		local data = {
+			time = os.date('%H:%M:%S %d.%m.%Y' , os.time()),
+			cate = GetConVar('evidence_category'):GetString(),
+			name = GetConVar('evidence_name'):GetString(),
+			visi = GetConVar('evidence_visibility'):GetString(),
+			text = description:GetValue(),
+			icon = GetConVar('evidence_icon'):GetString()
+		}
+
+		local id = SaveToData(data)
+		savesList:AddLine(tonumber(id), data.time, data.name)
+
+	end
+
+
+	self:AddItem(checkBox)
+
+
+	self:Help(LT('investigation.tools.shared.savedRecordsHelp'))
+	self:AddItem(savesList)
+
+	self:AddItem(buttonSave)
+	self:AddItem(buttonDelete)
+	self:AddItem(buttonLoad)
+
+
+
+
+
+	self:TextEntry(LT('investigation.tools.evidence.evidenceName'), 'evidence_name')
+	if data then
+		GetConVar('evidence_name'):SetString(data.name)
+	end
+
+
+	self:AddItem(visibSlider)
+	self:AddItem(DLabel)
+	if data then
+		visibSlider:SetValue(data.visibility)
+	end
+
+
+	self:Help(LT('investigation.shared.description'))
+	self:AddItem(description)
+	if data then
+		description:SetValue(data.text)
+	end
+
+
+	self:Help(LT('investigation.tools.evidence.icon'))
+
+
+	local cvarBackground = GetConVar('evidence_background')
+	local cvarIcon = GetConVar('evidence_icon')
+
+	local iconPreviewBackgroundMat = Material('dro/sprites/newui/pattern_red.png', 'smooth')
+	local iconPreview
+
+	local iconTextEntry = octolib.textEntry(self)
+	iconTextEntry:SetValue(cvarIcon:GetString())
+	iconTextEntry:SetUpdateOnType(true)
+	iconTextEntry.OnValueChange = octolib.debounce(function(_, val)
+
+		local mat = Material(val)
+		if not mat or mat:IsError() then return end
+
+		cvarIcon:SetString(val)
+
+		if IsValid(iconPreview) then
+			iconPreview:SetMaterial(mat)
+		end
+
+	end, .5)
+	savesList.iconTextEntry = iconTextEntry
+
+	local ib = iconTextEntry:Add('DButton')
+	ib:Dock(RIGHT)
+	ib:SetWide(25)
+	ib:SetText('')
+	ib:SetIcon('icon16/color_swatch.png')
+	ib:SetPaintBackground(false)
+	function ib:DoClick()
+
+		DROIconSelector(function(icon)
+			cvarIcon:SetString(icon)
+			iconTextEntry:SetValue(icon)
+		end)
+
+	end
+
+	self:AddItem(iconTextEntry)
+	if data then
+		iconTextEntry:SetValue(data.icon)
+	end
+
+
+	self:Help(LT('investigation.tools.evidence.iconBackground'))
+
+	local bgTextEntry = octolib.textEntry(self)
+	bgTextEntry:SetValue(cvarBackground:GetString())
+	bgTextEntry:SetUpdateOnType(true)
+	bgTextEntry.OnValueChange = octolib.debounce(function(_, val)
+
+		if val:StartsWith('http://') or val:StartsWith('https://') then
+			cvarBackground:SetString(val)
+
+			local matFlags = { flags = 'smooth' }
+			HTTPMaterial(val, function(loader)
+
+				if val ~= cvarBackground:GetString() then return end
+				iconPreviewBackgroundMat = loader:GetMaterial()
+
+			end, matFlags)
+		else
+			local mat = Material(val, 'smooth')
+			if not mat or mat:IsError() then return end
+
+			iconPreviewBackgroundMat = mat
+			cvarBackground:SetString(val)
+		end
+
+	end, .5)
+	savesList.bgTextEntry = bgTextEntry
+
+	local iconBackground = vgui.Create('EditablePanel')
+	iconBackground:SetSize(0, 150)
+	function iconBackground.Paint(_, w, h)
+		surface.GMOD_SetDrawColor(159, 255, 255)
+		surface.SetMaterial(iconPreviewBackgroundMat)
+		surface.DrawTexturedRectUV(0, 0, w, h, 0, 0, 1, h / w)
+	end
+
+	iconPreview = iconBackground:Add('DImage')
+	iconPreview:Dock(FILL)
+	iconPreview:SetMaterial(octolib.GetUIIconMaterial(cvarIcon:GetString()))
+	iconPreview:SetKeepAspect(true)
+
+	function iconPreview.PerformLayout(icon)
+
+		local totalSize = iconBackground:GetTall()
+		local size = totalSize * .9
+		icon:DockMargin(iconBackground:GetWide() * .5 - size * .5, totalSize * .5 - size * .5, 0, 0)
+		icon:SetSize(size, size)
+
+	end
+
+	local oldPaint = iconPreview.Paint
+	iconPreview.Paint = function(icon, w, h)
+		oldPaint(icon, w, h)
+	end
+
+	self:AddItem(iconBackground)
+
+	bgTextEntry:OnValueChange(cvarBackground:GetString())
+	if data then
+		bgTextEntry:SetValue(data.background)
+	end
+
+end 

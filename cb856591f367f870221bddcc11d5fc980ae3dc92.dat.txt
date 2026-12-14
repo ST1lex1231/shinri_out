@@ -1,0 +1,366 @@
+local materials = {
+    task_icon = Material('dro/sprites/hud2/quests/task_icon.png', 'smooth'),
+}
+
+local colors = {
+    white = Color(255, 255, 255),
+    gray = Color(115, 115, 115),
+}
+
+local questTypeInfos = {
+    main = {
+        mat = Material('dro/sprites/hud2/quests/main_quest_icon.png', 'smooth'),
+        color = Color(255, 208, 117),
+    },
+    side = {
+        mat = Material('dro/sprites/hud2/quests/side_quest_icon.png', 'smooth'),
+        color = Color(134, 182, 227),
+    },
+    global = {
+        mat = Material('dro/sprites/hud2/quests/global_quest_icon.png', 'smooth'),
+        color = Color(255, 255, 255),
+    },
+}
+hud = hud or {}
+hud.questTypeInfos = questTypeInfos
+
+do
+    local PANEL = {}
+
+    PANEL.font = 'Montserrat SemiBold 20'
+    PANEL.lineSize = 24
+
+    function PANEL:Init()
+        local taskPanel = self
+
+        self:SetTall(droSystemUI.scaleH(self.lineSize))
+
+        local iconBox = self:Add('EditablePanel')
+        self.iconBox = iconBox
+        iconBox:Dock(LEFT)
+        iconBox:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+        iconBox:SetWide(droSystemUI.scaleH(40))
+
+        local taskIcon = iconBox:Add('DImage')
+        self.taskIcon = taskIcon
+        taskIcon:SetSize(droSystemUI.scaleH(self.lineSize), droSystemUI.scaleH(self.lineSize))
+        taskIcon:SetMaterial(materials.task_icon)
+        function taskIcon:PerformLayout(w, h)
+            self:CenterHorizontal()
+        end
+
+        local titlePanel = self:Add('DMarkup')
+        self.titlePanel = titlePanel
+        titlePanel:SetWide(droSystemUI.scaleH(396))
+        titlePanel:Dock(FILL)
+        function titlePanel:SetMarkupText(text, color)
+            self:SetText(('<font=%s><color=%s>%s</color></font>'):format(taskPanel.font, color or colors.gray, text))
+        end
+        titlePanel:SetMarkupText('Текущий стейт задания текущего стейта задания')
+
+        self:SetTall(math.max(titlePanel:GetTall(), droSystemUI.scaleH(self.lineSize)))
+    end
+
+    function PANEL:SetLineSize(size)
+        self.lineSize = size
+        self.taskIcon:SetSize(droSystemUI.scaleH(self.lineSize), droSystemUI.scaleH(self.lineSize))
+        self:SetTall(math.max(self.titlePanel:GetTall(), droSystemUI.scaleH(self.lineSize)))
+    end
+
+    function PANEL:UpdateState()
+        local quest = droQuests.quests[self.questId]
+        if not quest then
+            return
+        end
+
+        local taskComplete = quest:IsTaskComplete(self.taskId)
+        local taskActive = quest:IsTaskActive(self.taskId)
+
+        local color = taskComplete and colors.gray or colors.white
+
+        self.titlePanel:SetMarkupText(droQuests.GetTaskDesc(quest.class, self.taskId), color)
+
+        self:SetTall(math.max(self.titlePanel:GetTall(), droSystemUI.scaleH(self.lineSize)))
+
+        self:SetVisible(taskComplete or taskActive)
+
+        local parent = self:GetParent()
+        if parent and parent.OnStateUpdate then
+            parent:OnStateUpdate()
+        end
+    end
+
+    function PANEL:PaintOver(w, h)
+        if not self.isTaskComplete then
+            return
+        end
+
+        local dt = math.max(RealTime() - self.completeTime, 0)
+        if self.noAnim then
+            dt = 1000
+        end
+
+        local row, col = math.modf(dt)
+
+        surface.SetFont(self.font)
+        local lineHeight = select(2, surface.GetTextSize('1'))
+        local linesCount = math.Round(self.titlePanel:GetTall() / lineHeight)
+
+        for i = 0, math.min(linesCount - 1, row) do
+            surface.GMOD_SetDrawColor(115, 115, 115)
+            local y = h / linesCount * (i + 0.5)
+
+            local _w = w
+            if i == row then
+                _w = w * col
+            end
+            surface.DrawLine(0, y, _w, y)
+        end
+
+        if row > linesCount - 1 then
+            self.toBeClosed = true
+        end
+    end
+
+    function PANEL:SetQuestAndTaskIds(questId, taskId)
+        self.questId = questId
+        self.taskId = taskId
+
+        local quest = droQuests.quests[questId]
+        if not quest then
+            return
+        end
+
+        local taskComplete = quest:IsTaskComplete(self.taskId)
+        local taskActive = quest:IsTaskActive(self.taskId)
+
+        self:UpdateState()
+    end
+
+    function PANEL:OnComplete()
+        self:UpdateState()
+    end
+
+    function PANEL:OnIncomplete()
+        self:UpdateState()
+    end
+
+    function PANEL:OnActive()
+        self:UpdateState()
+    end
+
+    function PANEL:OnInactive()
+        self:UpdateState()
+    end
+
+    function PANEL:Think()
+        local quest = droQuests.quests[self.questId]
+        if not quest or self.isClosed then
+            return
+        end
+
+        local taskComplete = quest:IsTaskComplete(self.taskId)
+        if not self.isTaskComplete and taskComplete then
+            self.isTaskComplete = true
+            self.completeTime = RealTime() + 0.5
+            self:OnComplete()
+        elseif self.isTaskComplete and not taskComplete then
+            self.isTaskComplete = false
+            self:OnIncomplete()
+        end
+
+        local taskActive = quest:IsTaskActive(self.taskId)
+        if not self.isTaskActive and taskActive then
+            self.isTaskActive = true
+            self:OnActive()
+        elseif self.taskActive and not taskActive then
+            self.isTaskActive = false
+            self:OnInactive()
+        end
+
+        if self.toBeClosed and not self:GetParent():IsVisible() then
+            self.isClosed = true
+            self:SetVisible(false)
+            self:InvalidateParent()
+        end
+    end
+
+    vgui.Register('dro.hud.quest.task', PANEL, 'EditablePanel')
+end
+
+local PANEL = {}
+
+function PANEL:Init()
+    self:SetAnimState("end")
+    self.animStartTime = 0
+
+    self:SetWide(droSystemUI.scaleH(528))
+
+    self:DockPadding(droSystemUI.scaleH(16 + 24), droSystemUI.scaleH(16), droSystemUI.scaleH(16 + 24), droSystemUI.scaleH(24))
+
+    local titleGroup = self:Add('EditablePanel')
+    self.titleGroup = titleGroup
+    titleGroup:Dock(TOP)
+    titleGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(15))
+
+    local iconBox = titleGroup:Add('EditablePanel')
+    self.iconBox = iconBox
+    iconBox:Dock(LEFT)
+    iconBox:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+    iconBox:SetWide(droSystemUI.scaleH(40))
+
+    local questIcon = iconBox:Add('dro.quests.questIcon')
+    self.questIcon = questIcon
+    questIcon:SetSize(droSystemUI.scaleH(40), droSystemUI.scaleH(40))
+    function questIcon:PerformLayout(w, h)
+        self:Center()
+    end
+
+    local titleBox = titleGroup:Add('EditablePanel')
+    self.titleBox = titleBox
+    titleBox:Dock(FILL)
+
+    local titlePanel = titleBox:Add('DMarkup')
+    self.titlePanel = titlePanel
+    titlePanel:SetWide(droSystemUI.scaleH(396))
+    titlePanel:SetText(('<font=Montserrat SemiBold 22><color=255,208,117>%s</color></font>'):format(
+        'Большое название основного задания большого названия основного задания'
+    ))
+    function titlePanel:PerformLayout(w, h)
+        self:Center()
+    end
+
+    titleGroup:SetTall(math.max(titlePanel:GetTall(), droSystemUI.scaleH(40)))
+
+    local separator = self:Add('dro.newUI.separator')
+    separator:Dock(TOP)
+    separator:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+    separator:SetColor(Color(70, 70, 70, 255))
+
+    self:InvalidateLayout(true)
+
+    self.taskPanels = {}
+end
+
+local showDur = 3
+local animDur = 1
+function PANEL:UpdateAnim()
+    local dt = RealTime() - self.animStartTime
+
+    local animPos = 0
+    if self.animState == "start" then
+        animPos = math.Clamp(dt, 0, animDur) / animDur
+        animPos = math.ease.OutExpo(animPos)
+        if dt > animDur then
+            self:SetAnimState("show")
+        end
+    elseif self.animState == "show" then
+        animPos = 1
+        if dt > showDur then
+            self:SetAnimState("end")
+        end
+    elseif self.animState == "end" then
+        animPos = math.Clamp(animDur - dt, 0, animDur) / animDur
+        animPos = math.ease.OutExpo(animPos)
+        if self.removeAfterEndAnim and animPos == 0 then
+            self:Remove()
+        end
+    end
+
+    self:SetAlpha(animPos * 255)
+    self:SetVisible(animPos > 0)
+end
+
+function PANEL:RemoveAfterEndAnim()
+    self.removeAfterEndAnim = true
+end
+
+function PANEL:OnStateUpdate()
+    if not self.suppressFirstStateUpdate then
+        return
+    end
+    self:SetAnimState("start")
+end
+
+function PANEL:SetAnimState(animState)
+    self.animState = animState
+    self.animStartTime = RealTime()
+    self:UpdateAnim()
+end
+
+function PANEL:Show(showState)
+    if showState and not self:IsVisible() then
+        self:SetAnimState("start")
+    end
+end
+
+function PANEL:PerformLayout(w, h)
+    self:SizeToChildren(false, true)
+end
+
+function PANEL:IsEnded()
+    local quest = droQuests.quests[self.questId]
+    if not quest then
+        return
+    end
+    return quest:IsEnded()
+end
+
+function PANEL:IsFollowed()
+    local quest = droQuests.quests[self.questId]
+    if not quest then
+        return
+    end
+    return quest:IsFollowed()
+end
+
+function PANEL:SetQuestId(questId)
+    self.questId = questId
+
+    local quest = droQuests.quests[questId]
+    if not quest then
+        return
+    end
+
+    self.questIcon:SetType(quest.type)
+
+    self.titlePanel:SetWide(droSystemUI.scaleH(396))
+    self.titlePanel:SetText(('<font=Montserrat SemiBold 22><color=%s>%s</color></font>'):format(
+        self.questIcon:GetColor(),
+        droQuests.GetQuestName(quest.class)
+    ))
+    self.titleGroup:SetTall(math.max(self.titlePanel:GetTall(), droSystemUI.scaleH(40)))
+
+    self.taskPanels = {}
+    for i, taskId in ipairs(quest.tasksIds) do
+        local taskPanel = self:Add('dro.hud.quest.task')
+        taskPanel:Dock(TOP)
+        taskPanel:DockMargin(0, 0, 0, i < #quest.tasksIds and droSystemUI.scaleH(16) or 0)
+        taskPanel:SetQuestAndTaskIds(questId, taskId)
+        taskPanel:SetVisible(false)
+        taskPanel:Think()
+        table.insert(self.taskPanels, taskPanel)
+    end
+
+    self:InvalidateLayout(true)
+end
+
+function PANEL:Think()
+    self:UpdateAnim()
+    for _, taskPanel in ipairs(self.taskPanels) do
+        taskPanel:Think()
+    end
+    self.suppressFirstStateUpdate = true
+
+    if self:IsEnded() and self.questIcon.type ~= 'complete' then
+        self.questIcon:SetType('complete')
+    end
+end
+
+function PANEL:Paint(w, h)
+    surface.GMOD_SetDrawColor(0, 0, 0)
+    hud.DrawFrame(0, 0, w, h)
+end
+
+vgui.Register('dro.hud.quest', PANEL, 'EditablePanel')
+ 

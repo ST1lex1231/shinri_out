@@ -1,0 +1,198 @@
+return droLocale.TypeText, {
+	classTrial = {
+		votingChat = {
+			header = 'Voting results:',
+			voteLine = ' - {count} vote(s) ({names})',
+			abstained = 'Abstained from voting:',
+		},
+		votingResults = {
+			drawn = 'DRAW',
+			empty1 = 'VOTING',
+			empty2 = 'FAILED',
+			winner = 'WINNER',
+			votes = 'VOTES',
+			topVotes = 'TOP VOTES',
+			allVotes = 'ALL VOTES',
+			didNotVote = 'DID NOT VOTE',
+			noOtherVotes = 'NO OTHER\nVOTES',
+			nobodyVoted = 'NO ONE\nVOTED',
+			everyoneVoted = 'EVERYONE\nVOTED',
+			hidden = 'HIDDEN'
+		},
+		vote = {
+			votes = 'VOTES',
+			skip = 'Skip',
+			vote = 'Vote',
+			voteNotCounted = 'YOUR VOTE WILL NOT COUNT',
+			youVoted = 'YOU VOTED',
+			voteSkippedHeader = 'YOU CHOSE\nSKIP',
+			voteForPrefix = 'FOR ',
+			quickSelect = 'Quick select',
+			voted = 'VOTED',
+			decline = 'DECLINE',
+			accept = 'ACCEPT'
+		},
+		status = {
+			voting = 'voting',
+			scrumDebates = 'scrum debate',
+		},
+		votingErrors = {
+			noHostPlace = 'You do not have a host seat!',
+			noTrialPlaces = 'You are missing the 16 class trial seat entities!',
+		},
+		crossDebate = {
+			word1 = 'NO,',
+			word2 = 'THAT\'S',
+			word3 = 'WRONG',
+			debates = 'DEBATE',
+			startDebates = 'START DEBATE',
+			finish = 'FINISH',
+			finishShort = 'END',
+			selectCharacter = 'Select character',
+			confirm = 'Confirm',
+			cancelAction = 'Cancel'
+		},
+		nonstopDebate = {
+			evidence = 'EVIDENCE',
+			energy = 'ENERGY',
+			energyGenitive = 'ENERGY',
+			energyParen = '({amount} energy)',
+			energyCost = '(-{amount} {energy})',
+			energyReward = '+{amount} {energy}',
+			agreeMale = 'AGREE!',
+			agreeFemale = 'AGREE!',
+			timerTitle = 'Time',
+			timerHint = 'Enter timer value as mm:ss:ms',
+			start = 'START'
+		},
+		preparation = {
+			playersReady = 'PLAYERS\nREADY',
+			ready = 'READY',
+			notReady = 'NOT READY',
+			start = 'START',
+			enterReady = 'Ready'
+		},
+		scrum = {
+			nothingToSay = 'NOTHING TO SAY',
+			finish = 'FINISH',
+			debateSubject = 'WHO IS THE KILLER?',
+			cannotDo = 'You cannot do this during scrum debate!',
+			tutorialStart = {
+				'O-oh, looks like this discussion has fried your brains! Let the <color={highlight}>Scrum Debate</color> begin!',
+				'I\'ll give you just enough time, to find the right words and finally decide — <color={highlight}>who is the culprit?</color>',
+			},
+		},
+		preparationUi = {
+			header = 'TRIAL PREPARATION',
+			chapterFormat = 'Chapter {number} ',
+			skills = 'Skills',
+			evidence = 'Evidence',
+			settings = 'Settings',
+			now = 'NOW',
+			myClassTrial = 'My Class Trial, Our Class Trial'
+		},
+		nonstopUi = {
+			proposeVote = 'PROPOSE\nA VOTE?',
+			startVote = 'START VOTING',
+			voteFailed = 'Voting did not take place',
+			queue = 'QUEUE: ',
+			nonstop = 'NONSTOP ',
+			debates = 'DEBATE',
+			startExclaim = 'START!',
+			debate = 'Debate',
+			voting = 'Voting',
+			agree = 'Agree',
+			interrupt = 'Interrupt',
+			proposes = ' PROPOSES',
+			cannotDuringTrial = 'You cannot do this during class trial or voting'
+		},
+		tutorial = {
+			skipVote = 'SKIP VOTE',
+			monokuma = 'MONOKUMA',
+			introTitle = 'CT: Introduction',
+			listAnd = '{a} and {b}',
+			first = {
+				welcome = 'Welcome to the Class trial, my dear students!',
+				findKiller = 'Here, through valiant discussions and voting you have to determine, who <color={highlight}>killed {victim_name}</color>.',
+				correctVote = 'If you figure it out, <color={highlight}>only the blackened will be punished</color> and the game will continue.',
+				wrongVote = 'But if you pick the wrong one, then only they will get to graduate, <color={highlight}>and I\'ll punish everyone else!</color>',
+				letsBegin = 'Well now, let\'s get back to our super, awesome, super-awesome class trial!',
+			},
+			next = {
+				rulesKnown = 'Alright, alright, you know the rules already!',
+				findKiller = 'Find the <color={highlight}>killer of {victim_name}</color>... Or you will perish right here!',
+				letsBegin = 'Let the Class Trial begin!',
+			},
+			restriction = 'You cannot do this during class trial or voting',
+		},
+		debateNotify = {
+			cancelledTimeout = { line1 = 'DEBATE', line2 = 'CANCELLED,', line3 = 'TIME UP' },
+			cancelled = { line1 = 'DEBATE', line2 = 'CANCELLED' },
+			finishedHost = { line1 = 'DEBATE', line2 = 'ENDED', line3 = 'BY HOST' },
+			finishedInitiator = { line1 = 'DEBATE', line2 = 'ENDED', line3 = 'BY INITIATOR' },
+			draw = { line1 = 'DRAW' },
+			scrumStarting = { line1 = 'SCRUM', line2 = 'DEBATE', line3 = 'STARTING!' }
+		},
+		emotions = {
+			favorites = 'FAVORITES',
+			all = 'ALL EMOTIONS'
+		},
+		votingReplicas = {
+			defaultStart = {
+				'Here\'s the finale! It\'s voting time.',
+				'Choose whoever you think dunnit!',
+				'But remember... Mistakes here have terrible price to pay!',
+				'That is, if you ain\'t the culprit, of course.',
+			},
+			defaultEnd = {
+				'And now we shall see if you <color={highlight}>correctly</color> identified the blackened...',
+			},
+			endAutoGameSuccess = {
+				'And <color={highlight}>that is correct!</color> You\'ve found the real culprit!',
+				'Unfortunately — they\'ll have to pay for their crime... With their life!',
+				'And, before the curtain falls on this excuse for an actor, let\'s hear their <color={highlight}>final words</color>.',
+			},
+			endAutoGameSuccessKilled = {
+				'And <color={highlight}>that is correct!</color> You\'ve found the real killer!',
+				'However... Someone pulled the plug on them earlier.',
+				'Well, whatever happened, Justice prevails again!',
+			},
+			endAutoGameFailure = {
+				'Pu-hu-hu! <color={highlight}>Incorrect!</color> The true culprit is — <color={highlight}>{killer_name}</color>!',
+				'Now <color={highlight}>all of you will be punished at once</color>. As for our ingenious hero, they can finally claim their ticket to freedom!',
+				'But, before we pull the curtain on you all, let\'s hear from our lucky star <color={highlight}>for the last time</color>.',
+			},
+			endAutoGameFailureKilled = {
+				'Pu-hu-hu! <color={highlight}>Wrong!</color> The killer was — <color={highlight}>{killer_name}</color>!',
+				'And now <color={highlight}>you all will be punished</color>, and our hero would be getting his ticket, if not for one small issue...',
+				'<color={highlight}>They are already dead!</color> So no one gets a final word — only justice and group punishment! A-hahahahaha!',
+			},
+			scrumFirstStart = {
+				'The curtain of the Scrum debate falls. Now it\'s your <color={highlight}>decisive moment</color>.',
+				'Cast your <color={highlight}>Final Vote</color> and decide who is the <color={highlight}>real killer</color>.',
+				'The trial needs its verdict!',
+			},
+			scrumSecondStart = {
+				'That\'s. It! Scrum Debates are over!  Let\'s hope you\'ve found some common ground, since <color={highlight}>this was your last chance!</color>',
+				'Remember: if you didn\'t, and you tie again, <color={highlight}>everyone but the killer will be punished!</color>',
+				'No excuses! No re-dos! <color={highlight}>It\'s voting time!</color>',
+			},
+			scrumEndDraw = {
+				'Hey! Quit stalling! We\'re starting Scrum Debate <color={highlight}>for the last time</color> — speak now or be silenced forever.',
+				'If you get a tie again, I\'ll have no choice, but to <color={highlight}>punish everyone except for the killer!</color>',
+				'You got me, squeaks?!',
+			},
+			scrumFinalDraw = {
+				'Pu-hu-hu! <color={highlight}>Incorrect!</color> The true culprit is — <color={highlight}>{killer_name}</color>!',
+				'Now <color={highlight}>all of you will be punished</color> at once.  As for our ingenious hero, they can finally claim their ticket to freedom!',
+				'But, before we pull the curtain on you all, let\'s hear from our lucky star <color={highlight}>for the last time</color>.',
+			},
+			endAutoGameNobodyVote = {
+				'What kind of cowardice is this?!',
+				'If you refuse to vote again, <color={highlight}>I will punish everyone</color>, besides the blackened! You got it?',
+				'One wrong move, and I\'ll pull the curtain on all of you, a-hahahaha!',
+			},
+		},
+	}
+}
+ 

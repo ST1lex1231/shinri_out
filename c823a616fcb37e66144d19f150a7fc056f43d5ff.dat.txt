@@ -1,0 +1,715 @@
+local radial = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth')
+
+local buildGradientMaterial = droNewUI.buildGradientMaterial
+local drawTextGradient = droNewUI.drawTextGradient
+
+do
+    dfont.Create('dro.vote.winnerHeader', {
+        font = 'Montserrat Black Italic',
+        extended = true,
+        size = droSystemUI.scaleHGetter(120),
+        weight = 800,
+        antialias = true,
+    })
+
+    dfont.Create('dro.vote.votesCount', {
+        font = 'Montserrat SemiBold Italic',
+        extended = true,
+        size = droSystemUI.scaleHGetter(130),
+        weight = 800,
+        antialias = true,
+    })
+
+    dfont.Create('dro.vote.votesCountSubheader', {
+        font = 'Montserrat ExtraBold Italic',
+        extended = true,
+        size = droSystemUI.scaleHGetter(40),
+        weight = 800,
+        antialias = true,
+    })
+
+    local PANEL = {
+        materials = {
+            nameBg = Material('dro/sprites/class_trial_vote/name_bg.png', 'smooth'),
+            winnerBg = Material('dro/sprites/class_trial_vote/winner_bg.png', 'smooth'),
+        }
+    }
+
+    AccessorFunc(PANEL, 'votesCount', 'VotesCount')
+
+    function PANEL:Init()
+        self:SetVotesCount(99)
+    end
+
+    function PANEL:SetCharacter(charId)
+        local ply = drp.systems.character.GetPlayer(charId)
+
+        self.currentCharacter = charId
+        self.voteCharSprite = drp.systems.character.MaterialsEx(
+            charId,
+            IsValid(ply) and ply:CharacterSkin() or '',
+            'Vote_Sprite'
+        )
+
+        self.currentCharacterName = utf8.upper(drp.systems.character.GetRPNameForChar(charId))
+    end
+
+    local nameMx = Matrix()
+    nameMx:SetAngles(Angle(0, -2.18, 0))
+
+    local votesCountMx = Matrix()
+    local blurColor = Color(255, 255, 255, 5)
+    function PANEL:Paint(w, h)
+        surface.SetFont('dro.vote.winnerHeader')
+        local winnerW, winnerH = surface.GetTextSize(LT('classTrial.votingResults.winner'))
+        surface.GMOD_SetDrawColor(255, 255, 255, 10)
+        surface.SetMaterial(radial)
+        surface.DrawTexturedRect((w - winnerW) / 2, droSystemUI.scaleH(50), winnerW, winnerH)
+
+        droNewUI.drawShadowText(LT('classTrial.votingResults.winner'), 'dro.vote.winnerHeader', w/2, droSystemUI.scaleH(50), color_white, TEXT_ALIGN_CENTER)
+
+        local voteCharSprite = self.voteCharSprite
+        if not voteCharSprite then
+            return
+        end
+
+        local spriteY = droSystemUI.scaleH(80) + winnerH
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(voteCharSprite)
+        surface.DrawTexturedRect(0, spriteY, w, w)
+
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+        local nameW, nameH = droSystemUI.scaleH(697), droSystemUI.scaleH(107)
+        nameMx:SetTranslation(Vector(
+            (w - nameW) / 2,
+            w + spriteY + droSystemUI.scaleH(95) - nameH,
+            0))
+
+        cam.PushModelMatrix(nameMx)
+        surface.SetMaterial(self.materials.nameBg)
+        surface.DrawTexturedRect(0, 0, nameW, nameH)
+        surface.SetFont('dro.vote.currentCharName')
+        local _, nameTextH = surface.GetTextSize(self.currentCharacterName)
+
+        droNewUI.drawBlurredTextExpensive(self.currentCharacterName, 'dro.vote.currentCharName', nameW/2, (nameH - nameTextH)/2, color_white, 1, droSystemUI.scaleH(4), blurColor)
+        cam.PopModelMatrix()
+
+        local old = DisableClipping(true)
+        local winnerOffX, winnerOffY = droSystemUI.scaleH(134), droSystemUI.scaleH(59)
+        local winnerW, winnerH = droSystemUI.getScaledMaterialSizeH(self.materials.winnerBg)
+        surface.SetMaterial(self.materials.winnerBg)
+        surface.DrawTexturedRect(w - winnerW + winnerOffX, spriteY-winnerOffY, winnerW, winnerH)
+
+        local x, y = self:LocalToScreen(w - winnerW + winnerOffX + droSystemUI.scaleH(60), spriteY - winnerOffY + droSystemUI.scaleH(20))
+        votesCountMx:SetTranslation(Vector(
+            x,
+            y,
+            0
+        ))
+        votesCountMx:SetAngles(Angle(0, 25.12, 0))
+
+        cam.Start2D()
+        cam.PushModelMatrix(votesCountMx, true)
+        local _, addY = droNewUI.drawShadowText(self:GetVotesCount(), 'dro.vote.votesCount', winnerW/2, 0, color_white, 1)
+        droNewUI.drawShadowText(LT('classTrial.votingResults.votes'), 'dro.vote.votesCountSubheader', winnerW/2, droSystemUI.scaleH(110), color_white, 1)
+        cam.PopModelMatrix()
+        cam.End2D()
+
+        DisableClipping(old)
+
+        render.PopFilterMin()
+        render.PopFilterMag()
+    end
+
+    vgui.Register('dro.vote.resultsCharacterWinner', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    dfont.Create('dro.vote.resultsCharacter', {
+        font = 'Montserrat Black Italic',
+        extended = true,
+        size = droSystemUI.scaleHGetter(40),
+        weight = 800,
+        antialias = true,
+    })
+
+    AccessorFunc(PANEL, 'charId', 'CharacterId')
+    AccessorFunc(PANEL, 'votesCount', 'VotesCount')
+    AccessorFunc(PANEL, 'showSplash', 'ShowSplash')
+
+    function PANEL:Init()
+        self:SetVotesCount(0)
+        self:SetShowSplash(true)
+    end
+
+    function PANEL:SetCharacterId(charId)
+        local ply = drp.systems.character.GetPlayer(charId)
+
+        self.sprite = drp.systems.character.MaterialsEx(
+            charId,
+            IsValid(ply) and ply:CharacterSkin() or '',
+            'Vote_Ico')
+    end
+
+    local outlineColor = Color(60, 60, 60, 255)
+    local splashBg = Material('dro/sprites/class_trial_vote/char_vote_splash.png', 'smooth')
+
+    function PANEL:DrawSprite(x, y, w, h)
+        local sprite = self.sprite
+        local spriteWMul = sprite:Width()/sprite:Height()
+
+        surface.SetMaterial(sprite)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.DrawTexturedRect(x, y, w, h)
+    end
+
+    function PANEL:Paint(w, h)
+        surface.GMOD_SetDrawColor(0, 0, 0, 255 * 0.6)
+        surface.DrawRect(0, 0, w, h)
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        if self.sprite then
+            self:DrawSprite(0, 0, w, h)
+        end
+
+        if self:GetShowSplash() then
+            local splashRatio = 78/147
+            local splashW, splashH = h, h * splashRatio
+            surface.SetMaterial(splashBg)
+            surface.DrawTexturedRect(0, h - splashH, splashW, splashH)
+
+            draw.SimpleText(self:GetVotesCount(), 'dro.vote.resultsCharacter', droSystemUI.scaleH(30), h - droSystemUI.scaleH(6), color_black, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
+        end
+
+        draw.OutlineBox(0, 0, w, h, droSystemUI.scaleH(2), outlineColor)
+    end
+
+    vgui.Register('dro.vote.resultsCharacter', PANEL, 'EditablePanel')
+end
+
+do
+    dfont.Create('dro.classTrial.voting.resultsDrawn', {
+        font = 'Montserrat Black Italic',
+        extended = true,
+        antialias = true,
+        size = droSystemUI.scaleH(153),
+        weight = 1000
+    })
+
+    local PANEL = {
+        offsets = {
+            shadow = droSystemUI.scaleH(5)
+        },
+        colors = {
+            shadow = Color(0, 0, 0, 80),
+            glow = Color(255, 255, 255, 30)
+        },
+        materials = {
+            splash2 = Material('dro/sprites/class_trial_public/splash2.png', 'smooth'),
+            white = buildGradientMaterial(color_white, color_white),
+            black = Material('phoenix_storms/black_chrome')
+        }
+    }
+
+    function PANEL:Init()
+        self.text = LT('classTrial.votingResults.drawn')
+        self.shadowOffset = droSystemUI.scaleH(5)
+        self.shadowColor = Color(0, 0, 0, 100)
+
+        self.container = vgui.Create('droNewUI.horizontalScroll', self)
+        self.container:SetSpaceX(droSystemUI.scaleH(16))
+        self.container:SetButtonSize(droSystemUI.scaleH(64))
+    end
+
+    function PANEL:GetCharacterPanel(charId)
+        local scroll = self.container.scrollInternal
+        local canvas = scroll.pnlCanvas
+
+        for _, pan in ipairs(canvas:GetChildren()) do
+            local getCharId = pan.GetCharacterId
+            if not getCharId then continue end
+
+            local thisChar = getCharId(pan)
+            if thisChar == charId then return pan end
+        end
+    end
+
+    function PANEL:SetCharacters(charsData)
+        local resultsCharW = droSystemUI.scaleH(160)
+
+        for _, charData in ipairs(charsData) do
+            local charId, voteCount = charData[1], charData[2]
+            local pan = self:GetCharacterPanel(charId)
+
+            if IsValid(pan) then
+                pan:SetShowSplash(voteCount > 0)
+                pan:SetVotesCount(voteCount)
+            else
+                local results = vgui.Create('dro.vote.resultsCharacter')
+                results:SetCharacterId(charId)
+                results:SetWide(resultsCharW)
+                results:SetShowSplash(voteCount > 0)
+                results:SetVotesCount(voteCount)
+                self.container:AddPanel(results)
+            end
+        end
+
+        surface.SetFont('dro.classTrial.voting.resultsDrawn')
+        local _, th = surface.GetTextSize(self.text)
+
+        self:SetTall(resultsCharW + th)
+    end
+
+    function PANEL:DrawWord(text, font, x, y, color)
+        drawTextGradient(text, font, x, y, self.colors.glow, self.materials.white, nil, 3, 3, 1)
+        drawTextGradient(text, font, x + self.offsets.shadow, y + self.offsets.shadow, self.colors.shadow, self.materials.black)
+        drawTextGradient(text, font, x, y, color_white, self.materials.white, nil)
+    end
+
+    function PANEL:Paint(w, h)
+        local old = DisableClipping(true)
+        local materials = self.materials
+
+        local splashW, splashH = droSystemUI.getScaledMaterialSizeH(materials.splash2)
+
+        local splashRatio = 446 / 672
+        splashW = splashW * splashRatio
+        splashH = splashH * splashRatio
+
+        local splashX = (w - splashW) * 0.5
+        local splashY = (h - splashH) * 0.5
+
+        surface.SetMaterial(materials.splash2)
+        surface.GMOD_SetDrawColor(156, 28, 28)
+        surface.DrawTexturedRect(splashX, splashY, splashW, splashH)
+
+        local text = self.text
+        local font = 'dro.classTrial.voting.resultsDrawn'
+
+        surface.SetFont(font)
+        local tw, th = surface.GetTextSize(text)
+
+        local splashCX = splashX + (splashW * 0.5) - (tw * 0.5)
+        local splashCY = h - th
+
+        self:DrawWord(text, font, splashCX, splashCY, color_white)
+
+        DisableClipping(old)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        local resultsCharW = droSystemUI.scaleH(160)
+        self.container:SetSize(w, resultsCharW)
+    end
+
+    vgui.Register('dro.vote.resultCharactersDraw', PANEL, 'EditablePanel')
+end
+
+do
+    dfont.Create('dro.classTrial.voting.resultsEmpty', {
+        font = 'Montserrat Black Italic',
+        extended = true,
+        antialias = true,
+        size = droSystemUI.scaleH(115),
+        weight = 1000
+    })
+
+    local PANEL = {
+        offsets = {
+            shadow = droSystemUI.scaleH(5)
+        },
+        colors = {
+            shadow = Color(0, 0, 0, 80),
+            glow = Color(255, 255, 255, 30)
+        },
+        materials = {
+            splash2 = Material('dro/sprites/class_trial_public/splash2.png', 'smooth'),
+            white = buildGradientMaterial(color_white, color_white),
+            black = Material('phoenix_storms/black_chrome')
+        }
+    }
+
+    function PANEL:DrawWord(text, font, x, y, color)
+        drawTextGradient(text, font, x, y, self.colors.glow, self.materials.white, nil, 3, 3, 1)
+        drawTextGradient(text, font, x + self.offsets.shadow, y + self.offsets.shadow, self.colors.shadow, self.materials.black)
+        drawTextGradient(text, font, x, y, color_white, self.materials.white)
+    end
+
+    function PANEL:Paint(w, h)
+        local old = DisableClipping(true)
+        local materials = self.materials
+
+        local splashW, splashH = droSystemUI.getScaledMaterialSizeH(materials.splash2)
+
+        local splashRatio = 446 / 672
+        splashW = splashW * splashRatio
+        splashH = splashH * splashRatio
+
+        local splashX = (w - splashW) * 0.5
+        local splashY = (h - splashH) * 0.5
+
+        surface.SetMaterial(materials.splash2)
+        surface.GMOD_SetDrawColor(156, 28, 28)
+        surface.DrawTexturedRect(splashX, splashY, splashW, splashH)
+
+        local font = 'dro.classTrial.voting.resultsEmpty'
+        local e1t = LT('classTrial.votingResults.empty1')
+        local e2t = LT('classTrial.votingResults.empty2')
+
+        surface.SetFont(font)
+        local e1w, e1h = surface.GetTextSize(e1t)
+        local e2w = surface.GetTextSize(e2t)
+
+        local splashCX = splashX + (splashW * 0.5)
+        local splashCY = splashY + (splashH * 0.5)
+
+        self:DrawWord(e1t, font, splashCX - (e1w * 0.5), splashCY - e1h)
+        self:DrawWord(e2t, font, splashCX - (e2w * 0.5), splashCY)
+
+        DisableClipping(old)
+    end
+
+    function PANEL:SizeToContents()
+        local splashW, splashH = droSystemUI.getScaledMaterialSizeH(self.materials.splash2)
+
+        local splashRatio = 446 / 672
+        splashW, splashH = splashW * splashRatio, splashH * splashRatio
+
+        self:SetSize(splashW, splashH)
+    end
+
+    vgui.Register('dro.vote.resultCharactersEmpty', PANEL, 'EditablePanel')
+end
+
+
+do
+    local PANEL = {}
+
+    dfont.Create('dro.vote.resultsContainerHeader', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(54),
+        weight = 800,
+        antialias = true,
+    })
+
+    dfont.Create('dro.vote.resultsContainerNoChar', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(30),
+        weight = 800,
+        antialias = true,
+    })
+
+    local outlineColor = Color(255, 208, 117, 255)
+    local function noCharsContainerPaint(self, w, h)
+        surface.GMOD_SetDrawColor(0, 0, 0, 255 * 0.6)
+        surface.DrawRect(0, 0, w, h)
+
+        surface.SetFont('dro.vote.resultsContainerNoChar')
+        local _, lineH = surface.GetTextSize('W')
+        local _, lineCount = string.gsub(self.text, '\n', '')
+
+        draw.DrawText(self.text, 'dro.vote.resultsContainerNoChar', w/2, (h - lineH*(lineCount + 1)) / 2, color_white, 1)
+        draw.OutlineBox(0, 0, w, h, droSystemUI.scaleH(2), outlineColor)
+    end
+
+    function PANEL:Init()
+        self.label = vgui.Create('DLabel', self)
+        self.label:SetContentAlignment(5)
+        self.label:SetFont('dro.vote.resultsContainerHeader')
+
+        self.container = vgui.Create('droNewUI.horizontalScroll', self)
+        self.container:SetSpaceX(droSystemUI.scaleH(16))
+
+        self.noCharsContainer = vgui.Create('EditablePanel', self)
+        self.noCharsContainer.Paint = noCharsContainerPaint
+    end
+
+    function PANEL:GetCharacterPanel(charId)
+        local scroll = self.container.scrollInternal
+        local canvas = scroll.pnlCanvas
+
+        for _, pan in ipairs(canvas:GetChildren()) do
+            local getCharId = pan.GetCharacterId
+            if not getCharId then continue end
+
+            local thisChar = getCharId(pan)
+            if thisChar == charId then return pan end
+        end
+    end
+
+    function PANEL:SetCharacters(charsData, size)
+        for _, charData in ipairs(charsData) do
+            local charId, voteCount = charData[1], charData[2]
+            local pan = self:GetCharacterPanel(charId)
+
+            if IsValid(pan) then
+                pan:SetShowSplash(voteCount > 0)
+                pan:SetVotesCount(voteCount)
+            else
+                local results = vgui.Create('dro.vote.resultsCharacter')
+                results:SetCharacterId(charId)
+                results:SetWide(size)
+                results:SetShowSplash(voteCount > 0)
+                results:SetVotesCount(voteCount)
+                self.container:AddPanel(results)
+            end
+        end
+
+        self.noCharsContainer:SetVisible(false)
+        self.container:SetVisible(true)
+
+        self.label:SizeToContentsY(0)
+        self:SetTall(droSystemUI.scaleH(32) + self.label:GetTall() + size)
+    end
+
+    function PANEL:Paint(w, h)
+        local labelX, labelY = self.label:GetPos()
+        surface.SetFont('dro.vote.resultsContainerHeader')
+        local labelRealW, labelRealH = surface.GetTextSize(self.label:GetText())
+        labelRealW, labelRealH = labelRealW * 1.2, labelRealH * 1.2
+
+        surface.GMOD_SetDrawColor(255, 255, 255, 10)
+        surface.SetMaterial(radial)
+        surface.DrawTexturedRect((w - labelRealW) / 2, 0, labelRealW, labelRealH)
+    end
+
+    function PANEL:SetNoCharacters(text)
+        self.noCharsContainer.text = text
+
+        self.noCharsContainer:SetVisible(true)
+        self.container:SetVisible(false)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self.label:SizeToContentsY(0)
+        self.label:SetWide(w)
+
+        local containerOffY = droSystemUI.scaleH(32)
+        self.container:SetPos(0, containerOffY + self.label:GetTall())
+        self.container:SetSize(w, h - containerOffY - self.label:GetTall())
+
+        self.noCharsContainer:SetSize(droSystemUI.scaleH(290), h - containerOffY - self.label:GetTall())
+        self.noCharsContainer:SetPos((w - self.noCharsContainer:GetWide())/2, h - self.noCharsContainer:GetTall())
+    end
+
+    vgui.Register('dro.vote.resultsContainer', PANEL, 'EditablePanel')
+end
+
+local PANEL = {}
+
+function PANEL:Init()
+    self.resultsCharacter = vgui.Create('dro.vote.resultsCharacterWinner', self)
+    self.resultsCharacter:SetPaintedManually(true)
+
+    self.resultCharactersDrawn = vgui.Create('dro.vote.resultCharactersDraw', self)
+    self.resultCharactersDrawn:SetVisible(false)
+    self.resultCharactersDrawn:SetPaintedManually(true)
+
+    self.resultCharactersEmpty = vgui.Create('dro.vote.resultCharactersEmpty', self)
+    self.resultCharactersEmpty:SetVisible(false)
+    self.resultCharactersEmpty:SetPaintedManually(true)
+
+    self.topVotes = vgui.Create('dro.vote.resultsContainer', self)
+    self.topVotes.label:SetText(LT('classTrial.votingResults.topVotes'))
+    self.topVotes:SetPaintedManually(true)
+
+    self.totalVotes = vgui.Create('dro.vote.resultsContainer', self)
+    self.totalVotes.label:SetText(LT('classTrial.votingResults.allVotes'))
+    self.totalVotes:SetPaintedManually(true)
+
+    self.noVotes = vgui.Create('dro.vote.resultsContainer', self)
+    self.noVotes.label:SetText(LT('classTrial.votingResults.didNotVote'))
+    self.noVotes:SetPaintedManually(true)
+end
+
+function PANEL:PerformLayout(w, h)
+    self.resultsCharacter:SetSize(droSystemUI.scaleH(741), h)
+    self.resultsCharacter:SetPos(w - self.resultsCharacter:GetWide() - droSystemUI.scaleH(218), 0)
+
+    local containerW = droSystemUI.scaleH(728)
+    local containerX = droSystemUI.scaleH(72)
+
+    self.topVotes:SetPos(containerX, droSystemUI.scaleH(115))
+    self.topVotes:SetWide(containerW, droSystemUI.scaleH(242))
+
+    self.totalVotes:SetWide(containerW, droSystemUI.scaleH(217))
+    self.totalVotes:SetPos(containerX, self.topVotes.y + self.topVotes:GetTall() + droSystemUI.scaleH(85))
+
+    self.noVotes:SetWide(containerW, droSystemUI.scaleH(217))
+    self.noVotes:SetPos(containerX, self.totalVotes.y + self.totalVotes:GetTall() + droSystemUI.scaleH(85))
+
+    self.resultCharactersDrawn:SetWide(droSystemUI.scaleH(672))
+    self.resultCharactersDrawn:SetPos(droSystemUI.scaleH(995), droSystemUI.scaleH(504))
+
+    self.resultCharactersEmpty:SizeToContents()
+    self.resultCharactersEmpty:SetPos(
+        w * 0.70 - self.resultCharactersEmpty:GetWide() * 0.5,
+        h * 0.58 - self.resultCharactersEmpty:GetTall() * 0.5)
+end
+
+function PANEL:GetProcessedVoteData(votesData, notVoted)
+    table.sort(votesData, function(a, b)
+        return a[2] > b[2]
+    end)
+
+
+    if table.IsEmpty(votesData) then
+        return {}, {}, {}, notVoted, true
+    end
+
+
+    local topVotesFor = votesData[1][2]
+
+    local winners = {}
+    while true do
+        if table.IsEmpty(votesData) then
+            break
+        end
+
+        local curFirstVotes = votesData[1][2]
+        if curFirstVotes == topVotesFor then
+
+            winners[#winners + 1] = table.remove(votesData, 1)
+        else
+            break
+        end
+    end
+
+
+    local top = {}
+    for i = 1, 3 do
+        local topData = table.remove(votesData, 1)
+        top[#top + 1] = topData
+    end
+
+    return winners, top, votesData, notVoted
+end
+
+function PANEL:SetVotesData(votesData, notVoted)
+    local winners, top, leastVotesData, notVoted, empty = self:GetProcessedVoteData(
+        votesData,
+        notVoted)
+
+    if empty then
+        self.resultCharactersDrawn:SetVisible(false)
+        self.resultsCharacter:SetVisible(false)
+        self.resultCharactersEmpty:SetVisible(true)
+
+        self.topVotes:SetNoCharacters(LT('classTrial.votingResults.noOtherVotes'))
+        self.topVotes:SetTall(droSystemUI.scaleH(217))
+        self.totalVotes:SetNoCharacters(LT('classTrial.votingResults.noOtherVotes'))
+        self.totalVotes:SetTall(droSystemUI.scaleH(217))
+
+        self.noVotes:SetNoCharacters(LT('classTrial.votingResults.nobodyVoted'))
+        self.noVotes:SetTall(droSystemUI.scaleH(217))
+
+        local containerW = droSystemUI.scaleH(728)
+        self.topVotes.container:DetermineHideButtons(containerW)
+        self.totalVotes.container:DetermineHideButtons(containerW)
+        self.noVotes.container:DetermineHideButtons(containerW)
+        self.resultCharactersDrawn.container:DetermineHideButtons(droSystemUI.scaleH(672))
+
+        return
+    end
+
+
+    if winners[2] then
+        self.resultCharactersDrawn:SetCharacters(winners)
+        self.resultCharactersDrawn:SetVisible(true)
+        self.resultsCharacter:SetVisible(false)
+    else
+        self.resultCharactersDrawn:SetVisible(false)
+        self.resultsCharacter:SetVisible(true)
+        self.resultsCharacter:SetCharacter(winners[1][1])
+        self.resultsCharacter:SetVotesCount(winners[1][2])
+    end
+
+    if not table.IsEmpty(top) then
+        self.topVotes:SetCharacters(top, droSystemUI.scaleH(160))
+    else
+        self.topVotes:SetNoCharacters(LT('classTrial.votingResults.noOtherVotes'))
+        self.topVotes:SetTall(droSystemUI.scaleH(217))
+    end
+
+    if not table.IsEmpty(leastVotesData) then
+        self.totalVotes:SetCharacters(leastVotesData, droSystemUI.scaleH(136))
+    else
+        self.totalVotes:SetNoCharacters(LT('classTrial.votingResults.noOtherVotes'))
+        self.totalVotes:SetTall(droSystemUI.scaleH(217))
+    end
+
+    if table.IsEmpty(notVoted) then
+        self.noVotes:SetNoCharacters(LT('classTrial.votingResults.everyoneVoted'))
+        self.noVotes:SetTall(droSystemUI.scaleH(217))
+    else
+        local zeroVote = {}
+        for _, characterId in ipairs(notVoted) do
+            zeroVote[#zeroVote + 1] = {characterId, 0}
+        end
+
+        self.noVotes:SetCharacters(zeroVote, droSystemUI.scaleH(136))
+    end
+
+    local containerW = droSystemUI.scaleH(728)
+    self.topVotes.container:DetermineHideButtons(containerW)
+    self.totalVotes.container:DetermineHideButtons(containerW)
+    self.noVotes.container:DetermineHideButtons(containerW)
+    self.resultCharactersDrawn.container:DetermineHideButtons(droSystemUI.scaleH(672))
+end
+
+function PANEL:SetVotesDataHidden(votesData, notVoted)
+    local winners = self:GetProcessedVoteData(votesData, notVoted)
+
+
+    if winners[2] then
+        self.resultCharactersDrawn:SetCharacters(winners)
+        self.resultCharactersDrawn:SetVisible(true)
+        self.resultsCharacter:SetVisible(false)
+    else
+        self.resultCharactersDrawn:SetVisible(false)
+        self.resultsCharacter:SetVisible(true)
+        self.resultsCharacter:SetCharacter(winners[1][1])
+        self.resultsCharacter:SetVotesCount(winners[1][2])
+    end
+
+    self.topVotes:SetNoCharacters(LT('classTrial.votingResults.hidden'))
+    self.topVotes:SetTall(droSystemUI.scaleH(217))
+    self.totalVotes:SetNoCharacters(LT('classTrial.votingResults.hidden'))
+    self.totalVotes:SetTall(droSystemUI.scaleH(217))
+    self.noVotes:SetNoCharacters(LT('classTrial.votingResults.hidden'))
+    self.noVotes:SetTall(droSystemUI.scaleH(217))
+
+    local containerW = droSystemUI.scaleH(728)
+    self.topVotes.container:DetermineHideButtons(containerW)
+    self.totalVotes.container:DetermineHideButtons(containerW)
+    self.noVotes.container:DetermineHideButtons(containerW)
+    self.resultCharactersDrawn.container:DetermineHideButtons(droSystemUI.scaleH(672))
+end
+
+function PANEL:PaintUnderlying(w, h)
+end
+
+function PANEL:Paint(w, h)
+    local animProgress = self:GetParent().animProgress
+
+    surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, 0, 0.4))
+    self.resultsCharacter:PaintManual()
+    surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, 0, 0.4))
+    self.resultCharactersDrawn:PaintManual()
+    self.resultCharactersEmpty:PaintManual()
+    surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, 0.3, 0.8))
+    self.topVotes:PaintManual()
+    surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, 0.5, 0.9))
+    self.totalVotes:PaintManual()
+    surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, 0.7, 1))
+    self.noVotes:PaintManual()
+end
+
+vgui.Register('dro.vote.resultsOverlay', PANEL, 'EditablePanel')
+ 

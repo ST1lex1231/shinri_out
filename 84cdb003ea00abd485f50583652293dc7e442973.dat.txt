@@ -1,0 +1,553 @@
+include('shared.lua')
+
+local curPlace
+
+hook.Add('OnPauseMenuShow', 'dro.crossDebate.rebuttalMenu', function()
+	if IsValid(crossDebate.uiRebuttalMenu) then
+		classTrial.CloseRebuttalSelect()
+		return false
+	end
+end)
+
+local lastSpot = nil
+function crossDebate.OpenRebuttalMenu()
+	if IsValid(crossDebate.uiRebuttalMenu) then return end
+
+	local currentSpeaker = classTrial.GetCurrentSpeaker()
+	local spot
+	if not currentSpeaker then
+		return
+	else
+		spot = classTrial.GetPlaceByCharacter(currentSpeaker.character)
+	end
+
+	classTrial.uiPanel:SetVisible(false)
+
+	local rebuttalMenu = vgui.Create('dro.crossDebate.rebuttalMenu')
+	rebuttalMenu:SetSize(ScrW(), ScrH())
+	rebuttalMenu:SetPos(0, 0)
+	gui.EnableScreenClicker(true)
+	crossDebate.uiRebuttalMenu = rebuttalMenu
+
+	local camera = classTrial.cameraAnim
+	camera:SetAnimation('CrossDebateRebuttalOpen', { placeEnt = spot, })
+	lastSpot = spot
+
+	do
+		local ent = ents.FindByClass('dro_ct_place_16')[1]
+		local spots = ent:GetChildren()
+		for i, place in ipairs(spots) do
+			if place == spot then
+				curPlace = spot
+				crossDebate.uiRebuttalMenu:SetSpot(i, i)
+				break
+			end
+		end
+	end
+
+	if spot == classTrial.GetPlaceByCharacter(LocalPlayer():Character()) then
+		classTrial.RebuttalMove(math.random(1, 2) == 2)
+	end
+end
+
+gameevent.Listen('entity_killed')
+hook.Add('entity_killed', 'DRO.CT.CD.DeathRebuttalResolve', function(data)
+	local ui = crossDebate.uiRebuttalMenu
+	if not IsValid(ui) then return end
+
+	local victim_index = data.entindex_killed
+	local victim = Entity(victim_index)
+	if not IsValid(victim) then return end
+	if not victim:IsPlayer() then return end
+
+	if ui.spots[ui.StandNum]:GetCharacter() == drp.systems.character.GetCharacter(victim) then
+		classTrial.RebuttalMove(math.random(1, 2) == 1)
+	end
+end)
+
+local function isDebateTarget(place)
+	return place:GetPlaceEnabled()
+		and place:GetCharacter() ~= 'spectator'
+		and place:GetCharRole() ~= 'host'
+		and drp.InGame(place:GetCharacter())
+		and place:GetCharacter() ~= LocalPlayer():Character()
+end
+
+function classTrial.RebuttalMove(bool_left_right)
+	local ent = ents.FindByClass('dro_ct_place_16')[1]
+	local spots = ent:GetChildren()
+	local spotsCount = #spots
+
+	if not curPlace then
+		local currentSpeaker = classTrial.GetCurrentSpeaker()
+		curPlace = classTrial.GetPlaceByCharacter(currentSpeaker.character)
+	end
+
+	local placeNumber
+	for i = 1, spotsCount do
+		if spots[i] == curPlace then
+			placeNumber = i
+			break
+		end
+	end
+
+	if not placeNumber then
+		return
+	end
+
+	local step = bool_left_right and -1 or 1
+	local index = placeNumber
+	local nextPlace
+
+	for _ = 1, spotsCount - 1 do
+		index = index + step
+		if index > spotsCount then
+			index = 1
+		elseif index < 1 then
+			index = spotsCount
+		end
+
+		local place = spots[index]
+		if isDebateTarget(place) then
+			nextPlace = place
+			placeNumber = index
+			break
+		end
+	end
+
+	if not nextPlace then
+		if not isDebateTarget(curPlace) then
+			classTrial.CloseRebuttalSelect()
+		end
+		return
+	end
+
+	curPlace = nextPlace
+
+	local camera = classTrial.cameraAnim
+	camera:SetAnimation('CrossDebateRebuttalMove', { placeEnt = lastSpot, placeEnt2 = nextPlace })
+	lastSpot = nextPlace
+
+	crossDebate.uiRebuttalMenu:SetSpotAnimated(placeNumber)
+end
+
+function classTrial.CloseRebuttalSelect(noClassTrialUI)
+
+	if IsValid(classTrial.uiPanel) then
+		if noClassTrialUI then
+			classTrial.uiPanel:SetVisible(false)
+		else
+			classTrial.uiPanel:SetVisible(true)
+		end
+	end
+
+	if IsValid(crossDebate.uiRebuttalMenu) then
+		crossDebate.uiRebuttalMenu:Remove()
+		classTrial.PlaySpeakerAnim()
+	end
+
+end
+
+function classTrial.RebuttalSelect()
+	nethook.Start('ST.Statuses.CrossDebate.Select')
+		net.WritePlayer(drp.systems.character.GetPlayer(curPlace:GetCharacter()))
+	nethook.SendToServer()
+
+	ui.SoundPlaySingle('dro/class_trial/sfx_ui_revolver_select.ogg', nil, settings.GetParameter('soundVolume'))
+end
+
+local function playWrongAnim(ply, target)
+
+	classTrial.cameraAnim:SetAnimation('CrossDebateRebuttalEasing', { placeEnt = classTrial.GetPlaceByCharacter(target:Character()), })
+
+	local rebuttallAnim = vgui.Create('dro.crossDebate.wrongAnim')
+	rebuttallAnim:SetSize(ScrW(), ScrH())
+	rebuttallAnim:SetPos(0, 0)
+	rebuttallAnim:SetCharacter(ply:Character(), ply:CharacterSkin())
+	classTrial.rebuttalAnimUI = rebuttallAnim
+
+	rebuttallAnim:AlphaTo(0, .25, 2, function()
+		if not IsValid(rebuttallAnim) then return end
+		rebuttallAnim:Remove()
+
+		local shatter = vgui.Create('dro.crossDebate.screenShatter')
+		shatter:SetSize(ScrW(), ScrH())
+		shatter:SetPos(0, 0)
+		crossDebate.rebuttalAnimUI = shatter
+	end)
+
+	ui.SoundPlaySingle('dro/class_trial/sfx_notification_wrong.ogg', nil, escmenu.volume:get('effects'))
+
+end
+classTrial.playWrongAnim = playWrongAnim
+
+do
+
+
+	local rt = GetRenderTargetEx(
+		'dro/__effect_screen_shatter_rt',
+		ScrW(), ScrH(),
+		RT_SIZE_DEFAULT, MATERIAL_RT_DEPTH_NONE,
+		0, 0,
+		IMAGE_FORMAT_RGB888
+	)
+
+	local shatterframe = CreateMaterial(
+		'dro/__effect_screen_shatter',
+		'UnlitGeneric',
+		{
+			['$basetexture'] = 'dro/__effect_screen_shatter_rt',
+			['$nocull'] = 1,
+		}
+	)
+
+	local function isValid(self)
+		return IsValid(self.ent)
+	end
+
+	local function changeTexture(s, tex)
+		tex = tex or s
+
+		if not IsValid(tex) then
+			render.UpdateScreenEffectTexture()
+			render.CopyTexture(render.GetScreenEffectTexture(), rt)
+		else
+			render.CopyTexture(tex, rt)
+		end
+	end
+
+	local function createEnt()
+		local ent = ClientsideModel( 'models/dro/effects/screen_shatter.mdl', RENDERGROUP_OTHER )
+		ent:SetMaterial('!' .. shatterframe:GetName())
+		ent:SetNoDraw(true)
+
+		return ent
+	end
+
+	local function removeEffect(self)
+		hook.Remove(self.hookname, 'DRO.ScreenShatterEffect')
+		self.ent:Remove()
+	end
+
+	function crossDebate.CreateEffectScreenShatter(hookname, callback)
+		local hookname = hookname or 'RenderScreenspaceEffects'
+		local hooks = hook.GetTable()[hookname]
+
+		if hooks and hooks['DRO.ScreenShatterEffect'] then return end
+
+		local data = {
+			IsValid = isValid,
+			ChangeTexture = changeTexture,
+			Remove = removeEffect,
+			hookname = hookname,
+			ent = createEnt(),
+			cycle = 0,
+			speed = 1,
+			duration = 4
+		}
+
+		changeTexture()
+
+		hook.Add(hookname, 'DRO.ScreenShatterEffect', function()
+			local ent, cycle, speed, duration = data.ent, data.cycle, data.speed, data.duration
+
+			if not IsValid(ent) then
+				ent = createEnt()
+				data.ent = ent
+			end
+
+			cycle = cycle + (1 / duration) * FrameTime() * speed
+			data.cycle = cycle
+			ent:SetCycle(cycle)
+
+			cam.Start3D(Vector(), Angle(), LocalPlayer():GetFOV(), nil, nil, nil, nil, 0, 8)
+				cam.StartOrthoView(4, 2.3119, -4, -2.3119)
+					ent:DrawModel()
+				cam.EndOrthoView()
+			cam.End3D()
+
+			if cycle >= 0.6 then
+				data:Remove()
+				callback()
+			end
+		end)
+
+		return data
+	end
+end
+
+hook.Add('drp.gameStatusChanged', 'dro.crossDebate.removeUI', function()
+
+	if IsValid(crossDebate.uiRebuttalMenu) then
+		crossDebate.uiRebuttalMenu:Remove()
+	end
+
+	if IsValid(classTrial.rebuttalAnimUI) then
+		classTrial.rebuttalAnimUI:Remove()
+	end
+
+	if IsValid(crossDebate.uiPanel) then
+		crossDebate.uiPanel:Remove()
+	end
+
+end)
+
+do
+	function crossDebate.closeUI()
+		if not IsValid(crossDebate.uiPanel) then return end
+
+		local startFade = CurTime()
+		hook.Add('HUDPaint', 'dro.crossDebate.closeUIFade', function()
+			local w, h = ScrW(), ScrH()
+			local fr = 1 - math.ease.OutQuad(1 - (CurTime() - startFade) / .25)
+
+			surface.GMOD_SetDrawColor(0, 0, 0, Lerp(fr, 255, 0))
+			surface.DrawRect(0, 0, w, h)
+
+			if fr == 0 then
+				hook.Remove('HUDPaint', 'dro.crossDebate.closeUIFade')
+			end
+		end)
+
+		classTrial.uiPanel:SetVisible(true)
+
+
+
+		classTrial.uiPanel.spritesList:UpdateActualData()
+		crossDebate.uiPanel:Remove()
+		classTrial.PlaySpeakerAnim()
+	end
+
+	function crossDebate.createUI()
+		if IsValid(crossDebate.uiPanel) then return end
+		if not IsValid(classTrial.uiPanel) then return end
+
+		local attacker = crossDebate.Attacker
+		local victim = crossDebate.Victim
+
+		if not IsValid(attacker) or not IsValid(victim) then
+			if IsValid(classTrial.rebuttalAnimUI) then
+				classTrial.rebuttalAnimUI:Remove()
+			end
+
+			classTrial.uiPanel:SetVisible(true)
+			classTrial.PlaySpeakerAnim()
+
+			return
+		end
+
+		crossDebate.uiPanel = vgui.Create('dro.crossDebate.debateMain')
+		crossDebate.uiPanel:SetSize(ScrW(), ScrH())
+		crossDebate.uiPanel:SetPos(0, 0)
+		crossDebate.uiPanel:SetAttackerSpot(classTrial.GetPlaceByCharacter(attacker:Character()))
+		crossDebate.uiPanel:SetVictimSpot(classTrial.GetPlaceByCharacter(victim:Character()))
+
+		classTrial.uiPanel:SetVisible(false)
+	end
+
+	nethook.Hook('ST.Statuses.CrossDebate.Stop', function()
+		crossDebate.cancelled = true
+
+		if IsValid(crossDebate.uiPanel) then
+			crossDebate.uiPanel.notify:DebateNotify(net.ReadUInt(3))
+		elseif IsValid(classTrial.rebuttalAnimUI) or IsValid(crossDebate.rebuttalAnimUI) then
+			if IsValid(classTrial.rebuttalAnimUI) then
+				classTrial.rebuttalAnimUI:Remove()
+			end
+			if IsValid(crossDebate.rebuttalAnimUI) then
+				crossDebate.rebuttalAnimUI:Remove()
+			end
+			classTrial.uiPanel:SetVisible(true)
+			classTrial.PlaySpeakerAnim()
+			return
+		end
+
+		timer.Simple(0.48, function()
+			ui.SoundPlaySingle('dro/class_trial/sfx_notification_debates_over.ogg', nil, escmenu.volume:get('effects'))
+		end)
+	end)
+
+	nethook.Hook('DRO.crossDebate.start', function()
+		classTrial.CloseRebuttalSelect(true)
+
+		crossDebate.cancelled = false
+		crossDebate.Attacker = net.ReadPlayer()
+		crossDebate.Victim = net.ReadPlayer()
+
+
+
+		crossDebate.AttackerName = crossDebate.Attacker:RPName()
+		crossDebate.VictimName = crossDebate.Victim:RPName()
+
+		playWrongAnim(crossDebate.Attacker, crossDebate.Victim)
+	end)
+end
+
+do
+
+
+	nethook.Hook('DRO.crossDebate.endDebate', function()
+		crossDebate.Winner = net.ReadPlayer()
+		crossDebate.uiPanel.State = 4
+	end)
+end
+
+do
+
+
+	do
+		local vote_atck = 0
+		local vote_vict = 0
+
+
+		function crossDebate.GetAtckCount() return vote_atck end
+		function crossDebate.GetVictCount() return vote_vict end
+
+		local function calculateResult(votesA, votesB, epsilon)
+
+
+			local epsilon = epsilon or .6
+
+			local totalVotes = votesA + votesB + 2 * epsilon
+			local result = (votesA + epsilon) / totalVotes
+
+			return result
+		end
+
+
+		nethook.Hook('ST.Statuses.CrossDebate.Vote', function()
+			vote_atck = net.ReadInt(6)
+			vote_vict = net.ReadInt(6)
+
+
+
+			hook.Run('drp.statuses.crossDebate.voteChange', calculateResult(vote_atck, vote_vict))
+		end)
+	end
+
+
+	function crossDebate.Vote(bSelect)
+		nethook.Start('ST.Statuses.CrossDebate.Vote')
+			net.WriteBool(bSelect)
+		nethook.SendToServer()
+	end
+
+	nethook.Hook('ST.Statuses.CrossDebate.StartVote', function()
+		if crossDebate.cancelled then return end
+		if not IsValid(crossDebate.uiPanel) then return end
+		if not IsValid(crossDebate.Attacker) or not IsValid(crossDebate.Victim) then return end
+
+
+
+		crossDebate.uiPanel.State = 3
+
+		timer.Simple(1, function()
+			ui.SoundPlaySingle('dro/class_trial/sfx_notification_debates_start.ogg', nil, escmenu.volume:get('effects'))
+		end)
+	end)
+
+
+
+	function crossDebate.StartVote()
+		nethook.Start('ST.Statuses.CrossDebate.StartVote')
+		nethook.SendToServer()
+	end
+end
+
+nethook.Hook('DRO.crossDebate.ephemeralMessages', function()
+	classTrial.addEphemeralMessage(net.ReadString())
+end)
+
+do
+
+
+	local cameraStartViews = {
+		{
+			position = Vector(-100, 0, 0),
+			angle = Angle(0, 0, -10)
+		},
+		{
+			position = Vector(0, -20, 0),
+			angle = Angle(0, 0, 0)
+		},
+		{
+			position = Vector(-20, 0, 10),
+			angle = Angle(-10, 0, 0),
+			fov = 50
+		},
+		{
+			position = Vector(0, 20, 0),
+			angle = Angle(0, 0, -10),
+			fov = 70
+		},
+		{
+			position = Vector(-40, 10, 10),
+			angle = Angle(0, 0, 0),
+			fov = 50
+		},
+		{
+			position = Vector(30, 0, 0),
+			angle = Angle(5, 0, 0),
+			fov = 50
+		},
+		{
+			position = Vector(-50, -5, 0),
+			angle = Angle(10, 0, 0),
+			fov = 50
+		},
+		{
+			position = Vector(0, -25, 0),
+			angle = Angle(10, 10, 0),
+			fov = 50
+		},
+		{
+			position = Vector(-25, -10, 0),
+			angle = Angle(-5, -5, 0),
+			fov = 50
+		},
+		{
+			position = Vector(-25, 10, 0),
+			angle = Angle(5, 5, 0),
+			fov = 50
+		}
+	}
+
+	local nextView = {}
+	local fromView = {}
+
+
+
+
+	local function CalculateNewPlayerView(ply, animIndex)
+		local char = ply:Character()
+		local spot = classTrial.GetPlaceByCharacter(char)
+		if not spot or not spot:IsValid() then return end
+
+		local viewAngles = spot:GetAngles()
+
+		viewAngles.pitch = viewAngles.pitch
+		viewAngles.yaw = viewAngles.yaw
+
+		nextView.angles = (-viewAngles:Forward()):Angle()
+
+		local mat = spot:GetFrontSprite(char)
+		local upMul = (mat:Height() - droNewUI.getMaterialStartY(mat)) / mat:Height() + 0.05
+		nextView.origin = spot:GetPos() + viewAngles:Forward() * 100 + Vector(0, 0, upMul * 70)
+		nextView.fov = 50
+
+		local randomStartView = cameraStartViews[animIndex]
+
+		fromView.origin, fromView.angles = LocalToWorld(randomStartView.position, randomStartView.angle, nextView.origin, nextView.angles)
+		fromView.fov = randomStartView.fov or 50
+	end
+
+
+	nethook.Hook('dro.crossDebate.VoteCamAnim', function()
+		local index = net.ReadUInt(4)
+		local ply = net.ReadPlayer()
+
+		CalculateNewPlayerView(ply, index)
+
+		crossDebate.uiPanel:VoteCamAnim(ply, fromView, nextView)
+	end)
+end 

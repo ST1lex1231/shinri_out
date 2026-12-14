@@ -1,0 +1,961 @@
+AddCSLuaFile()
+
+droAnims.registerAnimationCategory('simple', {
+	name = 'Жесты и действия',
+	order = 1,
+	icon = 'dro/icons/color-64/weightlifting.png',
+	type = 'gesture',
+	anims = {
+		{ 'animations.types.agree', ACT_GMOD_GESTURE_AGREE, 'dro/icons/anims-256/thumbs_up.png' },
+		{ 'animations.types.becon', ACT_GMOD_GESTURE_BECON, 'dro/icons/anims-256/come.png' },
+		{ 'animations.types.bow', ACT_GMOD_GESTURE_BOW, 'dro/icons/anims-256/bowing.png' },
+		{ 'animations.types.disagree', ACT_GMOD_GESTURE_DISAGREE, 'dro/icons/anims-256/foam_fingers.png' },
+		{ 'animations.types.thankful', 'dro_emote_thankful', 'dro/icons/anims-256/thank_you.png' },
+		{ 'animations.types.blowkiss_onehand', 'dro_emote_blowkiss_onehand', 'dro/icons/anims-256/smiling_face_with_heart.png' },
+		{ 'animations.types.blowkiss_twohand', 'dro_emote_blowkiss_twohand', 'dro/icons/anims-256/smiling_face_with_heart.png' },
+		{ 'animations.types.armstretching', 'dro_emote_armstretching', 'dro/icons/anims-256/gymnastics.png' },
+		{ 'animations.types.quick_formal_bow', 'dro_emote_quick_formal_bow', 'dro/icons/anims-256/bowing.png' },
+		{ 'animations.types.salute', 'dro_emote_salute', 'dro/icons/anims-256/pointing_at_self.png' },
+		{ 'animations.types.waving', 'dro_emote_waving', 'dro/icons/anims-256/so_so.png' },
+		{ 'animations.types.pointcrazy', 'dro_emote_pointcrazy', 'dro/icons/anims-256/hand_right.png' },
+		{ 'animations.types.excited', 'dro_emote_excited', 'dro/icons/anims-256/jump.png' },
+		{ 'animations.types.punchingbag', 'dro_emote_punchingbag', 'dro/icons/anims-256/boxing_glove.png' },
+		{ 'animations.types.pointing_back', 'dro_emote_pointing_back', 'dro/icons/anims-256/fist.png' },
+		{ 'animations.types.scaredsensless', 'dro_emote_scaredsensless_loop', 'dro/icons/anims-512/dro_emote_scaredsensless.png', startSequence = 'dro_emote_scaredsensless_start', endSequence = 'dro_emote_scaredsensless_end', shopid = 'dance_emote_scaredsensless' },
+		{ 'animations.types.moonhowl', 'dro_emote_moonhowl', 'dro/icons/anims-512/dro_emote_moonhowl.png', startmusic = 'dro/taunts/dro_emote_moonhowl.mp3', shopid = 'dance_emote_moonhowl' },
+		{ 'animations.types.scared', 'dro_emote_scared', 'dro/icons/anims-512/dro_emote_scared.png', shopid = 'dance_emote_scared' },
+		{ 'animations.types.thoughtful', 'dro_emote_thoughtful', 'dro/icons/anims-512/dro_emote_thoughtful.png', shopid = 'dance_emote_thoughtful' },
+		{ 'animations.types.pointout', 'dro_gesture_pointout', 'dro/icons/anims-512/dro_gesture_pointout.png', seqPreview = 'dro_gesture_pointout_full', shopid = 'dance_gesture_pointout' },
+		{ 'animations.types.gesture_wave', 'dro_gesture_wave', 'dro/icons/anims-512/dro_gesture_wave.png', seqPreview = 'dro_gesture_wave_full', shopid = 'dance_gesture_wave' },
+		{ 'animations.types.wagfinger', 'dro_gesture_wagfinger', 'dro/icons/anims-512/dro_gesture_wagfinger.png', seqPreview = 'dro_gesture_wagfinger_full', shopid = 'dance_gesture_wagfinger' },
+		{ 'animations.types.glance_at_hand', 'dro_emote_glance_at_hand', 'dro/icons/anims-512/glance_at_hand.png', shopid = 'dance_pose_glance_at_hand' },
+		{ 'animations.types.madness_pleasure', 'dro_emote_madness_pleasure', 'dro/icons/anims-512/madness_pleasure.png', shopid = 'dance_pose_madness_pleasure' },
+
+
+
+
+
+	},
+})
+
+droAnims.registerAnimationCategory('dance', {
+	name = 'Танцы',
+	order = 2,
+	icon = 'dro/icons/color-64/dancing.png',
+	type = 'dance',
+	stand = true,
+	anims = {
+		{ 'animations.types.hiphop_bboy', 'dro_dance_hiphop_bboy', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.hiphop_wave', 'dro_dance_hiphop_wave', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.house', 'dro_dance_house', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.house_alt', 'dro_dance_house_alt', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.silly', 'dro_dance_silly', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.swing', 'dro_dance_swing', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.rumba', 'dro_dance_rumba', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.meloman', 'dro_idle_meloman', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.flop', 'dro_dance_flop', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.shuffling', 'dro_dance_shuffling', freeze = true, 'dro/icons/anims-256/dancing.png' },
+		{ 'animations.types.maraschinostep', 'dro_dance_maraschinostep', freeze = true, 'dro/icons/anims-256/dancing.png' },
+	},
+})
+
+droAnims.registerAnimationCategory('special', {
+	name = 'Танцы покупные',
+	order = 2,
+	icon = 'dro/icons/color-64/dancing.png',
+	type = 'dance',
+	stand = true,
+	paid = true,
+	anims = {
+		{ 'Toothless', 'dro_dance_samba', 'dro/icons/anims-512/toothless.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_toothless_loop.ogg',
+
+
+		},
+
+		{ 'Bad Rat', 'dro_dance_cross_legs', 'dro/icons/anims-512/bad_rat.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_badapple_loop.ogg',
+			shopid = 'dance_bad_rat',
+		},
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+		{ 'Company Jig', 'dro_dance_TollBridge', 'dro/icons/anims-512/company_jig.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_tollbridge_start.ogg',
+			music = 'dro/taunts/dro_dance_tollbridge_loop.ogg',
+			shopid = 'dance_company_jig',
+		},
+
+
+
+
+
+
+
+
+
+		{ 'Be Hold', 'dro_emote_lookat', 'dro/icons/anims-512/be_hold.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_behold_start.ogg',
+			shopid = 'dance_be_hold',
+		},
+
+
+
+
+
+
+
+
+
+		{ 'Lunar Party', 'dro_dance_Sunlit', 'dro/icons/anims-512/lunar_party.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_lunarparty_loop.ogg',
+			shopid = 'dance_lunar_party',
+		},
+
+		{ 'Forget Me Not', 'dro_dance_RememberMe', 'dro/icons/anims-512/forget_me_not.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_rememberme_loop.mp3',
+			shopid = 'dance_forget_me_not',
+		},
+
+		{ 'Dimensional', 'dro_dance_Dimension', 'dro/icons/anims-512/dimensional.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_dimension_music_loop.mp3',
+			shopid = 'dance_dimensional',
+		},
+
+		{ 'Ifudoudou', 'dro_dance_Coronation', 'dro/icons/anims-512/ifuudoudou.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_ifudoudou_loop.ogg',
+			shopid = 'dance_ifudoudou',
+		},
+
+		{ 'Caffeinated', 'dro_dance_Caffeine', 'dro/icons/anims-512/caffeinated.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_caffeine_start.mp3',
+			music = 'dro/taunts/dro_dance_caffeine_loop.mp3',
+			shopid = 'dance_caffeinated',
+		},
+
+		{ 'Crabby', 'dro_dance_CrabDance', 'dro/icons/anims-512/crabby.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_crabdance_loop.mp3',
+			shopid = 'dance_crabby',
+		},
+
+		{ 'Please Please Please', 'dro_dance_DimeBlanketGrace', 'dro/icons/anims-512/please_please_please.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_dimeblanketgrace_start.mp3',
+			music = 'dro/taunts/dro_dance_dimeblanketgrace_loop.mp3',
+			shopid = 'dance_please_please_please',
+		},
+
+		{ 'Everybody Loves Me', 'dro_dance_DuckTeacher', 'dro/icons/anims-512/everybody_loves_me.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_duckteacher_loop.mp3',
+			shopid = 'dance_everybody_loves_me',
+		},
+
+		{ 'All I Need', 'dro_dance_ElectroSwing', 'dro/icons/anims-512/electro_swing.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_allineed_loop.ogg',
+			shopid = 'dance_all_i_need',
+		},
+
+		{ 'Dreamy Keys', 'dro_dance_Tangle', 'dro/icons/anims-512/dreamy_keys.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_tangle_music_start.mp3',
+			music = 'dro/taunts/dro_dance_tangle_music_loop.mp3',
+			shopid = 'dance_dreamy_keys',
+		},
+
+		{ 'Mingle Game Dance', 'dro_dance_TimberStakeSoul', 'dro/icons/anims-512/mingle_game_dance.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_timberstakesoul_start.mp3',
+			music = 'dro/taunts/dro_dance_timberstakesoul_loop.mp3',
+			shopid = 'dance_mingle_game_dance',
+		},
+
+		{ 'Tiniest Violin', 'dro_loop_TinyTremors', 'dro/icons/anims-512/tiniest_violin.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_tinytremor_loop.mp3',
+			shopid = 'dance_tiniest_violin',
+		},
+
+		{ 'Statusque', 'dro_loop_StatuePose', 'dro/icons/anims-512/statuesque.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_statuepose_start.mp3',
+			music = 'dro/taunts/dro_emote_statuepose_loop.mp3',
+			shopid = 'dance_statusque',
+		},
+
+		{ 'AFK', 'dro_loop_intermission', 'dro/icons/anims-512/afk.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_intermission_loop.ogg',
+			shopid = 'dance_afk',
+			submodels = {
+				{
+					animatorPreset = 'AfkBanner',
+					model = 'models/dro/weapons/w_banner.mdl',
+				}
+			}
+		},
+
+		{ 'Two', 'dro_groupdance_TampaTwoStep', 'dro/icons/anims-512/dro_groupdance_TampaTwoStep.png',
+			freeze = true,
+			music = 'dro/taunts/dro_groupdance_TampaTwoStep_loop.mp3',
+			shopid = 'dance_two',
+		},
+
+		{ 'Low Cortisol', 'dro_dance_lowcortisol', 'dro/icons/anims-512/dro_dance_lowcortisol.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_lowcortisol_loop.mp3',
+			shopid = 'dance_lowcartisol',
+		},
+
+		{ 'Bully Maguire', 'dro_dance_bullymaguire', 'dro/icons/anims-512/dro_dance_bullymaguire.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_bullymaguire_loop.mp3',
+			shopid = 'dance_bullymaguire',
+		},
+
+		{ 'APT', 'dro_loop_Studs', 'dro/icons/anims-512/dro_loop_Studs.png',
+			freeze = true,
+			music = 'dro/taunts/dro_loop_Studs_loop.mp3',
+			shopid = 'dance_apt',
+		},
+
+		{ 'Fireball', 'dro_dance_bluezoo', 'dro/icons/anims-512/dro_dance_bluezoo.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_bluezoo_loop.mp3',
+			shopid = 'dance_fireball',
+		},
+
+		{ 'Take on Me', 'dro_groupdance_bygone', 'dro/icons/anims-512/dro_groupdance_bygone.png',
+			freeze = true,
+			music = 'dro/taunts/dro_groupdance_bygone_loop.mp3',
+			shopid = 'dance_takeonme',
+		},
+
+		{ 'Assump', 'dro_dance_chaostheory', 'dro/icons/anims-512/dro_dance_chaostheory.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_chaostheory.mp3',
+			shopid = 'dance_assump',
+		},
+
+		{ 'Miku Live', 'dro_dance_miku_01', 'dro/icons/anims-512/dro_dance_miku_01.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_miku_01_start.mp3',
+			music = 'dro/taunts/dro_dance_miku_01_loop.mp3',
+			shopid = 'dance_mikulive',
+		},
+
+		{ 'Dancery', 'dro_dance_lineage', 'dro/icons/anims-512/dro_dance_lineage.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_lineage_loop.mp3',
+			shopid = 'dance_dancery',
+		},
+
+		{ 'Maps', 'dro_dance_lottalove', 'dro/icons/anims-512/dro_dance_lottalove.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_lottalove_loop.mp3',
+			shopid = 'dance_maps',
+		},
+
+		{ 'Bye Bye Bye', 'dro_dance_byebye', 'dro/icons/anims-512/dro_dance_byebye.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_byebye_start.mp3',
+			music = 'dro/taunts/dro_dance_byebye_loop.mp3',
+			shopid = 'dance_byebyebye',
+		},
+
+		{ 'Never Gonna', 'dro_dance_NeverGonna', 'dro/icons/anims-512/dro_dance_NeverGonna.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_NeverGonna_loop.mp3',
+			shopid = 'dance_nevergonna',
+		},
+
+		{ 'Shiknok', 'dro_dance_shiknok', 'dro/icons/anims-512/dro_dance_shiknok.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_shiknok_loop.mp3',
+			shopid = 'dance_shiknok',
+		},
+
+		{ '2PhutHon', 'dro_dance_2phuthon', 'dro/icons/anims-512/dro_dance_2phuthon.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_2phuthon.mp3',
+			shopid = 'dance_2phuthon',
+		},
+
+		{ 'Popular Vibe', 'dro_dance_SpeedDial', 'dro/icons/anims-512/dro_emote_SpeedDial.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_SpeedDial_loop.ogg',
+			shopid = 'dance_popularvibe',
+		},
+
+		{ 'Dance Monkey', 'dro_dance_tonal', 'dro/icons/anims-512/dro_dance_tonal.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_tonal.mp3',
+			shopid = 'dance_monkey',
+		},
+
+		{ 'Sakura Victory Sway', 'dro_dance_rumblefemale', 'dro/icons/anims-512/dro_dance_rumblefemale.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_rumblefemale_start.mp3',
+			music = 'dro/taunts/dro_dance_rumblefemale_loop.mp3',
+			shopid = 'dance_sakura1',
+		},
+
+		{ 'Touch', 'dro_dance_AlienNation', 'dro/icons/anims-512/dro_dance_AlienNation.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_aliennation_loop.mp3',
+			shopid = 'dance_touch',
+		},
+
+		{ 'Flexy', 'dro_dance_blobrock', 'dro/icons/anims-512/dro_dance_blobrock.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_blobrock_loop.mp3',
+			shopid = 'dance_flexy',
+		},
+
+		{ 'Whiplash', 'dro_dance_carcrash', 'dro/icons/anims-512/dro_dance_carcrash.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_carcrash_loop.mp3',
+			shopid = 'dance_whiplash',
+
+		},
+
+		{ 'Night Out', 'dro_dance_competitor', 'dro/icons/anims-512/dro_dance_competitor.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_competitor_loop.mp3',
+			shopid = 'dance_nightout',
+		},
+
+		{ 'Taste', 'dro_dance_dimeblanket', 'dro/icons/anims-512/dro_dance_dimeblanket.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_dimeblanket_loop.mp3',
+			shopid = 'dance_taste',
+		},
+
+		{ 'Boom Boom Bass', 'dro_dance_fenderjazz', 'dro/icons/anims-512/dro_dance_fenderjazz.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_fenderjazz_loop.mp3',
+			shopid = 'dance_boomboombass',
+		},
+
+		{ 'Criminals', 'dro_dance_innocent', 'dro/icons/anims-512/dro_dance_innocent.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_innocent_loop.mp3',
+			shopid = 'dance_criminals',
+		},
+
+		{ 'Brokenhearted', 'dro_dance_pingpong', 'dro/icons/anims-512/dro_dance_pingpong.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_pingpong_start.mp3',
+			music = 'dro/taunts/dro_emote_pingpong_loop.mp3',
+			shopid = 'dance_brokenhearted',
+		},
+
+		{ 'BIBBIDIBA', 'dro_dance_stonefly', 'dro/icons/anims-512/dro_dance_stonefly.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_stonefly_loop.mp3',
+			shopid = 'dance_bibbidiba',
+		},
+
+		{ 'New Woman', 'dro_dance_vitality', 'dro/icons/anims-512/dro_dance_vitality.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_vitality_loop.mp3',
+			shopid = 'dance_newwoman',
+		},
+
+		{ 'Mystery', 'dro_dance_voidredemption', 'dro/icons/anims-512/dro_dance_voidredemption.png',
+			freeze = true,
+			music = 'dro/taunts/dro_voidredemption_loop.mp3',
+			shopid = 'dance_mystery',
+		},
+
+		{ 'Classy', 'dro_dance_whisk', 'dro/icons/anims-512/dro_dance_whisk.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_whisk_loop.mp3',
+			shopid = 'dance_classy',
+		},
+
+		{ 'The Rick Dance', 'dro_dance_ruckus', 'dro/icons/anims-512/dro_dance_ruckus.png',
+			freeze = true,
+			music = 'dro/taunts/dro_ruckus_loop.mp3',
+			shopid = 'dance_rickdance',
+		},
+
+		{ 'Flamenco', 'dro_dance_flamenco', 'dro/icons/anims-512/dro_dance_flamenco.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_flamenco2018_loop.mp3',
+			shopid = 'dance_flamenco',
+		},
+
+		{ 'Freedom Wheels', 'dro_dance_sleek', 'dro/icons/anims-512/dro_dance_sleek.png',
+			freeze = true,
+			music = 'dro/taunts/dro_sleek_loop.mp3',
+			shopid = 'dance_freedomwheels',
+		},
+
+		{ 'Out', 'dro_dance_vacant', 'dro/icons/anims-512/dro_dance_vacant.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_vacant_music_start.mp3',
+			music = 'dro/taunts/dro_emote_vacant_music_loop.mp3',
+			shopid = 'dance_out',
+		},
+
+		{ 'Wu-tang Is Forever', 'dro_dance_lyrical', 'dro/icons/anims-512/dro_dance_lyrical.png',
+			freeze = true,
+			music = 'dro/taunts/dro_lyrical_loop.mp3',
+			shopid = 'dance_wutangisforever',
+		},
+
+		{ 'Revel', 'dro_dance_doublesnap', 'dro/icons/anims-512/dro_dance_doublesnap.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_doublesnap_loop.mp3',
+			shopid = 'dance_revel',
+		},
+
+		{ 'Smeeze', 'dro_dance_dontsneeze', 'dro/icons/anims-512/dro_dance_dontsneeze.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_dontsneeze_start.mp3',
+			music = 'dro/taunts/dro_emote_dontsneeze_loop.mp3',
+			shopid = 'dance_smeeze',
+		},
+
+		{ 'HUMBLE', 'dro_dance_gracious', 'dro/icons/anims-512/dro_dance_gracious.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_gracious_start.mp3',
+			music = 'dro/taunts/dro_emote_gracious_loop.mp3',
+			shopid = 'dance_humble',
+		},
+
+		{ 'Sucker', 'dro_dance_highlife', 'dro/icons/anims-512/dro_dance_highlife.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_highlife_start.mp3',
+			music = 'dro/taunts/dro_emote_highlife_loop.mp3',
+			shopid = 'dance_sucker',
+		},
+
+		{ 'Nuthin But A G Thang', 'dro_dance_lowrider', 'dro/icons/anims-512/dro_dance_lowrider.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_lowrider_start.mp3',
+			music = 'dro/taunts/dro_emote_lowrider_loop.mp3',
+			shopid = 'dance_nuthinbutagthang',
+		},
+
+		{ 'Leave The Door Open', 'dro_dance_martian', 'dro/icons/anims-512/dro_dance_martian.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_martian_74bpm_loop.mp3',
+			shopid = 'dance_leavethedooropen',
+		},
+
+		{ 'Pay it Off', 'dro_dance_oilpaint', 'dro/icons/anims-512/dro_dance_oilpaint.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_oilpaint_start.mp3',
+			music = 'dro/taunts/dro_emote_oilpaint_loop.mp3',
+			shopid = 'dance_payitoff',
+		},
+
+		{ 'Starting Prance', 'dro_dance_scrolls', 'dro/icons/anims-512/dro_dance_scrolls.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_scrolls_start.mp3',
+			music = 'dro/taunts/dro_emote_scrolls_loop.mp3',
+			shopid = 'dance_startingprance',
+		},
+
+		{ 'Just a Girl', 'dro_dance_sundayspider', 'dro/icons/anims-512/dro_dance_sundayspider.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_sundayspider_start.mp3',
+			music = 'dro/taunts/dro_emote_sundayspider_loop.mp3',
+			shopid = 'dance_justagirl',
+		},
+
+		{ 'Song 2', 'dro_dance_teenspirit', 'dro/icons/anims-512/dro_dance_teenspirit.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_teenspirit_start.mp3',
+			music = 'dro/taunts/dro_emote_teenspirit_loop.mp3',
+			shopid = 'dance_song2',
+		},
+
+		{ 'Close to you', 'dro_dance_shadesp1', 'dro/icons/anims-512/dro_dance_shadesp1.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_shades_start.mp3',
+			music = 'dro/taunts/dro_emote_shades_loop.mp3',
+			shopid = 'dance_closetoyou',
+		},
+
+		{ 'Stargazing', 'dro_dance_telescope', 'dro/icons/anims-512/dro_dance_telescope.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_telescope_start.mp3',
+			music = 'dro/taunts/dro_emote_telescope_loop.mp3',
+			shopid = 'dance_stargazing',
+		},
+
+		{ 'Image', 'dro_dance_waitingroom', 'dro/icons/anims-512/dro_dance_waitingroom.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_emote_waitingroom_start.mp3',
+			music = 'dro/taunts/dro_emote_waitingroom_loop.mp3',
+			shopid = 'dance_image',
+		},
+
+		{ 'Surfin Bird', 'dro_dance_zebrascramble', 'dro/icons/anims-512/dro_dance_zebrascramble.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_zebrascramble_loop.mp3',
+			shopid = 'dance_surfinbird',
+		},
+
+		{ 'The Macarena', 'dro_dance_macaroons', 'dro/icons/anims-512/dro_dance_macaroons.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_macaroon_loop.mp3',
+			shopid = 'dance_themacarena',
+		},
+
+		{ 'Crackdown', 'dro_dance_crackshot', 'dro/icons/anims-512/dro_dance_crackshot.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_crackshot_loop.mp3',
+			shopid = 'dance_crackdown',
+		},
+
+		{ 'Search for Clues', 'dro_loop_baskisle', 'dro/icons/anims-512/dro_loop_baskisle.png',
+			type = 'loop_walk',
+			previewMoving = true,
+			submodels = {
+				{
+					model = 'models/dro/weapons/w_maglass.mdl',
+					animatorPreset = 'BaskIsleLoupe',
+					bone = 'ValveBiped.Bip01_R_Hand',
+					pos = Vector(9, 1.5, 0),
+					ang = Angle(0, 0, 0),
+				},
+			},
+			startmusic = 'dro/taunts/dro_emote_baskisle_start.mp3',
+			music = 'dro/taunts/dro_emote_baskisle_loop.mp3',
+			shopid = 'dance_searchforclues',
+		},
+
+		{ 'Bombastic', 'dro_dance_afrohouse', 'dro/icons/anims-512/dro_dance_afrohouse.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_afrohouse_loop.mp3',
+			shopid = 'dance_bombastic',
+		},
+
+		{ 'Deep Explorer', 'dro_dance_asteroid', 'dro/icons/anims-512/dro_dance_asteroid.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_asteroid_start.mp3',
+			music = 'dro/taunts/dro_dance_asteroid_loop.mp3',
+			shopid = 'dance_deepexplorer',
+		},
+
+		{ 'Nana Nana', 'dro_dance_banana', 'dro/icons/anims-512/dro_dance_banana.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_banana_loop.mp3',
+			shopid = 'dance_nananana',
+		},
+
+		{ 'Zany', 'dro_dance_bendy', 'dro/icons/anims-512/dro_dance_bendy.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_bendy_loop.mp3',
+			shopid = 'dance_zany',
+		},
+
+		{ 'Jellyfish Jam', 'dro_dance_countyfrog', 'dro/icons/anims-512/dro_dance_countyfrog.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_countyfrog_start.mp3',
+			music = 'dro/taunts/dro_dance_countyfrog_loop.mp3',
+			shopid = 'dance_jellyfishjam',
+		},
+
+		{ 'Neva Play', 'dro_dance_cuteness', 'dro/icons/anims-512/dro_dance_cuteness.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_cuteness_start.mp3',
+			music = 'dro/taunts/dro_dance_cuteness_loop.mp3',
+			shopid = 'dance_nevaplay',
+		},
+
+		{ 'Pump up the Jam', 'dro_dance_deflated', 'dro/icons/anims-512/dro_dance_deflated.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_deflated_loop.mp3',
+			shopid = 'dance_pumpupthejam',
+		},
+
+		{ 'Options', 'dro_dance_galaxygirls', 'dro/icons/anims-512/dro_dance_galaxygirls.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_galaxygirls_start.mp3',
+			music = 'dro/taunts/dro_dance_galaxygirls_loop.mp3',
+			shopid = 'dance_options',
+		},
+
+		{ 'Living Large', 'dro_dance_livinglarge', 'dro/icons/anims-512/dro_dance_livinglarge.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_livinglarge_loop.mp3',
+			shopid = 'dance_livinglarge',
+		},
+
+		{ 'Mashed Potato', 'dro_dance_mashedpotato', 'dro/icons/anims-512/dro_dance_mashedpotato.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_mashedpotato_loop.mp3',
+			shopid = 'dance_mashedpotato',
+		},
+
+		{ 'Paws & Claws', 'dro_dance_paws', 'dro/icons/anims-512/dro_dance_paws.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_paws_loop.mp3',
+			shopid = 'dance_pawsclaws',
+		},
+
+		{ 'Wednesday\'s Dance', 'dro_dance_polkaskate', 'dro/icons/anims-512/dro_dance_polkaskate.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_polkaskate_start.mp3',
+			music = 'dro/taunts/dro_dance_polkaskate_loop.mp3',
+			shopid = 'dance_wednesday',
+		},
+
+		{ 'Mask Off', 'dro_dance_reveal', 'dro/icons/anims-512/dro_dance_reveal.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_reveal_start.mp3',
+			music = 'dro/taunts/dro_dance_reveal_loop.mp3',
+			shopid = 'dance_maskoff',
+		},
+
+		{ 'Evil Plan', 'dro_dance_undead', 'dro/icons/anims-512/dro_dance_undead.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_undead_start.mp3',
+			music = 'dro/taunts/dro_dance_undead_loop.mp3',
+			shopid = 'dance_evilplan',
+		},
+
+		{ 'Pandemonium ', 'dro_loop_bangthepan', 'dro/icons/anims-512/dro_dance_bangthepan.png',
+			type = 'loop_walk',
+			previewMoving = true,
+			submodels = { { model = 'models/dro/weapons/w_potnspoon.mdl' } },
+			previewSound = 'DRO.Taunt.BangThePan',
+			previewInterval = 0.35,
+			shopid = 'dance_pandemonium',
+		},
+
+		{ 'Skier\'s Dance', 'dro_dance_skier', 'dro/icons/anims-512/dro_dance_skier.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_skier_loop.mp3',
+			shopid = 'dance_skier',
+		},
+
+		{ 'Kwik Flip', 'dro_dance_avgn', 'dro/icons/anims-512/dro_dance_avgn.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_avgn_loop.mp3',
+			shopid = 'dance_kwikflip',
+		},
+
+		{ 'Bling-bang', 'dro_dance_bling_bang', 'dro/icons/anims-512/dro_dance_bling_bang.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_bling_bang_loop.mp3',
+			shopid = 'dance_bling_bang',
+		},
+
+		{ 'Glyphic', 'dro_dance_egyptiandance', 'dro/icons/anims-512/dro_dance_egyptiandance.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_egyptiandance_loop.mp3',
+			shopid = 'dance_egyptiandance',
+		},
+
+		{ 'Ventilation', 'dro_dance_bigsnorkel', 'dro/icons/anims-512/dro_dance_bigsnorkel.png',
+			freeze = true,
+
+			music = 'dro/taunts/dro_dance_bigsnorkel_loop.mp3',
+			shopid = 'dance_bigsnorkel',
+		},
+
+		{ 'Pumpernickel', 'dro_dance_dancepump', 'dro/icons/anims-512/dro_dance_dancepump.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_dancepump_loop.mp3',
+			shopid = 'dance_dancepump',
+		},
+
+		{ 'No Cure', 'dro_dance_medicinal', 'dro/icons/anims-512/dro_dance_medicinal.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_medicinal_loop.mp3',
+			shopid = 'dance_medicinal',
+		},
+
+		{ 'Feelin\' Royal', 'dro_dance_princess', 'dro/icons/anims-512/dro_dance_princess.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_princess_start.mp3',
+			music = 'dro/taunts/dro_dance_princess_loop.mp3',
+			shopid = 'dance_princess',
+		},
+
+		{ 'Crazy Feet', 'dro_dance_crazyfeet', 'dro/icons/anims-512/dro_dance_crazyfeet.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_crazyfeet_loop.mp3',
+			shopid = 'dance_crazyfeet',
+		},
+
+		{ 'Brainrot', 'dro_dance_brainrot', 'dro/icons/anims-512/dro_dance_brainrot.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_brainrot_loop.mp3',
+			shopid = 'dance_brainrot',
+		},
+
+		{ 'Toosie Slide', 'dro_dance_artgiant', 'dro/icons/anims-512/dro_dance_artgiant.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_artgiant_loop.mp3',
+			shopid = 'dance_artgiant',
+		},
+
+		{ 'Too Sweet', 'dro_dance_supersalty', 'dro/icons/anims-512/dro_dance_supersalty.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_supersalty_start.mp3',
+			music = 'dro/taunts/dro_dance_supersalty_loop.mp3',
+			shopid = 'dance_supersalty',
+		},
+
+		{ 'Stan\'s Jam', 'dro_dance_taxiheel', 'dro/icons/anims-512/dro_dance_taxiheel.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_taxiheel_start.mp3',
+			music = 'dro/taunts/dro_dance_taxiheel_loop.mp3',
+			shopid = 'dance_taxiheel',
+		},
+
+		{ 'I Lied, I\'m Sorry', 'dro_dance_walkupapology', 'dro/icons/anims-512/dro_dance_walkupapology.png',
+			freeze = true,
+			startmusic = 'dro/taunts/dro_dance_walkupapology_start.mp3',
+			music = 'dro/taunts/dro_dance_walkupapology_loop.mp3',
+			shopid = 'dance_walkupapology',
+		},
+
+		{ 'The Look', 'dro_dance_textile', 'dro/icons/anims-512/dro_dance_textile.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_textile_loop.mp3',
+			shopid = 'dance_textile',
+		},
+
+		{ 'Rawr', 'dro_emote_trex', 'dro/icons/anims-512/dro_emote_trex.png',
+			freeze = true,
+			music = 'dro/taunts/dro_emote_trex.mp3',
+			shopid = 'dance_trex',
+		},
+
+		{ 'CHAINSAW STAR', 'dro_dance_chainsaw', 'dro/icons/anims-512/dro_dance_chainsaw.png',
+			freeze = true,
+			music = 'dro/taunts/dro_dance_chainsaw_loop.mp3',
+			shopid = 'dance_chainsaw',
+		},
+	},
+})
+
+droAnims.registerAnimationCategory('stand', {
+	name = 'Стойка',
+	order = 3,
+	icon = 'dro/icons/color-64/yoga.png',
+	type = 'stand',
+
+	anims = {
+		{ 'animations.types.totheskies', 'dro_pose_totheskies_loop', 'dro/icons/anims-512/dro_pose_totheskies.png',
+			startSequence = 'dro_pose_totheskies_start',
+			shopid = 'dance_pose_totheskies',
+		},
+		{ 'animations.types.cross_arms_pose', 'pose_standing_01', 'dro/icons/anims-256/cool.png'},
+		{ 'animations.types.hands_on_hips_pose', 'pose_standing_02', 'dro/icons/anims-256/trainer.png'  },
+		{ 'animations.types.present', 'pose_standing_03', 'dro/icons/anims-256/tuition.png'},
+		{ 'animations.types.double_thumbs_up', 'pose_standing_04', 'dro/icons/anims-256/thumbs_up.png' },
+		{ 'animations.types.kneel_pose', 'pose_ducking_01', 'dro/icons/anims-256/stratching.png' },
+		{ 'animations.types.stand_01', 'dro_idle_01', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.stand_02', 'dro_idle_03', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.alert', 'dro_idle_alert', 'dro/icons/anims-256/shocked.png' },
+		{ 'animations.types.angry', 'dro_idle_angry', 'dro/icons/anims-256/angry.png' },
+		{ 'animations.types.sad', 'dro_idle_sad', 'dro/icons/anims-256/crying.png' },
+		{ 'animations.types.injured', 'dro_idle_injured', 'dro/icons/anims-256/boring.png' },
+		{ 'animations.types.old', 'dro_idle_old', 'dro/icons/anims-256/elderly_person.png' },
+		{ 'animations.types.ninja', 'dro_idle_ninja', 'dro/icons/anims-256/ninja.png' },
+		{ 'animations.types.praying', 'dro_idle_praying', 'dro/icons/anims-256/prayer.png' },
+
+		{ 'animations.types.guard', 'dro_idle_dripstance', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hands_behind', 'dro_idle_handsbehind', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hand_on_hip_alt', 'dro_idle_handonhip_alt', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hand_on_hip', 'dro_idle_handonhip', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hand_hip_l', 'dro_idle_pose_hand_hip_l_preview', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hand_hip_r', 'dro_idle_pose_hand_hip_r_preview', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hands_behind_head', 'dro_idle_pose_hands_behindhead_preview', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hands_in_pockets', 'dro_idle_pose_hands_inpockets_preview', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.cross_arms_idle', 'dro_idle_pose_hands_crossed_preview', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hands_to_stomach', 'dro_idle_pose_hands_together_01_preview', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hands_to_legs', 'dro_idle_pose_hands_together_02_preview', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.hands_to_chest', 'dro_idle_pose_hands_together_03_preview', 'dro/icons/anims-256/standing_man.png' },
+
+		{ 'animations.types.drunk', 'dro_idle_drunk', 'dro/icons/anims-256/drunk.png' },
+		{ 'animations.types.lean_back_01', 'dro_idle_leaning_01', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.lean_back_02', 'dro_idle_leaning_02', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.lean_back_03', 'dro_idle_leaning_handsbehind', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.lean_side', 'dro_idle_leaning_03', 'dro/icons/anims-256/standing_man.png' },
+		{ 'animations.types.kneel', 'dro_kneeling_idle_full', 'dro/icons/anims-256/standing_man.png' },
+
+		{ 'animations.types.jumping_jacks', 'dro_loop_jumpingjacks', 'dro/icons/anims-256/jump.png' },
+		{ 'animations.types.pushups', 'dro_loop_pushups', 'dro/icons/anims-256/pushups.png' },
+		{ 'animations.types.situps', 'dro_loop_situps', 'dro/icons/anims-256/lazy.png' },
+
+		{ 'animations.types.lay_01', 'dro_laying_idle', 'dro/icons/anims-256/laying_down.png' },
+		{ 'animations.types.lay_02', 'dro_laying_idle_posing_01', 'dro/icons/anims-256/laying_down.png' },
+		{ 'animations.types.lay_03', 'dro_laying_idle_posing_02', 'dro/icons/anims-256/laying_down.png' },
+
+		{ 'animations.types.sit_01', 'sit_zen', 'dro/icons/anims-256/guru.png' },
+		{
+			'animations.types.sit_02', 'dro_sit_floor_02', 'dro/icons/anims-256/guru.png',
+
+			modelBlacklist = {
+				['models/dro/player/characters1/char5/char5.mdl'] = true,
+				['models/dro/player/characters1/char6/char6.mdl'] = true,
+				['models/dro/player/characters1/char7/char7.mdl'] = true,
+				['models/dro/player/characters1/char8/char8.mdl'] = true,
+				['models/dro/player/characters1/char9/char9.mdl'] = true,
+				['models/dro/player/characters1/char9/char9_fake.mdl'] = true,
+				['models/dro/player/characters1/char10/char10.mdl'] = true,
+				['models/dro/player/characters1/toko_fukawa/toko_fukawa.mdl'] = true,
+				['models/dro/player/characters1/char12/char12.mdl'] = true,
+				['models/dro/player/characters1/char16/char16.mdl'] = true,
+				['models/dro/player/characters1/char17/char17.mdl'] = true,
+				['models/dro/player/characters2/char5/char5.mdl'] = true,
+				['models/dro/player/characters2/char6/char6.mdl'] = true,
+				['models/dro/player/characters2/char7/char7.mdl'] = true,
+				['models/dro/player/characters2/char8/char8.mdl'] = true,
+				['models/dro/player/characters2/char9/char9.mdl'] = true,
+				['models/dro/player/characters2/char10/char10.mdl'] = true,
+				['models/dro/player/characters2/char11/char11.mdl'] = true,
+				['models/dro/player/characters3/char8/char8.mdl'] = true,
+				['models/dro/player/characters3/kaede_akamatsu/kaede_akamatsu.mdl'] = true,
+				['models/dro/player/characters3/char9/char9.mdl'] = true,
+				['models/dro/player/characters3/char10/char10.mdl'] = true,
+				['models/dro/player/characters3/char11/char11.mdl'] = true,
+				['models/dro/player/characters3/char12/char12.mdl'] = true,
+				['models/dro/player/characters3/char13/char13.mdl'] = true,
+				['models/dro/player/characters3/char14/char14.mdl'] = true,
+				['models/dro/player/characters3/char15/char15.mdl'] = true,
+				['models/dro/player/characters4/char1/char1.mdl'] = true,
+				['models/dro/player/characters4/char5/char5.mdl'] = true,
+				['models/dro/player/characters4/char6/char6.mdl'] = true,
+				['models/dro/player/characters5/char1/char1.mdl'] = true,
+
+				['models/dro/player/characters1/celestia_crypt/celestia_crypt.mdl'] = true,
+				['models/dro/player/characters1/chihiro_blueform/chihiro_blueform.mdl'] = true,
+				['models/dro/player/characters1/byakuya_female/byakuya_female.mdl'] = true,
+				['models/dro/player/characters1/junko_enoshima_gyaru/junko_enoshima_gyaru.mdl'] = true,
+				['models/dro/player/characters1/toko_autumn/toko_autumn.mdl'] = true,
+				['models/dro/player/characters2/ibuki_yellowire/ibuki_yellowire.mdl'] = true,
+				['models/dro/player/characters2/mahiru_koizumi_summercamp/mahiru_koizumi_summercamp.mdl'] = true,
+				['models/dro/player/characters2/tsumiki_farmer/tsumiki_farmer.mdl'] = true,
+				['models/dro/player/characters2/mikan_tsumiki_nun/mikan_tsumiki_nun.mdl'] = true,
+				['models/dro/player/characters2/sonia_cyan/sonia_cyan.mdl'] = true,
+				['models/dro/player/characters3/angie_palmie/angie_palmie.mdl'] = true,
+				['models/dro/player/characters3/kaede_monopurple/kaede_monopurple.mdl'] = true,
+				['models/dro/player/characters3/kaede_pregame/kaede_pregame.mdl'] = true,
+				['models/dro/player/characters3/tenko_summersun/tenko_summersun.mdl'] = true,
+				['models/dro/player/characters3/maki_redhat/maki_redhat.mdl'] = true,
+				['models/dro/player/characters3/maki_redhat/maki_darkhat.mdl'] = true,
+				['models/dro/player/characters3/maki_redhat/maki_purplehat.mdl'] = true,
+			},
+		},
+		{ 'animations.types.sit_03', 'dro_sit_floor_01', 'dro/icons/anims-256/guru.png' },
+		{ 'animations.types.sit_04', 'dro_sit_floor_relaxed', 'dro/icons/anims-256/guru.png' },
+
+	},
+})
+
+droAnims.registerAnimationCategory('walk', {
+	name = 'Походка',
+	order = 4,
+	icon = 'dro/icons/color-64/walking.png',
+	type = 'run',
+	anims = {
+
+		{ 'animations.types.run_default', 'run_default', 'dro/icons/anims-256/running.png',
+			seqPreview = 'walk_all',
+		},
+		{ 'animations.types.run_panicked', 'run_all_panicked_02', 'dro/icons/anims-256/running.png' },
+		{ 'animations.types.run_protected', 'run_all_protected', 'dro/icons/anims-256/running.png' },
+		{ 'animations.types.run_charging', 'run_all_charging', 'dro/icons/anims-256/running.png' },
+		{ 'animations.types.run_fast', 'run_all_02', 'dro/icons/anims-256/running.png' },
+
+
+		{
+			'animations.types.walk_default', 'walk_default', 'dro/icons/anims-256/walking.png',
+			type = 'walk', seqPreview = 'idle_all_01', singleSelect = true,
+		},
+		{
+			'animations.types.walk_hands_behind_head', 'dro_idle_pose_hands_behindhead', 'dro/icons/anims-256/walking.png',
+			type = 'walk',
+			seqPreview = 'dro_idle_pose_hands_behindhead_preview',
+			singleSelect = true,
+		},
+		{
+			'animations.types.walk_cross_arms', 'dro_idle_pose_hands_crossed', 'dro/icons/anims-256/walking.png',
+			type = 'walk',
+			seqPreview = 'dro_idle_pose_hands_crossed_preview',
+			singleSelect = true,
+		},
+		{
+			'animations.types.walk_hands_in_pockets', 'dro_idle_pose_hands_inpockets', 'dro/icons/anims-256/walking.png',
+			type = 'walk',
+			seqPreview = 'dro_idle_pose_hands_inpockets_preview',
+			singleSelect = true,
+		},
+		{
+			'animations.types.walk_hands_to_stomach', 'dro_idle_pose_hands_together_01', 'dro/icons/anims-256/walking.png',
+			type = 'walk',
+			seqPreview = 'dro_idle_pose_hands_together_01_preview',
+			singleSelect = true,
+		},
+		{
+			'animations.types.walk_hands_to_legs', 'dro_idle_pose_hands_together_02', 'dro/icons/anims-256/walking.png',
+			type = 'walk',
+			seqPreview = 'dro_idle_pose_hands_together_02_preview',
+			singleSelect = true,
+		},
+		{
+			'animations.types.walk_hands_to_chest', 'dro_idle_pose_hands_together_03', 'dro/icons/anims-256/walking.png',
+			type = 'walk',
+			seqPreview = 'dro_idle_pose_hands_together_03_preview',
+			singleSelect = true,
+		},
+		{
+			'animations.types.walk_hands_hips', 'dro_idle_pose_hands_hips', 'dro/icons/anims-256/walking.png',
+			type = 'walk',
+			seqPreview = 'dro_idle_pose_hands_hips_preview',
+			singleSelect = true,
+		},
+		{
+			'animations.types.walk_hand_hip_l', 'dro_idle_pose_hand_hip_l', 'dro/icons/anims-256/walking.png',
+			type = 'walk',
+			seqPreview = 'dro_idle_pose_hand_hip_l_preview',
+			singleSelect = true,
+		},
+		{
+			'animations.types.walk_hand_hip_r', 'dro_idle_pose_hand_hip_r', 'dro/icons/anims-256/walking.png',
+			type = 'walk',
+			seqPreview = 'dro_idle_pose_hand_hip_r_preview',
+			singleSelect = true,
+		},
+	},
+	previewMoving = true,
+}) 

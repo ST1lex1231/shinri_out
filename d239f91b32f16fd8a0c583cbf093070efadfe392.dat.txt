@@ -1,0 +1,342 @@
+local messageUi = droMonopad.userMessages.ui
+local colors = messageUi.colors
+local materials = messageUi.materials
+local scale = messageUi.scale
+local findController = messageUi.findController
+local drawText = messageUi.drawText
+local drawTextEllipsis = messageUi.drawTextEllipsis
+local drawMaterial = messageUi.drawMaterial
+local drawRoundedMaterialEx = messageUi.drawRoundedMaterialEx
+local getMenuItemAt = messageUi.getMenuItemAt
+local closeMenuOnOutsideClick = messageUi.closeMenuOnOutsideClick
+local drawLocalHorizontalGradient = messageUi.drawLocalHorizontalGradient
+local firstLetter = messageUi.firstLetter
+local wrapText = messageUi.wrapText
+local wrapTextPreserveBreaks = messageUi.wrapTextPreserveBreaks
+local paintTextEntry = messageUi.paintTextEntry
+local paintSearchBox = messageUi.paintSearchBox
+local buildCirclePoly = messageUi.buildCirclePoly
+local paintAvatar = messageUi.paintAvatar
+local drawRoundedOutlinedBox = messageUi.drawRoundedOutlinedBox
+local drawRoundedBorder = messageUi.drawRoundedBorder
+local drawKebab = messageUi.drawKebab
+local drawClose = messageUi.drawClose
+local drawStubIcon = messageUi.drawStubIcon
+local getContextMenuHeight = messageUi.getContextMenuHeight
+local getContextMenuWidth = messageUi.getContextMenuWidth
+local positionContextMenu = messageUi.positionContextMenu
+local drawContextMenu = messageUi.drawContextMenu
+local setupTextImageInput = messageUi.setupTextImageInput
+local avatarShadowMaterial = Material('dro/sprites/class_trial_public/gradient_radial.png')
+
+local function isOwnMessage(message)
+	if not message or message.system then return false end
+	local author = tostring(message.author or ''):Trim():lower()
+	if author == 'me' or author == 'вы' then return true end
+	if not message.char then return false end
+
+	local ply = LocalPlayer()
+	if not IsValid(ply) or not ply.Character then return false end
+
+	return tostring(message.char) == tostring(ply:Character())
+end
+
+local function shouldDrawMessageAuthor(message, isMine)
+	if isMine then return false end
+
+	local author = tostring(message and message.author or ''):Trim():lower()
+	return author ~= '' and author ~= 'me' and author ~= 'вы'
+end
+
+local function getCharacterSkinId(charId)
+	if not charId then return end
+
+	local ply = drp.systems.character.GetPlayer(charId)
+	if IsValid(ply) and ply.CharacterSkin then
+		return ply:CharacterSkin()
+	end
+
+	local characters = drp.GetCharactersInGame and drp.GetCharactersInGame()
+	local data = characters and characters[charId]
+	return data and data.skinId
+end
+
+local function getOtherChatMemberChar(chat)
+	if not chat or not chat.members then return end
+	if droMonopad.userMessages.getTargetChar then
+		local targetChar = droMonopad.userMessages.getTargetChar(chat)
+		if targetChar then return targetChar end
+	end
+
+	local ply = LocalPlayer()
+	local selfChar = IsValid(ply) and ply.Character and ply:Character() or nil
+	for _, member in ipairs(chat.members) do
+		if member ~= selfChar then
+			return member
+		end
+	end
+
+	return chat.members[1]
+end
+
+local function getGlobalChatAvatarCharacter(chat)
+	local admins = chat and chat.admins or {}
+	if #admins == 1 then
+		return admins[1]
+	end
+
+	return droMonopad.userMessages.monokumaCharacters[1]
+end
+
+local function getChatAvatarCharacter(chat)
+	if not chat then return end
+
+	if not droMonopad.userMessages.isGroupChat(chat) then
+		return getOtherChatMemberChar(chat)
+	end
+
+	if chat.global then
+		return getGlobalChatAvatarCharacter(chat)
+	end
+
+	if chat.host then return chat.host end
+
+	return getOtherChatMemberChar(chat)
+end
+
+local function drawAvatarInnerHighlight(size)
+	local center = size / 2
+	local radius = center - scale(1.5)
+	local segments = 24
+	local lastX
+	local lastY
+	local lastAlpha
+
+	for i = 0, segments do
+		local fraction = i / segments
+		local angle = math.rad(180 + 180 * fraction)
+		local x = center + math.cos(angle) * radius
+		local y = center + math.sin(angle) * radius
+		local alpha = math.sin(math.pi * fraction) * 115
+
+		if lastX then
+			surface.SetDrawColor(255, 255, 255, (lastAlpha + alpha) / 2)
+			surface.DrawLine(lastX, lastY, x, y)
+		end
+
+		lastX = x
+		lastY = y
+		lastAlpha = alpha
+	end
+end
+
+local function drawAvatarInnerShadow(size)
+	local shadowSize = size * 1.8
+	local shadowX = (size - shadowSize) / 2
+	local shadowY = size * (0.4 - 0.5)
+
+	local clipping = DisableClipping(true)
+	surface.SetMaterial(avatarShadowMaterial)
+	surface.SetDrawColor(0, 0, 0, 255)
+	surface.DrawTexturedRect(shadowX, shadowY, shadowSize, shadowSize)
+	DisableClipping(clipping)
+end
+
+local function drawGroupCheck(panel, x, y, size, color)
+	local iconSize = scale(11)
+	local iconX = x + (size - iconSize) * 0.5
+	local iconY = y + (size - iconSize) * 0.5
+	local thickness = math.max(scale(1.14583), 1)
+	local jointX = iconX + scale(4.125)
+	local jointY = iconY + scale(7.79167)
+
+	droMonopad.uiDraw.roundedLine(
+		panel,
+		iconX + scale(1.83333),
+		iconY + scale(5.5),
+		jointX,
+		jointY,
+		thickness,
+		color
+	)
+	droMonopad.uiDraw.roundedLine(
+		panel,
+		jointX,
+		jointY,
+		iconX + scale(9.16667),
+		iconY + scale(2.75),
+		thickness,
+		color
+	)
+end
+
+local function drawGroupCheckbox(panel, x, y, size, selected)
+	if selected then
+		drawRoundedOutlinedBox(panel, scale(8), x, y, size, size, colors.dialogGroupCheckboxSelected, colors.dialogGroupCheckboxBorder, true, true, true, true)
+		drawGroupCheck(panel, x, y, size, colors.dialogGroupCheckboxCheck)
+		return
+	end
+
+	drawRoundedOutlinedBox(panel, scale(8), x, y, size, size, colors.dialogGroupRowCheckbox, colors.dialogGroupRowCheckboxBorder, true, true, true, true)
+end
+
+local function drawGroupAvatarMarker(panel, x, y, size)
+	draw.NoTexture()
+	surface.SetDrawColor(colors.dialogGroupAvatarMarker)
+	surface.DrawPoly(buildCirclePoly(x, y, size))
+	drawGroupCheck(panel, x, y, size, colors.dialogGroupAvatarMarkerCheck)
+end
+
+local function isChatBlocked(chat)
+	return chat.status == 'blocked'
+end
+
+local function isChatBlockedByMe(chat)
+	if not chat then return false end
+
+	local char = droMonopad.userMessages.getPlayerCharacter and droMonopad.userMessages.getPlayerCharacter()
+	return char ~= nil and droMonopad.userMessages.isChatBlockedBy(chat, char)
+end
+
+local function isChatLocked(chat)
+	return chat.locked or chat.status == 'locked'
+end
+
+local function isChatHost(chat)
+	return chat.host or false
+end
+
+local function isChatPinned(chat)
+	return chat.pinned or false
+end
+
+local function canPinChat(chat)
+	return chat and not chat.global
+end
+
+local function isChatGroup(chat)
+	return chat.type == 'group'
+end
+
+local function isChatPersonal(chat)
+	return chat.type == 'personal'
+end
+
+local function addChatPinAction(items, chat)
+	if not canPinChat(chat) then return end
+
+	if isChatPinned(chat) then
+		items[#items + 1] = {'unpin', LT('monopad.messenger.action.unpin')}
+	else
+		items[#items + 1] = {'pinned', LT('monopad.messenger.action.pin')}
+	end
+end
+
+local function addChatBlockAction(items, chat)
+	if not chat then
+		return
+	end
+
+	if isChatPersonal(chat) and not isChatHost(chat) then
+		if isChatBlockedByMe(chat) then
+			items[#items + 1] = {'unblock', LT('monopad.messenger.action.unblock')}
+		else
+			items[#items + 1] = {'block', LT('monopad.messenger.action.block')}
+		end
+	end
+end
+
+
+
+local function getChatContextActions(chat)
+
+	local items = {}
+	local isGroup = chat and isChatGroup(chat) and not chat.global
+	local isAdmin = chat and droMonopad.userMessages.isChatAdmin(chat, LocalPlayer()) or false
+	local char = droMonopad.userMessages.getPlayerCharacter(LocalPlayer())
+
+	addChatPinAction(items, chat)
+	addChatBlockAction(items, chat)
+
+	local canRemoveContact = chat
+		and isChatPersonal(chat)
+		and not isChatHost(chat)
+		and table.HasValue(chat.members or {}, char)
+	if canRemoveContact then
+		items[#items + 1] = { 'removeContact', LT('monopad.messenger.action.removeContact') }
+	end
+
+	if isGroup and table.HasValue(chat.members or {}, char) then
+		items[#items + 1] = { 'leave', LT('monopad.messenger.action.leave') }
+	end
+
+	if isGroup and isAdmin then
+		local canInvite = droMonopad.userMessages.getVisibleChatMemberCount(chat)
+			< droMonopad.userMessages.MAX_GROUP_CHAT_MEMBERS
+		if canInvite then
+			items[#items + 1] = { 'invite', LT('monopad.messenger.action.invite') }
+		end
+
+		if isChatLocked(chat) then
+			items[#items + 1] = { 'unlock', LT('monopad.messenger.action.unlock') }
+		else
+			items[#items + 1] = { 'lock', LT('monopad.messenger.action.lock') }
+		end
+
+		items[#items + 1] = { 'trash', LT('monopad.messenger.action.deleteChat') }
+	end
+
+	return items
+
+end
+
+
+
+
+local function runChatContextAction(menu, chat, action)
+
+	local controller = findController(menu)
+	if action == 'trash' then
+		if controller and controller.OpenDeleteChatPopup then
+			controller:OpenDeleteChatPopup(chat)
+		end
+	elseif action == 'removeContact' then
+		if controller and controller.OpenDeleteContactPopup then
+			controller:OpenDeleteContactPopup(chat)
+		end
+	elseif action == 'invite' then
+		if controller and controller.OpenGroupInvitePopup then
+			controller:OpenGroupInvitePopup(chat)
+		end
+	else
+		hook.Run('DRO.Monopad.Messages.ChatContextAction', chat.id, action)
+	end
+
+end
+
+
+messageUi.isOwnMessage = isOwnMessage
+messageUi.shouldDrawMessageAuthor = shouldDrawMessageAuthor
+messageUi.getCharacterSkinId = getCharacterSkinId
+messageUi.getChatAvatarCharacter = getChatAvatarCharacter
+messageUi.drawAvatarInnerHighlight = drawAvatarInnerHighlight
+messageUi.drawAvatarInnerShadow = drawAvatarInnerShadow
+messageUi.drawGroupCheckbox = drawGroupCheckbox
+messageUi.drawGroupAvatarMarker = drawGroupAvatarMarker
+messageUi.drawLeftRoundedRect = droMonopad.uiDraw.leftRoundedRect
+messageUi.drawRightRoundedRect = droMonopad.uiDraw.rightRoundedRect
+messageUi.isChatBlocked = isChatBlocked
+messageUi.isChatBlockedByMe = isChatBlockedByMe
+messageUi.isChatLocked = isChatLocked
+messageUi.isChatHost = isChatHost
+messageUi.isChatPinned = isChatPinned
+messageUi.canPinChat = canPinChat
+messageUi.isChatGroup = isChatGroup
+messageUi.isChatPersonal = isChatPersonal
+messageUi.addChatPinAction = addChatPinAction
+messageUi.addChatBlockAction = addChatBlockAction
+messageUi.getChatContextActions = getChatContextActions
+messageUi.runChatContextAction = runChatContextAction
+
+monoui.TestUiHotReload()
+ 

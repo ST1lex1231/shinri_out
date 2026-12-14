@@ -1,0 +1,668 @@
+
+local materials = {
+	bg = Material('dro/sprites/hub/shop/bg.jpg', 'smooth mips'),
+	icon_capsules = Material('dro/sprites/case_capsules/case_icon.png', 'smooth mips'),
+	icon_shapes = Material('dro/sprites/hub/shop/icons/shapes.png', 'smooth mips'),
+	icon_brush = Material('dro/sprites/hub/shop/icons/brush.png', 'smooth mips'),
+	icon_mask = Material('dro/sprites/hub/shop/icons/mask.png', 'smooth mips'),
+	icon_card = Material('dro/sprites/hub/shop/icons/card.png', 'smooth mips'),
+	icon_money = Material('dro/sprites/hub/shop/icons/money.png', 'smooth mips'),
+	icon_ticket = Material('dro/sprites/hub/shop/icons/ticket.png', 'smooth mips'),
+	icon_starter = Material('dro/sprites/hub/shop/icons/starter.png', 'smooth mips'),
+	icon_animations = Material('dro/sprites/hub/shop/icons/animations.png', 'smooth mips'),
+	crystal = Material('dro/sprites/hub/monogames/crystal.png', 'smooth mips'),
+	gift = Material('dro/sprites/hub/shop/icons/gift.png', 'smooth mips'),
+}
+
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	local shopPanel = self
+	DroHudShopPanel = self
+
+	droShopUI.createFonts()
+
+	local outerScreenContainer = self:Add('EditablePanel')
+	self.outerScreenContainer = outerScreenContainer
+	outerScreenContainer:SetVisible(false)
+
+
+
+
+
+	local innerScreenContainer = self:Add('EditablePanel')
+	self.innerScreenContainer = innerScreenContainer
+
+
+
+
+	function innerScreenContainer.GoToMain()
+		self:GoToMain()
+	end
+
+	local tabsContainer = innerScreenContainer:Add('EditablePanel')
+	self.tabsContainer = tabsContainer
+	tabsContainer:Dock(FILL)
+
+	local tabCapsules = tabsContainer:Add('dro_hub.ui.shop.tab.Capsules')
+	self.tabCapsules = tabCapsules
+	tabCapsules:Dock(FILL)
+	tabCapsules:SetVisible(false)
+
+	local tabEmotes = tabsContainer:Add('dro_hub.ui.shop.tab.Emotes')
+	self.tabEmotes = tabEmotes
+	tabEmotes:Dock(FILL)
+	tabEmotes:SetVisible(false)
+
+	local tabImages = tabsContainer:Add('dro_hub.ui.shop.tab.Images')
+	self.tabImages = tabImages
+	tabImages:Dock(FILL)
+	tabImages:SetVisible(false)
+
+	local tabMoney = tabsContainer:Add('dro_hub.ui.shop.tab.Money')
+	self.tabMoney = tabMoney
+	tabMoney:Dock(FILL)
+	tabMoney:SetVisible(false)
+
+	local tabMonopass = tabsContainer:Add('dro_hub.ui.shop.tab.Monopass')
+	self.tabMonopass = tabMonopass
+	tabMonopass:Dock(FILL)
+	tabMonopass:SetVisible(false)
+
+	local tabDances = tabsContainer:Add('dro_hub.ui.shop.tab.Dances')
+	self.tabDances = tabDances
+	tabDances:Dock(FILL)
+	tabDances:SetVisible(false)
+
+	local tabPaymentBonus = tabsContainer:Add('dro_hub.ui.shop.tab.PaymentBonus')
+	self.tabPaymentBonus = tabPaymentBonus
+	tabPaymentBonus:Dock(FILL)
+	tabPaymentBonus:SetVisible(false)
+
+	local tabStarter = tabsContainer:Add('dro_hub.ui.shop.tab.Starter')
+	self.tabStarter = tabStarter
+	tabStarter:Dock(FILL)
+	tabStarter:SetVisible(false)
+
+	local tabPasses = tabsContainer:Add('dro_hub.ui.shop.tab.Passes')
+	self.tabPasses = tabPasses
+	tabPasses:Dock(FILL)
+	tabPasses:SetVisible(false)
+
+	local tabShowcase = tabsContainer:Add('dro_hub.ui.shop.tab.Showcase')
+	self.tabShowcase = tabShowcase
+	tabShowcase:Dock(FILL)
+	tabShowcase:SetVisible(false)
+
+	local tabBundles = tabsContainer:Add('dro_hub.ui.shop.tab.Bundles')
+	self.tabBundles = tabBundles
+	tabBundles:Dock(FILL)
+	tabBundles:SetVisible(false)
+
+	local tabRegistry = tabsContainer:Add('dro_hub.ui.shop.tab.Registry')
+	self.tabRegistry = tabRegistry
+	tabRegistry:Dock(FILL)
+	tabRegistry:SetVisible(false)
+
+	local tabPullbox = innerScreenContainer:Add('dro_hub.ui.shop.tab.Pullbox')
+	self.tabPullbox = tabPullbox
+	tabPullbox:Dock(FILL)
+	tabPullbox:SetVisible(false)
+
+	local menu = tabsContainer:Add('dro_hub.ui.shop.ShopMenu')
+	self.menu = menu
+	menu:SetZPos(100)
+	function menu:OnSelectTab(_i, key)
+		shopPanel:ResetProductPreview()
+		droHub.SendSignal('page_switched_shop', key)
+	end
+
+	menu:AddItem(LT('droHub.pullbox.tab'), materials.icon_ticket, tabPullbox, 'pullbox')
+
+	self.capsuleItems = {}
+	self.paymentBonusMenuItem = menu:AddItem(LT('droHub.shop.paymentBonus.tab'), materials.icon_starter, tabPaymentBonus, 'payment_bonus')
+	self.starterMenuItem = menu:AddItem(LT('droHub.shop.starterPack.tab'), materials.icon_starter, tabStarter, 'starter')
+
+	menu:AddItem(LT('droHub.shop.supportPass'), materials.icon_ticket, tabMonopass, 'monopass')
+	menu:AddItem(LT('droHub.shop.danceTab'), materials.icon_animations, tabDances, 'dances')
+
+	menu:AddItem(LT('droHub.shop.images'), materials.icon_brush, tabImages, 'images')
+	menu:AddItem(LT('droHub.shop.bundles'), materials.gift, tabBundles, 'bundles')
+	menu:AddItem(LT('droHub.shop.registry'), materials.crystal, tabRegistry, 'registry')
+
+	menu:AddItem(LT('droHub.shop.passes'), materials.icon_card, tabPasses, 'passes')
+	menu:AddItem('Shinri Coins', materials.icon_money, tabMoney, 'coins')
+
+	self:UpdatePromoTabsVisibility(false)
+
+	hook.Add('droCapsuleCases.eventsUpdated', self, function(panel)
+		panel:UpdatePromoTabsVisibility(panel.capsulesForcedVisible)
+	end)
+
+	hook.Add('droCapsuleCases.serviceUpdated', self, function(panel)
+		panel:UpdatePromoTabsVisibility(panel.capsulesForcedVisible)
+	end)
+
+	hook.Add('droPullbox.OnUpdate', self, function(panel)
+		panel:UpdatePromoTabsVisibility(panel.capsulesForcedVisible)
+	end)
+
+	hook.Add('DRO.Shop.OnBundlePurchasesUpdated', self, function(panel)
+		panel:OnBundlePurchasesUpdated()
+	end)
+
+	hook.Add('DRO.Shop.OnPaymentBonusUpdated', self, function(panel)
+		panel:UpdatePromoTabsVisibility(panel.capsulesForcedVisible)
+	end)
+
+	local imagesItems = innerScreenContainer:Add('dro_hub.ui.shop.tab.Images.Items')
+	self.imagesItems = imagesItems
+	imagesItems:Dock(FILL)
+	imagesItems:SetVisible(false)
+
+
+	local bottomButtons = self:Add('EditablePanel')
+	self.bottomButtons = bottomButtons
+	bottomButtons:SetPos(droSystemUI.scaleH(32), droSystemUI.scaleH(1016))
+	bottomButtons:SetSize(ScrW() - droSystemUI.scaleH(64), droSystemUI.scaleH(32))
+	bottomButtons:SetVisible(false)
+
+	local quitButton = bottomButtons:Add('dro.newUI.controlsRow2')
+	self.quitButton = quitButton
+	quitButton:Dock(LEFT)
+	quitButton:DockMargin(0, 0, droSystemUI.scaleH(32), 0)
+	quitButton:SetText(LT('common.quit'))
+	quitButton:SetFont('Montserrat SemiBold 16')
+	quitButton:AddControl('Esc')
+
+	local zoomButton = bottomButtons:Add('dro.newUI.controlsRow2')
+	self.zoomButton = zoomButton
+	zoomButton:Dock(LEFT)
+	zoomButton:DockMargin(0, 0, droSystemUI.scaleH(32), 0)
+	zoomButton:SetText(LT('common.zoom'))
+	zoomButton:SetFont('Montserrat SemiBold 16')
+	zoomButton:AddControl('mwheelboth')
+
+	local rotateButton = bottomButtons:Add('dro.newUI.controlsRow2')
+	self.rotateButton = rotateButton
+	rotateButton:Dock(LEFT)
+	rotateButton:DockMargin(0, 0, droSystemUI.scaleH(32), 0)
+	rotateButton:SetText(LT('common.rotate'))
+	rotateButton:SetFont('Montserrat SemiBold 16')
+	local control = rotateButton:AddControl('mouse1')
+	control:SetMouseLeftRightArrows(true, true)
+
+	zoomButton = bottomButtons:Add('dro.newUI.controlsRow2')
+	self.zoomButton = zoomButton
+	zoomButton:Dock(LEFT)
+	zoomButton:DockMargin(0, 0, droSystemUI.scaleH(32), 0)
+	zoomButton:SetText(LT('common.scrollSlider'))
+	zoomButton:SetFont('Montserrat SemiBold 16')
+	control = zoomButton:AddControl('left')
+	control:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+	zoomButton:AddControl('right')
+	function zoomButton:Think()
+
+		self:SetAlpha(imagesItems.scrollBar:IsVisible() and 255 or 0)
+
+	end
+
+	local showButton = bottomButtons:Add('dro.newUI.controlsRow2')
+	self.showButton = showButton
+	showButton:Dock(RIGHT)
+	showButton:SetText(LT('common.preview'))
+	showButton:SetFont('Montserrat SemiBold 16')
+	showButton:AddControl(LT('droHub.shopUi.space'))
+
+	menu:SelectTab(self:GetLandingTabKey())
+	self:SetScreen('main')
+	droPullbox.updateAccess()
+
+end
+
+function PANEL:Think()
+	if (self.nextCapsulesVisibilityCheck or 0) > CurTime() then return end
+	self.nextCapsulesVisibilityCheck = CurTime() + 1
+	self:UpdatePromoTabsVisibility(self.capsulesForcedVisible)
+end
+
+function PANEL:DoClose()
+
+
+	self.capsulesForcedVisible = false
+	self:ResetProductPreview()
+
+	if self.menu.selectedTabKey == 'pullbox' then
+		self:GoToMain()
+	end
+end
+
+function PANEL:OnRemove()
+
+	if DroHudShopPanel == self then
+		DroHudShopPanel = nil
+	end
+
+end
+
+function PANEL:DoPostOpen()
+	self:SetScreen('main')
+	local keepExpiredCapsules = self.pendingCapsulesNavigation == true
+	self.pendingCapsulesNavigation = nil
+	self:UpdatePromoTabsVisibility(keepExpiredCapsules)
+	if not self.keepSelectedTab then
+		self.menu:SelectTab(self:GetLandingTabKey())
+	end
+	self.keepSelectedTab = nil
+	self.menu:PlayOpenAnimation()
+
+	local selectedButton = self.menu.selectedItem
+	if IsValid(selectedButton) and IsValid(selectedButton.tabPanel) then
+		local selectedPanel = selectedButton.tabPanel
+		if selectedPanel.OnTabSelected then
+			selectedPanel:OnTabSelected(true)
+		else
+			if selectedPanel.PlayOpenAnimation then
+				selectedPanel:PlayOpenAnimation()
+			end
+			selectedPanel:RequestFocus()
+		end
+	end
+	self.menu:MoveToFront()
+
+	if self.menu.selectedTabKey then
+		droHub.SendSignal('page_switched_shop', self.menu.selectedTabKey)
+	end
+end
+
+function PANEL:GoToMain(keepExpiredCapsules)
+
+	if self.returnTab then
+		self:ReturnToTab()
+		return
+	end
+
+	if self.menu.selectedTabKey == 'pullbox' then
+		self.menu:SelectTab(self:GetLandingTabKey())
+		return
+	end
+
+	self:ResetProductPreview()
+	self:SetScreen('main')
+	if not keepExpiredCapsules then
+		self:UpdatePromoTabsVisibility(false)
+	end
+
+end
+
+function PANEL:HasActiveCapsuleEvent()
+	return droCapsuleCases.GetActiveEvent() ~= nil
+end
+
+
+local promoTabs = {
+	{ key = 'pullbox', skipLanding = true },
+	{ key = 'capsules' },
+	{ key = 'payment_bonus' },
+	{ key = 'starter' },
+	{ key = 'monopass' },
+	{ key = 'dances', skipLanding = true },
+}
+
+function PANEL:IsPromoTabVisible(key)
+	if key == 'pullbox' then
+		return droPullbox.isAvailable()
+	end
+
+	if key == 'capsules' then
+		return self.capsulesForcedVisible or self:HasActiveCapsuleEvent()
+	end
+
+	if key == 'payment_bonus' then
+		return droShopUI.IsPaymentBonusAvailable()
+	end
+
+	if key == 'starter' then
+		return droShopUI.IsStarterPackAvailable()
+	end
+
+	if key == 'monopass' then
+		return true
+	end
+
+	if key == 'dances' then
+		return droShopUI.IsDancesBundleAvailable()
+	end
+
+	return false
+end
+
+function PANEL:OnBundlePurchasesUpdated()
+	if self.screen == 'items' and self.menu.selectedTabKey == 'dances' then
+		local product = self.imagesItems.product
+		local bundle = product and product.isBundle and droShopUI.servicesItemBundlesById[product.id]
+
+		if bundle and not droShopUI.IsItemBundlePurchasable(bundle) then
+			self:GoToMain(self.capsulesForcedVisible)
+		end
+	end
+
+	self:UpdatePromoTabsVisibility(self.capsulesForcedVisible)
+end
+
+
+
+function PANEL:EnsureCapsuleItem(event)
+	local slug = event.capsuleSlug
+	local item = self.capsuleItems[slug]
+
+	if not IsValid(item) then
+		item = self.menu:AddItem('', materials.icon_capsules, self.tabCapsules, 'capsules:' .. slug)
+		item.capsuleSlug = slug
+		self.capsuleItems[slug] = item
+	end
+
+	item:SetNameAndMaterial(droCapsuleCases.GetEventTitle(event), materials.icon_capsules)
+
+	return item
+end
+
+function PANEL:SyncCapsuleTabs()
+	local pullbox = self.menu.itemsByKey.pullbox
+	if not IsValid(pullbox) then return end
+
+	local baseZ = pullbox:GetZPos()
+	local shown = {}
+
+	for rank, event in ipairs(droCapsuleCases.GetActiveEvents()) do
+		local item = self:EnsureCapsuleItem(event)
+		if item:GetZPos() ~= baseZ + rank then
+			item:SetZPos(baseZ + rank)
+		end
+		shown[item] = true
+	end
+
+	local pinnedEvent = self.capsulesForcedVisible and droCapsuleCases.Events[self.pinnedCapsuleSlug]
+	if pinnedEvent then
+		local item = self:EnsureCapsuleItem(pinnedEvent)
+		if not shown[item] then
+			item:SetZPos(baseZ + 90)
+			shown[item] = true
+		end
+	end
+
+	for _, item in pairs(self.capsuleItems) do
+		local visible = shown[item] == true
+		if item:IsVisible() ~= visible then
+			item:SetVisible(visible)
+		end
+	end
+end
+
+
+
+function PANEL:GetCapsuleTabKey(slug)
+	self:SyncCapsuleTabs()
+
+	local item
+	if slug then
+		item = self.capsuleItems[slug]
+	else
+		local event = droCapsuleCases.GetActiveEvent()
+		item = event and self.capsuleItems[event.capsuleSlug]
+	end
+
+	if IsValid(item) then
+		return item.key
+	end
+end
+
+function PANEL:GetLandingTabKey()
+	for _, tab in ipairs(promoTabs) do
+		if tab.skipLanding then continue end
+		if not self:IsPromoTabVisible(tab.key) then continue end
+
+		if tab.key == 'capsules' then
+			local key = self:GetCapsuleTabKey(self.capsulesForcedVisible and self.pinnedCapsuleSlug or nil)
+			if key then
+				return key
+			end
+		else
+			return tab.key
+		end
+	end
+
+	return 'monopass'
+end
+
+function PANEL:UpdatePromoTabsVisibility(forceCapsulesVisible)
+	self.capsulesForcedVisible = forceCapsulesVisible == true
+	if not self.capsulesForcedVisible then
+		self.pinnedCapsuleSlug = nil
+	end
+
+	local itemsByKey = self.menu and self.menu.itemsByKey
+	if not itemsByKey then
+		return
+	end
+
+	for _, tab in ipairs(promoTabs) do
+		local item = itemsByKey[tab.key]
+		if IsValid(item) then
+			item:SetVisible(self:IsPromoTabVisible(tab.key))
+		end
+	end
+
+	self:SyncCapsuleTabs()
+	self.menu:InvalidateLayout(true)
+
+	local selected = self.menu.selectedTabKey
+	local selectedItem = selected and itemsByKey[selected]
+	if selected and IsValid(selectedItem) and not selectedItem:IsVisible() then
+		self.menu:SelectTab(self:GetLandingTabKey())
+	end
+end
+
+function PANEL:UpdateCapsulesTabVisibility(forceVisible)
+	self:UpdatePromoTabsVisibility(forceVisible)
+end
+
+function PANEL:ResetProductPreview()
+
+	local imagesItems = self.imagesItems
+	if IsValid(imagesItems) and imagesItems.displayingPreview then
+		imagesItems:DispalyPreview(false)
+	end
+
+	local tabCapsules = self.tabCapsules
+	if IsValid(tabCapsules) and tabCapsules.displayingPreview then
+		tabCapsules.displayingPreview = false
+		tabCapsules.previewProgress = 0
+		if IsValid(tabCapsules.previewButton) then
+			tabCapsules.previewButton:SetVisible(true)
+		end
+	end
+
+	self:SetButtonsPreview(false)
+
+end
+
+function PANEL:ReturnToTab()
+
+	local tab = self.returnTab
+	self.returnTab = nil
+
+	self:ResetProductPreview()
+	self:SetScreen('main')
+
+	if tab then
+		self.menu:SelectTab(tab)
+	end
+
+end
+
+function PANEL:GoToCoins()
+	self.keepSelectedTab = true
+	self:GoToMain()
+	self.menu:SelectTab('coins')
+end
+
+
+function PANEL:GoToCapsules(capsuleSlug)
+
+
+	self.keepSelectedTab = true
+	self.pendingCapsulesNavigation = capsuleSlug ~= nil
+	self.pinnedCapsuleSlug = capsuleSlug
+	self:GoToMain(capsuleSlug ~= nil)
+
+
+	self:UpdateCapsulesTabVisibility(capsuleSlug ~= nil)
+
+	local tabKey = self:GetCapsuleTabKey(capsuleSlug)
+	if tabKey then
+		self.menu:SelectTab(tabKey)
+	end
+
+	if not capsuleSlug then
+		return
+	end
+
+	local pendingSelect = not tabKey
+	droCapsuleCases.RequestEvent(capsuleSlug, function(event)
+		if not pendingSelect or not event then return end
+		if not IsValid(self) or self.pinnedCapsuleSlug ~= capsuleSlug then return end
+
+		self:UpdateCapsulesTabVisibility(true)
+
+		local key = self:GetCapsuleTabKey(capsuleSlug)
+		if key then
+			self.menu:SelectTab(key)
+		end
+	end)
+end
+
+function PANEL:GoToPullbox()
+	self.keepSelectedTab = true
+	self:GoToMain()
+	self.menu:SelectTab('pullbox')
+end
+
+function PANEL:GoToStarter()
+	self.keepSelectedTab = true
+	self:GoToMain()
+	self.menu:SelectTab('starter')
+end
+
+function PANEL:GoToDances()
+	self.keepSelectedTab = true
+	self:GoToMain()
+	self.menu:SelectTab('dances')
+end
+
+function PANEL:GoToPaymentBonus()
+	self.keepSelectedTab = true
+	self:GoToMain()
+	self.menu:SelectTab('payment_bonus')
+end
+
+function PANEL:GoToBundles()
+	self.keepSelectedTab = true
+	self:GoToMain()
+	self.menu:SelectTab('bundles')
+end
+
+function PANEL:GoToSkins()
+	self.keepSelectedTab = true
+	self:GoToMain()
+	self.menu:SelectTab('images')
+end
+
+function PANEL:SetButtonsPreview(isPreview)
+
+	self.showButton:SetVisible(not isPreview)
+	self.quitButton:SetText(isPreview and LT('common.back') or LT('common.quit'))
+
+end
+
+
+function PANEL:SetScreen(screen)
+
+	if screen ~= 'items' then
+		self:ResetProductPreview()
+	end
+
+	self.screen = screen
+
+	if screen == 'main' then
+		self.imagesItems:SetVisible(false)
+		self.tabPullbox:SetVisible(false)
+		self.tabsContainer:SetVisible(true)
+		self.bottomButtons:SetVisible(false)
+		self.tabsContainer:RequestFocus()
+	elseif screen == 'items' then
+		self.imagesItems:SetVisible(true)
+		self.tabPullbox:SetVisible(false)
+		self.tabsContainer:SetVisible(false)
+		self.bottomButtons:SetVisible(true)
+		self.imagesItems:RequestFocus()
+	elseif screen == 'pullbox' then
+		self.imagesItems:SetVisible(false)
+		self.tabPullbox:SetVisible(true)
+		self.tabsContainer:SetVisible(false)
+		self.bottomButtons:SetVisible(false)
+		self.tabPullbox:RequestFocus()
+	end
+
+	self:InvalidateChildren(true)
+
+end
+
+function PANEL:PerformLayout(w, h)
+
+	local ox, oy, ow, oh = droShopUI.getOuterCont()
+	self.outerScreenContainer:SetPos(ox, oy)
+	self.outerScreenContainer:SetSize(ow, oh)
+
+	local ix, iy, iw, ih = droShopUI.getInnerCont()
+	self.innerScreenContainer:SetPos(ix, iy)
+	self.innerScreenContainer:SetSize(iw, ih)
+
+	self.menu:SetWide(droShopUI.Scale(280))
+	self.menu:SetPos(droShopUI.Scale(32), droShopUI.Scale(120))
+
+end
+
+function PANEL:SetOverlayPaint(paint, owner)
+
+	self.PaintOld = nil
+	self.overlayPaint = paint
+	self.overlayPaintOwner = paint and owner or nil
+
+end
+
+function PANEL:ClearOverlayPaint(owner)
+
+	if self.overlayPaintOwner ~= owner then
+		return
+	end
+
+	self:SetOverlayPaint(nil)
+
+end
+
+function PANEL:Paint(w, h)
+
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	droSystemUI.DrawTexturedRectFit(materials.bg, 0, 0, w, h, 'out')
+
+	local overlayPaint = self.overlayPaint
+	if overlayPaint then
+		overlayPaint(w, h)
+	end
+
+end
+
+vgui.Register('DRO.Hub.Page.Shop', PANEL, 'EditablePanel') 

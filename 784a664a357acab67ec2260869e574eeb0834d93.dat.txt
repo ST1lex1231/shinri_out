@@ -1,0 +1,324 @@
+local Panel = FindMetaTable("Panel")
+
+function Panel:GetChildByClassName(classname)
+	for _, child in ipairs(self:GetChildren()) do
+		if child:GetName() == classname then return child end
+	end
+
+	return false
+end
+
+local function Modify(obj, name, new_cback)
+	local _name = "_" .. name
+	obj[_name] = obj[_name] or obj[name]
+	local original = obj[_name]
+
+	obj[name] = function(...)
+		local returns = {original(...)}
+		new_cback(returns, ...)
+		return unpack(returns)
+	end
+end
+
+local Color250, Color255, ColorHover = Color(250, 250, 250), Color(255, 255, 255), Color(200, 200, 240)
+
+local function SequenceViewer(window, is_extended_playermodel_selector)
+	if is_extended_playermodel_selector then
+		if window._SequenceViewer_initialized then return end
+		window._SequenceViewer_initialized = true
+	end
+
+	local sheet, mdl = window:GetChildByClassName("DPropertySheet"), window:GetChildByClassName("DModelPanel")
+	if sheet == false or mdl == false then return end
+
+	local sequences = {}
+
+	window:SetZPos(999)
+
+	if is_extended_playermodel_selector then
+		local old = window.ToggleVisible
+		window.ToggleVisible = function(me)
+			old(me)
+			if me:IsVisible() then
+				me:MakePopup(true)
+				me:SetKeyboardInputEnabled(false)
+			end
+		end
+
+		local reset_btn
+
+		for _, pnl in ipairs(window:GetChildren()) do
+			if pnl:GetName() == "DButton" and pnl:GetText() == "Reset" then
+				pnl:SetPos(5, 30)
+				pnl:SetText("Reset position")
+				pnl:SizeToContentsX(8)
+				reset_btn = pnl
+				break
+			end
+		end
+
+		local old = window.btnMaxim.DoClick
+		window.btnMaxim.DoClick = function()
+			old()
+			reset_btn:SetPos(5, 30)
+		end
+	else
+		window.btnMaxim:SetEnabled(true)
+		local fw, fh = window:GetSize()
+
+		window.btnMaxim.DoClick = function(me)
+			me._Toggle = not me._Toggle
+			if me._Toggle then
+				window:SetSize(ScrW(), ScrH())
+				window:SetDraggable(false)
+			else
+				window:SetSize(fw, fh)
+				window:SetDraggable(true)
+			end
+
+			window:Center()
+		end
+
+		local ResetButton = mdl:Add("DButton")
+		ResetButton:SetTall(20)
+		ResetButton:SetText("Reset position")
+		ResetButton:SizeToContentsX(8)
+		ResetButton.DoClick = function()
+			mdl.Angles = Angle(0, 0, 0)
+	   		mdl.Pos = Vector(-100, 0, -61)
+		end
+
+		mdl.Angles = Angle(0, 0, 0)
+		mdl.Pos = Vector(-100, 0, -61)
+
+		function mdl:DragMousePress(button)
+			self.PressX, self.PressY = gui.MousePos()
+			self.Pressed = button
+		end
+
+		function mdl:OnMouseWheeled(delta)
+			self.WheelD = delta * -10
+			self.Wheeled = true
+		end
+
+		function mdl:DragMouseRelease()
+			self.Pressed = false
+		end
+
+		function mdl:LayoutEntity(Entity)
+			if (self.bAnimated) then
+				self:RunAnimation()
+			end
+
+			if self.Pressed == MOUSE_LEFT then
+				local mx = gui.MousePos()
+				self.Angles = self.Angles - Angle(0, (self.PressX or mx) - mx, 0)
+				self.PressX, self.PressY = gui.MousePos()
+			elseif self.Pressed == MOUSE_RIGHT then
+				local mx, my = gui.MousePos()
+				self.Angles = self.Angles - Angle((self.PressY * 0.5 or my * 0.5) - my * 0.5, 0, (self.PressX * (-0.5) or mx * (-0.5)) - mx * (-0.5))
+				self.PressX, self.PressY = gui.MousePos()
+			elseif self.Pressed == MOUSE_MIDDLE then
+				local mx, my = gui.MousePos()
+				self.Pos = self.Pos - Vector(0, (self.PressX * 0.5 or mx * 0.5) - mx * 0.5, (self.PressY * (-0.5) or my * (-0.5)) - my * (-0.5))
+				self.PressX, self.PressY = gui.MousePos()
+			end
+
+			if self.Wheeled then
+				self.Wheeled = false
+				self.Pos = self.Pos - Vector(self.WheelD, 0, 0)
+			end
+
+			Entity:SetAngles(self.Angles)
+			Entity:SetPos(self.Pos)
+		end
+	end
+
+	local controls_anim = mdl:Add("DPanel")
+	controls_anim:Dock(BOTTOM)
+	controls_anim:SetTall(20)
+	controls_anim:DockMargin(0, 0, 5, 0)
+
+	local AnimTrack = controls_anim:Add("DSlider")
+	AnimTrack:Dock(FILL)
+	AnimTrack:SetNotches(100)
+	AnimTrack:SetTrapInside(true)
+	AnimTrack:SetLockY(0.5)
+	AnimTrack.Knob.Paint = function(_, w, h)
+		surface.GMOD_SetDrawColor(40, 149, 220)
+		surface.DrawRect(0, 0, w, h)
+	end
+	AnimTrack:MoveToBack()
+
+	local AnimPause = controls_anim:Add("DImageButton")
+	AnimPause:SetImage("icon16/control_pause_blue.png")
+	AnimPause:SetStretchToFit(false)
+	AnimPause:SetPaintBackground(true)
+	AnimPause:SetIsToggle(true)
+	AnimPause:SetToggle(false)
+	AnimPause:Dock(LEFT)
+	AnimPause:SetWide(32)
+
+	Modify(mdl, "LayoutEntity", function(_, me)
+		local ent = me.Entity
+
+		ent:SetEyeTarget(me:GetCamPos())
+
+		if AnimTrack:GetDragging() then
+			ent:SetCycle(AnimTrack:GetSlideX())
+			ent:SetPlaybackRate(0)
+			return
+		elseif ent:GetCycle() ~= AnimTrack:GetSlideX() then
+			local cyc = ent:GetCycle()
+			if cyc < 0 then cyc = cyc + 1 end
+			AnimTrack:SetSlideX(cyc)
+		end
+
+		ent:SetPlaybackRate(AnimPause:GetToggle() and 0 or 1)
+		if me.OnLayoutEntity then me:OnLayoutEntity() end
+	end)
+
+	local parent = window:Add("DPanel")
+	parent:DockPadding(8, 8, 8, 8)
+
+	local scroll
+
+	local search = parent:Add("DTextEntry")
+	search:SetUpdateOnType(true)
+	search:SetPlaceholderText("#spawnmenu.quick_filter")
+	search:Dock(TOP)
+	search:DockMargin(0, 0, 0, 8)
+	search.OnValueChange = function(_, str)
+		local visible = 0
+		for _, sec_pnl in ipairs(sequences) do
+			local is_visible = sec_pnl.sec:find(str, 1, true)
+			sec_pnl:SetVisible(is_visible)
+
+			if is_visible then
+				visible = visible + 1
+				sec_pnl:SetZPos(visible)
+			else
+				sec_pnl:SetZPos(visible + 1000)
+			end
+		end
+
+		scroll:InvalidateLayout()
+	end
+
+	scroll = parent:Add("DScrollPanel")
+	scroll:Dock(FILL)
+
+	sheet:AddSheet("Sequence viewer", parent, "icon16/image.png")
+
+	local default_sequence = mdl.Entity:GetSequence()
+	mdl.ResetSequence = function(me)
+		if default_sequence > 0 then
+			me.Entity:ResetSequence(default_sequence)
+			mdl.Entity:SetCycle(0)
+			return
+		end
+
+		local sec_id = me.Entity:LookupSequence("idle_all_01")
+
+		if sec_id <= 0 then sec_id = me.Entity:LookupSequence("walk_all") end
+		if sec_id <= 0 then sec_id = me.Entity:LookupSequence("WalkUnarmed_all") end
+		if sec_id <= 0 then sec_id = me.Entity:LookupSequence("walk_all_moderate") end
+
+		if sec_id > 0 then
+			me.Entity:ResetSequence(sec_id)
+			mdl.Entity:SetCycle(0)
+		end
+	end
+
+	local function RebuildSequenceList()
+		for _, sec_pnl in ipairs(sequences) do
+			sec_pnl:Remove()
+		end
+
+		sequences = {}
+
+		for i, sec in ipairs(mdl.Entity:GetSequenceList()) do
+			local col = i % 2 == 0 and Color250 or Color255
+
+			local sec_pnl = scroll:Add("DButton")
+			sec_pnl:SetText(sec)
+			sec_pnl:Dock(TOP)
+			sec_pnl.Paint = function(me, w, h)
+				surface.SetDrawColor(me.Hovered and ColorHover or col)
+				surface.DrawRect(0, 0, w, h)
+			end
+			sec_pnl.DoClick = function()
+				local sec_id = mdl.Entity:LookupSequence(sec)
+				if not sec_id then return end
+				mdl.Entity:ResetSequence(sec_id)
+				mdl.Entity:SetCycle(0)
+
+				AnimPause:SetToggle(false)
+
+				mdl.OnLayoutEntity = function(me)
+					if me.Entity:GetCycle() >= 1 and AnimPause:GetToggle() == false then
+						me:ResetSequence()
+						me.OnLayoutEntity = nil
+					end
+				end
+			end
+			sec_pnl.DoRightClick = function()
+				local menu = DermaMenu()
+				menu:AddOption("#spawnmenu.menu.copy", function()
+					SetClipboardText(sec)
+				end):SetIcon("icon16/page_copy.png")
+				menu:Open()
+			end
+
+			sec_pnl.sec = sec
+			sequences[i] = sec_pnl
+		end
+	end
+
+	hook.Add("OnTextEntryGetFocus", "lf_playermodel_keyboard_on", function(pnl)
+		if (IsValid(window) and IsValid(pnl) and pnl:HasParent(window)) then
+			window:SetKeyboardInputEnabled(true)
+		end
+	end)
+
+	hook.Add("OnTextEntryLoseFocus", "lf_playermodel_keyboard_off", function(pnl)
+		if (IsValid(window) and IsValid(pnl) and pnl:HasParent(window)) then
+			window:SetKeyboardInputEnabled(false)
+		end
+	end)
+
+	RebuildSequenceList()
+	Modify(mdl, "SetModel", RebuildSequenceList)
+end
+
+hook.Add("PostGamemodeLoaded", "Sequence viewer", function()
+	timer.Simple(1, function()
+		local editor = list.GetForEdit("DesktopWindows").PlayerEditor
+		if not editor then return end
+
+		local is_EnhancedPlayerModelSelector_installed = (hook.GetTable().PostGamemodeLoaded or {}).lf_playermodel_desktop_hook ~= nil
+
+		if is_EnhancedPlayerModelSelector_installed then
+			local cmds = concommand.GetTable()
+
+			if cmds.playermodel_selector then
+				Modify(cmds, "playermodel_selector", function()
+					for _, pnl in ipairs(vgui.GetWorldPanel():GetChildren()) do
+						if pnl:GetName() == "DFrame" and pnl:GetTitle():find("Enhanced PlayerModel Selector ", 1, true) then
+							SequenceViewer(pnl, true)
+							return
+						end
+					end
+				end)
+			else
+				is_EnhancedPlayerModelSelector_installed = false
+			end
+		end
+
+		if is_EnhancedPlayerModelSelector_installed == false then
+			Modify(editor, "init", function(_, _, window)
+				SequenceViewer(window, false)
+			end)
+		end
+	end)
+end) 

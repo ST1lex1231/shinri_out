@@ -1,0 +1,998 @@
+local materials = {
+	test_image = Material('dro/sprites/escmenu/screenshots/bind_bottom_tooltips.jpg'),
+	recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+	icon_timer = Material('dro/sprites/hub/shop/icons/timer.png', 'smooth mips'),
+	coin = Material('dro/sprites/hub/shop/coin.png', 'smooth mips'),
+	diamond = Material('dro/sprites/hud2/quests/quest_icon_bg_white.png', 'smooth'),
+	locked_image = Material('dro/sprites/hub/shop/locked_image.jpg', 'smooth'),
+	benefit_grad = Material('dro/sprites/hub/shop/benefit_grad.png', 'smooth'),
+	benefit_fire = Material('dro/sprites/hub/shop/benefit_fire.png', 'smooth'),
+	arrow_up = Material('dro/sprites/evidence_screen/arrow_up.png', 'smooth'),
+}
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:DockPadding(droShopUI.Scale(4), 0, droShopUI.Scale(4), 0)
+		self:SetTall(droShopUI.Scale(24))
+
+		local label = self:Add('DLabel')
+		self.label = label
+		label:Dock(LEFT)
+		label:SetText(('-%s%%'):format(math.random(1, 100)))
+		label:SetFont('Montserrat Bold 18 Shop')
+		label:SizeToContentsX()
+
+	end
+
+	function PANEL:SetPadding(padding)
+
+		self:DockPadding(padding, 0, padding, 0)
+
+	end
+
+	function PANEL:SetFont(font)
+
+		self.label:SetFont(font)
+		self.label:SizeToContentsX()
+		self:InvalidateLayout()
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self:SizeToChildren(true, false)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.SetDrawColor(dro.colors.C4383B)
+		surface.DrawRect(0, 0, w, h)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Card.Sale', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:DockPadding(droShopUI.Scale(16), droShopUI.Scale(12), droShopUI.Scale(16), droShopUI.Scale(12))
+
+		local icon = self:Add('DImage')
+		self.icon = icon
+		icon:Dock(LEFT)
+		icon:DockMargin(0, 0, droShopUI.Scale(8), 0)
+		icon:SetMaterial(materials.icon_timer)
+		icon:SetWide(droShopUI.Scale(24))
+		icon:SetImageColor(dro.colors.yellow)
+
+		local label = self:Add('DLabel')
+		self.label = label
+		label:Dock(LEFT)
+		label:SetText(LT('droHub.shop.imageError'))
+		label:SetFont('Montserrat Bold 18 Shop')
+		label:SizeToContentsX()
+
+	end
+
+	function PANEL:SetTime(time)
+
+		self.label:SetText(droShopUI.FormatTime(time))
+		self.label:SizeToContentsX()
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self:SetTall(droShopUI.Scale(48))
+		self:SizeToChildren(true, false)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 0.7 * 255)
+		surface.DrawRect(0, 0, w, h)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Card.Timer', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.showSale = true
+	PANEL.inverted = false
+
+	function PANEL:Init()
+
+		local icon = self:Add('DImage')
+		self.icon = icon
+		icon:Dock(LEFT)
+		icon:DockMargin(0, 0, droShopUI.Scale(12), 0)
+		icon:SetMaterial(materials.coin)
+		icon:SetWide(droShopUI.Scale(32))
+
+		local label1 = self:Add('DLabel')
+		self.label1 = label1
+		label1:Dock(LEFT)
+		label1:DockMargin(0, droShopUI.Scale(-2), droShopUI.Scale(12), 0)
+		label1:SetText(tostring(math.random(1, 1e3)))
+		label1:SetFont('Montserrat Bold 28 Shop')
+		label1:SizeToContentsX()
+
+		local label2 = self:Add('DLabel')
+		self.label2 = label2
+		label2:Dock(LEFT)
+		label2:SetText(tostring(math.random(1, 1e4)))
+		label2:DockMargin(0, droShopUI.Scale(-2), droShopUI.Scale(12), 0)
+		label2:SetTextColor(dro.colors._636363)
+		label2:SetFont('Montserrat Bold 28 Shop')
+		label2:SizeToContentsX()
+
+		function label2:Paint(w, h)
+
+			surface.SetDrawColor(dro.colors._636363)
+			surface.DrawRect(0, h / 2, w, 2)
+
+		end
+
+		local sale = self:Add('dro_hub.ui.shop.tab.Images.Card.Sale')
+		self.sale = sale
+		sale:SetPaintedManually(true)
+
+	end
+
+	function PANEL:SetInterval(int)
+
+		self.icon:DockMargin(0, 0, int, 0)
+		self.label1:DockMargin(0, droShopUI.Scale(-2), int, 0)
+		self.label2:DockMargin(0, droShopUI.Scale(-2), int, 0)
+
+	end
+
+	function PANEL:Think()
+
+		if self.inverted then
+			self.label1:SetTextColor(color_black)
+		else
+			self.label1:SetTextColor(color_white)
+		end
+
+	end
+
+	function PANEL:SetFont(font)
+
+		self.label1:SetFont(font)
+		self.label1:SizeToContentsX()
+		self.label2:SetFont(font)
+		self.label2:SizeToContentsX()
+		self:InvalidateLayout()
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self:SizeToChildren(true, false)
+
+	end
+
+	function PANEL:PaintOver(w, h)
+
+		if self.showSale then
+			local old = DisableClipping(old)
+			self.sale:PaintAt(self:LocalToScreen(w + h / 4, -self:GetY()))
+			DisableClipping(false)
+		end
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Card.Price', PANEL, 'EditablePanel')
+end
+
+do
+
+
+	local PANEL = {}
+
+	PANEL.triangleWidth = 0
+	PANEL.shrink = true
+	PANEL.leftSide = false
+	PANEL.bgColor = color_black
+
+	function PANEL:Init()
+
+		self.inner = self:Add('EditablePanel')
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		local trw = droShopUI.Scale(self.triangleWidth)
+		self.inner:SetX(self.leftSide and trw or 0)
+
+		if self.shrink then
+			self.inner:SizeToChildren(true, false)
+			self.inner:SetTall(h)
+			self:SetWide(trw + self.inner:GetWide())
+			return
+		end
+
+		self.inner:SetSize(w - trw, h)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local trw = droShopUI.Scale(self.triangleWidth)
+		local gradColor = self.gradColor
+		local bgColor = self.bgColor
+
+		local poly, rx, ry, rw, rh, lcol, rcol
+		if not self.leftSide then
+			rx, ry, rw, rh = 0, 0, w - trw, h
+			lcol, rcol = gradColor or bgColor, bgColor
+			poly = {
+				{x = w - trw, y = 0},
+				{x = w, y = 0},
+				{x = w - trw, y = h}
+			}
+		else
+			rx, ry, rw, rh = trw, 0, w - trw, h
+			lcol, rcol = bgColor, gradColor or bgColor
+			poly = {
+				{x = 0, y = 0},
+				{x = trw, y = 0},
+				{x = trw, y = h}
+			}
+		end
+
+		surface.SetDrawColor(bgColor)
+		local lx, ly = self:LocalToScreen(rx, ry)
+
+		local a = surface.GetAlphaMultiplier() * 255
+		draw.SimpleLinearGradient(lx, ly, rw, rh, ColorAlpha(lcol, a), ColorAlpha(rcol, a), true)
+
+		surface.SetDrawColor(bgColor)
+		draw.NoTexture()
+		surface.DrawPoly(poly)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Card.Chip', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.shrink = true
+	PANEL.triangleWidth = 10
+
+	function PANEL:Init()
+
+		self.inner = self:Add('EditablePanel')
+
+	end
+
+	function PANEL:GetFireWidth()
+		return self:GetTall() * 40 / 48
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		local trw = self:GetFireWidth()
+
+		if self.shrink then
+			self.inner:SizeToChildren(true, false)
+			self.inner:SetTall(h)
+			self:SetWide(trw + self.inner:GetWide())
+			return
+		end
+
+		self.inner:SetSize(w - trw, h)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local trw = self:GetFireWidth()
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.benefit_grad)
+		surface.DrawTexturedRect(0, 0, w - trw, h)
+		surface.SetMaterial(materials.benefit_fire)
+		surface.DrawTexturedRect(w - trw, 0, trw, h)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Card.Benefit', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.rarity = 'common'
+
+	function PANEL:Init()
+
+		local cardPanel = self
+
+		self:SetWide(droShopUI.Scale(493))
+
+		local timerPanel = self:Add('dro_hub.ui.shop.tab.Images.Card.Timer')
+		self.timerPanel = timerPanel
+
+		local priceGroup = self:Add('EditablePanel')
+		self.priceGroup = priceGroup
+		priceGroup:Dock(BOTTOM)
+		priceGroup:SetTall(droShopUI.Scale(64))
+
+		function priceGroup.Paint(_, w, h)
+
+			if not self.priceButton:IsHovered() then
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(materials.recipe_bg_gradient)
+				surface.DrawTexturedRect(0, 0, w, h)
+			else
+				surface.SetDrawColor(dro.colors.yellow)
+				surface.DrawRect(0, 0, w, h)
+			end
+
+		end
+
+		function priceGroup:PerformLayout(w, h)
+
+			cardPanel.pricePanel:Center()
+
+		end
+
+		local titleLabel = self:Add('DLabel')
+		self.titleLabel = titleLabel
+		titleLabel:Dock(BOTTOM)
+
+		titleLabel:SetTall(droShopUI.Scale(48 + 8))
+		titleLabel:SetText(LT('droHub.shop.imageTitlePlaceholder'))
+		titleLabel:SetFont('Montserrat Bold 20 Shop')
+		titleLabel:SetTextInset(0, -droShopUI.Scale(3))
+		titleLabel:SetContentAlignment(5)
+
+		function titleLabel:Paint(w, h)
+
+			surface.GMOD_SetDrawColor(0, 0, 0, 200)
+			surface.DrawRect(0, 0, w, h)
+
+		end
+
+		local pricePanel = priceGroup:Add('dro_hub.ui.shop.tab.Images.Card.Price')
+		self.pricePanel = pricePanel
+		pricePanel:SetTall(droShopUI.Scale(32))
+
+		local chip = self:Add('dro_hub.ui.shop.tab.Images.Card.Chip')
+		self.chip = chip
+		chip:SetTall(droShopUI.Scale(48))
+		chip.triangleWidth = droShopUI.Scale(24)
+		chip.shrink = true
+		chip.bgColor = dro.colors._49963A
+		chip:SetVisible(math.random() < 0.5)
+		chip.inner:DockPadding(droShopUI.Scale(18), 0, droShopUI.Scale(12), 0)
+
+		local chipLabel = chip.inner:Add('DLabel')
+		self.chipLabel = chipLabel
+		chipLabel:Dock(LEFT)
+		chipLabel:SetText(LT('droHub.shop.new'))
+		chipLabel:SetTextColor(color_white)
+		chipLabel:SetFont('Montserrat Bold 22 Shop')
+		chipLabel:SizeToContentsX()
+
+		local benefit = self:Add('dro_hub.ui.shop.tab.Images.Card.Benefit')
+		self.benefit = benefit
+		benefit:SetPos(0, droShopUI.Scale(60))
+		benefit:SetTall(droShopUI.Scale(48))
+		benefit.bgColor = dro.colors._49963A
+		benefit.inner:DockPadding(droShopUI.Scale(18), 0, droShopUI.Scale(12), 0)
+
+		local benefitLabel = benefit.inner:Add('DLabel')
+		self.benefitLabel = benefitLabel
+		benefitLabel:Dock(LEFT)
+		benefitLabel:SetText(LT('droHub.shop.imageBenefitFormat', { percent = 0 }))
+		benefitLabel:SetTextColor(color_white)
+		benefitLabel:SetFont('Montserrat Bold 22 Shop')
+		benefitLabel:SizeToContentsX()
+
+		local imageButton = self:Add('DButton')
+		self.imageButton = imageButton
+		imageButton:SetText('')
+		imageButton:SetPaintBackground(false)
+
+		function imageButton.Think()
+
+			inventory.ThinkPlayHoverSound(self)
+
+		end
+
+		function imageButton.DoClick()
+
+			if self.data.noSubItems then
+				self.priceButton.DoClick()
+				return
+			end
+
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			DroHudShopPanel:SetScreen('items')
+			DroHudShopPanel.imagesItems:SetProduct(self.data)
+			DroHudShopPanel.imagesItems:SetProductItems({droShopUI.GetProductItems(self.data.id, self.data.isBundle)})
+
+		end
+
+		local priceButton = self:Add('DButton')
+		self.priceButton = priceButton
+		priceButton:SetText('')
+		priceButton:SetPaintBackground(false)
+
+		function priceButton.Think()
+
+			inventory.ThinkPlayHoverSound(self)
+
+		end
+
+		function priceButton.DoClick()
+
+			droShopUI.ShowItemBundlePurchaseModal(self.data)
+
+		end
+
+		self.hoverProgress = 0
+		self.hoverDir = 1
+	end
+
+	function PANEL:Think()
+
+		local dt = FrameTime() * 3
+		local hoverDir = self.imageButton:IsHovered() and 1 or -1
+		if self.hoverProgress == 0 or self.hoverProgress == 1 then
+			self.hoverDir = hoverDir
+		end
+
+		self.hoverProgress = math.Clamp(self.hoverProgress + self.hoverDir * dt, 0, 1)
+
+		self.pricePanel.inverted = self.priceButton:IsHovered()
+
+	end
+
+
+	function PANEL:SetData(data)
+
+		self.data = data
+		self.titleLabel:SetText(data.name)
+
+		if data.is_got then
+			self.chip:SetVisible(true)
+			self.chip.bgColor = dro.colors.white
+			self.chipLabel:SetText(LT('droHub.shop.received'))
+			self.chipLabel:SetTextColor(color_black)
+			self.chipLabel:SizeToContentsX()
+			self.priceButton:SetEnabled(false)
+		elseif data.is_new then
+			self.chip:SetVisible(true)
+			self.chip.bgColor = dro.colors._49963A
+			self.chipLabel:SetText(LT('droHub.shop.new'))
+			self.chipLabel:SetTextColor(color_white)
+			self.chipLabel:SizeToContentsX()
+		else
+			self.chip:SetVisible(false)
+		end
+
+		self.benefit:SetVisible(not not data.benefit)
+		if data.benefit then
+			self.benefitLabel:SetText(data.benefit)
+			self.benefitLabel:SizeToContentsX()
+		end
+		self.pricePanel.icon:SetVisible(not data.isIrlMoney and data.price_sale ~= 0)
+
+		if data.isIrlMoney then
+			self.pricePanel.label1:SetText(droShopUI.FormatIrlPrice(data.price_sale, data.irlMoneyCurrency))
+		else
+			self.pricePanel.label1:SetText(droShopUI.FormatProductPrice(data.price_sale))
+		end
+		self.pricePanel.label1:SizeToContentsX()
+
+		local balanceTypeMat = droShopUI.balanceTypeMaterials[data.balance_type]
+		if balanceTypeMat then
+			self.pricePanel.icon:SetMaterial(balanceTypeMat)
+		end
+
+		if data.price_no_sale then
+			self.pricePanel.sale.label:SetText(droShopUI.FormatSale(data.price_no_sale, data.price_sale))
+			self.pricePanel.sale.label:SizeToContentsX()
+			self.pricePanel.label2:SetText(tostring(data.price_no_sale))
+			self.pricePanel.label2:SizeToContentsX()
+		else
+			self.pricePanel.showSale = false
+			self.pricePanel.label2:SetVisible(false)
+		end
+
+		if data.expires_at then
+			self.timerPanel:SetTime(data.expires_at - ServerUnixTime())
+		else
+			self.timerPanel:SetVisible(false)
+		end
+
+		local imagePath = data.showcase_image or data.image_url
+		if isstring(imagePath) and imagePath ~= '' then
+			self.mat = Material(imagePath, 'smooth mips')
+		else
+			self.mat = nil
+		end
+		self.rarity = data.rarity
+
+	end
+
+	function PANEL:PerformLayout(wide, tall)
+
+		local w = self.timerPanel:GetWide()
+		self.timerPanel:SetPos(wide - w, 0)
+		self.imageButton:SetSize(wide, tall)
+		self.priceButton:SetPos(self.priceGroup:GetPos())
+		self.priceButton:SetSize(self.priceGroup:GetSize())
+
+	end
+
+	function PANEL:Paint(wide, tall)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+
+		local mat = self.mat
+		if mat then
+			local dw, dh = 986, 1456
+
+
+			local prog = math.ease.OutCirc(self.hoverProgress)
+			if self.hoverDir == -1 then
+				prog = math.ease.InCirc(self.hoverProgress)
+			end
+
+			local scale = prog * 0.1 + 1
+
+			local rtall = tall - self.priceGroup:GetTall()
+			local x, y, w, h = droSystemUI.fit(0, 0, wide, rtall, dw, dh, 'out')
+
+			draw.TexturedRectCenter(wide / 2, rtall / 2, w * scale, h * scale, mat, color_white)
+		end
+
+	end
+
+	function PANEL:PaintOver(w, h)
+
+		if self.rarity then
+			surface.SetDrawColor(droShopUI.rarity[self.rarity].color)
+			surface.DrawRect(0, self.priceGroup:GetY() - droShopUI.Scale(7), w, droShopUI.Scale(7))
+		end
+
+		local th = math.max(math.floor(droShopUI.Scale(2)), 2)
+
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, h - droShopUI.Scale(64), w, droShopUI.Scale(64), th)
+
+		surface.SetDrawColor((self.imageButton:IsHovered() or self.priceButton:IsHovered()) and dro.colors.yellow or dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, th)
+
+	end
+
+	function PANEL:OnMouseWheeled(delta)
+
+		self:GetParent():GetParent():GetParent().scrollBar:Scroll(-delta)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Card', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetWide(droShopUI.Scale(493))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+
+		surface.SetMaterial(materials.locked_image)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		local th = math.max(math.floor(droShopUI.Scale(2)), 2)
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, th)
+
+	end
+
+	function PANEL:OnMouseWheeled(delta)
+
+		self:GetParent():GetParent():GetParent().scrollBar:Scroll(-delta)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.LockedCard', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self.data = {}
+		self.cardClass = 'dro_hub.ui.shop.tab.Images.Card'
+
+	end
+
+	function PANEL:CreatePage(num)
+
+		if IsValid(self.page) then
+			self.page:Remove()
+		end
+
+		local page = self:Add('EditablePanel')
+		self.page = page
+		page:Dock(LEFT)
+
+		local cardClass = self.cardClass or 'dro_hub.ui.shop.tab.Images.Card'
+		for i = 1, 3 do
+			local item = self.data[(num - 1) * 3 + i]
+			local card = page:Add(item and cardClass or 'dro_hub.ui.shop.tab.Images.LockedCard')
+			card:Dock(LEFT)
+			card:DockMargin(0, 0, droShopUI.Scale(32), 0)
+			if item then
+				card:SetData(item)
+			end
+		end
+
+	end
+
+	function PANEL:Think()
+
+		self:InvalidateLayout()
+
+	end
+
+	function PANEL:Scroll(num)
+
+		self:CreatePage(num)
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		if IsValid(self.page) then
+			self.page:SizeToChildren(true, false)
+		end
+
+	end
+
+
+	function PANEL:SetData(data)
+
+		self.data = data
+		self:CreatePage(1)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Pages', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.pressProgress = 0
+	PANEL.hoverProgress = 0
+	PANEL.clickedAt = 0
+
+	function PANEL:Init()
+
+		self:SetText('')
+
+	end
+
+	function PANEL:Think()
+
+		local dt = FrameTime() * 10
+		self.pressProgress = math.Clamp(self.pressProgress + ((self:IsDown() or self.clickedAt + 0.1 > CurTime()) and 1 or -1) * dt, 0, 1)
+		self.hoverProgress = math.Clamp(self.hoverProgress + (self:IsHovered() and 1 or -1) * dt, 0, 1)
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		local old = DisableClipping(true)
+		local scale = 2 * (1 - self.pressProgress * 0.2) * (1 + self.hoverProgress * 0.15)
+		draw.TexturedRectRotated(w / 2, h / 2, w * scale, h * scale, materials.arrow_up, (self.right and -1 or 1) * 90, color_white)
+		DisableClipping(old)
+
+	end
+
+	function PANEL:OnClick() end
+
+	function PANEL:DoClick()
+
+		self.clickedAt = CurTime()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:OnClick()
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.ScrollBar.ArrowButton', PANEL, 'DButton')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self.count = 10
+		self.index = 1
+
+		local baseHeight = droShopUI.Scale(32)
+		self:SetTall(baseHeight)
+
+		local innerCont = self:Add('EditablePanel')
+		self.innerCont = innerCont
+		innerCont:SetTall(baseHeight)
+
+		local leftArrowButton = innerCont:Add('dro_hub.ui.shop.tab.ScrollBar.ArrowButton')
+		self.leftArrowButton = leftArrowButton
+		leftArrowButton:Dock(LEFT)
+		leftArrowButton:DockMargin(0, 0, baseHeight, 0)
+		leftArrowButton:SetWide(baseHeight)
+		function leftArrowButton.OnClick()
+
+			self:Scroll(-1)
+
+		end
+
+		local pointsGroup = innerCont:Add('EditablePanel')
+		self.pointsGroup = pointsGroup
+		pointsGroup:Dock(LEFT)
+
+		function pointsGroup.PerformLayout(p, w, h)
+
+			local sizeCount = self:GetSizeCount()
+			local sizeWide = sizeCount + (sizeCount - 1) * 3 / 8
+			p:SetWide(sizeWide * baseHeight)
+
+		end
+
+		function pointsGroup.Paint(_, w, h)
+
+			surface.SetMaterial(materials.diamond)
+			surface.GMOD_SetDrawColor(255, 255, 255, 70)
+
+			local sizeCount = self:GetSizeCount()
+
+			local dist = h * 11 / 8
+			local size = h * 3 / 8
+			for i = 1, sizeCount do
+				local x = h / 2 + dist * (i - 1)
+				surface.DrawTexturedRect(x - size / 2, (h - size) / 2, size, size)
+			end
+
+			h = math.floor(h / 2) * 2
+			size = math.ceil(h * 7 / 16 / 2) * 2
+
+			local index = math.max(self.index, 1)
+			local pos = 1
+			if sizeCount <= 2 then
+				pos = index
+			else
+				if index < sizeCount / 2 then
+					pos = index
+				elseif index > self.count - math.floor(sizeCount / 2) then
+					pos = index - self.count + sizeCount
+				else
+					pos = math.ceil(sizeCount / 2)
+				end
+			end
+
+			local center = h / 2 + (pos - 1) * dist
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawTexturedRect(center - h / 2, 0, h, h)
+			surface.SetDrawColor(dro.colors._1B232E)
+			surface.DrawTexturedRect(center - size / 2, (h - size) / 2, size, size)
+
+		end
+
+		local numbersGroup = innerCont:Add('EditablePanel')
+		self.numbersGroup = numbersGroup
+		numbersGroup:Dock(LEFT)
+		function numbersGroup:PerformLayout(w, h)
+
+			surface.SetFont('Montserrat Bold 24 Shop')
+			self:SetWide(surface.GetTextSize('99') * 2 + surface.GetTextSize('/') + droShopUI.Scale(8))
+
+		end
+		numbersGroup:SetVisible(false)
+
+		local numbersInnerCont = numbersGroup:Add('EditablePanel')
+		self.numbersInnerCont = numbersInnerCont
+		function numbersInnerCont:PerformLayout(w, h)
+
+			self:SizeToChildren(true, false)
+			self:Center()
+
+		end
+
+		local leftNumber = numbersInnerCont:Add('DLabel')
+		self.leftNumber = leftNumber
+		leftNumber:Dock(LEFT)
+		leftNumber:DockMargin(0, 0, droShopUI.Scale(4), 0)
+		leftNumber:SetFont('Montserrat Bold 24 Shop')
+		leftNumber:SetText('17')
+		leftNumber:SizeToContentsX()
+
+		local middleNumber = numbersInnerCont:Add('DLabel')
+		self.middleNumber = middleNumber
+		middleNumber:Dock(LEFT)
+		middleNumber:DockMargin(0, 0, droShopUI.Scale(4), 0)
+		middleNumber:SetFont('Montserrat Bold 24 Shop')
+		middleNumber:SetText('/')
+		middleNumber:SetTextColor(dro.colors.gray)
+		middleNumber:SizeToContentsX()
+
+		local rightNumber = numbersInnerCont:Add('DLabel')
+		self.rightNumber = rightNumber
+		rightNumber:Dock(LEFT)
+		rightNumber:SetFont('Montserrat Bold 24 Shop')
+		rightNumber:SetText('99')
+		rightNumber:SetTextColor(dro.colors.gray)
+		rightNumber:SizeToContentsX()
+
+		local rightArrowButton = innerCont:Add('dro_hub.ui.shop.tab.ScrollBar.ArrowButton')
+		self.rightArrowButton = rightArrowButton
+		rightArrowButton:Dock(LEFT)
+		rightArrowButton:DockMargin(baseHeight, 0, 0, 0)
+		rightArrowButton:SetWide(baseHeight)
+		rightArrowButton.right = true
+
+		function rightArrowButton.OnClick()
+
+			self:Scroll(1)
+
+		end
+
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+
+	end
+
+
+	function PANEL:SetType(t)
+
+		if t == 'points' then
+			self.pointsGroup:SetVisible(true)
+			self.numbersGroup:SetVisible(false)
+		elseif t == 'numbers' then
+			self.pointsGroup:SetVisible(false)
+			self.numbersGroup:SetVisible(true)
+		end
+
+	end
+
+	function PANEL:Think()
+
+		self.leftNumber:SetText(tostring(self.index))
+		self.leftNumber:SizeToContentsX()
+		self.rightNumber:SetText(tostring(self.count))
+		self.rightNumber:SizeToContentsX()
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:GetSizeCount()
+
+		local sizeCount = math.Clamp(self.count, 1, 7)
+		if sizeCount ~= 2 and sizeCount % 2 == 0 then
+			sizeCount = sizeCount - 1
+		end
+
+		return sizeCount
+
+	end
+
+
+	function PANEL:OnScroll(page) end
+
+
+	function PANEL:Scroll(delta)
+
+		local oldIndex = self.index
+		self.index = math.Clamp(self.index + delta, 1, self.count)
+		if self.index ~= oldIndex then
+			self:OnScroll(self.index)
+		end
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self.innerCont:SizeToChildren(true, false)
+		self.innerCont:Center()
+
+	end
+
+	function PANEL:OnMouseWheeled(delta)
+
+		self:Scroll(delta)
+		inventory.PlayHoverSound()
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.ScrollBar', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	local pages = self:Add('dro_hub.ui.shop.tab.Images.Pages')
+	self.pages = pages
+	pages:SetPos(droShopUI.Scale(344), droShopUI.Scale(120))
+	pages:SetSize(droShopUI.Scale(1544), droShopUI.Scale(800))
+
+	local data = droShopUI.GetImagesProducts()
+	pages:SetData(data)
+	self.visibleSkinBundleKey = droShopUI.VisibleSkinBundleKey()
+
+	hook.Add('DRO.Shop.OnLocalDataUpdated', self, function(pnl)
+		local key = droShopUI.VisibleSkinBundleKey()
+		if key == pnl.visibleSkinBundleKey then
+			return
+		end
+
+		pnl:Clear()
+		pnl:Init()
+	end)
+
+	local scrollBar = self:Add('dro_hub.ui.shop.tab.ScrollBar')
+	self.scrollBar = scrollBar
+	scrollBar:SetPos(droShopUI.Scale(344), droShopUI.Scale(952))
+	scrollBar:SetSize(droShopUI.Scale(1544), droShopUI.Scale(32))
+	function scrollBar:OnScroll(page)
+
+		pages:Scroll(page)
+
+	end
+
+	scrollBar.count = math.ceil(#data / 3)
+
+end
+
+function PANEL:OnRemove()
+
+	hook.Remove('DRO.Shop.OnLocalDataUpdated', self)
+
+end
+
+vgui.Register('dro_hub.ui.shop.tab.Images', PANEL, 'EditablePanel') 

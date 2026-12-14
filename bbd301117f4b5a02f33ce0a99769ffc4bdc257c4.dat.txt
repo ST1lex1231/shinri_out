@@ -1,0 +1,758 @@
+local uiDraw = droMonopad.uiDraw
+local drawRoundedPanel = uiDraw.roundedPanel
+local iconMaterials = {}
+local fallbackFlashIcon = octolib.GetUIIconMaterial('dro/icons/semi_real/item_flashcard.vtf', 'smooth mips')
+local fallbackHddIcon = octolib.GetUIIconMaterial('dro/icons/semi_real/item_hdd.vtf', 'smooth mips')
+local selectorTextSpeed = 135
+local CARRIER_OVERLAY_ROWS_Y = 66
+local CARRIER_OVERLAY_ROW_H = 52
+local CARRIER_OVERLAY_RIGHT_INSET = 6
+local CARRIER_OVERLAY_BOTTOM_INSET = 12
+
+local function drawMaterialIcon(material, x, y, size, color)
+	if not material then return false end
+
+	surface.SetMaterial(material)
+	surface.SetDrawColor(color)
+	surface.DrawTexturedRect(x, y, size, size)
+	return true
+end
+
+local function getColors()
+	local skin = monoui.GetSkin()
+	return skin.colors.dataLoading or skin.colors.notes
+end
+
+local function fitText(text, font, maxW)
+	local ui = droMonopad.userMessages and droMonopad.userMessages.ui
+	if ui and ui.fitText then
+		return ui.fitText(text, font, maxW)
+	end
+
+	return tostring(text or '')
+end
+
+local function getSlidingTextOffset(textW, maxW, offset, forward, elapsed)
+	local overflow = math.max(textW - maxW, 0)
+	if overflow == 0 then return 0 end
+
+	local target = forward and overflow or 0
+	return math.Approach(offset, target, elapsed * selectorTextSpeed)
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self.labelText = ''
+		self.labelFont = 'Roboto Medium 16'
+		self.textW = 0
+		self.textOffset = 0
+		self.lastAnimationUpdate = RealTime()
+		self:SetMouseInputEnabled(false)
+		self:SetKeyboardInputEnabled(false)
+	end
+
+	function PANEL:SetDisplayText(text, font)
+		self.labelText = tostring(text or '')
+		self.labelFont = font or self.labelFont
+		surface.SetFont(self.labelFont)
+		self.textW = surface.GetTextSize(self.labelText)
+		self.textOffset = 0
+		self.lastAnimationUpdate = RealTime()
+	end
+
+	function PANEL:SetHoverPanel(panel)
+		self.hoverPanel = panel
+	end
+
+	function PANEL:IsHovering()
+		return IsValid(self.hoverPanel) and self.hoverPanel:IsHovered()
+	end
+
+	function PANEL:Paint(w, h)
+		local hovered = self:IsHovering()
+		local now = RealTime()
+		local elapsed = now - (self.lastAnimationUpdate or now)
+		self.lastAnimationUpdate = now
+		self.textOffset = getSlidingTextOffset(self.textW, w, self.textOffset or 0, hovered, elapsed)
+		local colors = getColors()
+		local textColor = hovered and (colors.text or color_white) or colors.accentText
+		draw.SimpleText(self.labelText, self.labelFont, -self.textOffset, h * 0.5, textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingSlidingLabel', PANEL, 'EditablePanel')
+end
+
+local function getIconMaterial(icon)
+	if not icon then return end
+
+	iconMaterials[icon] = iconMaterials[icon] or octolib.GetUIIconMaterial(icon, 'smooth mips')
+	return iconMaterials[icon]
+end
+
+local function getSectionKey(fileData)
+	local path = fileData and fileData.path
+	local section = istable(path) and path[1] or nil
+
+	if section == 'Chats' or section == 'Чаты' then return 'chats' end
+	if section == 'Notes' or section == 'Заметки' then return 'notes' end
+
+	return 'other'
+end
+
+local function getSectionTitle(key)
+	if key == 'chats' then return 'Chats' end
+	if key == 'notes' then return 'Notes' end
+
+	return 'Files'
+end
+
+local function getFilePreview(fileData)
+	local path = fileData and fileData.path
+	if istable(path) and #path > 1 then
+		return table.concat(path, ' / ', 1, math.max(#path - 1, 1))
+	end
+
+	return ''
+end
+
+local function getFileTitle(fileData)
+	local path = fileData and fileData.path
+	if istable(path) and path[#path] then
+		return tostring(path[#path])
+	end
+
+	return fileData and tostring(fileData.title or '') or ''
+end
+
+local function getCarrierIcon(carrier)
+	if not carrier then
+		local skin = monoui.GetSkin()
+		local dataLoadingMaterials = skin.materials.dataLoading or {}
+		return dataLoadingMaterials.flash or fallbackFlashIcon
+	end
+
+	local mat = getIconMaterial(carrier and carrier.icon)
+	if mat then return mat end
+	if carrier.type == 'secure' then return fallbackHddIcon end
+
+	return fallbackFlashIcon
+end
+
+local function getFileIcon(key)
+	local skin = monoui.GetSkin()
+	local dataLoadingMaterials = skin.materials.dataLoading or {}
+	if key == 'file' then
+		return dataLoadingMaterials.file or skin.materials.notes and skin.materials.notes.note or skin.materials.menu.iconNotes
+	end
+
+	return dataLoadingMaterials.folder or skin.materials.menu.iconStorage
+end
+
+local function findOwnerPanel(panel, methodName)
+	local owner = panel:GetParent()
+	while IsValid(owner) do
+		if owner[methodName] then
+			return owner
+		end
+
+		owner = owner:GetParent()
+	end
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetTall(droSystemUI.scaleH(52))
+		self.carriers = {}
+		self.isOpen = false
+		self:SetMouseInputEnabled(true)
+		self:SetKeyboardInputEnabled(false)
+
+		local topButton = self:Add('DRO.Monopad.Button')
+		self.topButton = topButton
+		topButton:SetText('')
+		topButton:SetPaintBackground(false)
+		function topButton:DoClick()
+			local owner = findOwnerPanel(self, 'ToggleCarrierDropdown')
+			if owner then owner:ToggleCarrierDropdown() end
+		end
+		function topButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+
+		self.titleLabel = self:Add('DRO.Monopad.Tabs.DataLoadingSlidingLabel')
+		self.titleLabel:SetHoverPanel(topButton)
+	end
+
+	function PANEL:SetData(carrier, carriers, isOpen)
+		self.carrier = carrier
+		self.carriers = carriers or {}
+		self.isOpen = isOpen or false
+		self:SetTall(droSystemUI.scaleH(52))
+		self.titleLabel:SetDisplayText(carrier and carrier.name or LT('monopad.dataLoading.selectCarrier'), 'Roboto Medium 16')
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.topButton:SetPos(0, 0)
+		self.topButton:SetSize(w, droSystemUI.scaleH(52))
+		self.titleLabel:SetPos(droSystemUI.scaleH(55), 0)
+		self.titleLabel:SetSize(w - droSystemUI.scaleH(92), droSystemUI.scaleH(52))
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = getColors()
+		local dropdownStart = colors.dropdownStart or colors.search or colors.panel
+		local dropdownEnd = colors.dropdownEnd or colors.search or colors.panel
+		uiDraw.roundedGradientPanel(self, droSystemUI.scaleH(12), 0, 0, w, h, dropdownStart, dropdownEnd, colors.dropdownBorder or colors.searchBorder)
+
+		local iconSize = droSystemUI.scaleH(36)
+		local iconX = droSystemUI.scaleH(11)
+		local iconY = droSystemUI.scaleH(8)
+		local icon = getCarrierIcon(self.carrier)
+		if icon then
+			surface.SetMaterial(icon)
+			surface.SetDrawColor(self.carrier and color_white or colors.accentText)
+			surface.DrawTexturedRect(iconX, iconY, iconSize, iconSize)
+		end
+
+		local arrowX = w - droSystemUI.scaleH(28)
+		local arrowY = droSystemUI.scaleH(26)
+		surface.SetDrawColor(colors.accent)
+		if self.isOpen then
+			surface.DrawLine(arrowX - 5, arrowY + 3, arrowX, arrowY - 2)
+			surface.DrawLine(arrowX, arrowY - 2, arrowX + 5, arrowY + 3)
+		else
+			surface.DrawLine(arrowX - 5, arrowY - 2, arrowX, arrowY + 3)
+			surface.DrawLine(arrowX, arrowY + 3, arrowX + 5, arrowY - 2)
+		end
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingCarrierDrop', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self.carriers = {}
+		self:SetMouseInputEnabled(true)
+		self:SetKeyboardInputEnabled(false)
+
+		local topButton = self:Add('DRO.Monopad.Button')
+		self.topButton = topButton
+		topButton:SetText('')
+		topButton:SetPaintBackground(false)
+		function topButton:DoClick()
+			local owner = findOwnerPanel(self, 'ToggleCarrierDropdown')
+			if owner then owner:ToggleCarrierDropdown() end
+		end
+		function topButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+
+		self.titleLabel = self:Add('DRO.Monopad.Tabs.DataLoadingSlidingLabel')
+		self.titleLabel:SetHoverPanel(topButton)
+
+		local rowScroll = self:Add('DRO.Monopad.ScrollPanel')
+		self.rowScroll = rowScroll
+		rowScroll:SetPaintBackground(false)
+		rowScroll:SetBarWide(droSystemUI.scaleH(4))
+		rowScroll:SetIsSquare(false)
+		local colors = getColors()
+		rowScroll:SetBarColor(ColorAlpha(colors.accent, 128))
+		rowScroll:SetRailColor(colors.progressRail)
+		rowScroll:SetScrollBarVisible(true)
+	end
+
+	function PANEL:SetData(carrier, carriers)
+		self.carrier = carrier
+		self.carriers = carriers or {}
+
+		self.rowScroll:Clear()
+		self.rowButtons = {}
+		self.titleLabel:SetDisplayText(carrier and carrier.name or LT('monopad.dataLoading.selectCarrier'), 'Roboto Medium 16')
+
+		for index, carrierData in ipairs(self.carriers) do
+			local button = self.rowScroll:Add('DRO.Monopad.Button')
+			self.rowButtons[#self.rowButtons + 1] = button
+			button.carrierData = carrierData
+			button.isLast = index == #self.carriers
+			button:SetText('')
+			button:SetPaintBackground(false)
+			button:Dock(TOP)
+			button:DockMargin(0, 0, droSystemUI.scaleH(6), 0)
+			button:SetTall(droSystemUI.scaleH(CARRIER_OVERLAY_ROW_H))
+			function button:DoClick()
+				local owner = findOwnerPanel(self, 'SelectCarrier')
+				if owner then owner:SelectCarrier(self.carrierData.id) end
+			end
+			function button:OnCursorEntered()
+				inventory.PlayHoverSound()
+			end
+
+			local label = button:Add('DRO.Monopad.Tabs.DataLoadingSlidingLabel')
+			button.label = label
+			label:SetDisplayText(carrierData.name, 'Roboto Medium 20')
+			label:SetHoverPanel(button)
+			function button:PerformLayout(w)
+				self.label:SetPos(droSystemUI.scaleH(55), 0)
+				self.label:SetSize(w - droSystemUI.scaleH(68), droSystemUI.scaleH(46))
+			end
+			function button:Paint(w)
+				local iconSize = droSystemUI.scaleH(36)
+				local iconX = droSystemUI.scaleH(11)
+				local rowIcon = getCarrierIcon(self.carrierData)
+				if rowIcon then
+					surface.SetMaterial(rowIcon)
+					surface.SetDrawColor(color_white)
+					surface.DrawTexturedRect(iconX, droSystemUI.scaleH(5), iconSize, iconSize)
+				end
+
+				if self.isLast then return end
+
+				local colors = getColors()
+				surface.SetDrawColor(colors.dropdownItemBorder or colors.divider)
+				surface.DrawRect(droSystemUI.scaleH(13), droSystemUI.scaleH(51), w - droSystemUI.scaleH(26), 1)
+			end
+		end
+	end
+
+	function PANEL:GetNaturalHeight()
+		return droSystemUI.scaleH(
+			CARRIER_OVERLAY_ROWS_Y
+			+ #self.carriers * CARRIER_OVERLAY_ROW_H
+			+ CARRIER_OVERLAY_BOTTOM_INSET
+		)
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.topButton:SetPos(0, 0)
+		self.topButton:SetSize(w, droSystemUI.scaleH(52))
+		self.titleLabel:SetPos(droSystemUI.scaleH(55), 0)
+		self.titleLabel:SetSize(w - droSystemUI.scaleH(88), droSystemUI.scaleH(52))
+		local rowsY = droSystemUI.scaleH(CARRIER_OVERLAY_ROWS_Y)
+		self.rowScroll:SetPos(0, rowsY)
+		self.rowScroll:SetSize(
+			w - droSystemUI.scaleH(CARRIER_OVERLAY_RIGHT_INSET),
+			math.max(h - rowsY - droSystemUI.scaleH(CARRIER_OVERLAY_BOTTOM_INSET), 0)
+		)
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = getColors()
+		local dropdownStart = colors.dropdownStart or colors.search or colors.panel
+		local dropdownEnd = colors.dropdownEnd or colors.search or colors.panel
+		uiDraw.roundedGradientPanel(self, droSystemUI.scaleH(12), 0, 0, w, h, dropdownStart, dropdownEnd, colors.dropdownBorder or colors.searchBorder)
+
+		local iconSize = droSystemUI.scaleH(36)
+		local iconX = droSystemUI.scaleH(11)
+		local iconY = droSystemUI.scaleH(8)
+		local icon = getCarrierIcon(self.carrier)
+		if icon then
+			surface.SetMaterial(icon)
+			surface.SetDrawColor(self.carrier and color_white or colors.accentText)
+			surface.DrawTexturedRect(iconX, iconY, iconSize, iconSize)
+		end
+
+		local arrowX = w - droSystemUI.scaleH(28)
+		local arrowY = droSystemUI.scaleH(26)
+		surface.SetDrawColor(colors.accent)
+		surface.DrawLine(arrowX - 5, arrowY + 3, arrowX, arrowY - 2)
+		surface.DrawLine(arrowX, arrowY - 2, arrowX + 5, arrowY + 3)
+
+		if #self.rowButtons < 1 then return end
+
+		local lineY = droSystemUI.scaleH(58)
+		surface.SetDrawColor(colors.dropdownItemBorder or colors.divider)
+		surface.DrawRect(droSystemUI.scaleH(13), lineY, w - droSystemUI.scaleH(26), 1)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingCarrierOverlay', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetTall(droSystemUI.scaleH(92))
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = getColors()
+		local state = droMonopad.dataLoading.GetState()
+		local carrierSelected = state.selectedCarrierId ~= nil
+		local loading = carrierSelected and state.loadingFiles
+		local title = LT('monopad.dataLoading.selectCarrier')
+		local percent = '0%'
+		local description = LT('monopad.dataLoading.waitingData')
+		local progress = 0
+
+		if carrierSelected then
+			title = loading and LT('monopad.dataLoading.scanning') or LT('monopad.dataLoading.scanComplete')
+			description = loading and LT('monopad.dataLoading.scanning') or LT('monopad.dataLoading.dataReceived')
+
+			if loading then
+				local startedAt = state.scanStartedAt or CurTime()
+				local duration = math.max(tonumber(state.scanDuration or 0) or 0, 0.1)
+				progress = math.Clamp((CurTime() - startedAt) / duration, 0, 0.98)
+				percent = tostring(math.floor(progress * 100)) .. '%'
+			else
+				progress = 1
+				percent = '100%'
+			end
+		end
+
+		draw.SimpleText(title, 'Roboto Medium 16', 0, droSystemUI.scaleH(10), colors.accentTextDim, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		draw.SimpleText(percent, 'Roboto Medium 16', w, droSystemUI.scaleH(10), colors.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+
+		local barY = droSystemUI.scaleH(40)
+		draw.RoundedBox(droSystemUI.scaleH(4), 0, barY, w, droSystemUI.scaleH(6), colors.progressRail)
+		if progress > 0 then
+			draw.RoundedBox(droSystemUI.scaleH(4), 0, barY, w * progress, droSystemUI.scaleH(6), colors.accent)
+		end
+
+		draw.SimpleText(description, 'Roboto Medium 16', 0, droSystemUI.scaleH(58), colors.accentTextDim, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingScanStatus', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetTall(droSystemUI.scaleH(92))
+		self.items = {}
+		self.buttons = {}
+
+		local rootButton = self:Add('DRO.Monopad.Button')
+		self.rootButton = rootButton
+		rootButton:SetText('')
+		rootButton:SetPaintBackground(false)
+		function rootButton:DoClick()
+			local owner = findOwnerPanel(self, 'ToggleTreeNode')
+			if owner then owner:ToggleTreeNode('root') end
+		end
+		function rootButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+	end
+
+	function PANEL:SetItems(items, rootIconKey)
+		for _, button in ipairs(self.buttons) do
+			if IsValid(button) then button:Remove() end
+		end
+
+		self.items = items or {}
+		self.rootIconKey = rootIconKey or 'folder'
+		self.buttons = {}
+		self:SetTall(droSystemUI.scaleH(72 + #self.items * 60))
+
+		for _, item in ipairs(self.items) do
+			local button = self:Add('DRO.Monopad.Button')
+			self.buttons[#self.buttons + 1] = button
+			button:SetText('')
+			button:SetPaintBackground(false)
+			button.fileId = item.fileId
+			button.nodeKey = item.nodeKey
+			button.isFolder = item.isFolder or false
+			button.level = item.level or 1
+
+			function button:DoClick()
+				if self.isFolder then
+					local owner = findOwnerPanel(self, 'ToggleTreeNode')
+					if owner then owner:ToggleTreeNode(self.nodeKey) end
+					return
+				end
+
+				if self.fileId then
+					local owner = findOwnerPanel(self, 'SelectFile')
+					if owner then owner:SelectFile(self.fileId) end
+				end
+			end
+			function button:OnCursorEntered()
+				inventory.PlayHoverSound()
+			end
+		end
+	end
+
+	function PANEL:PerformLayout(w, h)
+		if IsValid(self.rootButton) then
+			self.rootButton:SetPos(droSystemUI.scaleH(12), droSystemUI.scaleH(12))
+			self.rootButton:SetSize(w - droSystemUI.scaleH(24), droSystemUI.scaleH(48))
+		end
+
+		local y = droSystemUI.scaleH(72)
+		for _, button in ipairs(self.buttons) do
+			local level = button.level or 1
+			button:SetPos(droSystemUI.scaleH(28 + (level - 1) * 50), y)
+			button:SetSize(w - droSystemUI.scaleH(44 + (level - 1) * 50), droSystemUI.scaleH(48))
+			y = y + droSystemUI.scaleH(60)
+		end
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = getColors()
+		local radius = droSystemUI.scaleH(12)
+
+		drawRoundedPanel(self, radius, 0, 0, w, h, colors.card, colors.cardBorder)
+
+		local iconBgSize = droSystemUI.scaleH(48)
+		local iconBgX = droSystemUI.scaleH(12)
+		local iconBgY = droSystemUI.scaleH(12)
+		local rootIsFile = self.rootIconKey == 'file'
+		local rootIconInset = rootIsFile and 12 or 8
+		local rootIconSize = rootIsFile and 24 or 32
+		local rootHovered = IsValid(self.rootButton) and self.rootButton:IsHovered()
+		local rootColor = rootHovered and colors.accent or colors.accentText
+
+		draw.RoundedBox(droSystemUI.scaleH(8), iconBgX, iconBgY, iconBgSize, iconBgSize, colors.cardIconBg)
+		drawMaterialIcon(getFileIcon(self.rootIconKey), iconBgX + droSystemUI.scaleH(rootIconInset), iconBgY + droSystemUI.scaleH(rootIconInset), droSystemUI.scaleH(rootIconSize), rootColor)
+		draw.SimpleText('Files', 'Roboto SemiBold 24', droSystemUI.scaleH(72), droSystemUI.scaleH(22), rootColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+		local y = droSystemUI.scaleH(72)
+		for i, item in ipairs(self.items) do
+			local button = self.buttons[i]
+			local hovered = IsValid(button) and button:IsHovered()
+			local highlighted = hovered or item.selected
+			local itemColor = highlighted and colors.accent or colors.accentText
+			local level = item.level or 1
+			local rowX = droSystemUI.scaleH(28 + (level - 1) * 50)
+			local iconBgX = rowX + droSystemUI.scaleH(12)
+			local isFile = item.key == 'file'
+			local iconInset = isFile and 12 or 8
+			local iconSize = isFile and 24 or 32
+
+			draw.RoundedBox(droSystemUI.scaleH(8), iconBgX, y, droSystemUI.scaleH(48), droSystemUI.scaleH(48), colors.cardIconBg)
+			drawMaterialIcon(getFileIcon(item.key), iconBgX + droSystemUI.scaleH(iconInset), y + droSystemUI.scaleH(iconInset), droSystemUI.scaleH(iconSize), itemColor)
+			draw.SimpleText(fitText(item.title, 'Roboto SemiBold 24', w - rowX - droSystemUI.scaleH(86)), 'Roboto SemiBold 24', iconBgX + droSystemUI.scaleH(60), y + droSystemUI.scaleH(10), itemColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+			y = y + droSystemUI.scaleH(60)
+		end
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingStorageTree', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetTall(droSystemUI.scaleH(48))
+		self.fileId = nil
+		self.title = ''
+		self.preview = ''
+		self.sectionKey = 'other'
+
+		local overButton = self:Add('DRO.Monopad.Button')
+		self.overButton = overButton
+		overButton:SetText('')
+		overButton:SetPaintBackground(false)
+		function overButton:DoClick()
+			local item = self:GetParent()
+			if item and item.HandleClick then
+				item:HandleClick()
+			end
+		end
+		function overButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+	end
+
+	function PANEL:SetData(fileData)
+		self.fileId = fileData and fileData.id or nil
+		self.title = fileData and tostring(fileData.title or '') or ''
+		self.preview = getFilePreview(fileData)
+		self.sectionKey = getSectionKey(fileData)
+	end
+
+	function PANEL:HandleClick()
+		local parent = self:GetParent()
+		while IsValid(parent) do
+			if parent.SelectFile then
+				parent:SelectFile(self.fileId)
+				return
+			end
+
+			parent = parent:GetParent()
+		end
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.overButton:SetSize(w, h)
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = getColors()
+		local itemColor = self.overButton:IsHovered() and colors.accent or colors.accentText
+
+		local iconBgSize = droSystemUI.scaleH(32)
+		local iconBgX = droSystemUI.scaleH(14)
+		local iconBgY = droSystemUI.scaleH(8)
+		draw.RoundedBox(droSystemUI.scaleH(8), iconBgX, iconBgY, iconBgSize, iconBgSize, colors.cardIconBg)
+		drawMaterialIcon(getFileIcon(self.sectionKey), iconBgX + droSystemUI.scaleH(7), iconBgY + droSystemUI.scaleH(7), droSystemUI.scaleH(18), itemColor)
+
+		local titleX = droSystemUI.scaleH(58)
+		local textW = math.max(0, w - titleX - droSystemUI.scaleH(16))
+		draw.SimpleText(fitText(self.title, 'Roboto SemiBold 20', textW), 'Roboto SemiBold 20', titleX, droSystemUI.scaleH(11), itemColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingFileItem', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetBarWide(droSystemUI.scaleH(4))
+		self:SetIsSquare(false)
+		local colors = getColors()
+		self:SetBarColor(colors.accent)
+		self:SetRailColor(colors.progressRail)
+		self:SetScrollBarVisible(false)
+	end
+
+	function PANEL:AddCarrierDrop()
+		local drop = self:Add('DRO.Monopad.Tabs.DataLoadingCarrierDrop')
+		drop:Dock(TOP)
+		drop:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+		drop:SetData(droMonopad.dataLoading.GetSelectedCarrier(), droMonopad.dataLoading.GetCarriers(), self.controller and self.controller.carrierDropdownOpen)
+	end
+
+	function PANEL:AddScanStatus()
+		local scan = self:Add('DRO.Monopad.Tabs.DataLoadingScanStatus')
+		scan:Dock(TOP)
+		scan:DockMargin(0, 0, 0, droSystemUI.scaleH(10))
+	end
+
+	function PANEL:AddFileItem(fileData)
+		local item = self:Add('DRO.Monopad.Tabs.DataLoadingFileItem')
+		item:Dock(TOP)
+		item:DockMargin(droSystemUI.scaleH(28), 0, droSystemUI.scaleH(14), droSystemUI.scaleH(4))
+		item:SetData(fileData)
+	end
+
+	function PANEL:AddStorageTree(items, rootIconKey)
+		local tree = self:Add('DRO.Monopad.Tabs.DataLoadingStorageTree')
+		tree:Dock(TOP)
+		tree:DockMargin(0, 0, 0, droSystemUI.scaleH(10))
+		tree:SetItems(items, rootIconKey)
+	end
+
+	function PANEL:Rebuild()
+		self:Clear()
+
+		local state = droMonopad.dataLoading.GetState()
+		self:AddCarrierDrop()
+		self:AddScanStatus()
+
+		local carrier = droMonopad.dataLoading.GetSelectedCarrier()
+		local files = droMonopad.dataLoading.GetFiles()
+		if not carrier or state.loadingFiles then return end
+
+		local rootExpanded = self.controller and self.controller.IsTreeNodeExpanded and self.controller:IsTreeNodeExpanded('root')
+		if carrier and carrier.type == 'flash' then
+			local fileData = files[1]
+			local treeItems = {}
+			if rootExpanded then
+				treeItems[#treeItems + 1] = {
+					key = 'file',
+					title = 'Chats',
+					fileId = fileData and fileData.id,
+					level = 1,
+					selected = fileData and fileData.id == state.selectedFileId,
+				}
+			end
+
+			self:AddStorageTree(treeItems, 'folder')
+			return
+		end
+
+		local grouped = {
+			chats = {},
+			notes = {},
+			other = {},
+		}
+
+		for _, fileData in ipairs(files) do
+			local key = getSectionKey(fileData)
+			grouped[key][#grouped[key] + 1] = fileData
+		end
+
+		local treeItems = {}
+		if rootExpanded then
+			for _, key in ipairs({ 'chats', 'notes', 'other' }) do
+				local sectionFiles = grouped[key]
+				if #sectionFiles > 0 then
+					local nodeKey = 'section:' .. key
+					local sectionExpanded = self.controller and self.controller.IsTreeNodeExpanded and self.controller:IsTreeNodeExpanded(nodeKey)
+					treeItems[#treeItems + 1] = {
+						key = key,
+						title = getSectionTitle(key),
+						isFolder = true,
+						nodeKey = nodeKey,
+						level = 1,
+					}
+
+					if sectionExpanded then
+						for _, fileData in ipairs(sectionFiles) do
+							treeItems[#treeItems + 1] = {
+								key = 'file',
+								title = getFileTitle(fileData),
+								fileId = fileData.id,
+								level = 2,
+								selected = fileData.id == state.selectedFileId,
+							}
+						end
+					end
+				end
+			end
+		end
+
+		self:AddStorageTree(treeItems, 'folder')
+	end
+
+	function PANEL:SetController(controller)
+		self.controller = controller
+		self:Rebuild()
+	end
+
+	function PANEL:SelectNextCarrier()
+		if self.controller and self.controller.SelectNextCarrier then
+			self.controller:SelectNextCarrier()
+		end
+	end
+
+	function PANEL:ToggleCarrierDropdown()
+		if self.controller and self.controller.ToggleCarrierDropdown then
+			self.controller:ToggleCarrierDropdown()
+		end
+	end
+
+	function PANEL:SelectFile(id)
+		if self.controller and self.controller.SelectFile then
+			self.controller:SelectFile(id)
+		end
+	end
+
+	function PANEL:SelectCarrier(id)
+		if self.controller and self.controller.SelectCarrier then
+			self.controller:SelectCarrier(id)
+		end
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingList', PANEL, 'DRO.Monopad.ScrollPanel')
+end
+
+monoui.TestUiHotReload()
+ 

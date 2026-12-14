@@ -1,0 +1,453 @@
+do
+    DEFINE_BASECLASS('droNewUI.horizontalScroll')
+
+    local PANEL = {
+        matCrossSolid = Material('dro/sprites/class_trial_sd/cross_solid.png', 'smooth'),
+        matCrossBlur = Material('dro/sprites/class_trial_sd/cross_blur.png', 'smooth'),
+        matGradient = Material('dro/sprites/class_trial_sd/gradient.png', 'smooth'),
+    }
+
+    function PANEL:Init()
+        self:SetSpaceX(droSystemUI.scaleH(8))
+        self:SetButtonSize(droSystemUI.scaleH(48))
+
+        self.resultCharacters = {}
+    end
+
+    function PANEL:SetCharacters(characterIds)
+        local resultsCharW = droSystemUI.scaleH(104)
+        local resultCharacters = {}
+
+        for i, charId in ipairs(characterIds) do
+            local results = vgui.Create('dro.vote.resultsCharacter')
+            results:SetCharacterId(charId)
+            results:SetWide(resultsCharW)
+            results:SetShowSplash(false)
+            results:SetVotesCount(0)
+            self:AddPanel(results)
+
+            resultCharacters[i] = results
+        end
+
+        self.resultCharacters = resultCharacters
+    end
+
+    function PANEL:Paint(w, h)
+        local old = DisableClipping(true)
+
+        local gradW, grawH = droSystemUI.getScaledMaterialSizeH(self.matGradient)
+        surface.GMOD_SetDrawColor(134, 29, 32)
+        surface.SetMaterial(self.matGradient)
+        surface.DrawTexturedRect((w - gradW) / 2, (h - grawH) / 2, gradW, grawH)
+
+        local matW, matH = droSystemUI.getScaledMaterialSizeH(self.matCrossSolid)
+
+        surface.GMOD_SetDrawColor(255, 255, 255, 50)
+        surface.SetMaterial(self.matCrossBlur)
+        surface.DrawTexturedRect((w - matW) / 2, (h - matH) / 2, matW, matH)
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(self.matCrossSolid)
+        surface.DrawTexturedRect((w - matW) / 2, (h - matH) / 2, matW, matH)
+
+        DisableClipping(old)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        BaseClass.PerformLayout(self, w, h)
+
+        if not self.resultCharacters then
+            return
+        end
+
+        local resultsCharW = droSystemUI.scaleH(104)
+        for _, resultsCharacter in ipairs(self.resultCharacters) do
+            resultsCharacter:SetWide(resultsCharW)
+        end
+    end
+
+    vgui.Register('dro.scrumDebates.drawnCharacters', PANEL, 'droNewUI.horizontalScroll')
+end
+
+do
+    DEFINE_BASECLASS('dro.newUI.characterSpriteButton')
+
+    dfont.Create('dro.scrumDebates.queueCharacter.timeLeft', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(35),
+        weight = 800,
+        antialias = true,
+    })
+
+    dfont.Create('dro.scrumDebates.queueCharacter.name', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(24),
+        weight = 800,
+        antialias = true,
+    })
+
+    local PANEL = {
+        materials = {
+            gradient = Material('dro/sprites/class_trial_sd/gradient.png', 'smooth'),
+            voice = Material('dro/sprites/class_trial_sd/voice.png', 'smooth'),
+        }
+    }
+
+    AccessorFunc(PANEL, 'endTime', 'EndTime')
+
+    function PANEL:Init()
+        self:SetEndTime(CurTime())
+        self:SetBackgroundColor(Color(0, 0, 0, 255 * 0.8))
+    end
+
+    function PANEL:GetTimeLeft()
+        return math.max(self:GetEndTime() - CurTime(), 0)
+    end
+
+    function PANEL:GetTimeLeftFormat()
+        local timeLeftMsec = self:GetTimeLeft() * 100
+
+        local min = math.floor(timeLeftMsec / 6000)
+        local remainingMsec = timeLeftMsec % 6000
+        local sec = math.floor(remainingMsec / 100)
+        local msec = remainingMsec % 100
+
+        return ('%02i:%02i:%02i'):format(min, sec, msec)
+    end
+
+    function PANEL:Paint(w, h)
+        local tab = self:GetTable()
+        if not tab.sprite then
+            return
+        end
+
+        local isActive = tab.active
+        local outlineSize = tab.outlineSize
+        local activeColor = tab.activeColor
+
+        surface.SetDrawColor(tab.bgColor)
+        surface.DrawRect(0, 0, w, h)
+
+        self:DrawSprite(
+            outlineSize,
+            outlineSize,
+            w - outlineSize * 2,
+            h - outlineSize * 2)
+
+        local outlineColor = isActive and activeColor or tab.idleColor
+
+        draw.OutlineBox(0, 0, w, h, outlineSize, outlineColor)
+
+        local boxSize = droSystemUI.scaleH(40, true)
+
+        if isActive then
+            local offsetW = w - boxSize - outlineSize
+            surface.SetDrawColor(activeColor)
+            surface.DrawRect(offsetW, outlineSize, boxSize, boxSize)
+
+            surface.GMOD_SetDrawColor(0, 0, 0)
+            surface.SetMaterial(PANEL.materials.voice)
+            surface.DrawTexturedRect(offsetW, outlineSize, boxSize, boxSize)
+
+            local mainOffset = droSystemUI.scaleH(215)
+            local timerOffset = droSystemUI.scaleH(32)
+            local timerW, timerH = w - timerOffset * 2, droSystemUI.scaleH(45)
+            surface.GMOD_SetDrawColor(200, 30, 30)
+            surface.SetMaterial(PANEL.materials.gradient)
+            surface.DrawTexturedRect(timerOffset, mainOffset, timerW, timerH)
+
+            droNewUI.drawShadowText(self:GetTimeLeftFormat(), 'dro.scrumDebates.queueCharacter.timeLeft', w * .5, mainOffset + timerH * .5, color_white, 1, 1)
+
+            local nameH = droSystemUI.scaleH(40)
+            local charData = drp.systems.character.Get(tab.charId)
+            surface.GMOD_SetDrawColor(0, 0, 0)
+            surface.DrawTexturedRect(0, mainOffset + timerH, w, nameH)
+
+            droNewUI.drawShadowText(utf8.upper(drp.systems.character.GetRPName(tab.charId, tab.skinId)), 'dro.scrumDebates.queueCharacter.name', w * .5, mainOffset + timerH + nameH * .5, color_white, 1, 1)
+        end
+    end
+
+    vgui.Register('dro.scrumDebates.queueCharacter', PANEL, 'dro.newUI.characterSpriteButton')
+end
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        hook.Add('drp.statuses.scrumDebates.skipCharacter', self, function(_, charId)
+            local queuePanels = self.queuePanels
+            if not queuePanels or table.IsEmpty(queuePanels) then
+                return
+            end
+
+            for i, queuePanel in ipairs(self.queuePanels) do
+                if queuePanel:GetCharacterId() == charId then
+                    queuePanel:Remove()
+                    table.remove(queuePanels, i)
+                end
+            end
+        end)
+
+        self.skipButton = vgui.Create('dro.newUI.tileCheckButton', self)
+        self.skipButton:SetText(LT('classTrial.scrum.nothingToSay'))
+        self.skipButton:SetFont('dro.newUI.tileButtonSmall')
+        self.skipButton:SetBackgroundMaterial(self.skipButton.BG_RED)
+        self.skipButton:SetZPos(1)
+        self.skipButton:SetAlpha(0)
+        self.skipButton.DoClick = function()
+            nethook.Start('drp.statuses.scrumDebates.skipCharacter')
+            nethook.SendToServer()
+        end
+
+
+        self.firstW = droSystemUI.scaleH(284)
+        self.firstH = droSystemUI.scaleH(348)
+        self.queueOffset = droSystemUI.scaleH(20)
+    end
+
+    function PANEL:Clear()
+        local skipButton = self.skipButton
+
+        for _, child in ipairs(self:GetChildren()) do
+            if child ~= skipButton then
+                child:Remove()
+            end
+        end
+
+        self.queuePanels = {}
+    end
+
+    function PANEL:SetQueue(queue)
+        self:Clear()
+
+        local queuePanels = {}
+        for i, charData in ipairs(queue) do
+            local panel = vgui.Create('dro.scrumDebates.queueCharacter', self)
+            panel:SetCharacterId(charData.charId)
+            panel:SetCharSkin(charData.skinId)
+            panel:SetSprite(1)
+            panel:SetSize(droSystemUI.scaleH(164), droSystemUI.scaleH(222))
+            queuePanels[i] = panel
+        end
+
+        self.queuePanels = queuePanels
+
+        self:SetCurrentQueueCharacter(queue[1].charId)
+    end
+
+
+
+
+
+    function PANEL:SetCurrentQueueCharacter(charId)
+        local curI = 0
+        local queuePanels = self.queuePanels
+        local charMoveDur = scrumDebates.durations.charMove
+
+        while true do
+            curI = curI + 1
+            if curI > 128 then
+                break
+            end
+
+            local nextCharPanel = queuePanels[1]
+            if not IsValid(nextCharPanel) then
+                return
+            end
+
+            if nextCharPanel:GetCharacterId() == charId then
+                nextCharPanel.prevX = nextCharPanel.x
+                nextCharPanel.prevY = nextCharPanel.y
+
+                nextCharPanel:SetEndTime(CurTime() + charMoveDur)
+                nextCharPanel:SetActive(true)
+                nextCharPanel:SetOutlineSize(droSystemUI.scaleH(4))
+                break
+            else
+                nextCharPanel:Remove()
+                table.remove(queuePanels, 1)
+            end
+        end
+
+        if charId == LocalPlayer():Character() then
+            self.skipButton:AlphaTo(255, 0.2, 0)
+        elseif self.skipButton:GetAlpha() ~= 0 then
+            self.skipButton:AlphaTo(0, 0.2, 0)
+        end
+
+        self.lastQueueUpdate = SysTime()
+    end
+
+    function PANEL:Think()
+        local now = SysTime()
+        local queueUpdateProgress = math.Clamp((now - (self.lastQueueUpdate or now)) / 0.5, 0, 1)
+        queueUpdateProgress = math.ease.OutCubic(queueUpdateProgress)
+
+        local w, h = self:GetSize()
+        local defaultW, defaultH = droSystemUI.scaleH(144), droSystemUI.scaleH(222)
+        local firstW, firstH = self.firstW, self.firstH
+
+        local queuePanels = self.queuePanels
+        local firstPanel = queuePanels[1]
+        if not IsValid(firstPanel) then
+            return
+        end
+
+        firstPanel:SetPos(
+            Lerp(queueUpdateProgress, firstPanel.prevX, 0),
+            Lerp(queueUpdateProgress, firstPanel.prevY, 0))
+
+        firstPanel:SetSize(
+            Lerp(queueUpdateProgress, defaultW, firstW),
+            Lerp(queueUpdateProgress, defaultH, firstH))
+
+        local offset = self.queueOffset
+
+        for i = 2, #queuePanels do
+            local queuePanel = queuePanels[i]
+            local prevPanel = queuePanels[i - 1]
+            queuePanel:SetPos(
+                prevPanel.x + prevPanel:GetWide() + offset,
+                (h - queuePanel:GetTall()) / 2)
+        end
+    end
+
+    function PANEL:PerformLayout(w, h)
+        if not self.queuePanels then
+            return
+        end
+
+        local defaultW, defaultH = droSystemUI.scaleH(144), droSystemUI.scaleH(222)
+        for i, queuePanel in ipairs(self.queuePanels) do
+
+            if i == 1 then
+                continue
+            end
+            queuePanel:SetSize(defaultW, defaultH)
+        end
+
+        self.skipButton:SetSizeHScaled(280, 72)
+        self.skipButton:SetPos(self.firstW + self.queueOffset, h - self.skipButton:GetTall() - droSystemUI.scaleH(40))
+    end
+
+    vgui.Register('dro.scrumDebates.queue', PANEL, 'EditablePanel')
+end
+
+local PANEL = {
+    materials = {
+        header = Material('dro/sprites/class_trial_sd/header.png', 'smooth'),
+        splashes = Material('dro/sprites/class_trial_sd/splashes.png', 'smooth'),
+        radial = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth'),
+        skipShadow = Material('dro/sprites/class_trial_sd/skip_shadow.png', 'smooth'),
+    }
+}
+
+dfont.Create('dro.scrumDebates.whoIsKiller', {
+    font = 'Montserrat ExtraBold Italic',
+    extended = true,
+    size = droSystemUI.scaleHGetter(76),
+    weight = 800,
+    antialias = true,
+})
+
+dfont.Create('dro.scrumDebates.timer', {
+    font = 'Montserrat Bold',
+    extended = true,
+    size = droSystemUI.scaleHGetter(98),
+    weight = 800,
+    antialias = true,
+})
+
+AccessorFunc(PANEL, 'endTime', 'EndTime')
+
+function PANEL:Init()
+    self:SetEndTime(gvars.Get('drp.statuses.scrumDebates.stopTime', CurTime() + 60))
+    self:SetDebateSubject(LT('classTrial.scrum.debateSubject'))
+
+    self.drawnCharacters = vgui.Create('dro.scrumDebates.drawnCharacters', self)
+    self.drawnCharacters:SetPaintedManually(true)
+
+    self.queue = vgui.Create('dro.scrumDebates.queue', self)
+    self.queue:SetPaintedManually(true)
+end
+
+function PANEL:SetDebateSubject(debateSubject)
+    self.debateSubject = debateSubject
+end
+
+function PANEL:GetDebateSubject()
+    return self.debateSubject
+end
+
+function PANEL:GetTimeLeft()
+    return math.max(self:GetEndTime() - CurTime(), 0)
+end
+
+function PANEL:GetTimeLeftFormat()
+    local timeLeftMsec = self:GetTimeLeft() * 100
+
+    local min = math.floor(timeLeftMsec / 6000)
+    local remainingMsec = timeLeftMsec % 6000
+    local sec = math.floor(remainingMsec / 100)
+    local msec = remainingMsec % 100
+
+    return ('%02i:%02i:%02i'):format(min, sec, msec)
+end
+
+local gradientUp = surface.GetTextureID('gui/gradient_up')
+
+function PANEL:Paint(w, h)
+    local materials = self.materials
+
+    local radialSize = droSystemUI.scaleH(600)
+    local radialOffset = droSystemUI.scaleH(100)
+    surface.GMOD_SetDrawColor(0, 0, 0)
+    surface.SetMaterial(materials.radial)
+    surface.DrawTexturedRect(-radialOffset, h - radialSize + radialOffset, radialSize, radialSize)
+
+    surface.GMOD_SetDrawColor(255, 255, 255)
+
+    local headerW, headerH = droSystemUI.getScaledMaterialSizeH(materials.header)
+    surface.SetMaterial(materials.header)
+    surface.DrawTexturedRect(0, 0, headerW, headerH)
+
+    surface.GMOD_SetDrawColor(0, 0, 0)
+    surface.SetTexture(gradientUp)
+    local gradientH = droSystemUI.scaleH(152, true)
+    surface.DrawTexturedRect(0, h - gradientH, w, gradientH)
+    surface.DrawTexturedRect(0, h - gradientH, w, gradientH)
+    surface.DrawTexturedRect(0, h - gradientH, w, gradientH)
+
+    droNewUI.drawShadowText(self:GetDebateSubject(), 'dro.scrumDebates.whoIsKiller', w/2, droSystemUI.scaleH(35), color_white, TEXT_ALIGN_CENTER)
+
+    local splashesW, splashesH = droSystemUI.getScaledMaterialSizeH(materials.splashes)
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    surface.SetMaterial(materials.splashes)
+    surface.DrawTexturedRect(0, 0, splashesW, splashesH)
+
+    local skipW, skipH = droSystemUI.getScaledMaterialSizeH(materials.skipShadow, true)
+    surface.SetMaterial(materials.skipShadow)
+    surface.DrawTexturedRect(0, h - skipH, skipW, skipH)
+
+    droNewUI.drawShadowText(self:GetTimeLeftFormat(), 'dro.scrumDebates.timer', droSystemUI.scaleH(56), droSystemUI.scaleH(23), color_white)
+
+    self.drawnCharacters:PaintManual()
+    self.queue:PaintManual()
+
+    classTrial.drawEphemeralMessages()
+end
+
+function PANEL:PerformLayout(w, h)
+    self.drawnCharacters:SetSize(droSystemUI.scaleH(488), droSystemUI.scaleH(104))
+    self.drawnCharacters:SetPos(
+        w - self.drawnCharacters:GetWide() - droSystemUI.scaleH(56),
+        droSystemUI.scaleH(23))
+
+    self.queue:SetSize(w, droSystemUI.scaleH(348))
+    self.queue:SetPos(droSystemUI.scaleH(46), h - self.queue:GetTall() + droSystemUI.scaleH(20))
+end
+
+vgui.Register('dro.scrumDebates', PANEL, 'EditablePanel')
+ 

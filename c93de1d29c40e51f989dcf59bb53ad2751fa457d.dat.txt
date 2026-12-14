@@ -1,0 +1,273 @@
+dfont.Create("hud.armor", {
+	font = "eurofurence",
+	size = function() return ScreenScale(10) end,
+	weight = 100
+})
+
+dfont.Create("hud.health", {
+	font = "eurofurence",
+	size = function() return ScreenScale(10) end,
+	weight = 100
+})
+
+dfont.Create("hud.lifeParamValue", {
+	font = "calibri",
+	size = function() return ScreenScale(15) end,
+	weight = 10
+})
+
+dfont.Create("hud.ability", {
+	font = "eurofurence",
+	size = function() return ScreenScale(13) end,
+	extended = true,
+	weight = 100
+})
+
+dfont.Create("hud.name", {
+	font = "eurofurence",
+	size = function() return ScreenScale(25) end,
+	extended = true,
+	weight = 100
+})
+
+hud = hud or {}
+
+local allowed = {
+	weapon_physgun = true,
+	weapon_physcannon = true,
+	gmod_tool = true
+}
+
+hook.Add("SpawnMenuOpen", "hud.spawnMenuCheck", function()
+	local localPlayer = LocalPlayer()
+
+	if not localPlayer:Alive() then
+		return
+	end
+
+	if spectator.IsSpectator() then
+		return false
+	end
+
+	local wep = localPlayer:GetActiveWeapon()
+	if not IsValid(wep) then
+		return false
+	end
+
+	local class = wep:GetClass()
+	return allowed[class] ~= nil
+end)
+
+local hideElements = {
+	["CHudHealth"]                = true,
+	["CHudAmmo"]                  = true,
+	["CHudBattery"]               = true,
+	["CHudDeathNotice"]           = true,
+	["CHudSecondaryAmmo"]         = true,
+	["CHudCloseCaption"]          = true,
+	["CHudDamageIndicator"]       = true,
+	["CHudGeiger"]                = true,
+	["CHudPoisonDamageIndicator"] = true,
+	["CHudSquadStatus"]           = true,
+	["CHudTrain"]                 = true,
+	["CHudVehicle"]               = true,
+	["CHudZoom"]                  = true,
+}
+
+hook.Add("HUDShouldDraw", "hud.hideDefaults", function(name)
+	if hideElements[name] then
+		return false
+	end
+end)
+
+hook.Add("InitPostEntity", "hud.hideVoicePanels", function()
+	if IsValid(g_VoicePanelList) then
+		g_VoicePanelList:Remove()
+	end
+end)
+
+GM.DrawDeathNotice = octolib.fn.zero
+
+
+
+function hud.show(state)
+	if droGameEvents.IsActive('roulette') then return end
+	if not hud.ShouldDraw() then return end
+	if IsValid(hud.statsPanel) then hud.statsPanel:Show(state) end
+	if IsValid(hud.questsPanel) then hud.questsPanel:Show(state) end
+end
+
+local function shouldShowNotifsPanel()
+	return not droGameEvents.IsActive('roulette')
+end
+
+function hud.RemoveNotifsPanel()
+	if IsValid(hud.notifsPanel) then
+		hud.notifsPanel:Remove()
+		hud.notifsPanel = nil
+	end
+end
+
+function hud.RemovePanels(exceptions)
+	exceptions = exceptions or {}
+
+	if not exceptions.notifsPanel and IsValid(hud.notifsPanel) then hud.notifsPanel:Remove() hud.notifsPanel = nil end
+	if not exceptions.questsPanel and IsValid(hud.questsPanel) then hud.questsPanel:Remove() hud.questsPanel = nil end
+	if not exceptions.recipesPanel and IsValid(hud.recipesPanel) then hud.recipesPanel:Remove() hud.recipesPanel = nil end
+	if not exceptions.statsPanel and IsValid(hud.statsPanel) then hud.statsPanel:Remove() hud.statsPanel = nil end
+	if not exceptions.bindsSidePanel and IsValid(hud.bindsSidePanel) then hud.bindsSidePanel:Remove() hud.bindsSidePanel = nil end
+	if not exceptions.bindsBottomPanel and IsValid(hud.bindsBottomPanel) then hud.bindsBottomPanel:Remove() hud.bindsBottomPanel = nil end
+	if not exceptions.monopadBindsPanel and IsValid(hud.monopadBindsPanel) then hud.monopadBindsPanel:Remove() hud.monopadBindsPanel = nil end
+end
+
+function hud.CreatePanels(exceptions)
+	if droGameEvents.IsActive('roulette') then
+		return
+	end
+
+	exceptions = exceptions or {}
+	hud.voice.x = ScrW() / 2 - 32
+	hud.voice.y = ScrH() - 32 - 20
+
+	if not exceptions.notifsPanel and shouldShowNotifsPanel() and not IsValid(hud.notifsPanel) then
+		hud.notifsPanel = vgui.Create('dro.hud.notifsList')
+	end
+	if not exceptions.questsPanel and not IsValid(hud.questsPanel) then hud.questsPanel = vgui.Create('dro.hud.questsList') end
+	if not exceptions.recipesPanel and not IsValid(hud.recipesPanel) then hud.recipesPanel = vgui.Create('dro.hud.recipesList') end
+	if not exceptions.statsPanel and not IsValid(hud.statsPanel) then hud.statsPanel = vgui.Create('dro.hud.stats') end
+	if not exceptions.bindsSidePanel and not IsValid(hud.bindsSidePanel) then hud.bindsSidePanel = vgui.Create('dro.hud.bindTipsSide') end
+	if not exceptions.bindsBottomPanel and not IsValid(hud.bindsBottomPanel) then hud.bindsBottomPanel = vgui.Create('dro.hud.bindTipsBottom') end
+	if not exceptions.monopadBindsPanel and not IsValid(hud.monopadBindsPanel) then hud.monopadBindsPanel = vgui.Create('dro.hud.monopadBindTips') end
+end
+
+function hud.ShouldDraw()
+	if not settings.GetParameter('showHUD', true) then return false end
+	if hook.Run('DRO.HUDShouldDraw', 'HUD') == false then return false end
+	if drp.IsClassTrialStatus() then return false end
+
+	return true
+end
+
+function hud.UpdateCrosshairAlpha(pnl)
+	local shouldDraw = hud.ShouldDraw()
+	if not pnl.alphaMul then
+		pnl.alphaMul = shouldDraw and 1 or 0
+	end
+
+    pnl.alphaMul = math.Clamp(pnl.alphaMul + (shouldDraw and 1 or -1) * RealFrameTime(), 0, 1)
+    pnl:SetAlpha(pnl.alphaMul * 255)
+end
+
+hook.Add("drp.gameStatusChanged", "hud.StatusChanged", function(old, new)
+	if drp.IsClassTrialStatus(new) then
+		timer.Remove('CreateHudPanels')
+		hud.RemovePanels()
+	elseif drp.IsClassTrialStatus(old) then
+		timer.Create('CreateHudPanels', 3, 1, function()
+			hud.CreatePanels()
+		end)
+	end
+
+	if new == 'end_round' or new == 'end_game' then
+		timer.Remove('CreateHudPanels')
+		hud.RemovePanels()
+		timer.Create('CreateHudPanels', 15, 1, function()
+			hud.CreatePanels()
+		end)
+	end
+end)
+
+hook.Add('PlayerFinishedLoading', 'hud.CreatePanels', function()
+	timer.Simple(1, hud.CreatePanels)
+end)
+
+hook.Add('OnScreenSizeChanged', 'hud', function()
+	hud.RemovePanels()
+	hud.CreatePanels()
+end)
+
+hook.Add('KeyPress', 'hud.CreatePanels', function(ply, key)
+	if key == IN_JUMP and input.IsControlDown() and input.IsShiftDown() and input.IsButtonDown(KEY_LALT) then
+		hud.RemovePanels()
+		hud.CreatePanels()
+	end
+end)
+
+
+
+
+
+
+local bg_gradient_material = Material('vgui/gradient-r')
+
+
+function hud.DrawFrame(x, y, w, h)
+	local gradSize = droSystemUI.scaleH(24)
+
+	surface.SetMaterial(bg_gradient_material)
+	surface.DrawTexturedRectUV(x, y, gradSize, h, 0, 0, 1, 1)
+	surface.DrawTexturedRectUV(x + w - gradSize, y, gradSize, h, 1, 0, 0, 1)
+
+	surface.DrawRect(x + gradSize, y, w - gradSize * 2, h)
+end
+
+local pingMaterials = {
+	Material('dro/sprites/hud2/ping/ping_1.png', 'smooth mips'),
+	Material('dro/sprites/hud2/ping/ping_2.png', 'smooth mips'),
+	Material('dro/sprites/hud2/ping/ping_3.png', 'smooth mips'),
+}
+
+local textColor = Color(255, 255, 255, 255 * 0.4)
+
+hook.Add('PostRenderVGUI', 'hudTechnicalInfo', function()
+	local ply = LocalPlayer()
+
+	local w, h = ScrW(), ScrH()
+
+	surface.SetTextColor(textColor)
+	surface.SetFont('Montserrat SemiBold 14')
+	surface.SetTextPos(droSystemUI.scaleH(64), h - droSystemUI.scaleH(16) - select(2, surface.GetTextSize("1")))
+
+	local userId = ply:DROUserID()
+	local gameId = GetGlobalString('dro.GameID', '')
+
+	local lines = {}
+	if userId > 0 and not settings.GetParameter('streamerMode', false) then
+		lines[#lines+1] = 'UID: ' .. userId
+	end
+
+	if gameId ~= '' then
+		lines[#lines+1] = 'GID: ' .. gameId
+	end
+
+	lines[#lines+1] = 'ST v' .. GAMEMODE.Version
+
+	lines[#lines+1] = gvars.Get('DRO.ServerID', 'ST')
+
+	cam.Start2D()
+	surface.DrawText(table.concat(lines, ' / '))
+	cam.End2D()
+
+	if droHub and IsValid(droHub.ui) then return end
+
+	local ping = ply:Ping()
+
+	local mat = pingMaterials[1]
+	if ping < 100 then
+		mat = pingMaterials[3]
+	elseif ping < 170 then
+		mat = pingMaterials[2]
+	end
+
+	surface.SetMaterial(mat)
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	surface.DrawTexturedRect(w - droSystemUI.scaleH(40 + 24), h - droSystemUI.scaleH(12 + 24), droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+
+	surface.SetTextColor(255, 255, 255, 255 * 0.4)
+	draw.SimpleText(tostring(ping), 'Montserrat SemiBold 16', w - droSystemUI.scaleH(40 + 24 + 8), h - droSystemUI.scaleH(12 + 12), textColor, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+end)
+
+hook.Add('SpawnMenuOpen', 'hud.spawnMenuCheck', function()
+	if not LocalPlayer():InBuildMode() then return false end
+	if not LocalPlayer():Alive() then return false end
+end) 

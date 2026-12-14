@@ -1,0 +1,420 @@
+
+local materials = {
+    bag_icon = Material('dro/sprites/inventory/inv/bag_icon.png'),
+    icon_health_round = Material('dro/sprites/inventory/status/icon_health_round.png', 'smooth'),
+    icon_stamina_round = Material('dro/sprites/inventory/status/icon_stamina_round.png', 'smooth'),
+    icon_hunger_round = Material('dro/sprites/inventory/status/icon_hunger_round.png', 'smooth'),
+    icon_sleepiness_round = Material('dro/sprites/inventory/status/icon_sleepiness_round.png', 'smooth'),
+
+    icon_durability = Material('dro/sprites/inventory/item/icon_durability.png', 'smooth'),
+    icon_energy = Material('dro/sprites/inventory/item/icon_energy.png', 'smooth'),
+    icon_cleanliness = Material('dro/sprites/inventory/item/icon_energy.png', 'smooth'),
+    icon_ammo = Material('dro/sprites/inventory/item/icon_ammo.png', 'smooth'),
+
+    circle = Material('dro/sprites/newui/dot24.png', 'smooth'),
+}
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        local _self = self
+
+        self:DockPadding(droSystemUI.scaleH(4), droSystemUI.scaleH(4), droSystemUI.scaleH(4), droSystemUI.scaleH(4))
+
+        self.resourceIcon = materials.icon_ammo
+
+        local circleBox = self:Add('EditablePanel')
+        self.circleBox = circleBox
+        circleBox:Dock(LEFT)
+        circleBox:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+        function circleBox:PerformLayout(w, h)
+            self:SetWide(h)
+        end
+        function circleBox:Paint(w, h)
+            DisableClipping(true)
+			render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+				render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+                    surface.SetDrawColor(dro.colors.yellow)
+                    surface.SetMaterial(materials.circle)
+                    surface.DrawTexturedRect(1, 1, w - 1, h - 1)
+                    surface.GMOD_SetDrawColor(0, 0, 0)
+                    surface.SetMaterial(_self.resourceIcon)
+                    surface.DrawTexturedRect(0, 0, w, h)
+				render.PopFilterMin()
+			render.PopFilterMag()
+            DisableClipping(false)
+        end
+
+        local label = self:Add('DLabel')
+        self.label = label
+        label:Dock(LEFT)
+        label:SetFont('Montserrat SemiBold 14')
+        label:SetText('24 патрона')
+        label:SizeToContents()
+    end
+
+    function PANEL:SetResource(resourceType, resourceText)
+        self.resourceIcon = materials['icon_' .. resourceType]
+        self.label:SetText(resourceText)
+        self.label:SizeToContents()
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self:SizeToChildren(true, false)
+    end
+
+    function PANEL:Paint(w, h)
+        local rad = math.floor(droSystemUI.scaleH(8))
+        draw.RoundedBox(rad, 0, 0, w, h, dro.colors.yellow)
+        draw.RoundedBox(rad - 2, 1, 1, w - 2, h - 2, dro.colors._202020)
+    end
+
+    vgui.Register('dro.inv.itemTooltipResourceFrame', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+local effectTypes = {
+    'health',
+    'stamina',
+    'hunger',
+    'sleepiness',
+}
+
+local function uniqueName() return LT('hud.inventory.unique') end
+local function unequipableName() return LT('hud.inventory.unequipable') end
+local function nontransferName() return LT('hud.inventory.nontransfer') end
+local function personalName() return LT('hud.inventory.personal') end
+
+function PANEL:Init()
+    local titleBox = self:Add('EditablePanel')
+    self.titleBox = titleBox
+    titleBox:Dock(TOP)
+
+
+    local itemBoxWrapper = titleBox:Add('EditablePanel')
+    self.itemBoxWrapper = itemBoxWrapper
+    itemBoxWrapper:Dock(LEFT)
+    itemBoxWrapper:SetWide(droSystemUI.scaleH(68))
+    itemBoxWrapper:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+
+    local itemBox = itemBoxWrapper:Add('dro.inv.gridScroll.invBox')
+    self.itemBox = itemBox
+    itemBox:SetTall(droSystemUI.scaleH(68))
+    itemBox:Dock(TOP)
+    itemBox:Receiver('dndInvBox', function() end)
+
+    local textLabelBox = titleBox:Add('EditablePanel')
+    self.textLabelBox = textLabelBox
+    textLabelBox:Dock(TOP)
+    function textLabelBox:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    local topLineBox = textLabelBox:Add('EditablePanel')
+    topLineBox:Dock(TOP)
+    topLineBox:SetTall(droSystemUI.scaleH(16))
+    topLineBox:DockMargin(0, 0, 0, droSystemUI.scaleH(6))
+
+    local rarityLabel = topLineBox:Add("DLabel")
+    self.rarityLabel = rarityLabel
+    rarityLabel:SetText(LT('hud.inventory.legendary'))
+    rarityLabel:SetFont('Montserrat SemiBold 14')
+    rarityLabel:SetTextColor(Color(198, 105, 0))
+    rarityLabel:Dock(FILL)
+
+    local weightLabel = topLineBox:Add("DLabel")
+    self.weightLabel = weightLabel
+    weightLabel:SetText('9.0')
+    weightLabel:SetFont('Montserrat SemiBold 16')
+    weightLabel:Dock(RIGHT)
+    weightLabel:SizeToContentsX()
+    weightLabel:DockMargin(droSystemUI.scaleH(8), 0, 0, 0)
+
+    local weightIcon = topLineBox:Add("DImage")
+    weightIcon:SetMaterial(materials.bag_icon)
+    weightIcon:SetImageColor(Color(255, 255, 255, 0.4 * 255))
+    weightIcon:SetWide(droSystemUI.scaleH(12))
+    weightIcon:Dock(RIGHT)
+
+    local nameLabel = textLabelBox:Add("DMarkup")
+    self.nameLabel = nameLabel
+    nameLabel:Dock(TOP)
+    nameLabel:SetTall(droSystemUI.scaleH(20))
+    nameLabel:SetWide(droSystemUI.scaleH(268))
+    nameLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(6))
+    function nameLabel:SetMarkupText(text)
+        self:SetText(('<font=Montserrat SemiBold 16>%s</font>'):format(
+            text
+        ))
+    end
+    nameLabel:SetMarkupText('Большое название предмета')
+
+    local typeAndUniquenessLabel = textLabelBox:Add("DLabel")
+    self.typeAndUniquenessLabel = typeAndUniquenessLabel
+    typeAndUniquenessLabel:SetText(LT('hud.inventory.storyItem'))
+    typeAndUniquenessLabel:SetFont('Montserrat SemiBold 14')
+    typeAndUniquenessLabel:SetTextColor(Color(97, 97, 97))
+    typeAndUniquenessLabel:Dock(TOP)
+    typeAndUniquenessLabel:SetTall(droSystemUI.scaleH(18))
+    typeAndUniquenessLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+
+    local devInfoLabel = textLabelBox:Add("DLabel")
+    self.devInfoLabel = devInfoLabel
+    devInfoLabel:SetText('')
+    devInfoLabel:SetFont('Montserrat SemiBold 14')
+    devInfoLabel:SetTextColor(Color(255, 208, 117))
+    devInfoLabel:Dock(TOP)
+    devInfoLabel:SetTall(droSystemUI.scaleH(18))
+    devInfoLabel:Hide()
+    devInfoLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+
+    local resourceFrameBox = textLabelBox:Add("EditablePanel")
+    self.resourceFrameBox = resourceFrameBox
+    resourceFrameBox:Dock(TOP)
+    resourceFrameBox:SetTall(droSystemUI.scaleH(28))
+    resourceFrameBox:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+
+    local resourceFrame = resourceFrameBox:Add('dro.inv.itemTooltipResourceFrame')
+    self.resourceFrame = resourceFrame
+    resourceFrame:Dock(LEFT)
+
+    local damageType = textLabelBox:Add('DLabel')
+    self.damageType = damageType
+    damageType:Dock(TOP)
+    damageType:SetText(LT('hud.inventory.bluntDamage'))
+    damageType:SetFont('Montserrat SemiBold 14')
+    damageType:SetTextColor(dro.colors.yellow)
+    damageType:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+
+    local paramsGrid = self:Add('DGrid')
+    self.paramsGrid = paramsGrid
+    paramsGrid:Dock(TOP)
+    paramsGrid:SetCols(3)
+    paramsGrid:SetColWide(droSystemUI.scaleH(97 + 4))
+    paramsGrid:SetRowHeight(droSystemUI.scaleH(28 + 4))
+    paramsGrid:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+    paramsGrid:InvalidateLayout(true)
+
+
+    local dashedSeparator = self:Add('dro.systemUI.dashedSeparator')
+    self.dashedSeparator = dashedSeparator
+    dashedSeparator:Dock(TOP)
+    dashedSeparator:SetTall(1)
+    dashedSeparator:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+
+
+    local bonusList = self:Add('dro.inv.itemInfoBonusList')
+    self.bonusList = bonusList
+    bonusList:Dock(TOP)
+    bonusList:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+
+
+    local propertiesList = self:Add('dro.inv.itemInfoPropertiesList')
+    self.propertiesList = propertiesList
+    propertiesList:Dock(TOP)
+    propertiesList:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+
+    local descText = self:Add('DMarkup')
+    self.descText = descText
+    descText:Dock(TOP)
+
+end
+
+function PANEL:SetInfoVisible(visible)
+    self.dashedSeparator:SetVisible(visible)
+    self.bonusList:SetVisible(visible)
+    self.descText:SetVisible(visible)
+
+    if #self.bonusList:GetChildren() == 0 then
+        self.bonusList:SetVisible(false)
+    end
+    if #self.propertiesList:GetChildren() == 0 then
+        self.propertiesList:SetVisible(false)
+    end
+end
+
+function PANEL:PerformLayout(w, h)
+    self.descText:InvalidateLayout(true)
+    self:SizeToChildren(false, true)
+end
+
+local strictFields = {
+    'rarity',
+    'tags'
+}
+
+function PANEL:GetItemData(field)
+    local item = self.item
+    if not item then
+        return nil
+    end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    return octoinv.getItemData(item, field)
+end
+
+function PANEL:SetItem(item)
+    self.item = item
+
+    local itemPanel = vgui.Create('dro.inv.inventoryField.invItemPanel')
+    self.itemPanel = self.itemPanel or itemPanel
+    itemPanel:SetItem(self.item)
+    function itemPanel:DoClick() end
+    function itemPanel:DoRightClick() end
+    self.itemBox:SetItemPanel(itemPanel)
+    itemPanel:EnableActions(false)
+
+    local amount = self:GetItemData('amount')
+    local rarity = self:GetItemData('rarity')
+    local rarityData = inventory.GetRarityData(rarity)
+
+    self.rarityLabel:SetText(rarityData.name)
+    self.rarityLabel:SetTextColor(rarityData.color)
+
+    local itemCategory = self:GetItemData('category')
+    local itemType = self:GetItemData('type')
+    local unique = self:GetItemData('unique')
+    local ownerChar = self:GetItemData('ownerChar')
+    local desc = self:GetItemData('desc')
+    local wepclass = self:GetItemData('wepclass')
+
+    local resourceType, resourceText = inventory.GetWeaponResourceTypeAndText(item)
+    if resourceType then
+        self.resourceFrameBox:SetVisible(true)
+        self.resourceFrame:SetResource(resourceType, resourceText)
+    else
+        self.resourceFrameBox:SetVisible(false)
+    end
+
+    local damageTypeText = wepclass and investigation.GetWeaponDamageIdText(wepclass)
+    if damageTypeText then
+        self.damageType:SetVisible(true)
+        self.damageType:SetText(damageTypeText)
+    else
+        self.damageType:SetVisible(false)
+    end
+
+    self.propertiesList:SetItem(item)
+
+    if ownerChar and drp.GetInGameCharacter(ownerChar) then
+        desc = desc .. '\n\n' .. LT('inventory.tooltip.owner') .. drp.systems.character.GetRPNameForChar(ownerChar)
+    end
+
+	local containedItems = self:GetItemData('containedItems') or {}
+    if self:GetItemData('containedDesc') and #containedItems > 0 then
+		desc = desc .. '\n\n' .. LT('inventory.tooltip.containsItems')
+		for _, v in pairs(containedItems) do
+			desc = desc .. ('\nx%s %s'):format(self:GetItemData('amount'), self:GetItemData('name'))
+		end
+	end
+
+    local categoryData = inventory.GetCategoryData(itemCategory)
+
+    do
+        local text = {}
+
+        table.insert(text, categoryData and categoryData.name)
+        table.insert(text, inventory.GetType(itemType))
+        table.insert(text, unique and uniqueName() or nil)
+
+
+        self.typeAndUniquenessLabel:SetText(table.concat(text, '  '))
+    end
+
+    if droAdmin.CL_CanUseMonomenu() then
+        local text = {}
+
+        if self:GetItemData('fromItemRandomize') then
+            table.insert(text, LT('hud.inventory.generated'))
+        end
+
+        if #text > 0 then
+            self.devInfoLabel:Show()
+            self.devInfoLabel:SetText(table.concat(text, ' '))
+        else
+            self.devInfoLabel:Hide()
+        end
+    end
+
+    local name = self:GetItemData('name')
+
+    self.nameLabel:SetWide(droSystemUI.scaleH(268))
+    self.nameLabel:SetMarkupText(name)
+
+    self.weightLabel:SetText(inventory.formatWeight(self:GetItemData('volume') * amount))
+    self.weightLabel:SizeToContentsX()
+
+    self.descText:SetText(
+        ('<font=Montserrat Regular 14><color=255,255,255,127>%s</color></font>'):format(desc)
+    )
+
+    for k, panel in pairs(self.paramsGrid.Items) do
+        panel:Remove()
+    end
+    self.paramsGrid.Items = {}
+
+    local hasParams = false
+    for _, t in ipairs(effectTypes) do
+        local value = item[t]
+        if value then
+            local param = vgui.Create('dro.inv.effectTooltip.param')
+            param:SetEffectType(t)
+            param:SetEffectValue(value)
+            self.paramsGrid:AddItem(param)
+            hasParams = true
+        end
+    end
+    if hasParams then
+        self.paramsGrid:SetVisible(true)
+    end
+    self.paramsGrid:InvalidateLayout(true)
+
+    local effetcs = self:GetItemData('effects') or {}
+    for _, c in ipairs(self.bonusList:GetChildren()) do
+        c:Remove()
+    end
+    for _, t in ipairs(effetcs) do
+        local item = self.bonusList:Add('dro.inv.itemInfoBonusItem')
+        item:Dock(TOP)
+        item:DockMargin(0, 0, 0, droSystemUI.scaleH(6))
+        item:SetEffect(t[1], t[2])
+    end
+
+    if #self.bonusList:GetChildren() == 0 then
+        self.bonusList:SetVisible(false)
+    end
+    if #self.propertiesList:GetChildren() == 0 then
+        self.propertiesList:SetVisible(false)
+    end
+
+    self:InvalidateChildren(true)
+    self:InvalidateLayout(true)
+
+    self.titleBox:SizeToChildren(false, true)
+end
+
+vgui.Register('dro.inv.itemTooltipInner', PANEL, 'EditablePanel')
+ 

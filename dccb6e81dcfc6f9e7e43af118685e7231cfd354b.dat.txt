@@ -1,0 +1,546 @@
+include('shared.lua')
+
+SWEP.Category = '[ST] Other'
+SWEP.WepSelectIcon = surface.GetTextureID('weapons/swep')
+SWEP.DrawCrosshair = false
+
+local SCREEN_MATERIAL_INDEX = 2
+local BODY_MATERIAL_INDEX = 1
+local SCREEN_BODYGROUP = 1
+local SCREEN_BODYGROUP_ON = 1
+local SCREEN_FADE_DURATION = 0.25
+local SCREEN_OVERLAY_Y = 81
+local MODEL_SCREEN_ASPECT_RATIO = 10.3 / 7
+local CONTEXT_MENU_RETURN_DURATION = 0.15
+
+local drawingEarlyPostProcessing = false
+local earlyPostProcessingInitialized = false
+local drawingHandsBeforeViewModel = false
+local pendingViewModelDepthPass = false
+local drawingViewModelDepthPass = false
+local SCREEN_TEXTURE_SIZE = 4096
+local VIEWMODEL_RIGHT_ANGLE_CORRECTION = -0.489386
+local VIEWMODEL_UP_ANGLE_CORRECTION = -0.394556
+local VIEWMODEL_FORWARD_ANGLE_CORRECTION = -0.046625
+local VIEWMODEL_POSITION_CORRECTION = Vector(0.000195, -0.03994, 0.049474)
+
+local screenTexture = GetRenderTargetEx(
+    'dro_monopad_screen',
+    SCREEN_TEXTURE_SIZE, SCREEN_TEXTURE_SIZE,
+    RT_SIZE_LITERAL,
+    MATERIAL_RT_DEPTH_SEPARATE,
+    0,
+    CREATERENDERTARGETFLAGS_UNFILTERABLE_OK,
+    IMAGE_FORMAT_RGB888
+)
+
+local screenMat = CreateMaterial('dro_monopad_screen', 'UnlitGeneric', {
+    ['$basetexture'] = screenTexture:GetName(),
+})
+
+local screenIgnoreZMat = CreateMaterial('dro_monopad_screen_ignorez', 'UnlitGeneric', {
+    ['$basetexture'] = screenTexture:GetName(),
+    ['$ignorez'] = 1,
+})
+
+local screenOverlayTexture
+local screenOverlayMat
+local screenOverlayW
+local screenOverlayH
+
+
+
+
+
+local function getScreenOverlay(w, h)
+
+    if screenOverlayTexture and screenOverlayW == w and screenOverlayH == h then
+        return screenOverlayTexture, screenOverlayMat
+    end
+
+    local suffix = w .. 'x' .. h
+    screenOverlayTexture = GetRenderTargetEx(
+        'dro_monopad_screen_overlay_' .. suffix,
+        w, h,
+        RT_SIZE_LITERAL,
+        MATERIAL_RT_DEPTH_SEPARATE,
+        0,
+        CREATERENDERTARGETFLAGS_UNFILTERABLE_OK,
+        IMAGE_FORMAT_RGB888
+    )
+    screenOverlayMat = CreateMaterial('dro_monopad_screen_overlay_' .. suffix, 'UnlitGeneric', {
+        ['$basetexture'] = screenOverlayTexture:GetName(),
+    })
+    screenOverlayW = w
+    screenOverlayH = h
+
+    return screenOverlayTexture, screenOverlayMat
+
+end
+
+local screenColor = Vector(0.73, 0.73, 0.73)
+
+local matrix = Matrix()
+local bodyMaterials = {}
+local nativeRenderBlockedUntil = 0
+local contextMenuWasHeld = false
+
+
+
+local function getMonopadBodyMaterial(wep)
+
+    local skinName = wep.monopadModelSkin
+    local skin = skinName and droMonopad.modelSkins[skinName]
+    if not skin then
+        skinName, skin = droMonopad.GetPlayerModelSkin(LocalPlayer())
+    end
+
+    local materialPath = skin.bodyMaterial
+    if not materialPath then return end
+
+    local bodyMaterial = bodyMaterials[materialPath]
+    if not bodyMaterial then
+        bodyMaterial = Material(materialPath)
+        bodyMaterials[materialPath] = bodyMaterial
+    end
+
+    return bodyMaterial
+
+end
+
+local function updateScreenTransform()
+
+    local ratio = ScrH() / ScrW()
+    local modelScreenH = monoui.screenW / MODEL_SCREEN_ASPECT_RATIO
+
+    matrix:SetScale(Vector(monoui.screenW / 1080 * ratio, modelScreenH / 1080, 1))
+
+    screenMat:SetMatrix('$basetexturetransform', matrix)
+    screenIgnoreZMat:SetMatrix('$basetexturetransform', matrix)
+    screenMat:SetVector('$color2', screenColor)
+    screenIgnoreZMat:SetVector('$color2', screenColor)
+
+end
+
+updateScreenTransform()
+
+local function isMonopadSelected(wep)
+
+    return IsValid(wep) and wep:GetClass() == 'dro_monopad'
+
+end
+
+local function isContextMenuHeld()
+
+    local boundKey = input.LookupBinding('+menu_context')
+    local keyCode = boundKey and input.GetKeyCode(boundKey) or KEY_C
+
+    return input.IsKeyDown(keyCode)
+
+end
+
+
+
+
+local function shouldDrawViewModelOverHands(wep, vm)
+
+    if not isMonopadSelected(wep) then return false end
+    if not wep:GetActive() then return false end
+    if not IsValid(vm) then return false end
+
+    local seq = vm:GetSequence()
+    local toActiveSeq = vm:LookupSequence('to_active')
+    local fromActiveSeq = vm:LookupSequence('from_active')
+
+    if seq ~= toActiveSeq and seq ~= fromActiveSeq then
+        return true
+    end
+
+    local cycle = math.Clamp(vm:GetCycle() or 0, 0, 1)
+
+    return cycle >= 0.98
+
+end
+
+
+
+
+local function canDrawNativeScreen(wep, vm)
+
+    local ply = wep:GetOwner()
+    if ply ~= LocalPlayer() then return false end
+    if wep.monopadViewModelDrawFrame ~= FrameNumber() then return false end
+    if ply:InVehicle() then return false end
+    if ply:GetMoveType() == MOVETYPE_NOCLIP then return false end
+    if droThirdPerson and droThirdPerson.IsRequested and droThirdPerson.IsRequested() then return false end
+    if gresults and gresults.IsGoing and gresults.IsGoing() then return false end
+
+    return shouldDrawViewModelOverHands(wep, vm)
+
+end
+
+hook.Add('PreDrawPlayerHands', 'DRO.Monopad.SkipLateHandsDraw', function(_hands, vm, _ply, wep)
+
+    if drawingHandsBeforeViewModel then return end
+    if not shouldDrawViewModelOverHands(wep, vm) then return end
+
+    return true
+
+end)
+
+
+
+
+local function drawHandsBeforeViewModel(vm, ply, wep)
+
+    if not IsValid(ply) then return end
+    if not shouldDrawViewModelOverHands(wep, vm) then return end
+
+    local hands = ply:GetHands()
+    if not IsValid(hands) then return end
+
+    drawingHandsBeforeViewModel = true
+
+    if not hook.Call('PreDrawPlayerHands', GAMEMODE, hands, vm, ply, wep) then
+        if wep.ViewModelFlip then render.CullMode(MATERIAL_CULLMODE_CW) end
+        hands:DrawModel()
+        render.CullMode(MATERIAL_CULLMODE_CCW)
+    end
+
+    hook.Call('PostDrawPlayerHands', GAMEMODE, hands, vm, ply, wep)
+
+    drawingHandsBeforeViewModel = false
+
+end
+
+
+local function resetViewModelRenderState(wep)
+
+    if not isMonopadSelected(wep) then return end
+
+    render.MaterialOverrideByIndex()
+
+end
+
+
+
+local function drawViewModelDepthPass(vm, wep)
+
+    if not pendingViewModelDepthPass then return end
+    pendingViewModelDepthPass = false
+
+    if drawingViewModelDepthPass then return end
+    if not isMonopadSelected(wep) then return end
+    if not IsValid(vm) then return end
+
+    drawingViewModelDepthPass = true
+
+    render.OverrideColorWriteEnable(true, false)
+    render.OverrideAlphaWriteEnable(true, false)
+    render.OverrideDepthEnable(true, true)
+    cam.IgnoreZ(true)
+        vm:DrawModel()
+    cam.IgnoreZ(false)
+    render.OverrideDepthEnable(false, false)
+    render.OverrideAlphaWriteEnable(false, false)
+    render.OverrideColorWriteEnable(false, false)
+
+    drawingViewModelDepthPass = false
+
+end
+
+hook.Add('PostDrawViewModel', 'DRO.Monopad.ResetViewModelRenderState', function(vm, _ply, wep)
+
+    resetViewModelRenderState(wep)
+    drawViewModelDepthPass(vm, wep)
+
+end, HOOK_LOW)
+
+local function shouldDrawPostProcessingBeforeViewModel()
+
+    local ply = LocalPlayer()
+    if not IsValid(ply) then return false end
+
+    local wep = ply:GetActiveWeapon()
+
+    return isMonopadSelected(wep) and wep:GetActive()
+
+end
+
+hook.Add('drp.modules.postProcessing.getSettings', 'DRO.Monopad.IgnoreNightPostProcessing', function()
+
+    if drawingEarlyPostProcessing then return end
+    if not drpPostProcessing then return end
+
+    if not shouldDrawPostProcessingBeforeViewModel() then return end
+
+    return false
+
+end, HOOK_HIGH)
+
+local function drawEarlyPostProcessing()
+
+    if not drpPostProcessing or not shouldDrawPostProcessingBeforeViewModel() then
+        earlyPostProcessingInitialized = false
+        return
+    end
+
+    drawingEarlyPostProcessing = true
+    local drawn = drpPostProcessing.DrawCurrent(not earlyPostProcessingInitialized)
+    drawingEarlyPostProcessing = false
+
+    if not drawn then
+        earlyPostProcessingInitialized = false
+        return
+    end
+
+    earlyPostProcessingInitialized = true
+
+end
+
+hook.Add('PreDrawViewModels', 'DRO.Monopad.DrawNightPostProcessingBeforeViewModel', drawEarlyPostProcessing, HOOK_HIGH)
+
+
+
+local function updateScreenDarkness(wep)
+
+    local target = wep:GetActive() and 0 or 1
+    local now = RealTime()
+    if wep.monopadScreenDarkness == nil then
+        wep.monopadScreenDarkness = 1
+        wep.monopadScreenFadeFrom = 1
+        wep.monopadScreenFadeTarget = target
+        wep.monopadScreenFadeStarted = now
+    elseif wep.monopadScreenFadeTarget ~= target then
+        wep.monopadScreenFadeFrom = wep.monopadScreenDarkness
+        wep.monopadScreenFadeTarget = target
+        wep.monopadScreenFadeStarted = now
+        wep.monopadBlackScreenRendered = false
+    end
+
+    local progress = math.Clamp((now - wep.monopadScreenFadeStarted) / SCREEN_FADE_DURATION, 0, 1)
+    local easedProgress = progress * progress * (3 - 2 * progress)
+    wep.monopadScreenDarkness = Lerp(easedProgress, wep.monopadScreenFadeFrom, wep.monopadScreenFadeTarget)
+
+    return wep.monopadScreenDarkness
+
+end
+
+function SWEP:DrawHUD()
+
+    local darkness = updateScreenDarkness(self)
+    if darkness >= 1 and self.monopadBlackScreenRendered then return end
+
+    updateScreenTransform()
+
+    local viewportW, viewportH = ScrW(), ScrH()
+    local overlayTexture, overlayMat = getScreenOverlay(viewportW, viewportH)
+    local screenW = droSystemUI.scaleH(monoui.screenW)
+    local screenH = droSystemUI.scaleH(monoui.screenH)
+    local modelScreenH = screenW / MODEL_SCREEN_ASPECT_RATIO
+    local modelScreenY = (modelScreenH - screenH) / 2
+
+    local now = RealTime()
+    local contextMenuHeld = not monoui.IsCursorEnabled() and isContextMenuHeld()
+    local contextMenuPressed = contextMenuHeld and not contextMenuWasHeld
+    contextMenuWasHeld = contextMenuHeld
+
+    if contextMenuHeld then
+        nativeRenderBlockedUntil = now + CONTEXT_MENU_RETURN_DURATION
+    end
+
+    local vm = LocalPlayer():GetViewModel()
+    local drawNative = darkness <= 0
+        and IsValid(monoui.panel)
+        and canDrawNativeScreen(self, vm)
+        and now >= nativeRenderBlockedUntil
+    if drawNative then
+        local screenX = (viewportW - screenW) / 2
+        monoui.DrawNative(screenX, droSystemUI.scaleH(SCREEN_OVERLAY_Y))
+        return
+    end
+
+    monoui.meshClipViewportW = viewportW
+    monoui.meshClipViewportH = viewportH
+    monoui.meshClipScaleX = 1
+    monoui.meshClipScaleY = 1
+
+    render.PushRenderTarget(overlayTexture)
+    render.OverrideAlphaWriteEnable(true, true)
+
+    render.ClearDepth()
+    render.Clear(0, 0, 0, 0)
+
+    render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+    render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+        if darkness < 1 then
+            hook.Run('DRO.Monopad.DrawScreen')
+        end
+
+        if darkness > 0 then
+            surface.SetDrawColor(0, 0, 0, 255 * darkness)
+            surface.DrawRect(0, 0, screenW, screenH)
+        end
+    render.PopFilterMin()
+    render.PopFilterMag()
+
+    render.OverrideAlphaWriteEnable(false)
+    render.PopRenderTarget()
+
+    monoui.meshClipScaleX = SCREEN_TEXTURE_SIZE / viewportW
+    monoui.meshClipScaleY = SCREEN_TEXTURE_SIZE / viewportH
+
+    render.PushRenderTarget(screenTexture)
+    render.OverrideAlphaWriteEnable(true, true)
+
+    render.ClearDepth()
+    render.Clear(0, 0, 0, 0)
+
+    render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+    render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+        surface.SetDrawColor(255, 255, 255)
+        surface.SetMaterial(overlayMat)
+        surface.DrawTexturedRectUV(
+            0,
+            modelScreenY,
+            screenW,
+            screenH,
+            0,
+            0,
+            screenW / viewportW,
+            screenH / viewportH
+        )
+    render.PopFilterMin()
+    render.PopFilterMag()
+
+    render.OverrideAlphaWriteEnable(false)
+    render.PopRenderTarget()
+
+    monoui.meshClipViewportW = nil
+    monoui.meshClipViewportH = nil
+    monoui.meshClipScaleX = nil
+    monoui.meshClipScaleY = nil
+
+    self.monopadBlackScreenRendered = darkness >= 1
+
+    if contextMenuPressed
+        and darkness <= 0
+        and IsValid(monoui.panel)
+        and canDrawNativeScreen(self, vm)
+    then
+        local screenX = (viewportW - screenW) / 2
+        monoui.DrawNative(screenX, droSystemUI.scaleH(SCREEN_OVERLAY_Y))
+    end
+
+end
+
+function SWEP:GetViewModelPosition(pos, ang)
+
+    local forward = ang:Forward()
+    local right = ang:Right()
+    local up = ang:Up()
+
+    pos = pos
+        + forward * VIEWMODEL_POSITION_CORRECTION.x
+        + right * VIEWMODEL_POSITION_CORRECTION.y
+        + up * VIEWMODEL_POSITION_CORRECTION.z
+
+    ang = ang * 1
+    ang:RotateAroundAxis(ang:Right(), VIEWMODEL_RIGHT_ANGLE_CORRECTION)
+    ang:RotateAroundAxis(ang:Up(), VIEWMODEL_UP_ANGLE_CORRECTION)
+    ang:RotateAroundAxis(forward, VIEWMODEL_FORWARD_ANGLE_CORRECTION)
+
+    return pos, ang
+
+end
+
+
+function SWEP:OpenCursor(keyCode)
+
+    if chat.IsOpen() or gui.IsConsoleVisible() then return end
+    if monoui.IsCursorEnabled() then return end
+
+    local boundKey = input.LookupBinding('+reload')
+    self.monopadCursorToggleKey = keyCode or boundKey and input.GetKeyCode(boundKey)
+    self.monopadCursorToggleKeyDown = true
+    monoui.ToggleCursor(true)
+
+end
+
+hook.Add('PlayerBindPress', 'DRO.Monopad.ToggleCursor', function(ply, bind, pressed, keyCode)
+
+    if ply ~= LocalPlayer() then return end
+    if not pressed or bind ~= '+reload' then return end
+
+    local wep = ply:GetActiveWeapon()
+    if not isMonopadSelected(wep) then return end
+    if not wep:GetActive() then return end
+
+    wep:OpenCursor(keyCode)
+
+end)
+
+function SWEP:Think()
+
+    self:ApplyMonopadModelSkin()
+
+    if not monoui.IsCursorEnabled() then
+        self.monopadCursorToggleKey = nil
+        self.monopadCursorToggleKeyDown = nil
+        return
+    end
+
+    local keyCode = self.monopadCursorToggleKey
+    if not keyCode then return end
+
+    local keyDown = input.IsKeyDown(keyCode)
+    if self.monopadCursorToggleKeyDown == keyDown then return end
+
+    self.monopadCursorToggleKeyDown = keyDown
+
+    if not keyDown then return end
+    if IsValid(monoui.ActiveInput) then return end
+
+    monoui.ToggleCursor(false)
+
+end
+
+function SWEP:DrawWorldModel()
+
+    self:ApplyMonopadModelSkin()
+    self:DrawModel()
+
+end
+
+function SWEP:PreDrawViewModel(vm)
+
+    self.monopadViewModelDrawFrame = FrameNumber()
+
+    local shouldDrawOverHands = shouldDrawViewModelOverHands(self, vm)
+
+    drawHandsBeforeViewModel(vm, LocalPlayer(), self)
+    if shouldDrawOverHands then
+        render.ClearDepth()
+    end
+
+    updateScreenTransform()
+    vm:SetBodygroup(SCREEN_BODYGROUP, SCREEN_BODYGROUP_ON)
+
+    if shouldDrawOverHands then
+        pendingViewModelDepthPass = true
+    end
+
+    local screenMaterial = shouldDrawOverHands and screenIgnoreZMat or screenMat
+
+    render.MaterialOverrideByIndex(BODY_MATERIAL_INDEX, getMonopadBodyMaterial(self))
+    render.MaterialOverrideByIndex(SCREEN_MATERIAL_INDEX, screenMaterial)
+
+end
+
+function SWEP:PostDrawViewModel(vm, ply, wep)
+
+    resetViewModelRenderState(self)
+    drawViewModelDepthPass(vm, self)
+
+end
+ 

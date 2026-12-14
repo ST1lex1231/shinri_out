@@ -1,0 +1,182 @@
+return droLocale.TypeText, {
+	quests = {
+		investigation = {
+			name = 'L\'Enquête Commence',
+			desc = [[Approchez-vous et lisez les lignes silencieuses sur le corps — il partagera un indice, mais vous devez regarder sans trembler.]],
+			tasks = {
+				crime_scene = 'Atteindre la scène de crime',
+				examine_corpse = 'Examiner le cadavre et prendre un indice',
+			},
+		},
+		witnesses = {
+			name = 'Trois Témoins',
+			desc = [[Vous tombez sur un silence plus lourd que des briques — et un corps. Le monde semble retenir son souffle. Amenez d\'autres personnes : laissez la réalité se mettre en place et que l\'académie commence son enquête.]],
+			tasks = {
+				find_witnesses = 'Trouver et amener au moins deux étudiants sur la scène de crime',
+			},
+		},
+		find_blackened = {
+			name = 'Trouver le Noirci',
+			desc = [[La salle d\'audience est la scène, les indices sont les répliques, et le silence entre les mots est plus fort qu\'un cri. Construisez la chronologie et dirigez les flèches vers le bon nom — la majorité décidera.]],
+			tasks = {
+				find_killer = 'Identifier l\'assassin et voter pour lui',
+			},
+		},
+		escape_academy = {
+			name = 'Fuir l\'Académie',
+			desc = [[L\'académie est devenue une prison, mais une sortie existe sûrement. Vous devez trouver comment sortir d\'ici. Avancez prudemment — tout faux pas peut mener à l\'échec.]],
+			tasks = {
+				exit_or_kill = 'Trouver une sortie ou commettre un meurtre',
+				get_rid_of_weapon = 'Se débarrasser de l\'arme du crime',
+				erase_evidence = 'Effacer les preuves de l\'arme (optionnel)',
+				dont_let_vote = 'Ne pas laisser les étudiants voter contre vous',
+			},
+		},
+		electrical_panel = {
+			name = 'Étincelle d\'Espoir',
+			desc = [[Le panneau électrique de l\'académie est endommagé ; sans réparations, les autres systèmes restent verrouillés. Bien que l\'éclairage fonctionne correctement, de nombreuses zones et mécanismes restent inaccessibles. Réparer le panneau restaure le contrôle complet de l\'infrastructure et ouvre la voie vers le **deuxième étage et la chaufferie**. C\'est le premier pas en avant — non pas par la violence, mais par la coopération.]],
+			tasks = {
+				repair = 'Réparer le panneau électrique',
+			},
+			repair = {
+				name = 'Panneau électrique cassé',
+				desc = 'Le panneau électrique est hors service. Tous les systèmes d\'accès au 2e étage sont indisponibles.',
+			},
+		},
+		server_room = {
+			name = 'L\'Esprit de l\'Académie',
+			desc = [[Dans une salle secrète au 2e étage se cache un superordinateur — une chambre forte de données et la clé de la progression. Pour le démarrer, vous devez trouver des composants dispersés dans l\'enceinte. Quand la machine prendra vie, elle ouvrira l\'accès au troisième étage et nous rapprochera du départ de l\'académie.]],
+			tasks = {
+				repair = 'Démarrer le superordinateur',
+			},
+			repair = {
+				name = 'Superordinateur',
+				desc = 'Pour le démarrer, restaurez l\'alimentation, connectez les modules et initialisez le système.',
+			},
+		},
+		air_purifier = {
+			name = 'Dernier Souffle d\'Air',
+			desc = [[L\'air dans l\'académie devient plus lourd — physiquement et moralement. Le redémarrage du purificateur d\'air est nécessaire pour stabiliser le système de survie. En retour, nous obtenons l\'accès au quatrième étage et apprenons la vérité sur la façon de quitter l\'académie. Mais la vérité, comme toujours, s\'avère plus dangereuse que les mensonges.]],
+			tasks = {
+				repair = 'Redémarrer le purificateur d\'air',
+			},
+			repair = {
+				name = 'Purificateur d\'air',
+				desc = 'La récupération nécessite un redémarrage du système et le remplacement des composants endommagés.',
+			},
+		},
+		control_room = {
+			name = 'Derrière le Panneau de Vérité',
+			desc = [[Tous les systèmes de l\'académie sont enfin opérationnels. La prochaine étape est d\'atteindre la salle de contrôle au quatrième étage. C\'est là que se cachent les informations sur la façon de fuir l\'Académie Hope's Peak.
+Monokuma promet de révéler la vérité mais, comme toujours, cache le prix. Ce chemin ne nécessite pas de sang… pour l\'instant. Ce que nous apprendrons changera le cours du jeu pour toujours.]],
+			tasks = {
+				control_room = 'Atteindre la salle de contrôle',
+			},
+		},
+		eight_tickets = {
+			name = 'Huit Tickets',
+			desc = [[La salle de contrôle contient huit panneaux de scan palmaire. Chaque panneau est un ticket vers l\'extérieur.
+Une paume — une personne.
+Les autres resteront ici pour toujours.]],
+			tasks = {
+				scan = 'Scanner votre paume et fuir',
+				sacrifice = 'Se sacrifier pour les autres',
+				wait = 'Attendre que les autres scannent',
+			},
+		},
+		grain_storage = {
+			name = 'Réparer l\'entrepôt de grain',
+			desc = [[L\'entrepôt de grain de l\'île est en ruine, et le tunnel entre la ferme et l\'aéroport est fermé. Tant que la porte reste verrouillée, impossible d\'aller plus loin. La réparation ouvrira le tunnel et l\'entrée du bâtiment de l\'aéroport. C\'est le premier pas vers l\'extérieur — pas par le sang, mais par le travail commun.]],
+			tasks = {
+				repair = 'Réparer l\'entrepôt de grain',
+			},
+			repair = {
+				name = 'Entrepôt de grain',
+				desc = 'L\'entrepôt de grain est hors service. La porte du tunnel et l\'entrée de l\'aéroport sont fermées.',
+			},
+		},
+		echo_key = {
+			name = 'Clé d\'écho',
+			desc = [[Sur la tour de l\'aéroport, un bouton fait biper la clé d\'écho pendant quelques secondes. La clé elle-même est cachée quelque part sur l\'île — suivez le son.
+La clé dans le sac ouvre la porte du bunker. Tant que cette porte est fermée, les capsules restent hors d\'atteinte.]],
+			tasks = {
+				find = 'Trouver la clé d\'écho',
+				open = 'Ouvrir la porte du bunker',
+			},
+		},
+		airport_elevator = {
+			name = 'Réparer l\'ascenseur de l\'aéroport',
+			desc = [[L\'ascenseur de l\'aéroport est mort, et sans lui l\'île ne laisse pas aller plus loin. Il faut remettre en place le moteur, l\'alimentation et les mécanismes qui tiennent encore à peine. Quand l\'ascenseur reprendra vie, la suite du chemin sera claire.]],
+			tasks = {
+				repair = 'Réparer l\'ascenseur de l\'aéroport',
+			},
+			repair = {
+				name = 'Ascenseur de l\'aéroport',
+				desc = 'L\'ascenseur de l\'aéroport est hors tension. Il faut rétablir le moteur et l\'alimentation.',
+			},
+		},
+		jabberwock_capsules = {
+			name = 'Tickets vers l\'extérieur',
+			desc = [[La salle des capsules contient des panneaux de scan palmaire. Chaque panneau est un ticket pour quitter l\'île.
+Une paume — une personne.
+Les autres resteront ici pour toujours.]],
+			tasks = {
+				scan = 'Scanner votre paume et fuir',
+				sacrifice = 'Se sacrifier pour les autres',
+				wait = 'Attendre que les autres scannent',
+			},
+		},
+		test_quest = {
+			name = 'Quête Test',
+			desc = [[Description test d\'une quête test.
+Suivez les marqueurs vers le gymnase puis sautez 10 fois.
+Vous recevrez une récompense.]],
+			tasks = {
+				go_to_gymnasium = 'Aller au gymnase',
+				jump = 'Sauter 10 fois',
+			},
+			reward = {
+				cheese = {
+					name = 'Fromage moisi',
+					desc = 'Ça sent mauvais — peut-être que ça a bon goût ?',
+				},
+			},
+		},
+		test_side_quest = {
+			name = 'Courant d\'air',
+			desc = [[Un courant d\'air vient de quelque part. Trouvez la fenêtre et fermez-la.]],
+			tasks = {
+				find_window = 'Trouver la fenêtre',
+				close_window = 'Fermer la fenêtre',
+			},
+			dialog = {
+				foundWindow = 'Vous avez trouvé une fenêtre ouverte',
+				title = 'Vous devez prendre une décision très importante',
+				comeBackLater = 'Revenir plus tard',
+				closeWindow = 'Fermer la fenêtre',
+				fleeAcademy = 'Fuir l\'académie',
+			},
+			reward = {
+				sugar = {
+					name = 'Poudre étrange',
+					desc = 'Essayez-la, et elle vous emmènera dans d\'autres mondes',
+				},
+			},
+		},
+		ui = {
+			title = 'Quêtes',
+			filters = {
+				all = 'Tout',
+				main = 'Principale',
+				side = 'Secondaire',
+				global = 'Globale',
+				complete = 'Terminée',
+			},
+			tracking = 'SUIVI',
+			notTracking = 'NON SUIVI',
+			completed = 'Terminé',
+			failed = 'Échoué',
+		},
+	},
+}
+ 

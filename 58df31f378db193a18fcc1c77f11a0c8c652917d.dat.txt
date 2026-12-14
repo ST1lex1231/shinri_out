@@ -1,0 +1,336 @@
+droHubParty = droHubParty or {}
+
+droHubParty.partyId = droHubParty.partyId or ''
+droHubParty.partyLeaderId = droHubParty.partyLeaderId or 0
+droHubParty.membersCanInvite = droHubParty.membersCanInvite or false
+droHubParty.membersCanStart = droHubParty.membersCanStart or false
+
+
+droHubParty.players = droHubParty.players or {}
+
+
+droHubParty.invitedPlayers = droHubParty.invitedPlayers or {}
+
+
+local function fillPlayerFallbacks(players)
+    for _, p in ipairs(players) do
+        p.nickname = p.nickname or ('UID: %s'):format(p.id)
+    end
+end
+
+
+function droHubParty.OnSuccess(partyDetailed)
+    droHubParty.partyId = partyDetailed.id
+    droHubParty.membersCanInvite = partyDetailed.membersCanInvite
+    droHubParty.membersCanStart = partyDetailed.membersCanStart
+    droHubParty.players = partyDetailed.players
+    droHubParty.invitedPlayers = partyDetailed.invitedPlayers
+    fillPlayerFallbacks(droHubParty.players)
+    fillPlayerFallbacks(droHubParty.invitedPlayers)
+    for i, p in ipairs(partyDetailed.players) do
+        if p.isLeader then
+            droHubParty.partyLeaderId = p.id
+            break
+        end
+    end
+    droHubParty.SortPlayers()
+    hook.Run('droHubParty.Updated')
+end
+
+
+local function getErrorText(errorData)
+    local message = errorData.message
+
+    local data = util.JSONToTable(message)
+    if not data then
+        return message
+    end
+
+    local err = data.error
+    if not err then
+        return message
+    end
+
+    local text = err.message
+    if not text then
+        return message
+    end
+
+    return text
+end
+
+
+function droHubParty.OnError(errorData)
+    local msg = getErrorText(errorData)
+
+    droHub.ThrowErrorModal(msg)
+end
+
+
+function droHubParty.GetPlayers()
+    return droHubParty.players
+end
+
+
+function droHubParty.GetInvitedPlayers()
+    return droHubParty.invitedPlayers
+end
+
+function droHubParty.SortPlayers()
+    table.sort(droHubParty.players, function(a, b)
+        return a.isLeader and not b.isLeader
+    end)
+end
+
+
+
+
+
+function droHubParty.FindMember(tbl, userId)
+    for i, m in ipairs(tbl) do
+        if m.id == userId then
+            return i, m
+        end
+    end
+end
+
+
+
+function droHubParty.AmILeader()
+    return droHubParty.partyLeaderId == 0 or droHubParty.IsLeader(LocalPlayer():DROUserID())
+end
+
+function droHubParty.AmIAlone()
+    return #droHubParty.players <= 1
+end
+
+function droHubParty.IsLeader(userId)
+    return userId == droHubParty.partyLeaderId
+end
+
+function droHubParty.MakeLeader(userId)
+    if not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.transferLeadership(userId, droHubParty.OnSuccess, droHubParty.OnError)
+end
+
+function droHubParty.SetMembersCanInvite(canInvite)
+    if not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.setMembersCanInvite(canInvite, droHubParty.OnSuccess, droHubParty.OnError)
+end
+
+function droHubParty.SetMembersCanStartMatchmaking(canStart)
+    if not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.setMembersCanStartMatchmaking(canStart, droHubParty.OnSuccess, droHubParty.OnError)
+end
+
+function droHubParty.LeaveParty()
+    if not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.leaveParty(droHubParty.OnSuccess, droHubParty.OnError)
+end
+
+function droHubParty.Kick(userId)
+    if not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.kickFromParty(userId, droHubParty.OnSuccess, droHubParty.OnError)
+end
+
+function droHubParty.Invite(userId)
+    if not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.inviteToParty(userId, droHubParty.OnSuccess, droHubParty.OnError)
+end
+
+function droHubParty.AcceptInvite(partyId)
+    if not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.acceptInvite(partyId, droHubParty.OnSuccess, droHubParty.OnError)
+end
+
+function droHubParty.declineInvite(partyId)
+    if not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.declineInvite(partyId, function() end, droHubParty.OnError)
+end
+
+function droHubParty.leaderDeclineInvite(declinedUserId)
+    if not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.leaderDeclineInvite(declinedUserId, droHubParty.OnSuccess, droHubParty.OnError)
+end
+
+function droHubParty.RequestMembers()
+    if not droHubParty.authorized or not droServices.AllowsClientApi() then return end
+    droServices.cl.autoGames.party.getMyParty(droHubParty.OnSuccess, function() end)
+end
+
+function droHubParty.InviteSecured(target)
+    if not droHubParty.authorized or not droServices.AllowsClientApi() then
+        return
+    end
+
+    if LocalPlayer():DROUserID() <= 0 then
+        return
+    end
+
+    nethook.Start('DRO.Services.AutoGamesParty.InviteSecured')
+        net.WritePlayer(target)
+    nethook.SendToServer()
+end
+
+droHubParty.SetMembersCanInvite = octolib.debounceImmediate(droHubParty.SetMembersCanInvite, 0.5)
+droHubParty.SetMembersCanStartMatchmaking = octolib.debounceImmediate(droHubParty.SetMembersCanStartMatchmaking, 0.5)
+
+
+
+hook.Add('droServices.cl.onAuthorized', 'droHubParty', function()
+    droHubParty.authorized = true
+    droHubParty.RequestMembers()
+end)
+
+
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnPartyCreated', function()
+
+    local payload = net.ReadTable()
+    if not droServices.AllowsClientApi() then return end
+
+    droHubParty.RequestMembers()
+    hook.Run('droHubParty.OnPartyCreated', payload)
+end)
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnPartyDeleted', function()
+
+    local payload = net.ReadTable()
+    if not droServices.AllowsClientApi() then return end
+
+    droHubParty.players = {}
+    hook.Run('droHubParty.Updated', droHubParty.players)
+end)
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnPlayerRemoved', function()
+
+    local payload = net.ReadTable()
+    if not droServices.AllowsClientApi() then return end
+
+    for i, p in ipairs(droHubParty.players) do
+        if p.id == payload.userId then
+            table.remove(droHubParty.players, i)
+            break
+        end
+    end
+
+    droHubParty.SortPlayers()
+    hook.Run('droHubParty.Updated', droHubParty.players)
+end)
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnPlayerAdded', function()
+
+    local payload = net.ReadTable()
+    if not droServices.AllowsClientApi() then return end
+
+    local player = payload.user
+
+
+    if droHubParty.FindMember(droHubParty.players, player.id) then
+        return
+    end
+    player.isOnline = true
+    table.insert(droHubParty.players, player)
+
+    local i, p = droHubParty.FindMember(droHubParty.invitedPlayers, player.id)
+    if i then
+        table.remove(droHubParty.invitedPlayers, i)
+    end
+
+    droHubParty.SortPlayers()
+    hook.Run('droHubParty.Updated')
+end)
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnLeaderChanged', function()
+
+    local payload = net.ReadTable()
+    if not droServices.AllowsClientApi() then return end
+
+    droHubParty.partyLeaderId = payload.newLeaderId
+    for _, p in ipairs(droHubParty.players) do
+        p.isLeader = p.id == payload.newLeaderId
+    end
+    droHubParty.SortPlayers()
+    hook.Run('droHubParty.Updated')
+end)
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnPlayerInvited', function()
+
+    local payload = net.ReadTable()
+    if not droServices.AllowsClientApi() then return end
+
+    if payload.invitee.id == LocalPlayer():DROUserID() then
+        droHubNotifications.Notify('PartyInvite', payload)
+    end
+
+    if droHubParty.partyId ~= payload.partyId then
+        return
+    end
+
+    if droHubParty.FindMember(droHubParty.invitedPlayers, payload.invitee.id) then
+        return
+    end
+
+    if not payload.invitee.nickname then
+        payload.invitee.nickname = ('UID: %s'):format(payload.invitee.id)
+    end
+    table.insert(droHubParty.invitedPlayers, payload.invitee)
+
+    droHubParty.SortPlayers()
+    hook.Run('droHubParty.Updated')
+end)
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnSettingChanged', function()
+
+    local payload = net.ReadTable()
+    if not droServices.AllowsClientApi() then return end
+
+    if payload.setting == 'membersCanInvite' then
+        droHubParty.membersCanInvite = payload.value ~= '0'
+    elseif payload.setting == 'membersCanStart' then
+        droHubParty.membersCanStart = payload.value ~= '0'
+    end
+end)
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnPlayerNicknameChanged', function()
+    local changedUserId = net.ReadUInt(32)
+    local newNickname = net.ReadString()
+    if not droServices.AllowsClientApi() then return end
+
+    for _, playerInfo in pairs(droHubParty.players) do
+        if playerInfo.id == changedUserId then
+            playerInfo.nickname = newNickname
+            hook.Run('droHubParty.Updated')
+            break
+        end
+    end
+end)
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnPlayerPresenceChanged', function()
+    local partyId = net.ReadString()
+    local userId = net.ReadUInt(32)
+    local isOnline = net.ReadBool()
+    if not droServices.AllowsClientApi() then return end
+    if partyId ~= droHubParty.partyId then return end
+
+    local _, member = droHubParty.FindMember(droHubParty.players, userId)
+    if not member then return end
+
+    member.isOnline = isOnline
+    hook.Run('droHubParty.Updated')
+end)
+
+nethook.Hook('DRO.Services.AutoGamesParty.OnInviteDeclined', function()
+
+    local payload = net.ReadTable()
+    if not droServices.AllowsClientApi() then return end
+
+    local i, p = droHubParty.FindMember(droHubParty.invitedPlayers, payload.inviteeId)
+    if i then
+        table.remove(droHubParty.invitedPlayers, i)
+    end
+    droHubParty.SortPlayers()
+    hook.Run('droHubParty.Updated')
+    hook.Run('droHubParty.OnInviteDeclined', payload)
+end)
+ 

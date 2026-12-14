@@ -1,0 +1,261 @@
+return droLocale.TypeText, {
+	mlogs = {
+		title = '[ST] Логи сервера | ',
+		all = 'Все',
+		ok = 'ОК',
+		cancel = 'Отмена',
+		loading = 'Загрузка...',
+		search = 'Поиск',
+		gotoPage = 'Перейти к странице',
+		gotoPagePrompt = 'На какую страницу перейти?',
+		invalidPage = 'Укажи корректный номер страницы!',
+		copiedToClipboard = 'Ты скопировал `{text}` в свой буфер обмена!',
+		loadFailed = 'Не удалось загрузить логи. Попробуй открыть логгер снова!',
+		noAccess = 'У вас нет доступа к этой команде!',
+		page = 'Страница {page}/{total}',
+		tabs = {
+			logs = 'Логи',
+			settings = 'Настройки',
+		},
+		columns = {
+			time = 'Время',
+			category = 'Категория',
+			log = 'Лог',
+		},
+		copy = {
+			time = 'Скопировать время',
+			category = 'Скопировать категорию',
+			log = 'Скопировать лог',
+		},
+		fileHeader = [[-----------------------------------------------------
+Читаемый лог mLogs для {category}
+-----------------------------------------------------
+
+]],
+		messages = {
+			PlayerSay = '{player} написал: {text}',
+			PlayerDeath = {
+				suicide = '{attacker} совершил суицид',
+				kill = '{attacker} убил {victim}, используя {weapon}',
+			},
+			EntityTakeDamage = '{attacker} нанёс {damage} урона {victim}, используя {weapon}',
+			EntityTakeDamageImmunity = '{attacker} попытался нанести урон {victim}, но иммунитет не позволил',
+			PlayerAuthed = '{player} подключился{extra}',
+			PlayerDisconnected = '{player} отключился: {reason}',
+			PlayerSpawnedProp = '{player} заспавнил проп: {model}',
+			CanTool = '{player} использовал инструмент {tool}',
+			['DRO.Logs.PlayerPM'] = {
+				player = '{from} -> {to} : {message}',
+				console = 'Консоль -> {to} : {message}',
+			},
+			SAM = {
+				RanCommand = '{player} выполнил команду: {command}, аргументы: {args}',
+			},
+			drp = {
+				gameStatusChanged = 'Статус игры изменён с {oldStatus} на {newStatus}',
+				adminPhysgunPlayers = {
+					pickup = '{player} поднял {target}',
+					drop = '{player} отпустил {target}',
+				},
+				adminSpectatePlayers = {
+					start = '{player} начал наблюдать за {target}',
+					stop = '{player} перестал наблюдать',
+				},
+				systems = {
+					character = {
+						playerChangedCharacter = {
+							set = 'Игроку {player} установлен персонаж {character}{skinSuffix}',
+							change = 'Игроку {player} изменён персонаж с {oldCharacter} на {newCharacter}{skinSuffix}',
+							skinSuffix = ' (скин {skinName})',
+						},
+					},
+				},
+			},
+			gameEvents = {
+				gameEventStarted = 'Игровое событие {name} началось',
+				gameEventStopped = 'Игровое событие {name} закончилось',
+			},
+			playerRepairs = {
+				electrical_panel = 'Электрощиток',
+				air_purifier = 'Очиститель воздуха',
+				server_room = 'Супер-компьютер',
+			},
+			playerTie = {
+				playerEquipped = '{player1} надел {item} на {player2}',
+				playerTakenOff = '{player1} снял {item} с {player2}',
+				playerStartedTwist = '{player1} взял в залом {player2}',
+				playerStoppedTwist = '{player1} отпустил из залома {player2}',
+				playerStartedPropTie = '{player1} начал привязывать {player2}',
+				playerStoppedPropTie = '{player1} перестал привязывать {player2}',
+				playerPropTied = '{player1} привязал {player2}',
+				playerPropUntied = '{player1} отвязал {player2}',
+				playerSelfPropUntied = '{player} был отвязан от окружения',
+			},
+			playerInteractions = {
+				playerStunned = '{player1} оглушил {player2}',
+				playerDefensed = '{player1} отбился от нападения {player2}',
+				playerPushed = '{player1} толкнул {player2}',
+				playerSearched = '{player1} обыскал {player2}',
+				playerCarry = '{player1} взял на руки {player2}',
+				playerUncarry = '{player1} отпустил с рук {player2}',
+				playerRepair = '{player} починил {class}',
+				playerSleep = '{player} лёг спать на кровать',
+				playerWakeup = '{player} встал с кровати',
+				playerSmokenade = '{player1} усыпил сомнус-гранатой {player2}',
+				playerFoundCorpse = '{player1} нашёл труп {player2}',
+			},
+			playerRdm = '{attacker} достиг лимита в {max} убийства и поплатился жизнью',
+			playerTraps = {
+				placeTrap = '{player} установил ловушку {trap}',
+				activateTrap = '{player} активировал ловушку {trap}',
+				deactivateTrap = '{player} деактивировал ловушку {trap}',
+			},
+			playerDetailedDeath = {
+				backKilled = '{attacker} скрытно убил {victim}',
+				diedByBackKill = '{victim} был убит скрытным убийством',
+				stunKilled = '{attacker} убил оглушением {victim}',
+				diedByStun = '{victim} был убит оглушением',
+				poisonKilled = '{attacker} убил ядом {victim}',
+				diedByPoison = '{victim} был убит ядом',
+				poisoningKilled = '{attacker} убил отравлением {victim}',
+				diedByPoisoning = '{victim} был убит отравлением',
+				trapKilled = '{attacker} убил ловушкой {victim}',
+				diedByTrap = '{victim} был убит ловушкой',
+				hungerKilled = '{attacker} убил голодом {victim}',
+				diedByHunger = '{victim} был убит голодом',
+				temperatureHighKilled = '{attacker} убил повышенной температурой {victim}',
+				diedByTemperatureHigh = '{victim} был убит повышенной температурой',
+				temperatureLowKilled = '{attacker} был убит пониженной температурой {victim}',
+				diedByTemperatureLow = '{victim} был убит пониженной температурой',
+				bleedKilled = '{attacker} убил кровотечением {victim}',
+				diedByBleed = '{victim} был убит кровотечением',
+				sleepinessKilled = '{attacker} убил сонливостью {victim}',
+				diedBySleepiness = '{victim} был убит сонливостью',
+				fallKilled = '{attacker} убил падением {victim}',
+				diedByFall = '{victim} был убит падением',
+				hypotermiaKilled = '{attacker} убил гипотермией {victim}',
+				diedByHypotermia = '{victim} был убит гипотермией',
+				hypertermiaKilled = '{attacker} убил гипертермией {victim}',
+				diedByHypertermia = '{victim} был убит гипертермией',
+			},
+			playerTrades = {
+				tradeRequested = '{player1} запросил обмен с {player2}',
+				tradeAccepted = '{player1} принял обмен от {player2}',
+				tradeRejected = '{player1} отклонил обмен от {player2}',
+				tradeTimedOut = 'Запрос на обмен от {player1} с {player2} истёк по длительности ожидания',
+				tradeProcessed = '{player1} обменялся с {player2}',
+			},
+		},
+		settings = {
+			welcome = [[Добро пожаловать в настройки mLogs! Здесь можно редактировать права доступа к отдельным категориям логов.
+Если права не заданы, отображается «*».
+
+Это меню показывает, кто имеет доступ к просмотру: {name}]],
+			editInConfig = 'Эти настройки нужно редактировать в конфигурационном файле!',
+			add = 'Добавить',
+			remove = 'Удалить',
+			addPromptTitle = 'Добавить группу/SteamID/SteamID64',
+			addPromptText = 'Введите группу/SteamID/SteamID64',
+			selectRowToRemove = 'Выберите строку для удаления!',
+			allowedColumn = 'Группы/SteamID/SteamID64',
+		},
+		hooks = {
+			all = {
+				name = 'Все',
+			},
+			view_mlogs = {
+				name = 'mLogs',
+				description = 'Глобальный доступ к mLogs',
+			},
+			PlayerSay = {
+				name = 'Чат',
+				description = 'Логи чата всех игроков',
+			},
+			PlayerDeath = {
+				name = 'Убийства/смерти',
+				description = 'Логи убийств и смертей всех игроков',
+			},
+			EntityTakeDamage = {
+				name = 'Урон',
+				description = 'Логи урона по всем игрокам',
+			},
+			PlayerAuthed = {
+				name = 'Подключения',
+				description = 'Логи подключений всех игроков',
+			},
+			PlayerDisconnected = {
+				name = 'Отключения',
+				description = 'Логи отключений всех игроков',
+			},
+			PlayerSpawnedProp = {
+				name = 'Спавн пропов',
+				description = 'Показывает, когда кто-то заспавнил проп',
+			},
+			CanTool = {
+				name = 'Инструменты',
+				description = 'Показывает использование инструментов',
+			},
+			['DRO.Logs.GameEvents'] = {
+				name = 'Игровые события',
+				description = 'Логи игровых событий',
+			},
+			['DRO.Logs.PlayerPM'] = {
+				name = 'ЛС',
+				description = 'Показывает личные сообщения игроков',
+			},
+			['DRO.Logs.PlayerInteractions'] = {
+				name = 'Взаимодействия',
+				description = 'Логи взаимодействий игроков',
+			},
+			['DRO.Logs.PlayerTie'] = {
+				name = 'Ограничения',
+				description = 'Логи ограничений игроков',
+			},
+			['DRO.Logs.PlayerTrades'] = {
+				name = 'Обмены',
+				description = 'Логи обменов игроков',
+			},
+			['DRO.Logs.PlayerTraps'] = {
+				name = 'Ловушки',
+				description = 'Логи ловушек игроков',
+			},
+			['DRO.Logs.PlayerDeath'] = {
+				name = 'Подробные смерти',
+				description = 'Логи подробных смертей игроков',
+			},
+			['DRO.Logs.PlayerRDM'] = {
+				name = 'RDM',
+				description = 'Логи защиты от RDM',
+			},
+			SAM = {
+				RanCommand = {
+					name = 'Команды',
+					description = 'Показывает, кто запускал команды админ-системы',
+				},
+			},
+			drp = {
+				gameStatusChanged = {
+					name = 'Смена статуса игры',
+					description = 'Логи смены статуса игры',
+				},
+				adminPhysgunPlayers = {
+					name = 'Физган игроков',
+					description = 'Логи поднятия и отпускания игроков админами',
+				},
+				adminSpectatePlayers = {
+					name = 'Наблюдение за игроками',
+					description = 'Логи наблюдения за игроками админами',
+				},
+				systems = {
+					character = {
+						playerChangedCharacter = {
+							name = 'Смена персонажей',
+							description = 'Логи смены персонажей для всех игроков',
+						},
+					},
+				},
+			},
+		},
+	},
+}
+ 

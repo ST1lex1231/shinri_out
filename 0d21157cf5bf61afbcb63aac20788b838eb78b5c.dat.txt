@@ -1,0 +1,412 @@
+local progress = droAchievements.progress
+
+droAchievements:CreateAchievement('verdict_accuracy')
+	:SetName('achievements.names.verdict_accuracy')
+	:SetDescription('achievements.desc.verdict_accuracy')
+	:SetCategory('trial')
+	:SetStages({ 5, 50, 100, 200 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		votes = {}
+	})
+	:Hook('drp.statuses.voting.vote', function(task, ply, selectedId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		task.votes[ply] = selectedId
+	end)
+	:Hook('DRO.AutoGames.ExecutionKillerFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		for ply, selectedId in pairs(task.votes) do
+			if not IsValid(ply) then continue end
+			if selectedId ~= killerId then continue end
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+
+		task.votes = {}
+	end)
+	:Hook('DRO.AutoGames.ExecutionKillerNotFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		for ply, selectedId in pairs(task.votes) do
+			if not IsValid(ply) then continue end
+			if selectedId ~= killerId then continue end
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+
+		task.votes = {}
+	end)
+
+droAchievements:CreateAchievement('noose_of_despair')
+	:SetName('achievements.names.noose_of_despair')
+	:SetDescription('achievements.desc.noose_of_despair')
+	:SetCategory('trial')
+	:SetStages({ 5, 25, 75, 150 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:Hook('DRO.AutoGames.ExecutionKillerFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local ply = drp.systems.character.GetPlayer(killerId)
+		if IsValid(ply) then
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+
+droAchievements:CreateAchievement('cost_of_mistake')
+	:SetName('achievements.names.cost_of_mistake')
+	:SetDescription('achievements.desc.cost_of_mistake')
+	:SetCategory('trial')
+	:SetStages({ 5, 25, 75, 150 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		votes = {}
+	})
+	:Hook('drp.statuses.voting.vote', function(task, ply, selectedId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		task.votes[ply] = selectedId
+	end)
+	:Hook('DRO.AutoGames.ExecutionKillerFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		for ply, selectedId in pairs(task.votes) do
+			if not IsValid(ply) then continue end
+			if selectedId == killerId then continue end
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+
+		task.votes = {}
+	end)
+	:Hook('DRO.AutoGames.ExecutionKillerNotFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		for ply, selectedId in pairs(task.votes) do
+			if not IsValid(ply) then continue end
+			if selectedId == killerId then continue end
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+
+		task.votes = {}
+	end)
+
+droAchievements:CreateAchievement('this_is_false')
+	:SetName('achievements.names.this_is_false')
+	:SetDescription('achievements.desc.this_is_false')
+	:SetCategory('trial')
+	:SetStages({ 5, 25, 75, 150 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:Hook('DRO.crossDebate.start', function(task, ply, ent)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(ply, task:GetID(), 1)
+		progress.addProgress(ent, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('orator')
+	:SetName('achievements.names.orator')
+	:SetDescription('achievements.desc.orator')
+	:SetCategory('trial')
+	:SetStages({ 1, 15, 30, 70 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:Hook('DRO.crossDebate.end', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('wait_a_minute')
+	:SetName('achievements.names.wait_a_minute')
+	:SetDescription('achievements.desc.wait_a_minute')
+	:SetCategory('trial')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('investigation.evidence.present', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+	:Hook('investigation.evidence.presentItem', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('agree')
+	:SetName('achievements.names.agree')
+	:SetDescription('achievements.desc.agree')
+	:SetCategory('trial')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('DRO.classTrial.agreeWithSpeaker', function(task, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		progress.addProgress(ply, task:GetID(), 1)
+	end)
+
+droAchievements:CreateAchievement('hot_deal')
+	:SetName('achievements.names.hot_deal')
+	:SetDescription('achievements.desc.hot_deal')
+	:SetCategory('trial')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		}
+	})
+	:SetData({
+		votes = {}
+	})
+	:Hook('drp.gameStatusChanged', function(task, oldStatus, newStatus)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		if newStatus == 'class_trial' then
+			task.timeStarted = CurTime()
+		end
+
+		if newStatus == 'voting' then
+			task.timeEnded = CurTime()
+		end
+	end)
+	:Hook('drp.statuses.voting.vote', function(task, ply, selectedId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local timeStarted = task.timeStarted
+		if not timeStarted then return end
+
+		local timeEnded = task.timeEnded
+		if not timeEnded then return end
+
+		local timeDiff = timeEnded - timeStarted
+		if timeDiff > (60 * 4.5) then return end
+
+		task.votes[ply] = selectedId
+	end)
+	:Hook('DRO.AutoGames.ExecutionKillerFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local timeStarted = task.timeStarted
+		if not timeStarted then return end
+
+		local timeEnded = task.timeEnded
+		if not timeEnded then return end
+
+		local timeDiff = timeEnded - timeStarted
+		if timeDiff > (60 * 4.5) then return end
+
+		for ply, selectedId in pairs(task.votes) do
+			if not IsValid(ply) then continue end
+			if selectedId ~= killerId then continue end
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+
+		task.votes = {}
+		task.timeEnded = nil
+		task.timeStarted = nil
+	end)
+	:Hook('DRO.AutoGames.ExecutionKillerNotFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local timeStarted = task.timeStarted
+		if not timeStarted then return end
+
+		local timeEnded = task.timeEnded
+		if not timeEnded then return end
+
+		local timeDiff = timeEnded - timeStarted
+		if timeDiff > (60 * 4.5) then return end
+
+		for ply, selectedId in pairs(task.votes) do
+			if not IsValid(ply) then continue end
+			if selectedId ~= killerId then continue end
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+
+		task.votes = {}
+		task.timeEnded = nil
+		task.timeStarted = nil
+	end)
+
+droAchievements:CreateAchievement('protracted_matter')
+	:SetName('achievements.names.protracted_matter')
+	:SetDescription('achievements.desc.protracted_matter')
+	:SetCategory('trial')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('drp.gameStatusChanged', function(task, oldStatus, newStatus)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		if newStatus == 'class_trial' then
+			task.timeStarted = CurTime()
+		end
+
+		if oldStatus == 'class_trial' then
+			local timeStarted = task.timeStarted or 0
+			local timeDiff = CurTime() - timeStarted
+
+			if timeDiff >= (60 * 9) then
+				for char, data in pairs(drp.GetCharactersInGame()) do
+					local ply = drp.systems.character.GetPlayer(char)
+					if IsValid(ply) and data.alive then
+						progress.addProgress(ply, task:GetID(), 1)
+					end
+				end
+			end
+
+			task.timeStarted = nil
+		end
+	end)
+
+droAchievements:CreateAchievement('hasty_choice')
+	:SetName('achievements.names.hasty_choice')
+	:SetDescription('achievements.desc.hasty_choice')
+	:SetCategory('trial')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('DRO.AutoGames.ExecutionKillerFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local ply = drp.systems.character.GetPlayer(killerId)
+		if IsValid(ply) then
+			progress.addProgress(ply, task:GetID(), 1)
+		end
+	end)
+	:Hook('DRO.AutoGames.ExecutionKillerNotFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		for char, data in pairs(drp.GetCharactersInGame()) do
+			local ply = drp.systems.character.GetPlayer(char)
+			if IsValid(ply) and char ~= killerId and data.alive then
+				progress.addProgress(ply, task:GetID(), 1)
+			end
+		end
+	end)
+
+droAchievements:CreateAchievement('series_of_solved_cases')
+	:SetName('achievements.names.series_of_solved_cases')
+	:SetDescription('achievements.desc.series_of_solved_cases')
+	:SetCategory('trial')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		}
+	})
+	:SetData({
+		count = 0
+	})
+	:Hook('drp.preGameStatusChanged', function(task, _, status)
+		if status == 'end_game' then
+			task.count = 0
+		end
+	end)
+	:Hook('DRO.AutoGames.ExecutionKillerFound', function(task, killerId)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+
+		local count = task.count + 1
+		task.count = count
+
+		if count < 4 then
+			return
+		end
+
+		for char, data in pairs(drp.GetCharactersInGame()) do
+			local ply = drp.systems.character.GetPlayer(char)
+			if IsValid(ply) and data.alive then
+				progress.addProgress(ply, task:GetID(), 1)
+			end
+		end
+	end) 

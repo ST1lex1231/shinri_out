@@ -1,0 +1,451 @@
+
+local white = Color(255, 255, 255)
+
+local activeColor = Color(255, 208, 117)
+local inactiveColor = Color(61, 51, 51)
+
+local optionBackgroundColor = Color(31, 31, 31)
+local optionOutlineColor = Color(58, 58, 58)
+
+local arrowMat = Material('dro/sprites/newui/dropdown_arrow.png', 'smooth')
+local closeMat = Material('dro/sprites/newui/button_times.png', 'smooth')
+local checkMat = Material('dro/sprites/newui/check_icon.png', 'smooth')
+
+do
+
+    local PANEL = {}
+
+    AccessorFunc(PANEL, 'value', 'Value')
+    AccessorFunc(PANEL, 'iconSize', 'IconSize')
+    AccessorFunc(PANEL, 'iconMargin', 'IconMargin')
+    AccessorFunc(PANEL, 'isSelected', 'IsSelected')
+    AccessorFunc(PANEL, 'isCheckIconEnabled', 'IsCheckIconEnabled')
+
+    PANEL.textColor = white
+
+    function PANEL:Init()
+        self:SetText('')
+        self:SetIconSize(0.5)
+        self:SetIconMargin(droSystemUI.scaleH(4))
+    end
+
+    function PANEL:Think()
+        local parent = self:GetParent()
+        while IsValid(parent) do
+            if parent.ButtonThink then
+                parent:ButtonThink(self)
+                break
+            end
+            parent = parent:GetParent()
+        end
+    end
+
+    function PANEL:GetMinWidth()
+        local w = droSystemUI.scaleH(20) * 2
+        local h = self:GetTall()
+        if self:GetFont() == nil then
+            return w
+        end
+        if self.leftIconMat then
+            local size = h * self:GetIconSize()
+            w = w + size + self:GetIconMargin() * 2
+        end
+        surface.SetFont(self:GetFont())
+        w = w + surface.GetTextSize(self:GetValue())
+        return w
+    end
+
+    function PANEL:Paint(w, h)
+        local color = self:IsHovered() and activeColor or self.textColor
+        local leftPad = droSystemUI.scaleH(20)
+        if self.leftIconMat then
+            local size = h * self:GetIconSize()
+            local ay = (h - size) / 2
+            local ax = ay + self:GetIconMargin()
+            surface.SetDrawColor(color)
+            surface.SetMaterial(self.leftIconMat)
+
+            render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+            render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+            surface.DrawTexturedRect(ax, ay, size, size)
+
+            render.PopFilterMag()
+            render.PopFilterMin()
+
+            leftPad = leftPad + size + self:GetIconMargin() * 2
+        end
+        draw.SimpleText(
+            self:GetValue(),
+            self:GetFont(),
+            leftPad,
+            h / 2,
+            color,
+            TEXT_ALIGN_LEFT,
+            TEXT_ALIGN_CENTER
+        )
+
+        if not self:GetIsSelected() or not self:GetIsCheckIconEnabled() then
+            return
+        end
+
+        local size = h / 2
+        local ay = (h - size) / 2
+        local ax = w - ay - size - self:GetIconMargin()
+        surface.SetDrawColor(activeColor)
+        surface.SetMaterial(checkMat)
+
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+        surface.DrawTexturedRect(ax, ay, size, size)
+
+        render.PopFilterMag()
+        render.PopFilterMin()
+    end
+
+    vgui.Register('dro.newUI.dropdownButton', PANEL, 'DButton')
+end
+
+do
+
+    local PANEL = {}
+
+    AccessorFunc(PANEL, 'value', 'Value')
+    AccessorFunc(PANEL, 'iconSize', 'IconSize')
+    AccessorFunc(PANEL, 'iconMargin', 'IconMargin')
+    AccessorFunc(PANEL, 'isSelected', 'IsSelected')
+    AccessorFunc(PANEL, 'isCheckIconEnabled', 'IsCheckIconEnabled')
+
+    PANEL.textColor = white
+
+    function PANEL:Init()
+        self:SetText('')
+        self:SetIconSize(0.5)
+        self:SetIconMargin(droSystemUI.scaleH(4))
+
+        local slider = self:Add('dro.newUI.slider')
+        slider:Dock(FILL)
+        self.slider = slider
+    end
+
+    function PANEL:GetSlider()
+        return self.slider
+    end
+
+    function PANEL:Think()
+        local parent = self:GetParent()
+        while IsValid(parent) do
+            if parent.ButtonThink then
+                parent:ButtonThink(self)
+                break
+            end
+            parent = parent:GetParent()
+        end
+    end
+
+    function PANEL:GetMinWidth()
+        local w = droSystemUI.scaleH(20) * 2
+        local h = self:GetTall()
+        if self:GetFont() == nil then
+            return w
+        end
+        if self.leftIconMat then
+            local size = h * self:GetIconSize()
+            w = w + size + self:GetIconMargin() * 2
+        end
+        surface.SetFont(self:GetFont())
+        w = w + surface.GetTextSize(self:GetValue())
+        return w
+    end
+
+    function PANEL:PerformLayout(_, h)
+        if not self.leftIconMat then
+            return
+        end
+
+        local size = h * self:GetIconSize()
+        local padding = droSystemUI.scaleH(20)
+
+        self.slider:DockMargin(size + padding, 0, padding, 0)
+    end
+
+    function PANEL:Paint(w, h)
+        local leftPad = droSystemUI.scaleH(20)
+        if self.leftIconMat then
+            local size = h * self:GetIconSize()
+            local ay = (h - size) / 2
+            local ax = ay + self:GetIconMargin()
+            surface.SetDrawColor(self.textColor)
+            surface.SetMaterial(self.leftIconMat)
+
+            render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+            render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+            surface.DrawTexturedRect(ax, ay, size, size)
+
+            render.PopFilterMag()
+            render.PopFilterMin()
+
+            leftPad = leftPad + size + self:GetIconMargin() * 2
+        end
+
+        if not self:GetIsSelected() or not self:GetIsCheckIconEnabled() then
+            return
+        end
+
+        local size = h / 2
+        local ay = (h - size) / 2
+        local ax = w - ay - size - self:GetIconMargin()
+        surface.SetDrawColor(activeColor)
+        surface.SetMaterial(checkMat)
+
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+        surface.DrawTexturedRect(ax, ay, size, size)
+
+        render.PopFilterMag()
+        render.PopFilterMin()
+    end
+
+    vgui.Register('dro.newUI.dropdownSlider', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetTall(1)
+    end
+
+    function PANEL:Paint(w, h)
+        surface.SetDrawColor(optionOutlineColor)
+        surface.DrawRect(0, 0, w, h)
+    end
+
+    vgui.Register('dro.newUI.dropdownSeparator', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+PANEL.backgroundColor = color_black
+PANEL.outlineThickness = 1
+PANEL.outlineOuter = false
+
+PANEL.activeColor = Color(255, 208, 117)
+PANEL.inactiveColor = Color(61, 51, 51)
+
+function PANEL:Init()
+    local dropdown = self
+    self.isOpen = false
+
+    local mainButton = self:Add('dro.newUI.dropdownButton')
+    self.mainButton = mainButton
+    mainButton:SetValue('')
+    function mainButton.DoClick()
+        if not self:IsEnabled() then
+            return
+        end
+        if not self.isOpen then
+            self:Open()
+        else
+            self:Close()
+        end
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+
+    local resetButton = self:Add('DImageButton')
+    self.resetButton = resetButton
+    resetButton:SetMaterial(closeMat)
+    function resetButton.DoClick()
+        dropdown:Reset()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function resetButton:Think()
+        if dropdown.ButtonThink then
+            dropdown:ButtonThink(self)
+        end
+    end
+    resetButton:SetVisible(false)
+
+    local listWindow = self:Add('EditablePanel')
+    self.listWindow = listWindow
+    function listWindow:Think()
+        if self.justOpened then
+            self.justOpened = false
+            return
+        end
+        if
+            not mainButton:IsDown() and
+            dropdown.isOpen and
+            self:IsVisible() and
+            not self:HasFocus() and
+            IsValid(dropdown)
+        then
+            dropdown:Close()
+        end
+    end
+    listWindow:SetVisible(false)
+    function listWindow:Paint(w, h)
+        surface.SetDrawColor(optionBackgroundColor)
+        surface.DrawRect(0, 0, w, h)
+        surface.SetDrawColor(optionOutlineColor)
+        surface.DrawOutlinedRect(0, 0, w, h)
+    end
+
+    self.buttons = {}
+end
+
+function PANEL:SetMenuWidth(w)
+    self.menuWidth = w
+end
+
+function PANEL:PerformLayout(w, h)
+    self.mainButton:SetPos(0, 0)
+    self.mainButton:SetSize(w, h)
+
+    self.resetButton:SetPos(w - h, 0)
+    self.resetButton:SetSize(h, h)
+
+    for i, button in ipairs(self.buttons) do
+        button:SetTall(h)
+    end
+
+    local x, y = self:LocalToScreen(0, 0)
+    self.listWindow:SetPos(x, y + h + 1)
+    self.listWindow:SetWide(self.menuWidth or w)
+    self.listWindow:SizeToChildren(false, true)
+end
+
+function PANEL:Open()
+    self.isOpen = true
+    self.listWindow:SetVisible(true)
+    self.listWindow:RequestFocus()
+    self.listWindow:MakePopup()
+    self.listWindow.justOpened = true
+    self:InvalidateLayout()
+end
+
+function PANEL:Close()
+    self.isOpen = false
+    self.listWindow:SetVisible(false)
+    self:InvalidateLayout()
+end
+
+function PANEL:UpdateReset(value)
+    local resetable = self.resettingValue and value ~= self.resettingValue
+    self.resetButton:SetVisible(resetable)
+    if not resetable then
+        self:OnReset()
+    end
+end
+
+function PANEL:SetValue(value, mat)
+    self.value = value
+    self.mainButton:SetValue(value)
+    self.mainButton.leftIconMat = mat
+    self:UpdateReset(value)
+end
+
+function PANEL:AddResettingChoice(value, mat)
+    self.resettingValue = value
+    self.resettingMat = mat
+end
+
+function PANEL:AddChoice(value, leftIconMat)
+    if #self.buttons > 0 then
+        self.listWindow:Add('dro.newUI.dropdownSeparator'):Dock(TOP)
+    end
+    local button = self.listWindow:Add('dro.newUI.dropdownButton')
+    button:Dock(TOP)
+    button:SetValue(value)
+    button:SetFont(self.mainButton:GetFont())
+    button.leftIconMat = leftIconMat
+    local index = #self.buttons + 1
+    function button.DoClick()
+        self:ChooseOptionID(index)
+        self:Close()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    button:SetIsSelected(index == 1)
+    button:SetIsCheckIconEnabled(self.checkIconEnabled)
+    table.insert(self.buttons, button)
+end
+
+function PANEL:OnSelect(i) end
+
+function PANEL:OnReset() end
+
+function PANEL:Reset()
+    self:SetValue(self.resettingValue, self.resettingMat)
+end
+
+function PANEL:ChooseOptionID(i)
+    local button = self.buttons[i]
+    local value = button:GetValue()
+    self:UpdateReset(value)
+    self:SetValue(value)
+    self.mainButton.leftIconMat = button.leftIconMat
+    self:OnSelect(i)
+    for j, bt in ipairs(self.buttons) do
+        bt:SetIsSelected(j == i)
+    end
+end
+
+function PANEL:SetFont(font)
+    self.mainButton:SetFont(font)
+    for i, button in ipairs(self.buttons) do
+        button:SetFont(font)
+    end
+end
+
+function PANEL:EnableCheckIcon(state)
+    self.checkIconEnabled = state
+    for i, button in ipairs(self.buttons) do
+        button:SetIsCheckIconEnabled(state)
+    end
+end
+
+function PANEL:Paint(w, h)
+    surface.SetDrawColor(self.backgroundColor)
+    surface.DrawRect(0, 0, w, h)
+
+    local isActive = self.isOpen or
+        self:IsHovered() or
+        self.resetButton:IsHovered() or
+        self.mainButton:IsHovered()
+
+    surface.SetDrawColor(isActive and self.activeColor or self.inactiveColor)
+
+    local th = self.outlineThickness
+    if not self.outlineOuter then
+        surface.DrawOutlinedRect(0, 0, w, h, th)
+    else
+        DisableClipping(true)
+        surface.DrawOutlinedRect(-th, -th, w + th * 2, h + th * 2, th)
+        DisableClipping(false)
+    end
+
+    surface.SetDrawColor(white)
+
+    if self.needDrawArrow then
+        surface.SetMaterial(arrowMat)
+
+        local size = h / 2
+        local ay = (h - size) / 2
+        local ax = w - ay - size
+
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+        surface.DrawTexturedRect(ax, ay, size, size)
+
+        render.PopFilterMag()
+        render.PopFilterMin()
+    end
+end
+
+vgui.Register('dro.newUI.dropdown', PANEL, 'EditablePanel')
+ 

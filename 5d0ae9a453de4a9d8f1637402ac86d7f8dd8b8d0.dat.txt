@@ -1,0 +1,380 @@
+local PANEL = {}
+
+AccessorFunc(PANEL, 'm_strCurrencyKey1', 'KeyCY1')
+AccessorFunc(PANEL, 'm_strCurrencyKey2', 'KeyCY2')
+
+local materials = {
+	Monocoin = Material('dro/sprites/hub/monogames/coin.png', 'smooth mips'),
+	Letter = Material('dro/sprites/hub/monogames/pull_1.png', 'smooth mips'),
+	DespairFragments = Material('dro/sprites/hub/monogames/despair_shard.png', 'smooth mips'),
+	HopeFragments = Material('dro/sprites/hub/monogames/hope_fragment_small.png', 'smooth mips'),
+	CaseboxKey = Material('dro/sprites/hub/shop/key_universal.png', 'smooth mips'),
+}
+
+local materialResolvers = {
+	PullboxKey = function()
+		return droPullbox.getKeyMaterial()
+	end,
+}
+
+local function getMaterial(key)
+	local resolver = materialResolvers[key]
+	return resolver and resolver() or materials[key]
+end
+
+local function readBalance(balanceType)
+	local deferred = droCasebox.getDisplayBalance(balanceType)
+	if deferred ~= nil then
+		return deferred
+	end
+
+	return droShop.GetBalance(balanceType)
+end
+
+function PANEL:Init()
+
+	local primaryClicker = self:Add('EditablePanel')
+	self.primaryClicker = primaryClicker
+	primaryClicker:Dock(TOP)
+	primaryClicker:SetCursor('arrow')
+	droUI.InstallClickFunctions(primaryClicker)
+	primaryClicker.DoClick = function()
+		self:OnPrimaryClick()
+	end
+
+	local clicker = self:Add('EditablePanel')
+	self.clicker = clicker
+	clicker:Dock(BOTTOM)
+	clicker:SetCursor('hand')
+	droUI.InstallClickFunctions(clicker)
+	clicker.DoClick = function()
+		self:OnSecondaryClick()
+	end
+
+	self:SetKeyCY1('Monocoin')
+	self:SetKeyCY2('HopeFragments')
+	self:UpdateBalance()
+
+	hook.Add('DRO.Shop.OnLocalDataUpdated', self, self.UpdateBalance)
+	hook.Add('droPullbox.OnUpdate', self, self.UpdateBalance)
+	hook.Add('droCasebox.OnServiceUpdate', self, self.UpdateBalance)
+	hook.Add('droCasebox.rollCompleted', self, self.UpdateBalance)
+	hook.Add('droCapsuleCases.serviceUpdated', self, self.UpdateBalance)
+	hook.Add('droCapsuleCases.eventsUpdated', self, self.UpdateBalance)
+	hook.Add('droCapsuleCases.rollCompleted', self, self.UpdateBalance)
+
+end
+
+function PANEL:OnPrimaryClick()
+
+	if self:GetKeyCY1() ~= 'CaseboxKey' and self:GetKeyCY1() ~= 'Letter' then
+		return
+	end
+
+	local hub = droHub.ui
+	if not IsValid(hub) then return end
+
+	local pages = hub.pages
+	if not pages then return end
+
+	local current = pages:GetCurrentKey()
+	if current ~= 'caseboxgames' then return end
+
+	local data = pages:GetPageData('caseboxgames')
+	if not data then return end
+
+	local page = data.page
+	if not IsValid(page) then return end
+
+	local event = page.event
+	if not event then return end
+
+	droCasebox.openPurchaseModal(event)
+	ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+end
+
+function PANEL:OnSecondaryClick()
+
+	if self:GetKeyCY2() ~= 'PullboxKey' then return end
+	if not droPullbox.isAvailable() then return end
+
+	droPullbox.openKeyPurchaseModal()
+	ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+end
+
+function PANEL:GetBalanceByKeys()
+
+	return self.balanceVars[self:GetKeyCY1()] or 0, self.balanceVars[self:GetKeyCY2()] or 0
+
+end
+
+function PANEL:UpdateBalance()
+
+	self.balanceVars = self.balanceVars or {}
+
+	self.balanceVars.Monocoin = readBalance('Monocoin')
+	self.balanceVars.Letter = readBalance('TransferLetters')
+	self.balanceVars.DespairFragments = readBalance('DespairFragments')
+	self.balanceVars.HopeFragments = readBalance('HopeFragments')
+	self.balanceVars.PullboxKey = droPullbox.getOwnedKeyCount() or 0
+
+	local pages = IsValid(droHub.ui) and droHub.ui.pages
+	local pageKey = pages and pages:GetCurrentKey()
+	if pageKey == 'caseboxgames' then
+		self:SyncCaseboxCurrency()
+	elseif pageKey == droCapsuleCases.hubPageKey then
+		self:SyncCapsuleEventCurrency()
+	end
+
+	self:RefreshSecondaryCurrency()
+	self:RefreshPrimaryClicker()
+
+	self:SizeToContents()
+
+end
+
+function PANEL:RefreshSecondaryCurrency()
+
+	local pages = IsValid(droHub.ui) and droHub.ui.pages
+	if pages and pages:GetCurrentKey() == droCapsuleCases.hubPageKey then
+		self:SetCY2ClickerEnabled(false)
+		self:SetKeyCY2('Monocoin')
+		return
+	end
+
+	local available = droPullbox.isAvailable()
+	if not available then
+		self:SetCY2ClickerEnabled(false)
+		self:SetKeyCY2('HopeFragments')
+		return
+	end
+
+	local shop = DroHudShopPanel
+	if not IsValid(shop) then
+		self:SetCY2ClickerEnabled(false)
+		self:SetKeyCY2('HopeFragments')
+		return
+	end
+
+	local visible = shop:IsVisible()
+	if not visible then
+		self:SetCY2ClickerEnabled(false)
+		self:SetKeyCY2('HopeFragments')
+		return
+	end
+
+	if shop.screen == 'pullbox' then
+		self:SetKeyCY2('PullboxKey')
+		self:SetCY2ClickerEnabled(true)
+		return
+	end
+
+	self:SetCY2ClickerEnabled(false)
+	self:SetKeyCY2('HopeFragments')
+
+end
+
+function PANEL:RefreshPrimaryClicker()
+
+	local hub = droHub.ui
+	if not IsValid(hub) then
+		self:SetCY1ClickerEnabled(false)
+		return
+	end
+
+	local pages = hub.pages
+	if not pages then
+		self:SetCY1ClickerEnabled(false)
+		return
+	end
+
+	local current = pages:GetCurrentKey()
+	if current ~= 'caseboxgames' then
+		self:SetCY1ClickerEnabled(false)
+		return
+	end
+
+	local data = pages:GetPageData('caseboxgames')
+	if not data then
+		self:SetCY1ClickerEnabled(false)
+		return
+	end
+
+	local page = data.page
+	if not IsValid(page) then
+		self:SetCY1ClickerEnabled(false)
+		return
+	end
+
+	local event = page.event
+	if not event then
+		self:SetCY1ClickerEnabled(false)
+		return
+	end
+
+	self:SetCY1ClickerEnabled(true)
+
+end
+
+function PANEL:SyncCaseboxCurrency()
+
+	local hub = droHub.ui
+	if not IsValid(hub) then return end
+
+	local pages = hub.pages
+	if not pages then return end
+
+	local current = pages:GetCurrentKey()
+	if current ~= 'caseboxgames' then return end
+
+	local data = pages:GetPageData('caseboxgames')
+	if not data then return end
+
+	local page = data.page
+	if not IsValid(page) then return end
+
+	local event = page.event
+	if not event then return end
+
+	if droCasebox.eventUsesLetters(event) then
+		self.balanceVars = self.balanceVars or {}
+		self.balanceVars.Letter = droCasebox.getOwnedKeyCount(event)
+
+		self:SetKeyCY1('Letter')
+		self:RefreshPrimaryClicker()
+		self:SizeToContents()
+	else
+		self.balanceVars = self.balanceVars or {}
+		self.balanceVars.CaseboxKey = droCasebox.getOwnedKeyCount(event)
+
+		self:SetKeyCY1('CaseboxKey')
+		self:RefreshPrimaryClicker()
+		self:SizeToContents()
+	end
+
+end
+
+function PANEL:SyncCapsuleEventCurrency()
+
+	local pages = IsValid(droHub.ui) and droHub.ui.pages
+	if not pages or pages:GetCurrentKey() ~= droCapsuleCases.hubPageKey then return end
+
+	local data = pages:GetPageData(droCapsuleCases.hubPageKey)
+	local page = data and data.page
+	if not IsValid(page) or not page.event then return end
+
+	local path, mat = droCapsuleCases.GetKeyIcon(page.event)
+	if path and mat and self.capsuleKeyIconPath ~= path then
+		self.capsuleKeyIconPath = path
+		materials.CapsuleEventKey = mat
+	end
+
+	self.balanceVars = self.balanceVars or {}
+	self.balanceVars.CapsuleEventKey = droCapsuleCases.GetOwnedKeyCount(page.event)
+
+	self:SetKeyCY1('CapsuleEventKey')
+	self:SetCY2ClickerEnabled(false)
+	self:SetKeyCY2('Monocoin')
+	self:SizeToContents()
+
+end
+
+function PANEL:SetCY1ClickerEnabled(enabled)
+
+	self.primaryClicker:SetCursor(enabled and 'hand' or 'arrow')
+	self.primaryClicker:SetEnabled(enabled)
+
+end
+
+function PANEL:SetCY2ClickerEnabled(enabled)
+
+	self.clicker:SetCursor(enabled and 'hand' or 'arrow')
+	self.clicker:SetEnabled(enabled)
+
+end
+
+function PANEL:ActionSignal(name, val)
+
+	if name == 'page_switched' and val == 'monogames' then
+		self:SetKeyCY1('Letter')
+	elseif name == 'page_switched' and val == 'caseboxgames' then
+		self:SyncCaseboxCurrency()
+	elseif (name == 'page_switched' and val == droCapsuleCases.hubPageKey) or name == 'capsule_event_currency' then
+		self:SyncCapsuleEventCurrency()
+	elseif name == 'page_switched_shop' then
+		if val == 'registry' then
+			self:SetKeyCY1('DespairFragments')
+		else
+			self:SetKeyCY1('Monocoin')
+		end
+	elseif name == 'page_switched' then
+		self:SetKeyCY1('Monocoin')
+	end
+
+	if name == 'page_switched' or name == 'page_switched_shop' then
+		self:RefreshSecondaryCurrency()
+		self:RefreshPrimaryClicker()
+		self:SizeToContents()
+	end
+
+end
+
+function PANEL:Paint(w, h)
+
+	local iconSize = droSystemUI.scaleH(24)
+	surface.GMOD_SetDrawColor(255, 255, 255)
+
+	local old = DisableClipping(true)
+		local key1 = self:GetKeyCY1()
+		local key2 = self:GetKeyCY2()
+
+		local mat1 = getMaterial(key1)
+		local mat2 = getMaterial(key2)
+
+		if mat1 then
+			surface.SetMaterial(mat1)
+			surface.DrawTexturedRect(8, 0, iconSize, iconSize)
+		end
+
+		if mat2 then
+			droSystemUI.DrawTexturedRectFit(mat2, 8, iconSize, iconSize, iconSize, 'in')
+		end
+	DisableClipping(old)
+
+	surface.SetFont('Montserrat SemiBold 14')
+	local _, textH = surface.GetTextSize('0')
+
+	local ValCY1, ValCY2 = self:GetBalanceByKeys()
+	local textPosY = (iconSize - textH) * .5
+	droNewUI.drawShadowText(ValCY1, 'Montserrat SemiBold 14', 8 + iconSize + 8, math.floor(textPosY), color_white)
+	droNewUI.drawShadowText(ValCY2, 'Montserrat SemiBold 14', 8 + iconSize + 8, math.floor(iconSize + textPosY), color_white)
+
+end
+
+function PANEL:CalcWide()
+
+	local iconSize = droSystemUI.scaleH(24)
+	local baseSize = 8 + iconSize + 8
+
+	surface.SetFont('Montserrat SemiBold 14')
+
+	local ValCY1, ValCY2 = self:GetBalanceByKeys()
+	local textSize = math.max(surface.GetTextSize(ValCY1), surface.GetTextSize(ValCY2))
+
+	return baseSize + textSize + 8
+
+end
+
+function PANEL:SizeToContents()
+
+	self:SetWide(self:CalcWide())
+
+	local half = self:GetTall() * 0.5
+	self.primaryClicker:SetTall(half)
+	self.clicker:SetTall(half)
+
+end
+
+vgui.Register('DRO.HubHeader.Balance', PANEL, 'EditablePanel') 

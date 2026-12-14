@@ -1,0 +1,464 @@
+droMonopad.userMessages = droMonopad.userMessages or {}
+local userMessages = droMonopad.userMessages
+
+userMessages.MAX_CREATED_GROUP_CHATS = 5
+userMessages.MAX_GROUP_CHATS = 100
+userMessages.MAX_GROUP_CHAT_MEMBERS = 7
+
+
+
+
+function userMessages.isMessengerEnabled(ply)
+
+	if not gvars.Get('drp.systems.life.enableMessenger', true) then return false end
+
+	if CLIENT then
+		local localPly = LocalPlayer()
+		if ply == nil or ply == localPly then
+			return droMonopad.GetDisplayedSignalState() ~= 'no'
+		end
+	end
+
+	return not IsValid(ply) or droMonopad.GetSignalState(ply) ~= 'no'
+
+end
+
+userMessages.monokumaCharacters = {
+	'character10_1',
+	'character10_2',
+	'character10_3',
+	'character10_4',
+	'character10_5',
+	'character10_6',
+	'character10_7'
+}
+
+local function collectGroupIconPaths()
+	local directory = 'dro/sprites/monopad2/message/avatars/'
+	local files = file.Find('materials/' .. directory .. '*.png', 'GAME')
+	table.sort(files)
+
+	local paths = {}
+	for _, name in ipairs(files) do
+		paths[#paths + 1] = directory .. name
+	end
+
+	return paths
+end
+
+userMessages.groupIconPaths = collectGroupIconPaths()
+
+local groupIconPathSet = {}
+for _, path in ipairs(userMessages.groupIconPaths) do
+	groupIconPathSet[path] = true
+end
+
+local monokumaCharacterSet = {}
+for _, char in ipairs(userMessages.monokumaCharacters) do
+	monokumaCharacterSet[char] = true
+end
+
+local function getPlayerCharacter(ply)
+	local target = ply
+	if CLIENT and target == nil then
+		target = LocalPlayer()
+	end
+
+	if drp and drp.systems and drp.systems.character and drp.systems.character.GetCharacter then
+		if IsValid(target) then
+			local char = drp.systems.character.GetCharacter(target)
+			if char and char ~= '' then
+				return char
+			end
+		end
+	end
+
+	if IsValid(target) and isfunction(target.Character) then
+		local char = target:Character()
+		if char and char ~= '' then
+			return char
+		end
+	end
+end
+
+function userMessages.getPlayerCharacter(ply)
+
+	return getPlayerCharacter(ply)
+
+end
+
+function userMessages.isMessengerStaff(target)
+
+	if drp.IsGameStaff and drp.IsGameStaff(target) then
+		return true
+	end
+
+	return false
+
+end
+
+function userMessages.isGroupIconPathAllowed(path)
+
+	return groupIconPathSet[path] or false
+
+end
+
+function userMessages.getGroupIconPath(index)
+
+	return userMessages.groupIconPaths[index or 1] or userMessages.groupIconPaths[1]
+
+end
+
+function userMessages.isSystemChatMember(char)
+
+	return monokumaCharacterSet[char] or false
+
+end
+
+function userMessages.getVisibleChatMemberCount(data)
+
+	if not data or not data.members then return 0 end
+
+	local count = 0
+	for _, member in ipairs(data.members) do
+		if not userMessages.isSystemChatMember(member) then
+			count = count + 1
+		end
+	end
+
+	return count
+
+end
+
+function userMessages.getTargetChar(data, ply)
+
+	if not data then return end
+	if not data.members then return end
+
+	local char = getPlayerCharacter(ply)
+	if not char then return end
+
+	for _, member in ipairs(data.members) do
+		if member ~= char then
+			return member
+		end
+	end
+
+	return nil
+
+end
+
+function userMessages.getChatById(info)
+
+	if istable(info) then
+		return info
+	end
+
+	if isstring(info) then
+		return userMessages.getChats()[info]
+	end
+
+	return nil
+
+end
+
+function userMessages.getChatType(info)
+
+	local data = userMessages.getChatById(info)
+	if not data then return nil end
+
+	local kind = data.type
+	if not kind then return nil end
+
+	return kind
+
+end
+
+function userMessages.isChatVisibleToGameStaff(info)
+
+	local data = userMessages.getChatById(info)
+	if not data then return false end
+
+	return data.type == 'group' or data.type == 'personal' and data.host
+
+end
+
+function userMessages.getUserChats(info)
+
+	local chats = {}
+	local char = getPlayerCharacter(info) or info
+	local gameStaff = userMessages.isMessengerStaff(info) or userMessages.isMessengerStaff(char)
+
+	for uid, data in pairs(userMessages.getChats()) do
+		if gameStaff and userMessages.isChatVisibleToGameStaff(data) then
+			chats[uid] = data
+			continue
+		end
+
+		local members = data.members
+		for _, member in ipairs(members) do
+			if member == char then
+				chats[uid] = data
+			end
+		end
+	end
+
+	return chats
+
+end
+
+function userMessages.getChatMembers(info)
+
+	local data = userMessages.getChatById(info)
+	if not data then return nil end
+
+	local members = {}
+	local added = {}
+
+	for _, ply in player.Iterator() do
+		local char = getPlayerCharacter(ply)
+		if userMessages.isChatVisibleToGameStaff(data) and userMessages.isMessengerStaff(ply) then
+			members[#members + 1] = ply
+			added[ply] = true
+			continue
+		end
+
+		for _, member in ipairs(data.members) do
+			if not added[ply] and member == char then
+				members[#members + 1] = ply
+				added[ply] = true
+				break
+			end
+		end
+	end
+
+	return members
+
+end
+
+function userMessages.isChatMember(info, target)
+
+	local data = userMessages.getChatById(info)
+	if not data then return false end
+
+	local targetChar = getPlayerCharacter(target)
+	if userMessages.isChatVisibleToGameStaff(data) and userMessages.isMessengerStaff(target) then
+		return true
+	end
+
+	for _, member in ipairs(data.members) do
+		local validPly = targetChar and targetChar == member or false
+		if validPly then return true end
+
+		local validChar = member == target
+		if validChar then return true end
+	end
+
+	return false
+
+end
+
+
+
+
+
+function userMessages.isChatAssignedAdmin(info, target)
+
+	local data = userMessages.getChatById(info)
+	if not data then return false end
+
+	local targetChar = getPlayerCharacter(target)
+	local admins = data.admins
+	if not admins then return false end
+
+	for _, admin in ipairs(admins) do
+		local validPly = targetChar and targetChar == admin or false
+		if validPly then return true end
+
+		local validChar = admin == target
+		if validChar then return true end
+	end
+
+	return false
+
+end
+
+function userMessages.isChatAdmin(info, target)
+
+	local data = userMessages.getChatById(info)
+	if not data then return false end
+
+	if userMessages.isChatVisibleToGameStaff(data) and userMessages.isMessengerStaff(target) then
+		return true
+	end
+
+	return userMessages.isChatAssignedAdmin(data, target)
+
+end
+
+function userMessages.isChatHost(info)
+
+	local data = userMessages.getChatById(info)
+	if not data then return false end
+
+	return data.host or false
+
+end
+
+function userMessages.isChatGlobal(info)
+
+	local data = userMessages.getChatById(info)
+	if not data then return false end
+
+	return data.global or false
+
+end
+
+function userMessages.isChatType(info, required)
+
+	local real = userMessages.getChatType(info)
+	return required == real
+
+end
+
+function userMessages.isChatBlocked(info)
+
+	local data = userMessages.getChatById(info)
+	if not data then return false end
+	if data.blockedBy and next(data.blockedBy) ~= nil then return true end
+	if data.status == 'blocked' then return true end
+
+	return false
+
+end
+
+
+
+
+
+function userMessages.isChatBlockedBy(info, char)
+
+	local data = userMessages.getChatById(info)
+	if not data or not char then return false end
+
+	for _, blocker in ipairs(data.blockedBy or {}) do
+		if blocker == char then return true end
+	end
+
+	return false
+
+end
+
+
+
+
+function userMessages.getContactCharacters(char)
+
+	local contacts = {}
+	if not char then return contacts end
+
+	if drp.IsMonokuma(char) then
+		for member in pairs(drp.GetCharactersInGame()) do
+			if member ~= char and not userMessages.isSystemChatMember(member) then
+				contacts[member] = true
+			end
+		end
+
+		return contacts
+	end
+
+	for _, data in pairs(userMessages.getChats()) do
+		if not userMessages.isChatType(data, 'personal') then continue end
+		if userMessages.isChatHost(data) then continue end
+		if not userMessages.isChatMember(data, char) then continue end
+
+		for _, member in ipairs(data.members or {}) do
+			if member ~= char and not userMessages.isSystemChatMember(member) then
+				contacts[member] = true
+			end
+		end
+	end
+
+	return contacts
+
+end
+
+
+
+function userMessages.getBlockedCharacters(char)
+
+	local blockedCharacters = {}
+	if not char then return blockedCharacters end
+
+	for _, data in pairs(userMessages.getChats()) do
+		if not userMessages.isChatType(data, 'personal') then continue end
+		if not userMessages.isChatBlocked(data) then continue end
+
+		local includesCharacter = false
+		for _, member in ipairs(data.members or {}) do
+			if member == char then
+				includesCharacter = true
+				break
+			end
+		end
+		if not includesCharacter then continue end
+
+		for _, member in ipairs(data.members or {}) do
+			if member ~= char then
+				blockedCharacters[member] = true
+			end
+		end
+	end
+
+	return blockedCharacters
+
+end
+
+
+
+function userMessages.hasBlockedMemberPair(members)
+
+	local memberSet = {}
+	for _, member in ipairs(members or {}) do
+		memberSet[member] = true
+	end
+
+	for _, data in pairs(userMessages.getChats()) do
+		if not userMessages.isChatType(data, 'personal') then continue end
+		if not userMessages.isChatBlocked(data) then continue end
+
+		local matchedMembers = 0
+		for _, member in ipairs(data.members or {}) do
+			if memberSet[member] then
+				matchedMembers = matchedMembers + 1
+			end
+		end
+
+		if matchedMembers > 1 then return true end
+	end
+
+	return false
+
+end
+
+function userMessages.isChatLocked(info)
+
+	local data = userMessages.getChatById(info)
+	if not data then return false end
+
+	return data.locked or false
+
+end
+
+function userMessages.getMessageById(info, mid)
+
+	local data = userMessages.getChatById(info)
+	if not data then return nil end
+
+	local messages = data.messages
+	if not messages then return nil end
+
+	return messages[mid]
+
+end
+ 

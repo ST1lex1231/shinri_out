@@ -1,0 +1,410 @@
+do
+
+	local PANEL = {}
+
+	PANEL.freeRotate = false
+
+	function PANEL:Init()
+
+		self:SetFOV(10)
+
+	end
+
+	function PANEL:UpdateCamera()
+
+		local ent = self:GetEntity()
+		if not IsValid(ent) then return end
+
+		local headBoneMat = ent:GetBoneMatrix(ent:LookupBone('ValveBiped.Bip01_Head1'))
+		if not headBoneMat then return end
+
+		local headPos = headBoneMat:GetTranslation().z
+
+		local zoomSize = 300
+		local camHeight = 0.63
+
+		self:SetCamPos(Vector(zoomSize, 0, camHeight * headPos))
+		self:SetLookAt(Vector(0, 0, camHeight * headPos))
+
+	end
+
+	function PANEL:LayoutEntity(ent)
+
+		self:UpdateCamera()
+		self:RunAnimation()
+
+		local animName = self.loopPreviewAnim
+		if animName and ent:GetCycle() >= 0.99 then
+			ent:ResetSequence(animName)
+			ent:ResetSequenceInfo()
+			ent:SetCycle(0)
+			ent:SetPlaybackRate(1)
+		end
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Emotes.ModelPreview', PANEL, 'DModelPanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetSize(droShopUI.Scale(212), droShopUI.Scale(314))
+
+		local iconPanel = self:Add('DImage')
+		self.iconPanel = iconPanel
+		iconPanel:Dock(TOP)
+		iconPanel:DockMargin(droShopUI.Scale(14), droShopUI.Scale(24), droShopUI.Scale(14), 0)
+		iconPanel:SetTall(droShopUI.Scale(180))
+		function iconPanel.Paint(_, wide, tall)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+
+			local mat = self.mat
+			if mat then
+				local old = DisableClipping(true)
+					surface.SetMaterial(mat)
+					local dw, dh = mat:Width(), mat:Height()
+					local pad = math.ease.InOutQuad(self.hoverProgress) * wide * 0.1
+					local x, y, w, h = droSystemUI.fit(0, 0, wide, tall, dw, dh, 'in')
+					surface.DrawTexturedRect(x - pad, y - pad, w + pad * 2, h + pad * 2)
+				DisableClipping(old)
+			end
+
+		end
+
+		local titleLabel = self:Add('DMarkup')
+		self.titleLabel = titleLabel
+		titleLabel:Dock(BOTTOM)
+		titleLabel:DockMargin(droShopUI.Scale(16), droShopUI.Scale(8), droShopUI.Scale(16), droShopUI.Scale(8))
+		titleLabel:SetTextAlign(TEXT_ALIGN_CENTER)
+		titleLabel:SetXAlign(TEXT_ALIGN_CENTER)
+		function titleLabel:SetMarkupText(text)
+
+			self:SetText(Format('<font=Montserrat Bold 14 Shop><color=255,255,255,255>%s</color></font>', text))
+
+		end
+		titleLabel:SetMarkupText(LT('droHub.shop.emoteTitlePlaceholder'))
+
+		local imageButton = self:Add('DButton')
+		self.imageButton = imageButton
+		imageButton:SetText('')
+		imageButton:SetPaintBackground(false)
+
+		function imageButton.Think()
+
+			inventory.ThinkPlayHoverSound(self)
+
+		end
+
+		function imageButton.DoClick()
+
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			local emotes = self:GetParent():GetParent():GetParent():GetParent():GetParent():GetParent()
+			emotes:PlayAnim(self.data)
+
+		end
+
+		self.hoverProgress = 0
+
+	end
+
+
+	function PANEL:SetData(data)
+
+		self.data = data
+		self.mat = Material(data.image_url, 'smooth')
+		self.titleLabel:SetMarkupText(data.name)
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self.imageButton:SetSize(w, h)
+
+	end
+
+	function PANEL:Think()
+
+		local dt = FrameTime() * 5
+		self.hoverProgress = math.Clamp(self.hoverProgress + (self.imageButton:IsHovered() and 1 or -1) * dt, 0, 1)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 157)
+		surface.DrawRect(0, 0, w, h)
+
+	end
+
+	function PANEL:PaintOver(w, h)
+
+		surface.SetDrawColor(dro.colors.FFC555)
+		surface.DrawRect(0, droShopUI.Scale(727), w, 7)
+
+		surface.SetDrawColor(self.imageButton:IsHovered() and dro.colors.yellow or dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, th)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Emotes.Item', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	local innerPanel = self:Add('EditablePanel')
+	self.innerPanel = innerPanel
+	innerPanel:SetPos(droShopUI.Scale(344), droShopUI.Scale(120))
+	innerPanel:SetSize(droShopUI.Scale(1544), droShopUI.Scale(856))
+
+	local gridGroup = innerPanel:Add('EditablePanel')
+	self.gridGroup = gridGroup
+	gridGroup:Dock(RIGHT)
+	gridGroup:DockMargin(droShopUI.Scale(32), 0, 0, 0)
+	gridGroup:SetWide(droShopUI.Scale(912))
+
+	local tabsContainer = gridGroup:Add('EditablePanel')
+	self.tabsContainer = tabsContainer
+	tabsContainer:Dock(TOP)
+	tabsContainer:DockMargin(0, 0, 0, droShopUI.Scale(16))
+	tabsContainer:SetTall(droShopUI.Scale(56))
+	function tabsContainer:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 127)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, math.max(droShopUI.Scale(2), 2))
+
+	end
+
+	local tabsButtons = tabsContainer:Add('EditablePanel')
+	self.tabsButtons = tabsButtons
+	tabsButtons:SetTall(droShopUI.Scale(56))
+	function tabsButtons:PerformLayout(w, h)
+
+		self:SizeToChildren(true, false)
+		self:Center()
+
+	end
+
+	local allButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.allButton = allButton
+	allButton:Dock(LEFT)
+	allButton:DockMargin(0, 0, 16, 0)
+	allButton:SetText(LT('droHub.shop.allCaps'))
+	allButton:SetWide(droShopUI.Scale(200))
+	allButton:SetSelected(true)
+
+	function allButton.DoClick()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetData(droShopUI.GetEmoteItems('all'))
+
+		self.allButton:SetSelected(true)
+		self.singleButton:SetSelected(false)
+		self.pairButton:SetSelected(false)
+	end
+
+	function allButton:Think()
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	local singleButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.singleButton = singleButton
+	singleButton:Dock(LEFT)
+	singleButton:DockMargin(0, 0, 16, 0)
+	singleButton:SetText(LT('droHub.shop.singleEmotes'))
+	singleButton:SetWide(droShopUI.Scale(200))
+
+	function singleButton.DoClick()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetData(droShopUI.GetEmoteItems('single'))
+
+		self.allButton:SetSelected(false)
+		self.singleButton:SetSelected(true)
+		self.pairButton:SetSelected(false)
+
+	end
+
+	function singleButton:Think()
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	local pairButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.pairButton = pairButton
+	pairButton:Dock(LEFT)
+	pairButton:DockMargin(0, 0, 16, 0)
+	pairButton:SetText(LT('droHub.shop.pairEmotes'))
+	pairButton:SetWide(droShopUI.Scale(200))
+
+	function pairButton.DoClick()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetData(droShopUI.GetEmoteItems('paired'))
+
+		self.allButton:SetSelected(false)
+		self.singleButton:SetSelected(false)
+		self.pairButton:SetSelected(true)
+
+	end
+
+	function pairButton:Think()
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	local itemsScrollPanel = gridGroup:Add('dro.systemUI.scrollPanelThin')
+	self.itemsScrollPanel = itemsScrollPanel
+	itemsScrollPanel:Dock(FILL)
+	itemsScrollPanel:SetIsSquare(true)
+	itemsScrollPanel:SetBarColor(dro.colors.yellow)
+	itemsScrollPanel:SetRailColor(Color(0, 0, 0, 0))
+	itemsScrollPanel:SetBarWide(droShopUI.Scale(4))
+
+	local grid = itemsScrollPanel:Add('DGrid')
+	self.grid = grid
+	grid:Dock(FILL)
+	grid:SetCols(4)
+	grid:SetColWide(droShopUI.Scale(212 + 16))
+	grid:SetRowHeight(droShopUI.Scale(314 + 16))
+
+	self:SetData(droShopUI.GetEmoteItems('all'))
+
+	local modelPanel = innerPanel:Add('dro_hub.ui.shop.tab.Emotes.ModelPreview')
+	self.modelPanel = modelPanel
+	modelPanel:Dock(FILL)
+	modelPanel:SetModel('models/dro/player/characters1/char1/char1.mdl')
+	modelPanel:UpdateCamera()
+	modelPanel:DrawModel()
+
+end
+
+function PANEL:OnTabSelected(selected)
+
+	self:StopSound()
+
+	local ent = self.modelPanel:GetEntity()
+	if IsValid(ent) then
+		ent:ResetSequence('walk_all')
+	end
+
+end
+
+function PANEL:SetData(emoteItems)
+
+	local grid = self.grid
+	for _, item in ipairs(grid:GetItems()) do
+		item:Remove()
+	end
+
+	for _, data in ipairs(emoteItems) do
+		local item = vgui.Create('dro_hub.ui.shop.tab.Emotes.Item')
+		item:SetData(data)
+		grid:AddItem(item)
+	end
+
+end
+
+local musicPlayId = 0
+
+function PANEL:StopSound()
+
+	musicPlayId = musicPlayId + 1
+
+	if IsValid(DroHudShopPanel) and IsValid(DroHudShopPanel.musicChannel) then
+		DroHudShopPanel.musicChannel:Stop()
+		DroHudShopPanel.musicChannel = nil
+	end
+
+	if IsValid(self.modelPanel) then
+		self.modelPanel.loopPreviewAnim = nil
+	end
+
+end
+
+function PANEL:PlayMusic(music, isLooped, finishCallback)
+
+	musicPlayId = musicPlayId + 1
+	local playId = musicPlayId
+
+	if IsValid(DroHudShopPanel) and IsValid(DroHudShopPanel.musicChannel) then
+		DroHudShopPanel.musicChannel:Stop()
+		DroHudShopPanel.musicChannel = nil
+	end
+
+	sound.PlayFile('sound/' .. music, '', function(station, errCode, errStr)
+
+		if playId ~= musicPlayId then
+			if IsValid(station) then station:Stop() end
+			return
+		end
+
+		if not IsValid(station) then
+			Msg('ShopPreview | Unable to create station (path - ', music, '): ', errStr, ' [', errCode, ']\n')
+			return
+		end
+
+		DroHudShopPanel.musicChannel = station
+
+		station:SetVolume(escmenu.volume:get('dances'))
+		station:EnableLooping(isLooped)
+		station:Play()
+
+		hook.Add('Think', station, function()
+
+			if playId ~= musicPlayId then return end
+
+			if station:GetTime() >= station:GetLength() then
+				if isLooped then return end
+				station:Stop()
+				if finishCallback then finishCallback() end
+			end
+
+		end)
+
+	end)
+
+end
+
+
+function PANEL:PlayAnim(emoteItem)
+
+	local ent = self.modelPanel:GetEntity()
+	if not IsValid(ent) then return end
+
+	ent:ResetSequence(emoteItem.anim_name)
+	ent:ResetSequenceInfo()
+	ent:SetCycle(0)
+	ent:SetPlaybackRate(1)
+
+	self.modelPanel.loopPreviewAnim = emoteItem.anim_name
+
+	self:StopSound()
+
+	local music, startMusic = unpack(emoteItem.music)
+	if startMusic then
+		self:PlayMusic(startMusic, false, function()
+
+			self:PlayMusic(music, true)
+
+		end)
+	else
+		self:PlayMusic(music, true)
+	end
+
+end
+
+vgui.Register('dro_hub.ui.shop.tab.Emotes', PANEL, 'EditablePanel') 

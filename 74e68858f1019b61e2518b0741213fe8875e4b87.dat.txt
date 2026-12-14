@@ -1,0 +1,460 @@
+SWEP.Base           = "weapon_base"
+SWEP.Spawnable      = true
+SWEP.AdminSpawnable = true
+SWEP.UseHands       = true
+SWEP.PrintName      = LT('sweps.weapons.broom.name')
+SWEP.ViewModel      = "models/dro/weapons/v_mop.mdl"
+SWEP.WorldModel     = "models/dro/weapons/w_mop.mdl"
+SWEP.HoldType       = "crossbow"
+SWEP.DoEffect       = false
+SWEP.Category       = "[ST] Other"
+
+SWEP.Slot           = 4
+
+SWEP.Icon           = "dro/icons/semi_real/weapon_mop.vtf"
+SWEP.Mass           = 1
+SWEP.Volume         = 5
+
+local PLAYER_ACTIVITY_NAMES = {
+	[ACT_MP_STAND_IDLE] = 'ACT_DRO_MOP_IDLE',
+	[ACT_MP_CROUCH_IDLE] = 'ACT_DRO_MOP_IDLE_CROUCH',
+	[ACT_MP_WALK] = 'ACT_DRO_MOP_WALK',
+	[ACT_MP_CROUCHWALK] = 'ACT_DRO_MOP_WALK_CROUCH',
+	[ACT_MP_RUN] = 'ACT_DRO_MOP_RUN',
+	[ACT_MP_ATTACK_STAND_PRIMARYFIRE] = 'ACT_DRO_MOP_ACTION_LOOP',
+	[ACT_MP_ATTACK_CROUCH_PRIMARYFIRE] = 'ACT_DRO_MOP_ACTION_LOOP',
+}
+local PLAYER_SIT_ACTIVITY_NAME = 'ACT_DRO_MOP_SIT'
+local PLAYER_SIT_SEQUENCE_NAME = 'sit_mop'
+local playerActivities = {}
+local playerSitActivity
+local MOP_MOVE_SPEED_SQR = 25
+local MOP_ACTION_SEQUENCES = {
+	'action_mop_start',
+	'action_mop_loop',
+	'action_mop_end',
+}
+
+
+
+
+function SWEP:TranslateActivity(activity)
+
+	local activityName = PLAYER_ACTIVITY_NAMES[activity]
+	if not activityName then
+		return self.BaseClass.TranslateActivity(self, activity)
+	end
+
+	if CLIENT then
+		local owner = self:GetOwner()
+		if owner == LocalPlayer() and GetViewEntity() == owner and not owner:ShouldDrawLocalPlayer() then
+			return self.BaseClass.TranslateActivity(self, activity)
+		end
+	end
+
+	local translatedActivity = playerActivities[activity]
+	if not translatedActivity then
+		translatedActivity = util.GetActivityIDByName(activityName)
+		if translatedActivity < 0 then
+			return self.BaseClass.TranslateActivity(self, activity)
+		end
+
+		playerActivities[activity] = translatedActivity
+	end
+
+	return translatedActivity
+
+end
+
+
+
+function SWEP:GetDROSitSequence(ply)
+
+	local sequence = ply:LookupSequence(PLAYER_SIT_SEQUENCE_NAME)
+	if sequence >= 0 then return sequence end
+
+	if playerSitActivity == nil then
+		local activity = util.GetActivityIDByName(PLAYER_SIT_ACTIVITY_NAME)
+		if activity >= 0 then
+			playerSitActivity = activity
+		end
+	end
+
+	sequence = playerSitActivity and ply:SelectWeightedSequence(playerSitActivity) or -1
+	return sequence >= 0 and sequence or nil
+
+end
+
+function SWEP:Initialize()
+	self:SetHoldType(self.HoldType)
+end
+
+
+function SWEP:ResetMopAction()
+
+	self.mopActionGeneration = (self.mopActionGeneration or 0) + 1
+	self.primaryAttackDown = false
+	self.pressTime = nil
+	self.nextActionTime = nil
+	self.mopActionStarted = nil
+	self.mopActionLooping = nil
+	self.mopActionHoldAt = nil
+	self.mopActionLoopStartedAt = nil
+	self.mopActionLoopDuration = nil
+
+end
+
+function SWEP:Holster()
+	local wasStarted = self.mopActionStarted
+	self:ResetMopAction()
+	if SERVER and wasStarted then
+		self:GetOwner():StopAnimationGesture()
+	end
+	return true
+end
+
+function SWEP:OnRemove()
+	local owner = self:GetOwner()
+	local wasStarted = self.mopActionStarted
+	self:ResetMopAction()
+	if SERVER and wasStarted and IsValid(owner) then
+		owner:StopAnimationGesture()
+	end
+end
+
+function SWEP:Deploy()
+	self:ResetMopAction()
+	if SERVER then
+		self:UpdateMopSkin()
+	end
+end
+
+local color_water = Color(150, 150, 255)
+
+if CLIENT then
+    local mat = Material('dro/sprites/newui/dot24.png', 'smooth')
+
+
+
+	local function spawnEffect(pos, color)
+		pos = pos + vector_up
+		local emitter = ParticleEmitter(pos, false)
+        for i = 1, math.random(6, 9) do
+            local particle = emitter:Add(mat, pos)
+            particle:SetVelocity((VectorRand():GetNormalized() + vector_up) * 64)
+            particle:SetLifeTime(0)
+            particle:SetDieTime(2)
+            particle:SetStartAlpha(255)
+            particle:SetEndAlpha(0)
+            local size = 1
+            particle:SetStartSize(size)
+            particle:SetEndSize(size)
+            particle:SetStartLength(size)
+            particle:SetEndLength(size)
+            particle:SetAirResistance(50)
+            particle:SetGravity(Vector(0, 0, -512))
+            particle:SetColor(color:Unpack())
+            particle:SetCollide(false)
+            particle:SetBounce(0)
+            particle:SetLighting(false)
+        end
+		emitter:Finish()
+	end
+
+	nethook.Hook('broom_effect', function()
+		local pos = net.ReadVector()
+		local color = net.ReadColor(true)
+		spawnEffect(pos, color)
+	end)
+
+end
+
+
+
+local function spawnEffect(pos, color)
+	nethook.Start('broom_effect')
+		net.WriteVector(pos)
+		net.WriteColor(color, true)
+	net.Broadcast()
+end
+
+function SWEP:PrimaryAttack()
+end
+
+function SWEP:SecondaryAttack()
+	local model = self:GetOwner():GetViewModel()
+	local seq = model:SelectWeightedSequence(ACT_VM_SECONDARYATTACK)
+	model:SendViewModelMatchingSequence(seq)
+
+	self:SetNextSecondaryFire(CurTime() + 0.8)
+end
+
+function SWEP:PrimaryAttackPressed()
+
+	self.primaryAttackDown = true
+	if CLIENT then return end
+
+	local owner = self:GetOwner()
+	if owner:GetVelocity():Length2DSqr() > MOP_MOVE_SPEED_SQR then return end
+
+	self.mopActionGeneration = (self.mopActionGeneration or 0) + 1
+	local generation = self.mopActionGeneration
+	self.mopActionStarted = true
+	self.mopActionLooping = nil
+	local duration = owner:DoAnimation(MOP_ACTION_SEQUENCES[1], nil, true, false, true)
+	self.mopActionHoldAt = CurTime() + duration
+
+	timer.Simple(duration, function()
+		if not IsValid(self) or not IsValid(owner) then return end
+		if self.mopActionGeneration ~= generation or not self.primaryAttackDown then return end
+
+		self.mopActionLooping = true
+		self.mopActionLoopStartedAt = CurTime()
+		self.mopActionLoopDuration = owner:DoAnimation(MOP_ACTION_SEQUENCES[2], nil, true, true)
+	end)
+
+end
+
+function SWEP:PrimaryAttackReleased()
+
+	self.primaryAttackDown = false
+	self.nextActionTime = nil
+	if not self.mopActionStarted or CLIENT then return end
+
+	local owner = self:GetOwner()
+	local generation = self.mopActionGeneration
+	local delay
+	if self.mopActionLooping then
+		local elapsed = CurTime() - self.mopActionLoopStartedAt
+		delay = self.mopActionLoopDuration - elapsed % self.mopActionLoopDuration
+	else
+		delay = math.max(self.mopActionHoldAt - CurTime(), 0)
+	end
+	timer.Simple(delay, function()
+		if not IsValid(self) or not IsValid(owner) then return end
+		if self.mopActionGeneration ~= generation or self.primaryAttackDown then return end
+
+		self.mopActionStarted = nil
+		self.mopActionLooping = nil
+		owner:DoAnimation(MOP_ACTION_SEQUENCES[3], nil, true)
+	end)
+
+end
+
+if CLIENT then
+	function SWEP:Think()
+	end
+elseif SERVER then
+
+
+
+	local function findItem(ply)
+
+		local inv = ply:GetInventory()
+		if not inv then return end
+
+		local cont = inv:GetContainer('bag')
+		if not cont then return end
+
+		local lwepItem = cont.layout:GetItem('lwep')
+		if lwepItem and lwepItem.class == 'broom' then
+			return lwepItem, cont
+		end
+
+		local rwepItem = cont.layout:GetItem('rwep')
+		if rwepItem and rwepItem.class == 'broom' then
+			return rwepItem, cont
+		end
+	end
+
+
+	local function markMopDirty(item)
+
+		item:UpdateTag('dirty_mop', {
+			name = LT('sweps.weapons.broom.tags.dirtyMop.name'),
+			desc = LT('sweps.weapons.broom.tags.dirtyMop.desc', { highlight = ('%d,%d,%d'):format(dro.colors.yellow:Unpack()) }),
+		})
+
+	end
+
+
+
+
+
+
+	local function cleanMicroEnt(ply, ment, pos, broomItem)
+		if not ment.durability then
+			return
+		end
+
+		local durability = table.Copy(ment.durability)
+		durability[1] = math.max(durability[1] - 1, 0)
+		if durability[1] > 0 then
+			droMicroEnts.Update(ment.id, {
+				durability = durability,
+			})
+		else
+			droMicroEnts.Remove(ment.id)
+			hook.Run('dro.CleanedMicroEnt', ply, ment)
+		end
+
+		if broomItem then
+			if ment.matType == 'blood' or ment.bloody or ment.class == 'dro_bloodpool' or ment.class == 'dro_bloodtrace' then
+				broomItem:UpdateTag('bloody_mop', {
+					name = LT('sweps.weapons.broom.tags.bloodyMop.name'),
+					desc = LT('sweps.weapons.broom.tags.bloodyMop.desc', { highlight = ('%d,%d,%d'):format(dro.colors.yellow:Unpack()) }),
+				})
+				spawnEffect(pos, droFingerprints.footprintMatTypes.blood.color)
+			elseif ment.matType == 'dirt' or ment.class == 'dro_fingerprint' then
+				markMopDirty(broomItem)
+				spawnEffect(pos, droFingerprints.footprintMatTypes.dirt.color)
+			else
+				spawnEffect(pos, color_water)
+			end
+			broomItem:GetParent():QueueSync()
+		end
+
+		return true, durability[1] == 0
+	end
+
+	function SWEP:UpdateMopSkin()
+		local ply = self:GetOwner()
+		local item = findItem(ply)
+
+		if not item then
+			return
+		end
+
+		local skin = 0
+		local durability = item:GetData('durability')
+		if item:GetTag('bloody_mop') then
+			skin = 1
+		elseif item:GetTag('dirty_mop') or (
+			item:GetData('freetimeActivity') == 'cleaning'
+			and durability and durability[1] < durability[2]
+		) then
+			skin = 2
+		end
+
+		local model = ply:GetViewModel()
+		model:SetSkin(skin)
+		self:SetSkin(skin)
+		item:SetData('modelSkin', skin)
+	end
+
+	function SWEP:Think()
+		local owner = self:GetOwner()
+		if owner:GetVelocity():Length2DSqr() > MOP_MOVE_SPEED_SQR then
+			if self.mopActionStarted then
+				self.mopActionGeneration = (self.mopActionGeneration or 0) + 1
+				self.mopActionStarted = nil
+				self.mopActionLooping = nil
+				owner:StopAnimationGesture()
+			end
+			self.pressTime = nil
+			return
+		end
+
+		if not self.primaryAttackDown then
+			self.pressTime = nil
+			return
+		end
+
+		if not self.mopActionStarted then
+			self:PrimaryAttackPressed()
+		end
+
+		local pressTime = self.pressTime
+		if pressTime and pressTime + 1 > CurTime() then
+			return
+		end
+
+
+		local model = owner:GetViewModel()
+		local seq = model:SelectWeightedSequence(ACT_VM_PRIMARYATTACK)
+		model:SendViewModelMatchingSequence(seq)
+		if not pressTime then
+			self.pressTime = CurTime()
+			return
+		else
+			self.pressTime = self.pressTime + 1
+		end
+
+		local trace = owner:GetEyeTraceLimited(CFG.useDist)
+		if not trace.Hit then
+			return
+		end
+
+		local item, cont = findItem(owner)
+		local durability = 0
+		local maxDurability = 0
+		if item and cont then
+			local dur = item:GetData('durability')
+			if dur then
+				durability = dur[1]
+				maxDurability = dur[2]
+			end
+		end
+
+		local eventMop = item and item:GetData('freetimeActivity') == 'cleaning'
+		local cleanCost = eventMop and item:GetData('freetimeCleanCost') or 1
+		local evidenceCost = math.max(1, math.floor(maxDurability * 0.02))
+		if durability < math.min(cleanCost, evidenceCost) then
+			return
+		end
+		local cleanRadius = eventMop and 55 or 30
+		local cleanedAny = false
+		local ments, positions = droFingerprints.findInSphere(trace.HitPos, cleanRadius)
+		for i, ment in ipairs(ments) do
+			local eventDirt = ment.freetimeActivity == 'cleaning'
+			if eventDirt and (not eventMop or ment.freetimeEvent ~= item:GetData('freetimeEvent')) then
+				continue
+			end
+
+			local cost = eventMop and eventDirt and cleanCost or evidenceCost
+			if durability < cost then
+				continue
+			end
+
+			local cleaned, removed = cleanMicroEnt(owner, ment, positions[i], item)
+			if not cleaned and not removed then
+				continue
+			end
+
+			cleanedAny = true
+			if cleaned and removed then
+				durability = durability - cost
+			end
+		end
+
+		if durability >= evidenceCost then
+			local maxRemovals = math.floor(durability / evidenceCost)
+			local cleaned, removedCount = hook.Run('droBroom.cleanSurface', owner, trace, cleanRadius, maxRemovals)
+			if cleaned then
+				cleanedAny = true
+				durability = durability - removedCount * evidenceCost
+				markMopDirty(item)
+				spawnEffect(trace.HitPos, color_water)
+			end
+		end
+
+		owner:EmitSound(('dro/mop/Mop_Clean%d.ogg'):format(math.random(1, 5)), 40)
+
+		if item and cont then
+			local dur = item:GetData('durability')
+			if dur and dur[1] ~= durability then
+				dur = table.Copy(dur)
+				dur[1] = durability
+				item:SetData('durability', dur)
+				item:UpdateTag('clear_mop')
+				cont:QueueSync()
+			elseif not cleanedAny then
+				spawnEffect(trace.HitPos, color_water)
+			end
+		end
+
+		self:UpdateMopSkin()
+	end
+end
+
+ 

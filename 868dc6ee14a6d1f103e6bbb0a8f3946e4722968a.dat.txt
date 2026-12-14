@@ -1,0 +1,406 @@
+droCapsuleCases.serviceBySlug = droCapsuleCases.serviceBySlug or {}
+
+function droCapsuleCases.ApplyService(requestedSlug, data)
+
+	if not istable(data) then
+		return
+	end
+
+	local slug = data.slug or requestedSlug
+	if not isstring(slug) then return end
+	if slug == '' then return end
+
+	droCapsuleCases.serviceBySlug[slug] = data
+
+	if requestedSlug and requestedSlug ~= slug then
+		droCapsuleCases.serviceBySlug[requestedSlug] = data
+	end
+
+	local event = droCapsuleCases.Events[slug]
+	if not event then return end
+
+	local startUnix = tonumber(data.startAtUnix)
+	if startUnix and startUnix > 0 then
+		event.startDate = startUnix
+	end
+
+	if not event.permanent then
+		local endUnix = tonumber(data.endAtUnix)
+		if endUnix and endUnix > 0 then
+			event.endDate = endUnix
+		end
+	end
+
+	local keyCount = tonumber(data.keyCount)
+	if keyCount and keyCount >= 1 then
+		event.keyCount = math.floor(keyCount)
+	end
+
+end
+
+function droCapsuleCases.GetService(capsuleSlug)
+
+	return droCapsuleCases.serviceBySlug[capsuleSlug]
+
+end
+
+function droCapsuleCases.GetPity(capsuleSlug)
+
+	local service = droCapsuleCases.GetService(capsuleSlug)
+	if service then
+		return service.pity
+	end
+
+	return nil
+
+end
+
+function droCapsuleCases.IsListedByService(capsuleSlug)
+
+	if not droServices.AllowsClientApi() then
+		return false
+	end
+
+	if not droCapsuleCases.serviceLoaded then
+		return true
+	end
+
+	return droCapsuleCases.serviceBySlug[capsuleSlug] ~= nil
+
+end
+
+local function readQuote(raw)
+
+	if isnumber(raw) then
+		return raw, raw
+	end
+
+	if not istable(raw) then return end
+	if not isnumber(raw.amount) then return end
+
+	local salePrice = droServices.cl.itemBundles.getEffectivePrice(raw)
+	return salePrice, raw.amount
+
+end
+
+local function quotePrice(bundle)
+
+	local prices = istable(bundle.prices) and bundle.prices or {}
+
+	if istable(prices.irl) then
+		local salePrice, listedPrice = readQuote(prices.irl)
+		if not salePrice then return end
+
+		local priceNoSale
+		if salePrice ~= listedPrice then
+			priceNoSale = listedPrice
+		end
+
+		return {
+			isIrlMoney = true,
+			irlMoneyCurrency = bundle.irlPriceCurrency,
+			balance_type = 'Monocoin',
+			price_sale = salePrice,
+			price_no_sale = priceNoSale
+		}
+	end
+
+	local payments = droShopUI.GetItemBundleIngamePayments(bundle)
+	if #payments == 0 then
+		return
+	end
+
+	local primary = payments[1]
+	for _, option in ipairs(payments) do
+		if option.balance_type == 'Monocoin' then
+			primary = option
+			break
+		end
+	end
+
+	return {
+		isIrlMoney = false,
+		balance_type = primary.balance_type,
+		price_sale = primary.price_sale,
+		price_no_sale = primary.price_no_sale,
+		paymentOptions = #payments > 1 and payments or nil,
+	}
+
+end
+
+local function keyItemFromBundle(bundle)
+
+	if not istable(bundle) then return end
+	if not istable(bundle.items) then return end
+
+	local entry = bundle.items[1]
+	if not istable(entry) then return end
+
+	return droShopUI.GetItemById(entry.itemId)
+
+end
+
+local function keyItemFromPurchaseBundles(event)
+
+	local slugs = droCapsuleCases.GetEventBundles(event)
+	if not slugs then return end
+
+	for _, slug in ipairs(slugs) do
+		local bundle = droShopUI.GetItemBundleBySlug(slug)
+		local entry = bundle and istable(bundle.items) and bundle.items[1]
+
+		if istable(entry) then
+			local item = droShopUI.GetItemById(entry.itemId)
+			if item then
+				return item
+			end
+		end
+	end
+
+end
+
+function droCapsuleCases.GetKeyItem(event)
+
+	if not event then
+		return
+	end
+
+	local bySlug = droShopUI.GetItemBySlug(event.caseSlug or '')
+	if bySlug then
+		return bySlug
+	end
+
+	local fromPurchase = keyItemFromPurchaseBundles(event)
+	if fromPurchase then
+		return fromPurchase
+	end
+
+	local service = droCapsuleCases.GetService(event.capsuleSlug)
+	local bundle = service and service.keyItemBundle
+	local fromBundle = keyItemFromBundle(bundle)
+
+	if fromBundle then
+		return fromBundle
+	end
+
+	if service and service.keyItemId then
+		return droShopUI.GetItemById(service.keyItemId)
+	end
+
+end
+
+function droCapsuleCases.GetKeyIcon(event)
+
+	local item = droCapsuleCases.GetKeyItem(event)
+	if not item then return end
+
+	local path = droShopUI.GetProductIconPath(item) or item.ingameInventoryPath
+	if not path or path == '' then return end
+
+	return path, droShopUI.GetProductImageMaterial(path)
+
+end
+
+function droCapsuleCases.GetOwnedKeyCount(event)
+
+	local item = droCapsuleCases.GetKeyItem(event)
+	if not item then
+		return 0
+	end
+
+	local group = item.group or droShopUI.getCategoryGroup(item.categoryId)
+	if not group or not item.payload then
+		return 0
+	end
+
+	return droShop.GetItemAmount(group, item.payload)
+
+end
+
+function droCapsuleCases.GetKeysGranted(event, bundles)
+
+	bundles = math.floor(tonumber(bundles) or 0)
+
+	if bundles < 1 then
+		return 0
+	end
+
+	local service = droCapsuleCases.GetService(event and event.capsuleSlug)
+	local bundle = service and service.keyItemBundle
+	local entry = istable(bundle) and istable(bundle.items) and bundle.items[1]
+	local perBundle = istable(entry) and math.floor(tonumber(entry.amount) or 0) or 0
+
+	if perBundle < 1 then
+		perBundle = 1
+	end
+
+	return bundles * perBundle
+
+end
+
+function droCapsuleCases.GetKeyProduct(event)
+
+	if not event then
+		return
+	end
+
+	local service = droCapsuleCases.GetService(event.capsuleSlug)
+	local bundle = service and service.keyItemBundle
+	local bundleId = istable(bundle) and bundle.id or nil
+
+	if not bundleId and service and service.keyItemId and not droShopUI.GetItemById(service.keyItemId) then
+		bundleId = service.keyItemId
+	end
+
+	if istable(bundle) then
+		local price = quotePrice(bundle)
+
+		if price and bundleId then
+			return {
+				isBundle = true,
+				id = bundleId,
+				name = bundle.name or '',
+				desc = bundle.description or '',
+				price_sale = price.price_sale,
+				price_no_sale = price.price_no_sale,
+				balance_type = price.balance_type,
+				isIrlMoney = price.isIrlMoney,
+				irlMoneyCurrency = price.irlMoneyCurrency,
+				image_url = bundle.ingameImagePath or '',
+				payload = event.caseSlug,
+				stackable = true,
+				paymentOptions = price.paymentOptions,
+			}
+		end
+	end
+
+	if bundleId then
+		local catalogProduct = droShopUI.GenerateProductFromItemBundle(bundleId)
+		if catalogProduct then
+			return catalogProduct
+		end
+	end
+
+	if service and service.keyItemId and not droShopUI.GetItemById(service.keyItemId) then
+		local catalogProduct = droShopUI.GenerateProductFromItemBundle(service.keyItemId)
+		if catalogProduct then
+			return catalogProduct
+		end
+	end
+
+	local bundleSlug = istable(bundle) and bundle.slug or event.caseSlug
+	if isstring(bundleSlug) and bundleSlug ~= '' then
+		local catalogProduct = droShopUI.GenerateProductFromItemBundle(bundleSlug)
+		if catalogProduct then
+			return catalogProduct
+		end
+	end
+
+	local bundleSlugs = droCapsuleCases.GetEventBundles(event)
+	if not bundleSlugs then return end
+
+	for _, slug in ipairs(bundleSlugs) do
+		local catalogProduct = droShopUI.GenerateProductFromItemBundle(slug)
+		if catalogProduct and catalogProduct.price_sale then
+			return catalogProduct
+		end
+	end
+
+end
+
+function droCapsuleCases.Fetch(slug, callback)
+
+	if not isstring(slug) or slug == '' then
+		return
+	end
+
+	if droServices.cl.isTransportLost() then
+		if callback then
+			callback()
+		end
+		return
+	end
+
+	droServices.cl.capsuleCase.get(
+		slug,
+		function(data)
+			droCapsuleCases.ApplyService(slug, data)
+
+			if data then
+				droCapsuleCases.serviceLoaded = true
+			end
+
+			hook.Run('droCapsuleCases.serviceUpdated', data and data.slug or slug, data)
+
+			if callback then
+				callback(data)
+			end
+		end,
+		function()
+			if callback then
+				callback()
+			end
+		end
+	)
+
+end
+
+function droCapsuleCases.FetchAll(callback)
+
+	if not droServices.cl.capsuleCase or droServices.cl.isTransportLost() then
+		if callback then
+			callback()
+		end
+		return
+	end
+
+	local now = CurTime()
+	if droCapsuleCases.fetchAllAt and now - droCapsuleCases.fetchAllAt < 30 then
+		if callback then
+			callback(droCapsuleCases.serviceBySlug)
+		end
+		return
+	end
+
+	if droCapsuleCases.fetchAllInFlight then
+		return
+	end
+
+	droCapsuleCases.fetchAllInFlight = true
+
+	droServices.cl.capsuleCase.getAll(
+		function(data)
+			droCapsuleCases.fetchAllInFlight = false
+			droCapsuleCases.fetchAllAt = CurTime()
+			droCapsuleCases.serviceLoaded = true
+
+			for _, info in ipairs(data or {}) do
+				droCapsuleCases.ApplyService(info.slug, info)
+			end
+
+			hook.Run('droCapsuleCases.serviceUpdated')
+
+			if callback then
+				callback(data)
+			end
+		end,
+		function()
+			droCapsuleCases.fetchAllInFlight = false
+
+			if callback then
+				callback()
+			end
+	end)
+
+end
+
+hook.Add('droServices.cl.onApiInitialized', 'droCapsuleCases.fetchCases', function()
+
+	timer.Create('droCapsuleCases.fetchCases', 5, 12, function()
+		droCapsuleCases.FetchAll(function(data)
+			if not data then return end
+			timer.Remove('droCapsuleCases.fetchCases')
+		end)
+	end)
+
+end) 

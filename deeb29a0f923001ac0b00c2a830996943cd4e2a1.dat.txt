@@ -1,0 +1,503 @@
+if SERVER then return end
+
+investigation.evidenceData = investigation.evidenceData or {}
+
+investigation.evidence = investigation.evidence or {}
+investigation.evidence.case = investigation.evidence.case or 1
+
+local timeOfExploring = 2.5
+
+local function getTimeOfExploring()
+    local character = drp.systems.character.GetCharacter(LocalPlayer())
+    local characterData = drp.systems.character.Get(character)
+
+    local attent = characterData and math.Clamp(characterData.mindfulness or 5, 1, 10) or 5
+    local attentNorm = (attent - 5) / 5
+
+    return timeOfExploring * (1 - attentNorm * 0.5)
+end
+
+function investigation.GetEvidById(id)
+    if not id then
+        return
+    end
+
+    for case, evidTable in pairs(investigation.evidenceData) do
+        for index, evid in pairs(evidTable) do
+            if evid.id == id then
+                return evid, case, index
+            end
+        end
+    end
+end
+
+function investigation.HasEvidId(id)
+    return not not investigation.GetEvidById(id)
+end
+
+function investigation.HasEvidIdAndSaved(id)
+    local evid = investigation.GetEvidById(id)
+    return evid and evid.saved
+end
+
+local secCounter = 0
+local thisStatus = false
+local lastEntity = nil
+local exploreAccess = false
+local displayRadius = 200
+
+local entityExploreTime = {}
+local entityExploreServerSent = {}
+
+local function EyeTrace()
+    local ply = LocalPlayer()
+    local eyePos = ply:EyePos()
+
+    return util.TraceLine({
+        start = eyePos,
+        endpos = eyePos + ply:GetAimVector() * 100,
+        filter = ply,
+        hitclientonly = true,
+    })
+end
+
+hook.Add('closelook.Status', 'exploreEvidence', function(status)
+    thisStatus = status
+
+    local trace = EyeTrace()
+    local entity = trace.Entity
+
+    local evidenceId = investigation.GetEvidId(entity)
+    if not evidenceId then return end
+
+    if lastEntity ~= entity then
+        secCounter = 0
+    end
+
+    lastEntity = entity
+    local ply = LocalPlayer()
+
+    if IsValid(entity) then
+        local distance = entity:GetPos():Distance(ply:GetPos())
+        if entity:GetClass() == 'evidence' then
+            local index = entity:GetEvidenceVisibility()
+            exploreAccess = distance < investigation.visibility[index].dist
+        else
+            exploreAccess = distance < displayRadius
+        end
+    end
+
+    timeOfExploring = timeOfExploring < 1 and 1 or timeOfExploring
+
+    if status and IsValid(entity) and exploreAccess then
+        investigation.LoadingCircle(true, entity, timeOfExploring)
+
+        secCounter = secCounter + 1 / 10
+
+        local startExploreTime = 0
+        if drp.IsMonokuma(ply) then
+            startExploreTime = timeOfExploring
+        end
+
+        entityExploreTime[evidenceId] = (entityExploreTime[evidenceId] or startExploreTime) + 1 / 10
+
+        if secCounter >= timeOfExploring then
+            secCounter = 0
+        end
+    else
+        investigation.LoadingCircle(false, entity, timeOfExploring)
+        secCounter = 0
+    end
+end)
+
+function investigation.evidence.SaveEvidenceData()
+    hook.Run('investigation.menu.refresh')
+end
+
+function investigation.evidence.LoadEvidenceData()
+    return {}
+end
+
+function investigation.evidence.AppendEvidenceData(data, forcedCase, forcedIndex)
+    local case = forcedCase or investigation.evidence.case
+
+    investigation.evidenceData[case] = investigation.evidenceData[case] or {}
+
+    local existing, existingCase, existingIndex = investigation.GetEvidById(data.id)
+    local key = forcedIndex
+
+    if not existing then
+        existing, existingCase, existingIndex = investigation.evidence.FindEntryByData(investigation.evidenceData, data, case)
+    end
+
+    if existing then
+        if not data.saved and existing.saved then
+            data.saved = true
+        end
+
+        if existing.presenter and not data.presenter then
+            data.presenter = existing.presenter
+        end
+
+        if existing.notify and not data.notify then
+            data.notify = existing.notify
+        end
+
+        if existing.id ~= data.id and existingCase and existingIndex then
+            investigation.evidenceData[existingCase][existingIndex] = nil
+        end
+
+        if existingCase ~= case then
+            if existingCase and existingIndex then
+                investigation.evidenceData[existingCase][existingIndex] = nil
+            end
+        else
+            key = key or existingIndex
+        end
+    end
+
+    key = key or (table.maxn(investigation.evidenceData[case]) + 1 or 1)
+
+    local entry = investigation.evidenceData[case][key] or {}
+    investigation.evidenceData[case][key] = entry
+
+    entry.id = data.id
+    entry.name = data.name
+    entry.icon = data.icon
+    entry.background = data.background
+    entry.cate = data.cate
+    entry.disc = data.disc or ''
+    entry.victim = data.victim
+    entry.victimSkin = data.victimSkin
+    entry.time = data.time or os.date('%H:%M:%S', os.time())
+    entry.gtime = data.gtime or time.GetFormatTime()
+    entry.notify = data.notify or INV_NOTIFYTYPE_NEW
+    entry.saved = data.saved and true or false
+    entry.hasDisguise = data.hasDisguise
+    entry.presenter = data.presenter
+    entry.type = data.type
+
+    investigation.evidence.SaveEvidenceData()
+end
+
+function investigation.evidence.PresentEvidence(case, index)
+    if investigation.evidenceData[case] and investigation.evidenceData[case][index] then
+        net.Start('ST.Evidence.Present')
+            net.WriteInt(case, 16)
+            net.WriteInt(index, 16)
+        net.SendToServer()
+
+        investigation.screen.close()
+    end
+end
+
+local function repackEvidenceList(tbl)
+  local newList = {}
+  for _, evid in pairs(tbl or {}) do
+    newList[#newList + 1] = evid
+  end
+
+  return newList
+end
+
+net.Receive('ST.Evidence.Present', function()
+  local payload = net.ReadTable()
+  local case = table.GetKeys(payload)[1]
+  local key = table.GetKeys(payload[case])[1]
+  local data = payload[case][key]
+
+  local localEvid, evidCase, evidIndex = investigation.GetEvidById(data.id)
+  if localEvid and evidCase ~= case then
+    investigation.evidenceData[evidCase][evidIndex] = nil
+    investigation.evidenceData[evidCase] = repackEvidenceList(investigation.evidenceData[evidCase])
+  end
+
+  investigation.evidenceData[case] = investigation.evidenceData[case] or {}
+
+  local found = false
+  for _, evid in pairs(investigation.evidenceData[case]) do
+    if evid.id == data.id then
+      evid.notify = INV_NOTIFYTYPE_PRESENT
+      evid.presenter = evid.presenter or data.presenter
+      evid.saved = true
+
+      for tempKey, tempValue in pairs(data) do
+        evid[tempKey] = tempValue
+      end
+
+      found = true
+      break
+    end
+  end
+
+  if not found then
+    investigation.evidenceData[case][#investigation.evidenceData[case] + 1] = {
+      id = data.id,
+      name = data.name,
+      icon = data.icon,
+      background = data.background,
+      cate = data.cate,
+      disc = data.disc,
+      time = data.time,
+      gtime = data.gtime,
+      presenter = data.presenter,
+      notify = INV_NOTIFYTYPE_PRESENT,
+      saved = true,
+      victim = data.victim,
+      victimSkin = data.victimSkin,
+      hasDisguise = data.hasDisguise,
+      type = data.type
+    }
+  end
+
+  investigation.evidence.SaveEvidenceData()
+  investigation.screen.present(data)
+end)
+
+net.Receive('investigation.evidence.shiftCase', function()
+    investigation.evidence.case = net.ReadDouble()
+end)
+
+net.Receive('ST.Evidence.Data', function()
+    local data = net.ReadTable()
+    if not data then return end
+
+    investigation.evidence.AppendEvidenceData(data)
+end)
+
+net.Receive('investigation.evidence.fullSync', function()
+    investigation.evidenceData = net.ReadTable() or {}
+    investigation.evidence.SaveEvidenceData()
+end)
+
+net.Receive('investigation.evidence.syncEntry', function()
+    local case = net.ReadInt(16)
+    local index = net.ReadInt(16)
+    local data = net.ReadTable()
+
+    investigation.evidence.AppendEvidenceData(data, case, index)
+end)
+
+net.Receive('investigation.evidence.loadLocalData', function()
+    investigation.evidenceData = investigation.evidenceData or {}
+    investigation.evidence.SaveEvidenceData()
+end)
+
+net.Receive('investigation.evidence.clearData', function()
+    investigation.evidenceData = {}
+    investigation.evidence.SaveEvidenceData()
+
+    hook.Run('investigation.menu.refresh')
+end)
+
+net.Receive('drp.systems.life.updatecorpseinfo', function(length, ply)
+    local id = net.ReadInt(32)
+    local rpName = net.ReadString()
+    local deathDate = net.ReadString()
+    local killType = net.ReadString()
+
+    for _, caseNumber in pairs(investigation.evidenceData) do
+        for _, data in pairs(caseNumber) do
+            if id == data.id then
+                data.name = LT('investigation.corpseName', { name = rpName })
+                data.disc = killType
+            end
+        end
+    end
+
+    investigation.evidence.SaveEvidenceData()
+end)
+
+net.Receive('investigation.evidence.broadcastCorpseInfo', function()
+    local id = net.ReadInt(32)
+    local corpseInfo = net.ReadTable()
+
+    if not investigation.HasEvidId(id) then
+        local data = investigation.GetCorpseData(id, corpseInfo)
+        investigation.evidence.AppendEvidenceData(data)
+    end
+end)
+
+local processSound
+local processFadingOut
+local processFadeOutDuration = 0.5
+
+local function processFadeIn()
+    processFadingOut = nil
+    timer.Remove('evidence.processFadingOut')
+
+    if IsValid(processSound) then
+        processSound:Stop()
+    end
+
+    sound.PlayFile('sound/dro/other/dro_sounds_investigation_evidence_process.ogg', 'noplay', function(chan, errCode, errStr)
+        if IsValid(chan) then
+            processSound = chan
+            chan:SetVolume(escmenu.volume:get('effects'))
+            chan:Play()
+        end
+    end)
+end
+
+local function processFadeOut()
+    processFadingOut = CurTime()
+
+    timer.Create('evidence.processFadingOut', processFadeOutDuration, 1, function()
+        processFadingOut = nil
+        if IsValid(processSound) then
+            processSound:Stop()
+        end
+    end)
+end
+
+hook.Add('Think', 'evidence.sounds', function()
+    if IsValid(processSound) and processFadingOut then
+        processSound:SetVolume(math.Clamp(processFadingOut + processFadeOutDuration - CurTime(), 0, 1))
+    end
+end)
+
+local evidPanel
+local requestedData = {}
+
+hook.Add('Think', 'investigation.evidence.showPanel', function(ply, key)
+    local trace = EyeTrace()
+    local entity = trace.Entity
+
+    if IsValid(entity) and entity:GetClass() == 'dro_trap_trap' then return end
+
+    if not IsValid(entity) or not exploreAccess then
+        if IsValid(evidPanel) then
+            evidPanel:FadeOut()
+            processFadeOut()
+        end
+        return
+    end
+
+    if IsValid(evidPanel) and evidPanel:GetEntity() ~= entity then
+        evidPanel:FadeOut()
+        processFadeOut()
+    end
+
+    local corpseEvidEnabled = gvars.Get('drp.corpseEvidEnabled', true)
+
+    local id = investigation.GetEvidId(entity)
+    if not id or not thisStatus or (not corpseEvidEnabled and entity:GetClass() == 'prop_ragdoll') then
+        if IsValid(evidPanel) then
+            evidPanel:FadeOut()
+            processFadeOut()
+        end
+        return
+    end
+
+    local evidData = investigation.GetEvidById(id)
+    if not evidData then
+        if not requestedData[id] then
+            requestedData[id] = true
+
+            local class = entity:GetClass()
+            if class == 'evidence' then
+                net.Start('ST.Evidence.Data')
+                    net.WriteInt(id, 32)
+                net.SendToServer()
+            elseif class == 'prop_ragdoll' then
+                net.Start('ST.Evidence.CorpseInfo')
+                    net.WriteEntity(entity)
+                net.SendToServer()
+            elseif class == 'class C_PhysPropClientside' then
+                net.Start('ST.Evidence.MicroData')
+                    net.WriteInt(entity.ment.id, 32)
+                net.SendToServer()
+            else
+                net.Start('ST.Evidence.DataEntity')
+                    net.WriteEntity(entity)
+                net.SendToServer()
+            end
+        end
+
+        if IsValid(evidPanel) then
+            evidPanel:FadeOut()
+            processFadeOut()
+        end
+        return
+    end
+
+    local exploreTime = entityExploreTime[id]
+    local progress = exploreTime and math.Clamp(exploreTime / getTimeOfExploring(), 0, 1) or 0
+
+    if progress == 1 and not entityExploreServerSent[id] then
+        entityExploreServerSent[id] = true
+        ui.SoundPlaySingle('dro/other/dro_sounds_investigation_evidence_ready.ogg', nil, escmenu.volume:get('effects'))
+
+        nethook.Start('ST.Evidence.Explored')
+            net.WriteInt(id, 32)
+        nethook.SendToServer()
+    end
+
+    if not IsValid(evidPanel) then
+        evidPanel = vgui.Create('investigation.evidPanel')
+        evidPanel:SetEntity(entity)
+        evidPanel:FadeIn()
+
+        if progress < 1 then
+            processFadeIn()
+        end
+    end
+
+    if IsValid(evidPanel) and exploreTime then
+        evidPanel:SetProgress(progress)
+    end
+end)
+
+hook.Add('KeyPress', 'investigation.evidence', function(ply, key)
+    if ply ~= LocalPlayer() or key ~= IN_ATTACK2 or not IsFirstTimePredicted() then return end
+
+    local trace = EyeTrace()
+    local entity = trace.Entity
+    local id = investigation.GetEvidId(entity)
+    local exploreTime = entityExploreTime[id]
+
+    if not id then return end
+
+    if entity:GetClass() ~= 'dro_trap_trap' then
+        if not exploreTime or not IsValid(evidPanel) then return end
+        if exploreTime < getTimeOfExploring() then return end
+    end
+
+    local evidData = investigation.GetEvidById(id)
+    if not evidData then return end
+    if evidData.saved then return end
+
+    local volume = escmenu.volume:get('effects')
+    ui.SoundPlaySingle(investigation.sounds.exploreNotify, nil, volume)
+
+    net.Start('ST.Evidence.Save')
+        net.WriteInt(id, 32)
+    net.SendToServer()
+end)
+
+local requestedData = {}
+
+hook.Add('Think', 'DRO.TrapEvidenceFetch', function()
+    local ent = LocalPlayer():GetEyeTrace().Entity
+    if not IsValid(ent) then return end
+    if ent:GetClass() ~= 'dro_trap_trap' then return end
+
+    local evidId = investigation.GetEvidId(ent)
+    if not evidId then return end
+
+    local evidData = investigation.GetEvidById(evidId)
+    if evidData then return end
+
+    local requested = requestedData[evidId]
+    if requested then return end
+
+    nethook.Start('ST.Evidence.Explored')
+    net.WriteInt(evidId, 32)
+    nethook.SendToServer()
+
+    net.Start('ST.Evidence.DataEntity')
+    net.WriteEntity(ent)
+    net.SendToServer()
+
+    requestedData[evidId] = true
+end) 

@@ -1,0 +1,403 @@
+local function bindMonopadInput(entry)
+	if monoui and monoui.BindInput then
+		monoui.BindInput(entry)
+	end
+end
+
+local function limitText(text, maxLen)
+	text = tostring(text or '')
+	if (utf8.len(text) or #text) <= maxLen then
+		return text
+	end
+
+	return utf8.sub(text, 1, maxLen)
+end
+
+local function getAvailableInputLength(entry, maxLen)
+	local selectionStart, selectionEnd = entry:GetSelectionRange()
+	local selectionLength = 0
+
+	if selectionStart then
+		for index = selectionStart + 1, selectionEnd do
+			local item = entry.Content[index]
+			selectionLength = selectionLength + (isstring(item) and 1 or utf8.len('[IMG:' .. item.url .. ']'))
+		end
+	end
+
+	local contentLength = utf8.len(entry:GetText()) or 0
+
+	return math.max(maxLen - contentLength + selectionLength, 0)
+end
+
+local function limitEntryInput(entry, maxLen)
+	local oldAllowInput = entry.AllowInput
+	function entry:AllowInput(char)
+		if getAvailableInputLength(self, maxLen) < (utf8.len(char) or #char) then return true end
+
+		return oldAllowInput(self, char)
+	end
+
+	local oldInsertSerializedText = entry.InsertSerializedText
+	function entry:InsertSerializedText(text)
+		if not text or text == '' then return end
+
+		local availableLength = getAvailableInputLength(self, maxLen)
+		if availableLength <= 0 then return end
+
+		return oldInsertSerializedText(self, utf8.sub(text, 1, availableLength))
+	end
+end
+
+local function drawMaterialIcon(material, x, y, size, color)
+	if not material then return false end
+
+	surface.SetMaterial(material)
+	surface.SetDrawColor(color)
+	surface.DrawTexturedRect(x, y, size, size)
+	return true
+end
+
+local function drawPill(x, y, w, h, color)
+	x = math.floor(x)
+	y = math.floor(y)
+	w = math.floor(w)
+	h = math.floor(h)
+
+	draw.RoundedBox(math.min(w, h) / 2, x, y, w, h, color)
+end
+
+local function drawTopRightRoundedRect(x, y, w, h, radius, color)
+	surface.SetDrawColor(color)
+	radius = math.floor(math.min(radius, w, h))
+	if radius <= 1 then
+		surface.DrawRect(x, y, w, h)
+		return
+	end
+
+	surface.DrawRect(x, y, w - radius, h)
+
+	local radiusSq = radius * radius
+	for column = 0, radius - 1 do
+		local dx = column + 0.5
+		local topInset = math.ceil(radius - math.sqrt(math.max(radiusSq - dx * dx, 0)))
+		surface.DrawRect(x + w - radius + column, y + topInset, 1, h - topInset)
+	end
+end
+
+do
+
+	local BUTTON = {}
+
+	function BUTTON:Init()
+		self:SetText('')
+		self:SetPaintBackground(false)
+		self.favorite = false
+	end
+
+	function BUTTON:DoClick()
+		local parent = self:GetParent()
+		while IsValid(parent) do
+			if parent.ToggleFavorite then
+				ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+				parent:ToggleFavorite()
+				return
+			end
+
+			parent = parent:GetParent()
+		end
+	end
+
+	function BUTTON:SetFavorite(favorite)
+		self.favorite = favorite == true
+	end
+
+	function BUTTON:OnCursorEntered()
+		inventory.PlayHoverSound()
+	end
+
+	function BUTTON:Paint(w, h)
+		local skin = monoui.GetSkin()
+		local colors = skin.colors.notes
+		local color = self.favorite and colors.accent or colors.textDimMuted
+		local icon = skin.materials.notes.bookmark
+		local iconSize = droSystemUI.scaleH(24)
+
+		drawMaterialIcon(icon, math.floor((w - iconSize) * 0.5), math.floor((h - iconSize) * 0.5), iconSize, color)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.NotesFavoriteButton', BUTTON, 'DRO.Monopad.Button')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+	self:DockPadding(0, 0, 0, 0)
+
+	local header = self:Add('EditablePanel')
+	self.header = header
+	header:Dock(TOP)
+	header:SetTall(droSystemUI.scaleH(80))
+	function header:Paint(w, h)
+		local skin = monoui.GetSkin()
+		local colors = skin.colors.notes
+		local materials = skin.materials.notes
+		drawTopRightRoundedRect(0, 0, w, h, droSystemUI.scaleH(12), colors.panel)
+		surface.SetDrawColor(colors.divider)
+		surface.DrawRect(0, h - 1, w, 1)
+
+		local iconX = droSystemUI.scaleH(24)
+		local iconY = droSystemUI.scaleH(16)
+		local iconSize = droSystemUI.scaleH(44)
+		draw.RoundedBox(droSystemUI.scaleH(8), iconX, iconY, iconSize, iconSize, colors.headerIconBg)
+		local headerIconSize = droSystemUI.scaleH(32)
+		local headerIconColor = colors.title
+		drawMaterialIcon(materials.edit, iconX + droSystemUI.scaleH(6), iconY + droSystemUI.scaleH(6), headerIconSize, headerIconColor)
+
+		draw.SimpleText(
+			LT('monopad.notes.pageTitle'),
+			'Roboto Bold 26',
+			iconX + iconSize + droSystemUI.scaleH(13),
+			iconY + iconSize / 2,
+			colors.title,
+			TEXT_ALIGN_LEFT,
+			TEXT_ALIGN_CENTER
+		)
+	end
+
+	local favoriteButton = header:Add('DRO.Monopad.Tabs.NotesFavoriteButton')
+	self.favoriteButton = favoriteButton
+	favoriteButton:SetSize(droSystemUI.scaleH(44), droSystemUI.scaleH(44))
+	function header:PerformLayout(w, h)
+		if IsValid(favoriteButton) then
+			favoriteButton:SetPos(w - droSystemUI.scaleH(68), droSystemUI.scaleH(18))
+		end
+	end
+
+	local textBlock = self:Add('EditablePanel')
+	self.textBlock = textBlock
+	textBlock:Dock(FILL)
+	textBlock:DockPadding(droSystemUI.scaleH(24), 0, droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+
+	local titleRow = textBlock:Add('EditablePanel')
+	self.titleRow = titleRow
+	titleRow:Dock(TOP)
+	titleRow:SetTall(droSystemUI.scaleH(89))
+	local page = self
+	function titleRow:Paint(w, h)
+		local colors = monoui.GetSkin().colors.notes
+		surface.SetDrawColor(colors.titleLine)
+		surface.DrawRect(0, h - 1, w, 1)
+		draw.SimpleText(
+			droMonopad.userNotes.getModifiedTime(page.note),
+			'Roboto Bold 16',
+			w - droSystemUI.scaleH(22),
+			droSystemUI.scaleH(36),
+			colors.accentText or colors.accent,
+			TEXT_ALIGN_RIGHT,
+			TEXT_ALIGN_TOP
+		)
+	end
+
+	local titleEntry = titleRow:Add('DRO.TextImageInput')
+	self.titleEntry = titleEntry
+	titleEntry:SetPos(0, 0)
+	titleEntry:SetSize(droSystemUI.scaleH(680), droSystemUI.scaleH(89))
+	titleEntry:SetDrawLanguageID(false)
+	titleEntry:SetFont('Roboto SemiBold 40')
+	titleEntry:SetTextColor(monoui.GetSkin().colors.notes.text)
+	titleEntry:SetPlaceholderColor(monoui.GetSkin().colors.notes.placeholderTitle)
+	titleEntry:SetCursorColor(monoui.GetSkin().colors.notes.text)
+	titleEntry:SetPlaceholderText(LT('monopad.notes.enterTitle'))
+	titleEntry:SetAllowImageUrls(false)
+	titleEntry:SetMultilineEnabled(false)
+	limitEntryInput(titleEntry, droMonopad.userNotes.MAX_TITLE_LEN or 20)
+	function titleEntry:OnValueChange(value)
+		local maxLen = droMonopad.userNotes.MAX_TITLE_LEN or 20
+		local limited = limitText(value, maxLen)
+		if limited ~= value then
+			self:SetText(limited)
+			return
+		end
+
+		local owner = self:GetParent()
+		while IsValid(owner) do
+			if owner.OnTitleChanged then
+				owner:OnTitleChanged(value)
+				return
+			end
+			owner = owner:GetParent()
+		end
+	end
+	function titleEntry:Paint(w, h)
+		local textColor = self:GetTextColor()
+		local cursorColor = self.GetCursorColor and self:GetCursorColor() or color_white
+
+		local caretX, caretY, caretH
+		if self:IsEmpty() then
+			local placeholderText = self:GetPlaceholderText()
+			local placeholderColor = self:GetPlaceholderColor()
+			if placeholderText and placeholderText:Trim() ~= "" and placeholderColor then
+				surface.SetFont(self:GetFont())
+				surface.SetTextPos(0, droSystemUI.scaleH(18))
+				surface.SetTextColor(placeholderColor)
+				surface.DrawText(language.GetPhrase(placeholderText))
+			end
+		else
+			surface.SetTextColor(textColor)
+			caretX, caretY, caretH = self:CalculateLayout(true)
+		end
+
+		if not caretX then
+			caretX, caretY, caretH = self:CalculateLayout(false)
+		end
+
+		if self:IsInputFocused() and math.floor(SysTime() * 2) % 2 == 0 then
+			surface.SetDrawColor(cursorColor)
+			surface.DrawRect(caretX, caretY, 2, caretH)
+		end
+	end
+	bindMonopadInput(titleEntry)
+	function titleRow:PerformLayout(w, h)
+		if IsValid(titleEntry) then
+			titleEntry:SetSize(math.max(0, w - droSystemUI.scaleH(120)), h)
+		end
+	end
+
+	local textEntry = textBlock:Add('DRO.TextImageInput')
+	self.textEntry = textEntry
+	textEntry:Dock(FILL)
+	textEntry:DockMargin(0, droSystemUI.scaleH(31), 0, droSystemUI.scaleH(12))
+	textEntry:SetDrawLanguageID(false)
+	textEntry:SetFont('Roboto Medium 24')
+	textEntry:SetLineHeight(droSystemUI.scaleH(35))
+	textEntry:SetTextColor(monoui.GetSkin().colors.notes.textDimMuted)
+	textEntry:SetPlaceholderColor(monoui.GetSkin().colors.notes.placeholderText)
+	textEntry:SetCursorColor(monoui.GetSkin().colors.notes.text)
+	textEntry:SetPlaceholderText(LT('monopad.notes.enterBody'))
+	textEntry:SetAllowImageUrls(droMonopad.AreImagesEnabled())
+	textEntry:SetScrollbarGrabWidth(droSystemUI.scaleH(4))
+	limitEntryInput(textEntry, droMonopad.userNotes.MAX_CONTENT_LEN or 2000)
+	hook.Add('DRO.Monopad.ImagesEnabledChanged', textEntry, function(entry, enabled)
+
+		entry:SetAllowImageUrls(enabled)
+
+	end)
+	function textEntry:OnValueChange(value)
+		local maxLen = droMonopad.userNotes.MAX_CONTENT_LEN or 2000
+		local limited = limitText(value, maxLen)
+		if limited ~= value then
+			self:SetText(limited)
+			return
+		end
+
+		local owner = self:GetParent()
+		while IsValid(owner) do
+			if owner.OnBodyChanged then
+				owner:OnBodyChanged(value)
+				return
+			end
+			owner = owner:GetParent()
+		end
+	end
+	function textEntry:Paint(w, h)
+		local colors = monoui.GetSkin().colors.notes
+		local textColor = self:GetTextColor()
+		local cursorColor = self.GetCursorColor and self:GetCursorColor() or color_white
+
+		local caretX, caretY, caretH
+		if self:IsEmpty() then
+			local placeholderText = self:GetPlaceholderText()
+			local placeholderColor = self:GetPlaceholderColor()
+			if placeholderText and placeholderText:Trim() ~= "" and placeholderColor then
+				surface.SetFont(self:GetFont())
+				surface.SetTextPos(5, 5)
+				surface.SetTextColor(placeholderColor)
+				surface.DrawText(language.GetPhrase(placeholderText))
+			end
+		else
+			surface.SetTextColor(textColor)
+			caretX, caretY, caretH = self:CalculateLayout(true)
+		end
+
+		if not caretX then
+			caretX, caretY, caretH = self:CalculateLayout(false)
+		end
+
+		if self:IsInputFocused() and math.floor(SysTime() * 2) % 2 == 0 then
+			surface.SetDrawColor(cursorColor)
+			surface.DrawRect(caretX, caretY, 2, caretH)
+		end
+
+		local maxScroll = self:GetMaxScroll()
+		if maxScroll <= 0 then return end
+
+		local barWide = droSystemUI.scaleH(4)
+		local contentHeight = self:GetContentHeight()
+		local gripHeight = math.Clamp(h / contentHeight * h, math.min(h, droSystemUI.scaleH(10)), h)
+		local gripY = self:GetScroll() / maxScroll * (h - gripHeight)
+		local barX = w - barWide
+
+		drawPill(barX, 0, barWide, h, colors.scrollRail)
+		drawPill(barX, gripY, barWide, gripHeight, colors.scrollBar)
+	end
+	bindMonopadInput(textEntry)
+
+end
+
+function PANEL:SetController(controller)
+	self.controller = controller
+end
+
+function PANEL:GetCurrentNote()
+	return self.note
+end
+
+function PANEL:LoadNote(note)
+	self.note = note
+	self._loadingNote = true
+
+	self.titleEntry:SetText(note and note.title or "")
+	self.textEntry:SetText(note and note.content or "")
+	if IsValid(self.favoriteButton) then
+		self.favoriteButton:SetVisible(note ~= nil)
+		self.favoriteButton:SetFavorite(note and note.favorite)
+	end
+
+	self._loadingNote = nil
+end
+
+function PANEL:ToggleFavorite()
+	if not self.note then return end
+	if self.controller and self.controller.SetFavorite then
+		self.controller:SetFavorite(self.note.id, not self.note.favorite)
+	end
+end
+
+function PANEL:OnTitleChanged(value)
+	if self._loadingNote or not self.note then return end
+
+	value = limitText(value, droMonopad.userNotes.MAX_TITLE_LEN or 20)
+	droMonopad.userNotes.updateTitle(self.note.id, value)
+	self.note.title = value
+
+	if self.controller and self.controller.RefreshList then
+		self.controller:RefreshList()
+	end
+end
+
+function PANEL:OnBodyChanged(value)
+	if self._loadingNote or not self.note then return end
+
+	value = limitText(value, droMonopad.userNotes.MAX_CONTENT_LEN or 2000)
+	droMonopad.userNotes.setContent(self.note.id, value)
+	self.note.content = value
+end
+
+function PANEL:Paint(w, h)
+end
+
+vgui.Register('DRO.Monopad.Tabs.NotesPage', PANEL, 'EditablePanel')
+
+monoui.TestUiHotReload()
+ 

@@ -1,0 +1,2421 @@
+
+local EVENT = droGameEvents.events.roulette
+
+local TIMER_NAME = 'DRO.roulette.voteTimer'
+local VOTE_DURATION = EVENT.choiceDuration
+local voteTimer
+
+local colors = {
+	accent = Color(242, 217, 166),
+	title = Color(255, 241, 213),
+	muted = Color(242, 217, 166, 165),
+	danger = Color(242, 67, 57),
+	success = Color(68, 168, 32),
+	confirmHover = Color(255, 204, 87),
+	confirmDangerHover = Color(255, 20, 13),
+	panel = Color(12, 9, 5, 180),
+	panelStrong = Color(12, 9, 5, 220),
+	border = Color(180, 130, 47, 150),
+	dangerBorder = Color(242, 67, 57, 170),
+	successBorder = Color(68, 168, 32, 170),
+	shotCircle = Color(18, 14, 2, 225),
+	plankWatermark = Color(162, 113, 40, 12),
+	plankFill = Color(18 * 1.4, 14 * 1.4, 2 * 1.4, 230),
+	confirmBackdrop = Color(0, 0, 0, 176),
+	emotionCardBorder = Color(94, 68, 30, 220),
+	emotionCardInactiveBorder = Color(94, 68, 30, 176),
+	emotionCardHoverBorder = Color(181, 126, 45),
+	textShadow = Color(0, 0, 0, 180),
+	black = Color(0, 0, 0, 255),
+	blackClear = Color(0, 0, 0, 0),
+	pastShotNumber = Color(255, 188, 109),
+	avatarBg = Color(18, 14, 2, 230),
+	confirmStroke = Color(138, 104, 48, 220),
+	accentIcon = Color(242, 217, 166, 245),
+	accentSub = Color(242, 217, 166, 189),
+	white = Color(255, 255, 255),
+	white3 = Color(255, 255, 255, 3),
+	logoTint = Color(162, 113, 40, 7),
+	resultCross = Color(255, 255, 255, 255),
+	darkBorderDanger = Color(41, 12, 12),
+	darkBorderNormal = Color(54, 38, 12),
+	borderDanger = Color(255, 66, 61),
+	borderNormal = Color(237, 204, 118),
+	splashBlood = Color(98, 13, 14),
+	confirmFill = Color(18 * 1.4, 14 * 1.4, 2 * 1.4),
+	confirmFillEnd = Color(32 * 1.4, 25 * 1.4, 4 * 1.4),
+	dark45 = Color(18, 14, 2, 45),
+	dark185 = Color(18, 14, 2, 185),
+	dark245 = Color(18, 14, 2, 245),
+	goldClear = Color(36, 27, 13, 0),
+	gold = Color(138, 104, 48),
+	dangerEdge = Color(105, 12, 7, 120),
+	dangerGlow = Color(242, 67, 57, 210),
+	circleFade = Color(88, 73, 47, 26),
+	goldMid = Color(153, 114, 68),
+	dangerFade = Color(105, 12, 7, 26),
+	plankEdge = Color(94, 68, 30),
+	plankMid = Color(111, 80, 33),
+	plankLight = Color(220, 197, 123),
+	darkClear = Color(18, 14, 2, 0),
+	dark212 = Color(18, 14, 2, 212),
+	timerFade = Color(77, 47, 13, 0),
+	timerEdge = Color(77, 47, 13),
+	btnFill = Color(168, 116, 40, 185),
+	btnFillMid = Color(125, 86, 27, 172),
+	btnSolid = Color(168, 116, 40),
+	btnSolidMid = Color(125, 86, 27),
+	btnDangerFill = Color(67, 13, 12, 212),
+	btnDangerMid = Color(41, 12, 12, 212),
+	btnDanger = Color(67, 13, 12),
+	hoverBright = Color(216, 150, 53),
+	hoverMid = Color(169, 118, 41),
+	hoverAlt = Color(172, 119, 40),
+	hoverDanger = Color(76, 16, 15),
+	hoverDangerMid = Color(51, 15, 15),
+	goldSoft = Color(237, 204, 118, 148),
+	goldDark = Color(131, 92, 34),
+	dangerSoft = Color(255, 66, 61, 148),
+	goldSoftDim = Color(237, 204, 118, 120),
+	goldMidStrong = Color(153, 114, 68, 220),
+	goldDarkStrong = Color(131, 92, 34, 220),
+	goldSoftStrong = Color(237, 204, 118, 230),
+	emotionFill = Color(49, 37, 5, 185),
+	emotionHover = Color(55, 42, 7, 153),
+	emotionHoverEnd = Color(78, 60, 12, 153),
+}
+
+local scratchColors = {
+	buttonText = Color(255, 255, 255),
+	buttonSubText = Color(255, 255, 255),
+	buttonIcon = Color(255, 255, 255),
+	buttonHoverGlow = Color(255, 255, 255),
+	plankSubTitle = Color(255, 255, 255),
+	splashTitle = Color(255, 255, 255),
+	splashTitle2 = Color(255, 255, 255),
+	darkBorder = Color(255, 255, 255),
+	borderFill = Color(255, 255, 255),
+	splashBlood = Color(98, 13, 14),
+}
+
+
+
+
+
+local function copyColor(dst, src, a)
+	dst.r = src.r
+	dst.g = src.g
+	dst.b = src.b
+	dst.a = a == nil and src.a or a
+	return dst
+end
+
+
+local accentColor = colors.accent
+local titleColor = colors.title
+local mutedColor = colors.muted
+local dangerColor = colors.danger
+local successColor = colors.success
+local confirmButtonHoverColor = colors.confirmHover
+local confirmButtonDangerHoverColor = colors.confirmDangerHover
+local panelColor = colors.panel
+local panelColorStrong = colors.panelStrong
+local borderColor = colors.border
+local dangerBorderColor = colors.dangerBorder
+local successBorderColor = colors.successBorder
+local choiceAimMaterial = Material('dro/sprites/ui2026/roulette/aim.png', 'smooth')
+local choiceSkullMaterial = Material('dro/sprites/ui2026/roulette/skull.png', 'smooth')
+local revolverStatorMaterial = Material('dro/sprites/ui2026/roulette2/revolver_base.png', 'smooth mips')
+local rouletteRotorMaterial = Material('dro/sprites/ui2026/roulette2/revolver_base_empty.png', 'smooth mips')
+local bulletLoadedMaterial = Material('dro/sprites/ui2026/roulette2/bullet.png', 'smooth mips')
+local bulletEmptyMaterial = Material('dro/sprites/ui2026/roulette2/empty.png', 'smooth mips')
+local monokumaMaterial = Material('dro/sprites/ui2026/roulette/monokuma.png', 'smooth')
+local confirmLogoMaterial = Material('dro/sprites/ui2026/roulette/st_logo.png', 'smooth')
+local selectorArrowMaterial = Material('dro/sprites/ui2026/roulette/sprite_arrow_left.png', 'smooth')
+local bloodSplashMaterial = Material('dro/sprites/ui2026/roulette/blood_splash.png', 'smooth')
+local crossMaterial = Material('dro/sprites/ui2026/roulette2/X_dead.png', 'smooth mips')
+local voiceIconMaterial = Material('dro/sprites/ui2026/roulette/voice.png', 'smooth')
+
+local VOICE_ICON_SIZE = 70
+local VOICE_POS_X = 200
+local VOICE_POS_Y = 289
+local VOICE_FADE_DURATION = 0.2
+local voiceFadeLeft = 0
+local voiceFadeRight = 0
+local voiceFadeAvatar = 0
+
+local REVOLVER_TEXTURE_WIDTH = 450
+local REVOLVER_TEXTURE_HEIGHT = 450
+local REVOLVER_CHAMBER_RADIUS = 138
+local REVOLVER_CHAMBER_STEP = 60
+local REVOLVER_FIRST_CHAMBER_ANGLE = 60
+local REVOLVER_ROTATION_DURATION = 0.5
+local REVOLVER_TOP_CHAMBER_AFTER_ROTATION = 5
+local REVOLVER_SOURCE_SIZE = 1024
+local BULLET_SOURCE_SIZE = 248
+local BULLET_TEXTURE_SIZE = REVOLVER_TEXTURE_WIDTH * BULLET_SOURCE_SIZE / REVOLVER_SOURCE_SIZE
+local DEG_TO_RAD = math.pi / 180
+local REVOLVER_CHAMBER_OFFSETS = {
+	{ radius = -3.8, angle = 1.5 },
+	{ radius = -3.7, angle = -1 },
+	{ radius = -4, angle = 0.5 },
+	{ radius = -1, angle = 1 },
+	{ radius = -2, angle = -1.5 },
+	{ radius = -3, angle = -0.4 },
+}
+
+local shotCircleColor = colors.shotCircle
+local shotPanelFillStops = {
+	{ offset = 0, color = colors.dark45 },
+	{ offset = 0.25, color = colors.dark185 },
+	{ offset = 1, color = colors.dark245 },
+}
+local shotOutlineStops = {
+	{ offset = 0, color = colors.goldClear },
+	{ offset = 0.432399, color = colors.gold },
+	{ offset = 1, color = colors.gold },
+}
+local shotActiveOutlineStops = {
+	{ offset = 0, color = colors.dangerEdge },
+	{ offset = 0.45, color = colors.dangerGlow },
+	{ offset = 1, color = colors.dangerEdge },
+}
+local shotCircleOutlineStops = {
+	{ offset = 0, color = colors.circleFade },
+	{ offset = 0.25, color = colors.goldMid },
+	{ offset = 0.79, color = colors.goldMid },
+	{ offset = 1, color = colors.circleFade },
+}
+local shotActiveCircleOutlineStops = {
+	{ offset = 0, color = colors.dangerFade },
+	{ offset = 0.25, color = colors.danger },
+	{ offset = 0.79, color = colors.danger },
+	{ offset = 1, color = colors.dangerFade },
+}
+local plankFillMul = 1.4
+local plankFillColor = colors.plankFill
+local plankWatermarkColor = colors.plankWatermark
+local plankOutlineStops = {
+	{ offset = 0, color = colors.plankEdge },
+	{ offset = 0.23, color = colors.plankMid },
+	{ offset = 0.5, color = colors.plankLight },
+	{ offset = 0.75, color = colors.plankMid },
+	{ offset = 1, color = colors.plankEdge },
+}
+local timerFillStops = {
+	{ offset = 0, color = colors.darkClear },
+	{ offset = 1, color = colors.dark212 },
+}
+local timerStrokeStops = {
+	{ offset = 0.506612, color = colors.timerFade },
+	{ offset = 0.802416, color = colors.timerEdge },
+	{ offset = 1, color = colors.goldMid },
+}
+local playerBarFillStops = {
+	{ offset = 0, color = colors.dark245 },
+	{ offset = 0.75, color = colors.dark185 },
+	{ offset = 1, color = colors.dark45 },
+}
+local playerBarOutlineStops = {
+	{ offset = 0, color = colors.gold },
+	{ offset = 0.567601, color = colors.gold },
+	{ offset = 1, color = colors.goldClear },
+}
+local upperBarBackgroundStops
+local bottomBarBackgroundStops
+local choiceButtonFillStops = {
+	{ offset = 0.0020179, color = colors.btnFill },
+	{ offset = 0.21226, color = colors.btnFillMid },
+	{ offset = 0.77539, color = colors.btnFillMid },
+	{ offset = 1, color = colors.btnFill },
+}
+local choiceButtonOpaqueFillStops = {
+	{ offset = 0.0020179, color = colors.btnSolid },
+	{ offset = 0.21226, color = colors.btnSolidMid },
+	{ offset = 0.77539, color = colors.btnSolidMid },
+	{ offset = 1, color = colors.btnSolid },
+}
+local choiceButtonDangerFillStops = {
+	{ offset = 0.0020179, color = colors.btnDangerFill },
+	{ offset = 0.21226, color = colors.btnDangerMid },
+	{ offset = 0.77539, color = colors.btnDangerMid },
+	{ offset = 1, color = colors.btnDangerFill },
+}
+local choiceButtonDangerOpaqueFillStops = {
+	{ offset = 0.0020179, color = colors.btnDanger },
+	{ offset = 0.21226, color = colors.darkBorderDanger },
+	{ offset = 0.77539, color = colors.darkBorderDanger },
+	{ offset = 1, color = colors.btnDanger },
+}
+local confirmButtonHoverFillStops = {
+	{ offset = 0.0020179, color = colors.hoverBright },
+	{ offset = 0.21226, color = colors.hoverMid },
+	{ offset = 0.77539, color = colors.hoverAlt },
+	{ offset = 1, color = colors.hoverBright },
+}
+local confirmButtonDangerHoverFillStops = {
+	{ offset = 0.0020179, color = colors.hoverDanger },
+	{ offset = 0.21226, color = colors.hoverDangerMid },
+	{ offset = 0.77539, color = colors.hoverDangerMid },
+	{ offset = 1, color = colors.hoverDanger },
+}
+local choiceButtonBorderStops = {
+	{ offset = 0, color = colors.goldSoft },
+	{ offset = 0.35, color = colors.goldMid },
+	{ offset = 0.63, color = colors.goldDark },
+	{ offset = 1, color = colors.borderNormal },
+}
+local choiceButtonOpaqueBorderStops = {
+	{ offset = 0, color = colors.borderNormal },
+	{ offset = 0.35, color = colors.goldMid },
+	{ offset = 0.63, color = colors.goldDark },
+	{ offset = 1, color = colors.borderNormal },
+}
+local choiceButtonDangerBorderStops = {
+	{ offset = 0, color = colors.borderDanger },
+	{ offset = 0.35, color = colors.btnDanger },
+	{ offset = 0.63, color = colors.btnDanger },
+	{ offset = 1, color = colors.dangerSoft },
+}
+local choiceButtonDangerOpaqueBorderStops = {
+	{ offset = 0, color = colors.borderDanger },
+	{ offset = 0.35, color = colors.btnDanger },
+	{ offset = 0.63, color = colors.btnDanger },
+	{ offset = 1, color = colors.borderDanger },
+}
+local diagonalGradientLine = {
+	x1 = 0,
+	y1 = 1,
+	x2 = 1,
+	y2 = 0,
+	normalized = true,
+}
+local oppositeDiagonalGradientLine = {
+	x1 = 0,
+	y1 = 0,
+	x2 = 1,
+	y2 = 1,
+	normalized = true,
+}
+
+local confirmPanelFillMul = 1.4
+local confirmPanelFillStops = {
+	{ offset = 0, color = colors.confirmFill },
+	{ offset = 1, color = colors.confirmFillEnd },
+}
+local confirmPanelBorderStops = {
+	{ offset = 0, color = colors.goldSoftDim },
+	{ offset = 0.35, color = colors.goldMidStrong },
+	{ offset = 0.63, color = colors.goldDarkStrong },
+	{ offset = 1, color = colors.goldSoftStrong },
+}
+local confirmBackdropBlur = 9
+local confirmBackdropColor = colors.confirmBackdrop
+local emotionCardFillStops = {
+	{ offset = 0, color = colors.dark185 },
+	{ offset = 1, color = colors.emotionFill },
+}
+local emotionCardHoverFillStops = {
+	{ offset = 0, color = colors.emotionHover },
+	{ offset = 1, color = colors.emotionHoverEnd },
+}
+local emotionCardBorderColor = colors.emotionCardBorder
+local emotionCardInactiveBorderColor = colors.emotionCardInactiveBorder
+local emotionCardHoverBorderColor = colors.emotionCardHoverBorder
+local emotionCardHoverBorderStops = {
+	{ offset = 0, color = emotionCardHoverBorderColor },
+	{ offset = 1, color = emotionCardHoverBorderColor },
+}
+local verticalGradientLine = {
+	x1 = 0,
+	y1 = 0,
+	x2 = 0,
+	y2 = 1,
+	normalized = true,
+}
+local FONT_TITLE = 'Montserrat SemiBold 24 Uniform'
+local FONT_TEXT = 'Montserrat Medium 20 Uniform'
+local FONT_BUTTON_TITLE = 'Montserrat SemiBold 30 Uniform'
+local FONT_BUTTON_SUBTITLE = 'Montserrat Medium 26 Uniform'
+local FONT_MODAL_TITLE = 'Montserrat Bold Italic 40 Uniform'
+local FONT_MODAL_TARGET_TITLE = 'Montserrat SemiBold Italic 30 Uniform'
+local FONT_MODAL_TARGET_SUBTITLE = 'Montserrat Medium Italic 26 Uniform'
+local FONT_TIMER = 'Montserrat Bold 48 Uniform'
+local FONT_SPLASH_TITLE = 'Montserrat Bold Italic 108 Uniform'
+local FONT_CONFIRM_BUTTON = 'Montserrat SemiBold 34 Uniform'
+local FONT_SHOT_NUMBER = 'Montserrat Bold 24 Uniform'
+local HEADER_FOOTER_INTRO_DURATION = 0.5
+local GUN_FADE_IN_DURATION = 0.2
+local EMOTION_CARD_HOVER_DURATION = 0.15
+
+local ROLE_SHOOTER = 'shooter'
+local ROLE_TARGET = 'target'
+local ROLE_SPECTATOR = 'spectator'
+
+local function scaleH(value)
+	if droSystemUI then
+		return droSystemUI.scaleUniform(value)
+	end
+
+	return math.Round(value * math.min(ScrW() / 1920, ScrH() / 1080))
+end
+
+local function getCharSkin(char)
+	local ply = drp.systems.character.GetPlayer(char)
+	if IsValid(ply) then
+		local skinId = ply:CharacterSkin()
+		if skinId ~= nil then
+			return skinId
+		end
+	end
+
+	return drp.systems.character.ResolveSkinId(char) or ''
+end
+
+local function getCharName(char)
+	if not char or char == '' then
+		return ''
+	end
+
+	return drp.systems.character.GetRPName(char, getCharSkin(char)) or char
+end
+
+local function getCharTalent(char)
+	if not char or char == '' then
+		return ''
+	end
+
+	return drp.systems.character.GetTalentName(char, getCharSkin(char)) or ''
+end
+
+local function isCharSpeaking(char)
+	if not char or char == '' then
+		return false
+	end
+
+	if not EVENT:CanPlayerVoice(char) then
+		return false
+	end
+
+	local ply = drp.systems.character.GetPlayer(char)
+	return IsValid(ply) and ply:IsSpeaking()
+end
+
+local function drawVoiceIcon(x, y, alpha)
+	if alpha <= 0.001 then
+		return
+	end
+
+	local size = scaleH(VOICE_ICON_SIZE)
+	surface.SetMaterial(voiceIconMaterial)
+	surface.GMOD_SetDrawColor(255, 255, 255, math.floor(255 * alpha + 0.5))
+	surface.DrawTexturedRect(x, y, size, size)
+end
+
+local function updateVoiceFade(current, want)
+	return math.Approach(current, want and 1 or 0, FrameTime() / VOICE_FADE_DURATION)
+end
+
+local function drawVoiceIcons()
+	if not EVENT:IsActive() or EVENT.stage ~= EVENT.Stage.TargetSelect then
+		voiceFadeLeft = 0
+		voiceFadeRight = 0
+		voiceFadeAvatar = 0
+		return
+	end
+
+	voiceFadeLeft = updateVoiceFade(voiceFadeLeft, isCharSpeaking(EVENT.target1))
+	voiceFadeRight = updateVoiceFade(voiceFadeRight, isCharSpeaking(EVENT.target2))
+
+	local y = scaleH(VOICE_POS_Y)
+	drawVoiceIcon(scaleH(VOICE_POS_X), y, voiceFadeLeft)
+	drawVoiceIcon(ScrW() - scaleH(VOICE_POS_X), y, voiceFadeRight)
+end
+
+hook.Add('DRO.HUD.ShouldDrawVoice', 'droGameEvents.events.roulette', function()
+	if not EVENT:IsActive() or EVENT.stage ~= EVENT.Stage.TargetSelect then
+		return
+	end
+
+	local char = LocalPlayer():Character()
+	if char ~= EVENT.target1 and char ~= EVENT.target2 then
+		return
+	end
+
+	return false
+end)
+
+local function getCharGender(char, skinId)
+	local skinData = drp.systems.character.GetSkinData(char, skinId)
+	if skinData and skinData.gender then
+		return skinData.gender
+	end
+
+	local charData = drp.systems.character.Get(char)
+	return charData and charData.gender or GENDER_NEUTER or 0
+end
+
+local function isFemaleChar(char, skinId)
+	return getCharGender(char, skinId) == (GENDER_FEMALE or 2)
+end
+
+local function getActiveSpriteId()
+	local char = LocalPlayer():Character()
+	local spot = EVENT.GetDisplaySpotByChar and EVENT:GetDisplaySpotByChar(char) or classTrial.GetPlaceByCharacter(char)
+	if not IsValid(spot) then
+		return 1
+	end
+
+	return spot:GetCharEmote()
+end
+
+local function sendSpriteChange(spriteId)
+	nethook.Start('drp.statuses.classTrial.changeSprite')
+	net.WriteInt(spriteId, 32)
+	nethook.SendToServer()
+end
+
+local ltCache = {}
+local upperCache = {}
+
+local function clearLocaleCaches()
+	ltCache = {}
+	upperCache = {}
+end
+
+local function cachedLT(key, data)
+	local cacheKey = key
+	if data ~= nil then
+		if data.sec ~= nil then
+			cacheKey = key .. '\0' .. tostring(data.sec)
+		else
+			return LT(key, data)
+		end
+	end
+
+	local cached = ltCache[cacheKey]
+	if cached ~= nil then
+		return cached
+	end
+
+	cached = data ~= nil and LT(key, data) or LT(key)
+	ltCache[cacheKey] = cached
+	return cached
+end
+
+local function cachedUpper(text)
+	if text == nil or text == '' then
+		return text or ''
+	end
+
+	local cached = upperCache[text]
+	if cached ~= nil then
+		return cached
+	end
+
+	if octolib and octolib.upper then
+		cached = octolib.upper(text)
+	else
+		cached = string.upper(text)
+	end
+
+	upperCache[text] = cached
+	return cached
+end
+
+local function cachedUpperLT(key, data)
+	return cachedUpper(cachedLT(key, data))
+end
+
+local function cachedShotLabelUpper()
+	local strippedKey = 'gameEvents.events.roulette.shot#stripped'
+	local stripped = ltCache[strippedKey]
+	if stripped == nil then
+		stripped = (cachedLT('gameEvents.events.roulette.shot') or ''):gsub(':$', '')
+		ltCache[strippedKey] = stripped
+	end
+
+	return cachedUpper(stripped)
+end
+
+local function getOutcomeLocale(base, char, skinId)
+	return cachedLT(string.format(
+		'gameEvents.events.roulette.%s%s',
+		base,
+		isFemaleChar(char, skinId) and 'Female' or 'Male'
+	))
+end
+
+local upper = cachedUpper
+
+local function easeInOut01(t)
+	t = math.Clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+local function easeInCubic01(t)
+	t = math.Clamp(t, 0, 1)
+	return t * t * t
+end
+
+local function drawText(text, font, x, y, color, xAlign, yAlign)
+	draw.SimpleText(text, font, x + 2, y + 2, colors.textShadow, xAlign, yAlign)
+	draw.SimpleText(text, font, x, y, color, xAlign, yAlign)
+end
+
+local function drawButtonText(text, font, x, y, color, xAlign, yAlign)
+	draw.SimpleText(text, font, x, y, color, xAlign, yAlign)
+end
+
+local function drawWithAlpha(alpha, fn)
+	alpha = math.Clamp(alpha or 1, 0, 1)
+	if alpha <= 0 then
+		return
+	end
+
+	surface.SetAlphaMultiplier(alpha)
+	fn()
+	surface.SetAlphaMultiplier(1)
+end
+
+local function drawWithTranslate(x, y, fn)
+	local matrix = Matrix()
+	matrix:SetTranslation(Vector(x, y, 0))
+	cam.PushModelMatrix(matrix)
+	fn()
+	cam.PopModelMatrix()
+end
+
+local function drawGradientOutline(points, stops, segmentSize)
+	if droOutlineUI and droOutlineUI.drawGradientPolyOutline then
+		droOutlineUI.drawGradientPolyOutline(points, stops, segmentSize)
+		return
+	end
+
+	surface.GMOD_SetDrawColor(borderColor)
+	for i = 1, #points do
+		local current = points[i]
+		local nextPoint = points[i + 1] or points[1]
+		surface.DrawLine(current.x, current.y, nextPoint.x, nextPoint.y)
+	end
+end
+
+local function drawLinearGradientOutline(points, stops, segmentSize, minX, maxX)
+	if droOutlineUI and droOutlineUI.drawLinearGradientPathOutline then
+		droOutlineUI.drawLinearGradientPathOutline(points, stops, segmentSize, true, minX, maxX)
+		return
+	end
+
+	drawGradientOutline(points, stops, segmentSize)
+end
+
+local function drawGradientRoundedOutline(x, y, w, h, radius, stops, segmentSize)
+	if droOutlineUI and droOutlineUI.drawGradientRoundedOutline then
+		droOutlineUI.drawGradientRoundedOutline(x, y, w, h, radius, stops, segmentSize)
+		return
+	end
+
+	surface.GMOD_SetDrawColor(borderColor)
+	surface.DrawOutlinedRect(x, y, w, h, 1)
+end
+
+local function drawLinearGradient2DRoundedOutline(x, y, w, h, radius, stops, segmentSize, x1, y1, x2, y2)
+	if droOutlineUI and droOutlineUI.drawLinearGradient2DRoundedOutline then
+		droOutlineUI.drawLinearGradient2DRoundedOutline(x, y, w, h, radius, stops, segmentSize, x1, y1, x2, y2)
+		return
+	end
+
+	drawGradientRoundedOutline(x, y, w, h, radius, stops, segmentSize)
+end
+
+local function drawLinearGradient2DRoundedStroke(x, y, w, h, radius, thickness, stops, segmentSize, x1, y1, x2, y2)
+	if droOutlineUI and droOutlineUI.drawLinearGradient2DRoundedStroke then
+		droOutlineUI.drawLinearGradient2DRoundedStroke(x, y, w, h, radius, thickness, stops, segmentSize, x1, y1, x2, y2)
+		return
+	end
+
+	drawLinearGradient2DRoundedOutline(x, y, w, h, radius, stops, segmentSize, x1, y1, x2, y2)
+end
+
+local function getUpperBarBackgroundStops()
+	if upperBarBackgroundStops then
+		return upperBarBackgroundStops
+	end
+
+	if draw.BuildEasedGradientStops then
+		upperBarBackgroundStops = draw.BuildEasedGradientStops(colors.black, colors.blackClear, 6, 2)
+	else
+		upperBarBackgroundStops = {
+			{ offset = 0, color = colors.black },
+			{ offset = 1, color = colors.blackClear },
+		}
+	end
+
+	return upperBarBackgroundStops
+end
+
+local function getBottomBarBackgroundStops()
+	if bottomBarBackgroundStops then
+		return bottomBarBackgroundStops
+	end
+
+	bottomBarBackgroundStops = droNewUI.mirrorGradientStops(getUpperBarBackgroundStops())
+
+	return bottomBarBackgroundStops
+end
+
+local function drawChoiceIcon(x, y, size, mat, color)
+	surface.SetMaterial(mat)
+	surface.GMOD_SetDrawColor(color)
+	surface.DrawTexturedRect(x, y, size, size)
+end
+
+local function drawRouletteButtonBackground(panel, w, h, isDanger, alphaMul, forceOpaque, fillStopsOverride)
+	local radius = scaleH(24)
+	local fillStops = fillStopsOverride or (isDanger
+		and (forceOpaque and choiceButtonDangerOpaqueFillStops or choiceButtonDangerFillStops)
+		or (forceOpaque and choiceButtonOpaqueFillStops or choiceButtonFillStops))
+	local borderStops = isDanger
+		and (forceOpaque and choiceButtonDangerOpaqueBorderStops or choiceButtonDangerBorderStops)
+		or (forceOpaque and choiceButtonOpaqueBorderStops or choiceButtonBorderStops)
+	local darkBorderAlpha = (forceOpaque and 255 or 212) * alphaMul
+	local darkBorderFill = copyColor(
+		scratchColors.darkBorder,
+		isDanger and colors.darkBorderDanger or colors.darkBorderNormal,
+		darkBorderAlpha
+	)
+	local borderAlpha = (forceOpaque and 255 or 210) * alphaMul
+	local borderFill = copyColor(
+		scratchColors.borderFill,
+		isDanger and colors.borderDanger or colors.borderNormal,
+		borderAlpha
+	)
+	local screenX, screenY = panel:LocalToScreen(0, 0)
+	local lightBorderInset = scaleH(1)
+	local lightBorderW = scaleH(2)
+	local darkBorderW = scaleH(6)
+	local fillInset = scaleH(5)
+	local lightBorderRectW = w - lightBorderInset * 2
+	local lightBorderRectH = h - lightBorderInset * 2
+
+	droNewUI.drawMeshRoundedBoxStroke(screenX, screenY, w, h, radius, darkBorderW, darkBorderFill)
+	droNewUI.drawMeshRoundedBoxStroke(
+		screenX + lightBorderInset,
+		screenY + lightBorderInset,
+		lightBorderRectW,
+		lightBorderRectH,
+		radius - lightBorderInset,
+		lightBorderW,
+		borderFill,
+		borderStops,
+		alphaMul,
+		nil,
+		diagonalGradientLine
+	)
+	droNewUI.drawMeshGradientRoundedBox(
+		screenX + fillInset,
+		screenY + fillInset,
+		w - fillInset * 2,
+		h - fillInset * 2,
+		radius - fillInset,
+		fillStops,
+		alphaMul,
+		102.86423378244639
+	)
+end
+
+local function drawCirclePoly(x, y, radius, segments)
+	local points = {}
+
+	for i = 0, segments - 1 do
+		local angle = i / segments * math.pi * 2
+		points[#points + 1] = {
+			x = x + math.cos(angle) * radius,
+			y = y + math.sin(angle) * radius,
+		}
+	end
+
+	draw.NoTexture()
+	surface.DrawPoly(points)
+end
+
+local function drawCircleMaterial(x, y, size, mat)
+	if not mat or mat == drp.systems.character.errorMaterial then
+		return
+	end
+
+	local radius = size * 0.5
+	local cx = x + radius
+	local cy = y + radius
+
+	render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+	render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+	render.SetStencilEnable(true)
+	render.ClearStencil()
+	render.SetStencilTestMask(0xff)
+	render.SetStencilWriteMask(0xff)
+	render.SetStencilFailOperation(STENCIL_KEEP)
+	render.SetStencilZFailOperation(STENCIL_KEEP)
+	render.SetStencilPassOperation(STENCIL_REPLACE)
+	render.SetStencilReferenceValue(0xff)
+	render.SetStencilCompareFunction(STENCIL_ALWAYS)
+		render.OverrideColorWriteEnable(true, false)
+			surface.GMOD_SetDrawColor(colors.white)
+			drawCirclePoly(cx, cy, radius, 96)
+		render.OverrideColorWriteEnable(false, false)
+	render.SetStencilCompareFunction(STENCIL_EQUAL)
+		surface.GMOD_SetDrawColor(colors.white)
+		surface.SetMaterial(mat)
+		surface.DrawTexturedRect(x, y, size, size)
+	render.SetStencilEnable(false)
+	render.PopFilterMin()
+	render.PopFilterMag()
+end
+
+local function addCubicPoints(points, x1, y1, cx1, cy1, cx2, cy2, x2, y2, segments)
+	for i = 1, segments do
+		local t = i / segments
+		local inv = 1 - t
+		points[#points + 1] = {
+			x = inv * inv * inv * x1 + 3 * inv * inv * t * cx1 + 3 * inv * t * t * cx2 + t * t * t * x2,
+			y = inv * inv * inv * y1 + 3 * inv * inv * t * cy1 + 3 * inv * t * t * cy2 + t * t * t * y2,
+		}
+	end
+end
+
+local function buildMirroredShotShape(x, y, w, h)
+	local svgW = 652.966
+	local svgH = 149
+	local sx = w / svgW
+	local sy = h / svgH
+
+	local function px(value)
+		return x + (svgW - value) * sx
+	end
+
+	local function py(value)
+		return y + value * sy
+	end
+
+	local points = {
+		{ x = px(19.0163), y = py(0.5) },
+		{ x = px(633.966), y = py(0.5) },
+	}
+
+	addCubicPoints(points, px(633.966), py(0.5), px(644.183), py(0.500005), px(652.466), py(8.78274), px(652.466), py(19), 10)
+	points[#points + 1] = { x = px(652.466), y = py(130) }
+	addCubicPoints(points, px(652.466), py(130), px(652.466), py(140.217), px(644.183), py(148.5), px(633.966), py(148.5), 10)
+	points[#points + 1] = { x = px(59.0505), y = py(148.5) }
+	addCubicPoints(points, px(59.0505), py(148.5), px(51.2534), py(148.5), px(44.2935), py(143.611), px(41.6482), py(136.276), 8)
+	points[#points + 1] = { x = px(1.61398), y = py(25.2764) }
+	addCubicPoints(points, px(1.61398), py(25.2764), px(-2.73472), py(13.2189), px(6.19857), py(0.5), px(19.0163), py(0.5), 10)
+
+	return points
+end
+
+local function getTimeLeft()
+	if CreateNetworkedTimer then
+		voteTimer = voteTimer or CreateNetworkedTimer(TIMER_NAME, VOTE_DURATION)
+		return voteTimer:GetTime(true)
+	end
+
+	local time = gvars and gvars.Get(TIMER_NAME, -2) or -2
+	if time == -1 or time == -2 then
+		return VOTE_DURATION
+	end
+
+	if time == -3 then
+		return 0
+	end
+
+	return math.max(time - CurTime(), 0)
+end
+
+local function formatTime(timeLeft)
+	local sec = math.ceil(timeLeft)
+	return ('%02i:%02i'):format(math.floor(sec / 60), sec % 60)
+end
+
+local function sendChoice(choice)
+	nethook.Start('droGameEvents.roulette.Shot')
+	net.WriteUInt(choice, 2)
+	nethook.SendToServer()
+end
+
+local function getChoiceChar(choice)
+	if choice == 0 then
+		return EVENT.shooter
+	end
+
+	if choice == 1 then
+		return EVENT.target1
+	end
+
+	if choice == 2 then
+		return EVENT.target2
+	end
+end
+
+local function getChoiceName(choice)
+	if choice == 0 then
+		return cachedLT('gameEvents.events.roulette.targetSelfButton')
+	end
+
+	return getCharName(getChoiceChar(choice))
+end
+
+local function getLocalChar()
+	return LocalPlayer():Character()
+end
+
+local function getLocalRole()
+	local char = getLocalChar()
+	if char == EVENT.shooter then
+		return ROLE_SHOOTER
+	end
+
+	if char == EVENT.target1 or char == EVENT.target2 then
+		return ROLE_TARGET
+	end
+
+	return ROLE_SPECTATOR
+end
+
+local function isResultStage()
+	return EVENT.stage == EVENT.Stage.TargetDead
+		or EVENT.stage == EVENT.Stage.TargetAlive
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetText('')
+		self:SetTitle('')
+		self:SetSubTitle(cachedLT('gameEvents.events.roulette.point'))
+		self:SetDanger(false)
+	end
+
+	function PANEL:SetTitle(text)
+		self.title = text or ''
+	end
+
+	function PANEL:SetSubTitle(text)
+		self.subTitle = text or ''
+	end
+
+	function PANEL:SetDanger(isDanger)
+		self.isDanger = isDanger
+	end
+
+	function PANEL:SetChoice(choice)
+		self.choice = choice
+	end
+
+	function PANEL:DoClick()
+		if not self:IsEnabled() then
+			return
+		end
+
+		local parent = self:GetParent()
+		if IsValid(parent) then
+			parent:OpenConfirm(self.choice)
+		end
+	end
+
+	function PANEL:Paint(w, h)
+		local parent = self:GetParent()
+		if parent.choiceButtonsHiddenThroughFrame
+			and FrameNumber() <= parent.choiceButtonsHiddenThroughFrame
+		then
+			return
+		end
+
+		local isDanger = self.isDanger
+		local isEnabled = self:IsEnabled()
+		local color = isDanger and dangerColor or accentColor
+		local alphaMul = isEnabled and 1 or 0.45
+		local textColor = copyColor(scratchColors.buttonText, color, 255 * alphaMul)
+		local subTextColor = copyColor(scratchColors.buttonSubText, color, 163 * alphaMul)
+
+		if self:IsHovered() and isEnabled then
+			draw.RoundedBox(scaleH(24), 0, 0, w, h, copyColor(scratchColors.buttonHoverGlow, color, isDanger and 55 or 45))
+		end
+
+		drawRouletteButtonBackground(self, w, h, isDanger, alphaMul)
+
+		local iconSize = scaleH(56)
+		local contentGap = scaleH(24)
+		local subTitle = upper(self.subTitle)
+		surface.SetFont(FONT_BUTTON_TITLE)
+		local titleW, titleH = surface.GetTextSize(self.title)
+		surface.SetFont(FONT_BUTTON_SUBTITLE)
+		local subTitleW, subTitleH = surface.GetTextSize(subTitle)
+		local textW = math.max(titleW, subTitleW)
+		local contentW = iconSize + contentGap + textW
+		local iconX = w * 0.5 - contentW * 0.5 + iconSize * 0.5
+		local iconY = h * 0.5
+		local textX = iconX + iconSize * 0.5 + contentGap
+		local iconColor = copyColor(scratchColors.buttonIcon, color, 235 * alphaMul)
+		local iconMaterial = isDanger and choiceSkullMaterial or choiceAimMaterial
+		local textGap = scaleH(-4)
+		local textBlockY = h * 0.5 - (titleH + textGap + subTitleH) * 0.5 - scaleH(3)
+
+		drawChoiceIcon(iconX - iconSize * 0.5, iconY - iconSize * 0.5, iconSize, iconMaterial, iconColor)
+		drawButtonText(self.title, FONT_BUTTON_TITLE, textX, textBlockY + titleH * 0.5, textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		drawButtonText(subTitle, FONT_BUTTON_SUBTITLE, textX, textBlockY + titleH + textGap + subTitleH * 0.5, subTextColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+	vgui.Register('dro.roulette.ChoiceButton', PANEL, 'DButton')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetText('')
+		self:SetDanger(false)
+	end
+
+	function PANEL:SetDanger(isDanger)
+		self.isDanger = isDanger
+	end
+
+	function PANEL:SetLabel(label)
+		self.label = label or ''
+	end
+
+	function PANEL:Paint(w, h)
+		local isDanger = self.isDanger
+		local isHovered = self:IsHovered() and self:IsEnabled()
+		local color
+
+		if isHovered then
+			color = isDanger and confirmButtonDangerHoverColor or confirmButtonHoverColor
+			local fillStops = isDanger and confirmButtonDangerHoverFillStops or confirmButtonHoverFillStops
+			drawRouletteButtonBackground(self, w, h, isDanger, 1, true, fillStops)
+		else
+			color = isDanger and dangerColor or accentColor
+			drawRouletteButtonBackground(self, w, h, isDanger, 1, true)
+		end
+
+		drawButtonText(self.label, FONT_CONFIRM_BUTTON, w * 0.5, h * 0.5, color, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	vgui.Register('dro.roulette.ConfirmButton', PANEL, 'DButton')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetText('')
+		self.hoverVisualUntil = 0
+		self.hoverProgress = 0
+	end
+
+	function PANEL:SetCharacter(charId, skinId)
+		self.charId = charId
+		self.skinId = skinId
+	end
+
+	function PANEL:SetSprite(spriteId)
+		self.spriteId = spriteId
+		self.sprite = drp.systems.character.MaterialsEx(self.charId, self.skinId, 'CT_SpriteUnlit_' .. spriteId)
+	end
+
+	function PANEL:SetActiveState(active)
+		self.active = active
+	end
+
+	function PANEL:DoClick()
+		if self:GetDisabled() or not self.spriteId or not self.selector or not self.selector.SelectSprite then
+			return
+		end
+
+		if CurTime() < (self.lockedUntil or 0) then
+			return
+		end
+
+		self.selector:SelectSprite(self.spriteId)
+	end
+
+	function PANEL:Paint(w, h)
+		if not self.sprite then
+			return
+		end
+
+		local clipX = scaleH(1)
+		local clipY = 0
+		local clipW = scaleH(164)
+		local clipH = scaleH(237)
+		local isEnabled = self:IsEnabled()
+		local isHovered = isEnabled and (self:IsHovered() or self:IsDown())
+		if isHovered then
+			self.hoverVisualUntil = CurTime() + 0.05
+		else
+			isHovered = isEnabled and CurTime() < self.hoverVisualUntil
+		end
+
+		self.hoverProgress = math.Approach(
+			self.hoverProgress,
+			isHovered and 1 or 0,
+			FrameTime() / EMOTION_CARD_HOVER_DURATION
+		)
+		local hoverProgress = easeInOut01(self.hoverProgress)
+		local hoverOffsetY = -scaleH(10) * hoverProgress
+		local bgY = scaleH(39) + hoverOffsetY
+		local bgH = h - scaleH(39)
+		local radius = scaleH(24)
+		local borderColor = self.active and emotionCardBorderColor or emotionCardInactiveBorderColor
+		local screenX, screenY = self:LocalToScreen(0, 0)
+		local viewportX, viewportY = screenX, screenY
+		local viewportW, viewportH = w, h
+
+		if self.selector and IsValid(self.selector.scroll) then
+			viewportX, viewportY = self.selector.scroll:LocalToScreen(0, 0)
+			viewportW, viewportH = self.selector.scroll:GetSize()
+		end
+
+		local panelClipLeft = math.max(screenX, viewportX)
+		local panelClipTop = math.max(screenY, viewportY)
+		local panelClipRight = math.min(screenX + w, viewportX + viewportW)
+		local panelClipBottom = math.min(screenY + h, viewportY + viewportH)
+
+		if panelClipRight <= panelClipLeft or panelClipBottom <= panelClipTop then
+			return
+		end
+
+		render.SetScissorRect(panelClipLeft, panelClipTop, panelClipRight, panelClipBottom, true)
+		if hoverProgress < 1 then
+			droNewUI.drawMeshGradientRoundedBox(screenX, screenY + bgY, w, bgH, radius, emotionCardFillStops, 1 - hoverProgress, nil, verticalGradientLine)
+		end
+		if hoverProgress > 0 then
+			droNewUI.drawMeshGradientRoundedBox(screenX, screenY + bgY, w, bgH, radius, emotionCardHoverFillStops, hoverProgress, nil, verticalGradientLine)
+		end
+		if hoverProgress < 1 then
+			droNewUI.drawMeshRoundedBoxStroke(
+				screenX,
+				screenY + bgY,
+				w,
+				bgH,
+				radius,
+				scaleH(1),
+				borderColor,
+				plankOutlineStops,
+				1 - hoverProgress,
+				nil,
+				diagonalGradientLine
+			)
+		end
+		if hoverProgress > 0 then
+			droNewUI.drawMeshRoundedBoxStroke(
+				screenX,
+				screenY + bgY,
+				w,
+				bgH,
+				radius,
+				scaleH(1),
+				emotionCardHoverBorderColor,
+				emotionCardHoverBorderStops,
+				hoverProgress
+			)
+		end
+		render.SetScissorRect(0, 0, 0, 0, false)
+
+		local drawH = clipH * 1.45
+		local drawW = drawH * self.sprite:Width() / self.sprite:Height()
+		local spriteStartY = droNewUI.getMaterialStartY(self.sprite) / self.sprite:Height() * drawH
+		local spriteX = clipX + (clipW - drawW) * 0.5
+		local frameBottom = bgY + bgH
+		local spriteBottom = frameBottom - scaleH(1)
+		local spriteY = math.max(clipY + scaleH(6) + hoverOffsetY - spriteStartY, spriteBottom - drawH)
+
+		local spriteClipLeft = math.max(screenX + clipX, viewportX)
+		local spriteClipTop = math.max(screenY + clipY + hoverOffsetY, viewportY + hoverOffsetY)
+		local spriteClipRight = math.min(screenX + clipX + clipW, viewportX + viewportW)
+		local spriteClipBottom = math.min(screenY + frameBottom, viewportY + viewportH)
+
+		if spriteClipRight <= spriteClipLeft or spriteClipBottom <= spriteClipTop then
+			return
+		end
+
+		local clippingDisabled = DisableClipping(true)
+		render.SetScissorRect(spriteClipLeft, spriteClipTop, spriteClipRight, spriteClipBottom, true)
+		surface.SetMaterial(self.sprite)
+		surface.GMOD_SetDrawColor(colors.white)
+		surface.DrawTexturedRect(spriteX, spriteY, drawW, drawH)
+		render.SetScissorRect(0, 0, 0, 0, false)
+		DisableClipping(clippingDisabled)
+	end
+
+	vgui.Register('dro.roulette.EmotionCard', PANEL, 'DButton')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:Init()
+		self.cards = {}
+		self.lockedUntil = 0
+		self.cardGap = scaleH(24)
+		self.cardW = scaleH(166)
+		self.cardH = scaleH(238)
+		self.scroll = self:Add('droNewUI.horizontalScrollInternal')
+		self.scroll:SetDraggable(true)
+		self.scroll:SetSpaceX(self.cardGap)
+
+		self.leftArrow = self:Add('DButton')
+		self.leftArrow:SetText('')
+		self.leftArrow.DoClick = function()
+			self:Shift(-1)
+		end
+
+		self.rightArrow = self:Add('DButton')
+		self.rightArrow:SetText('')
+		self.rightArrow.DoClick = function()
+			self:Shift(1)
+		end
+	end
+
+	function PANEL:SetCharacter(charId, skinId)
+		self.charId = charId
+		self.skinId = skinId
+
+		local assets = drp.systems.character.GetAssets(charId, skinId)
+		self.emotionsCount = assets and (table.maxn(assets.ct_sprite) or 0) or 0
+		self.activeSpriteId = getActiveSpriteId()
+		self.scroll:Clear()
+		table.Empty(self.cards)
+
+		for spriteId = 1, self.emotionsCount do
+			local card = vgui.Create('dro.roulette.EmotionCard')
+			card:SetSize(self.cardW, self.cardH)
+			card.selector = self
+			card:SetCharacter(self.charId, self.skinId)
+			card:SetSprite(spriteId)
+			self.scroll:AddPanel(card)
+			self.cards[#self.cards + 1] = card
+		end
+
+		self.scroll:SetScroll(0)
+		self:RefreshCards()
+	end
+
+	function PANEL:Shift(delta)
+		if not IsValid(self.scroll) then
+			return
+		end
+
+		local step = self.cardW + self.cardGap
+		self.scroll:SetScroll((self.scroll.OffsetX or 0) + delta * step)
+		self.scroll:InvalidateLayout(true)
+		self:UpdateArrowState()
+	end
+
+	function PANEL:SelectSprite(spriteId)
+		if CurTime() < self.lockedUntil or self.activeSpriteId == spriteId then
+			return
+		end
+
+		self.activeSpriteId = spriteId
+		self.lockedUntil = CurTime() + 1
+
+		timer.Simple(1, function()
+			if IsValid(self) then
+				self:RefreshCards()
+			end
+		end)
+
+		sendSpriteChange(spriteId)
+		self:RefreshCards()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+	function PANEL:RefreshCards()
+		for spriteId, card in ipairs(self.cards) do
+			card:SetVisible(true)
+			card:SetActiveState(self.activeSpriteId == spriteId)
+			card:SetEnabled(CurTime() >= self.lockedUntil)
+		end
+
+		self:UpdateArrowState()
+	end
+
+	function PANEL:UpdateArrowState()
+		if not IsValid(self.scroll) then
+			return
+		end
+
+		local contentsW = self.scroll:GetContentsSize()
+		local scrollW = self.scroll:GetWide()
+		local maxOffset = math.max(contentsW - scrollW, 0)
+		local offsetX = math.Clamp(self.scroll.OffsetX or 0, 0, maxOffset)
+		local canShift = maxOffset > 0
+
+		self.leftArrow:SetVisible(canShift)
+		self.rightArrow:SetVisible(canShift)
+		self.leftArrow:SetEnabled(canShift and offsetX > 1)
+		self.rightArrow:SetEnabled(canShift and offsetX < maxOffset - 1)
+	end
+
+	function PANEL:PaintArrow(w, h, right)
+		surface.SetMaterial(selectorArrowMaterial)
+		surface.GMOD_SetDrawColor(212, 178, 106, self:IsEnabled() and 255 or 90)
+
+		if right then
+			surface.DrawTexturedRectUV(0, 0, w, h, 1, 0, 0, 1)
+		else
+			surface.DrawTexturedRect(0, 0, w, h)
+		end
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.cardGap = scaleH(24)
+		self.cardW = scaleH(166)
+		self.cardH = scaleH(238)
+		local scrollX = scaleH(212)
+		local scrollW = math.max(w - scaleH(424), 0)
+
+		self.scroll:SetSpaceX(self.cardGap)
+		self.scroll:SetPos(scrollX, 0)
+		self.scroll:SetSize(scrollW, h)
+
+		for _, card in ipairs(self.cards) do
+			card:SetSize(self.cardW, self.cardH)
+		end
+
+		self.scroll:InvalidateLayout(true)
+		self:UpdateArrowState()
+
+		self.leftArrow:SetSize(scaleH(36), scaleH(70))
+		self.leftArrow:SetPos(scaleH(152), scaleH(104))
+		self.leftArrow.Paint = function(btn, bw, bh)
+			self.PaintArrow(btn, bw, bh, false)
+		end
+
+		self.rightArrow:SetSize(scaleH(36), scaleH(70))
+		self.rightArrow:SetPos(w - scaleH(188), scaleH(104))
+		self.rightArrow.Paint = function(btn, bw, bh)
+			self.PaintArrow(btn, bw, bh, true)
+		end
+	end
+
+	function PANEL:OnMouseWheeled(delta)
+		if not IsValid(self.scroll) then
+			return
+		end
+
+		local x, y = self.scroll:LocalToScreen(0, 0)
+		local w, h = self.scroll:GetSize()
+		local mx, my = gui.MouseX(), gui.MouseY()
+		if mx < x or mx > x + w or my < y or my > y + h then
+			return
+		end
+
+		self.scroll:OnMouseWheeled(delta)
+		self:UpdateArrowState()
+		return true
+	end
+
+	function PANEL:Think()
+		self:UpdateArrowState()
+	end
+
+	vgui.Register('dro.roulette.EmotionSelector', PANEL, 'EditablePanel')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:Init()
+		self.rouletteNonPopup = true
+		self:SetMouseInputEnabled(true)
+		self:SetKeyboardInputEnabled(false)
+		self:SetZPos(0)
+
+		self.leftButton = self:Add('dro.roulette.ChoiceButton')
+		self.leftButton:SetChoice(1)
+
+		self.selfButton = self:Add('dro.roulette.ChoiceButton')
+		self.selfButton:SetChoice(0)
+		self.selfButton:SetTitle(cachedLT('gameEvents.events.roulette.targetSelfButton'))
+		self.selfButton:SetDanger(true)
+
+		self.rightButton = self:Add('dro.roulette.ChoiceButton')
+		self.rightButton:SetChoice(2)
+
+		self.confirmLayer = self:Add('EditablePanel')
+		self.confirmLayer:SetVisible(false)
+		self.confirmLayer:SetMouseInputEnabled(true)
+		self.confirmLayer:SetKeyboardInputEnabled(false)
+		self.confirmLayer.Paint = function(_, w, h)
+			self:DrawConfirm(w, h)
+		end
+
+		self.noButton = self.confirmLayer:Add('dro.roulette.ConfirmButton')
+		self.noButton:SetLabel(cachedLT('gameEvents.events.roulette.no'))
+		self.noButton:SetDanger(true)
+		self.noButton:SetVisible(false)
+		self.noButton.DoClick = function()
+			self:CloseConfirm()
+		end
+
+		self.yesButton = self.confirmLayer:Add('dro.roulette.ConfirmButton')
+		self.yesButton:SetLabel(cachedLT('gameEvents.events.roulette.yes'))
+		self.yesButton:SetVisible(false)
+		self.yesButton.DoClick = function()
+			self:ConfirmChoice()
+		end
+
+		self.confirmLayer:SetZPos(100)
+	end
+
+	function PANEL:SetButtonsEnabled(enabled)
+		if not IsValid(self.leftButton) then
+			return
+		end
+
+		self.leftButton:SetEnabled(enabled)
+		self.selfButton:SetEnabled(enabled)
+		self.rightButton:SetEnabled(enabled)
+	end
+
+	function PANEL:OpenConfirm(choice)
+		self.confirmChoice = choice
+		self:SetButtonsEnabled(false)
+		self.leftButton:SetVisible(false)
+		self.selfButton:SetVisible(false)
+		self.rightButton:SetVisible(false)
+		self.confirmLayer:SetVisible(true)
+		self.noButton:SetVisible(true)
+		self.yesButton:SetVisible(true)
+
+		if EVENT.SyncHoverChoice then
+			EVENT.SyncHoverChoice(choice, true, true)
+		end
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+	function PANEL:CloseConfirm()
+		self.confirmChoice = nil
+		self.confirmLayer:SetVisible(false)
+		self.noButton:SetVisible(false)
+		self.yesButton:SetVisible(false)
+
+		local canChoose = not self.choiceSent and getLocalChar() == EVENT.shooter
+		self:SetButtonsEnabled(canChoose)
+		self.leftButton:SetVisible(canChoose)
+		self.selfButton:SetVisible(canChoose)
+		self.rightButton:SetVisible(canChoose)
+
+		if not self.choiceSent and EVENT.SyncHoverChoice then
+			EVENT.SyncHoverChoice(EVENT.hoverChoice, true, false)
+		end
+	end
+
+	function PANEL:ConfirmChoice()
+		if self.confirmChoice == nil then
+			return
+		end
+
+		local choice = self.confirmChoice
+		self.selectedChoice = choice
+		sendChoice(choice)
+		self.choiceSent = true
+		self:CloseConfirm()
+
+		if EVENT.SyncHoverChoice then
+			EVENT.SyncHoverChoice(choice, true, true)
+		end
+
+		self:SetChoiceSent(true)
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+	function PANEL:SetChoiceSent(choiceSent)
+		self.choiceSent = choiceSent
+		self:SetButtonsEnabled(not choiceSent and getLocalChar() == EVENT.shooter)
+	end
+
+	function PANEL:EnsureEmotionSelector()
+		if IsValid(self.emotionSelector) then
+			return
+		end
+
+		self.emotionSelector = self:Add('dro.roulette.EmotionSelector')
+	end
+
+	function PANEL:RefreshEmotionSelector(force)
+		local role = self.role or getLocalRole()
+		local shouldShow = role == ROLE_TARGET and EVENT.stage == EVENT.Stage.TargetSelect
+
+		if not shouldShow then
+			if IsValid(self.emotionSelector) and self.emotionSelector:IsVisible() then
+				self.emotionSelector:SetVisible(false)
+			end
+
+			return
+		end
+
+		self:EnsureEmotionSelector()
+
+		if not IsValid(self.emotionSelector) then
+			return
+		end
+
+		local localPlayer = LocalPlayer()
+		local charId = localPlayer:Character()
+		local skinId = localPlayer:CharacterSkin()
+		local activeSpriteId = getActiveSpriteId()
+
+		if force
+			or self.emotionSelectorChar ~= charId
+			or self.emotionSelectorSkin ~= skinId
+		then
+			self.emotionSelector:SetCharacter(charId, skinId)
+			self.emotionSelectorChar = charId
+			self.emotionSelectorSkin = skinId
+		elseif self.emotionSelector.activeSpriteId ~= activeSpriteId then
+			self.emotionSelector.activeSpriteId = activeSpriteId
+			self.emotionSelector:RefreshCards()
+		end
+
+		if not self.emotionSelector:IsVisible() then
+			self.emotionSelector:SetVisible(true)
+		end
+	end
+
+	function PANEL:TickRevolverSounds()
+		local shouldStartRevolverRotation = EVENT.stage == EVENT.Stage.TargetReveal
+			and self.revolverAnimationCycle ~= EVENT.currentCycle
+
+		if shouldStartRevolverRotation then
+			self.revolverAnimationCycle = EVENT.currentCycle
+			self.revolverRotationStartedAt = SysTime()
+			ui.SoundPlaySingle(EVENT.soundPaths.cylinderRoll, nil, escmenu.volume:get('effects'))
+		end
+
+		local shotResolved = EVENT.stage == EVENT.Stage.TargetDead
+			or EVENT.stage == EVENT.Stage.TargetAlive
+		if shotResolved and self.revolverShotSoundCycle ~= EVENT.currentCycle then
+			self.revolverShotSoundCycle = EVENT.currentCycle
+			local soundPath = EVENT.stage == EVENT.Stage.TargetDead
+				and EVENT.soundPaths.shot
+				or EVENT.soundPaths.dryShot
+			ui.SoundPlaySingle(soundPath, nil, escmenu.volume:get('effects'))
+		end
+	end
+
+	function PANEL:RefreshData()
+		if not IsValid(self.leftButton) then
+			return false
+		end
+
+		self:TickRevolverSounds()
+
+		local targetsChanged = self.currentCycle ~= EVENT.currentCycle or self.target1 ~= EVENT.target1 or self.target2 ~= EVENT.target2
+		local stageChanged = self.syncedStage ~= EVENT.stage
+		local choiceChanged = self.syncedChoice ~= EVENT.choice
+		local choiceSentChanged = self.syncedChoiceSent ~= self.choiceSent
+		local confirmChanged = self.syncedConfirmChoice ~= self.confirmChoice
+		local currentTargetChanged = self.syncedCurrentTarget ~= EVENT.currentTarget
+
+		if EVENT.stage == EVENT.Stage.TargetSelect and (targetsChanged or stageChanged) then
+			self.choiceButtonsHiddenThroughFrame = FrameNumber()
+		end
+
+		if EVENT.stage == EVENT.Stage.TargetSelect
+			and self.interfaceSoundCycle ~= EVENT.currentCycle
+		then
+			self.interfaceSoundCycle = EVENT.currentCycle
+			ui.SoundPlaySingle(EVENT.soundPaths.interface, nil, escmenu.volume:get('effects'))
+		end
+
+		if not targetsChanged
+			and not stageChanged
+			and not choiceChanged
+			and not choiceSentChanged
+			and not confirmChanged
+			and not currentTargetChanged
+			and self.role ~= nil
+		then
+			if self.role == ROLE_TARGET and EVENT.stage == EVENT.Stage.TargetSelect then
+				self:RefreshEmotionSelector(false)
+			end
+
+			return self:NeedsIntroLayout()
+		end
+
+		if targetsChanged then
+			self.choiceSent = false
+			self.selectedChoice = nil
+			self.confirmChoice = nil
+		end
+
+		if EVENT.choice ~= nil then
+			self.choiceSent = true
+			self.selectedChoice = EVENT.choice
+		end
+
+		if EVENT.stage ~= EVENT.Stage.TargetSelect then
+			self.confirmChoice = nil
+		end
+
+		self.currentCycle = EVENT.currentCycle
+		self.target1 = EVENT.target1
+		self.target2 = EVENT.target2
+		self.syncedStage = EVENT.stage
+		self.syncedChoice = EVENT.choice
+		self.syncedChoiceSent = self.choiceSent
+		self.syncedConfirmChoice = self.confirmChoice
+		self.syncedCurrentTarget = EVENT.currentTarget
+
+		if targetsChanged or stageChanged or not self.shooterName then
+			self.shooterName = getCharName(EVENT.shooter)
+			self.target1Name = getCharName(EVENT.target1)
+			self.target2Name = getCharName(EVENT.target2)
+			self.target1Talent = getCharTalent(EVENT.target1)
+			self.target2Talent = getCharTalent(EVENT.target2)
+		end
+
+		if currentTargetChanged or targetsChanged or stageChanged then
+			self.currentTargetName = getCharName(EVENT.currentTarget)
+			self.currentTargetTalent = getCharTalent(EVENT.currentTarget)
+		end
+
+		self.role = getLocalRole()
+		self.isShooter = self.role == ROLE_SHOOTER
+
+		if targetsChanged and EVENT.stage == EVENT.Stage.TargetSelect then
+			self.targetsSelectedSplashStartedAt = CurTime()
+			self.targetsSelectedSplashUntil = self.targetsSelectedSplashStartedAt + 2
+		end
+
+		self.leftButton:SetTitle(self.target1Name)
+		self.rightButton:SetTitle(self.target2Name)
+
+		local showConfirm = self.isShooter and self.confirmChoice ~= nil
+		local showChoices = self.isShooter
+			and EVENT.stage == EVENT.Stage.TargetSelect
+			and not self.choiceSent
+			and not showConfirm
+
+		self:SetButtonsEnabled(showChoices)
+		self.leftButton:SetVisible(showChoices)
+		self.selfButton:SetVisible(showChoices)
+		self.rightButton:SetVisible(showChoices)
+
+		self.noButton:SetVisible(showConfirm)
+		self.yesButton:SetVisible(showConfirm)
+		self.confirmLayer:SetVisible(showConfirm)
+		self:RefreshEmotionSelector(targetsChanged or stageChanged)
+
+		return true
+	end
+
+	function PANEL:NeedsIntroLayout()
+		if not self.isShooter or EVENT.stage ~= EVENT.Stage.TargetSelect or self.choiceSent then
+			if self.introLayoutActive then
+				self.introLayoutActive = false
+				return true
+			end
+
+			return false
+		end
+
+		local turnProgress = EVENT.GetCameraTurnProgress and EVENT:GetCameraTurnProgress() or 1
+		if turnProgress < 1 then
+			self.introLayoutActive = true
+			return true
+		end
+
+		if self.introLayoutActive then
+			self.introLayoutActive = false
+			return true
+		end
+
+		return false
+	end
+
+	function PANEL:PerformLayout(w, h)
+		if not IsValid(self.leftButton) then
+			return
+		end
+
+		local shooterIntroProgress = self:GetSelectionIntroProgresses()
+		local isShooterSelectionIntro = self.isShooter and EVENT.stage == EVENT.Stage.TargetSelect and not self.choiceSent
+		local bottomH = scaleH(240)
+		local footerOffsetY = isShooterSelectionIntro and bottomH * (1 - shooterIntroProgress) or 0
+		local buttonsInteractive = self:AreChoiceButtonsInteractive()
+
+		self:UpdateChoiceButtonsLayout(w, h, footerOffsetY, buttonsInteractive)
+
+		self.confirmLayer:SetSize(w, h)
+		self.confirmLayer:SetPos(0, 0)
+
+		local confirmButtonW = scaleH(330)
+		local confirmButtonH = scaleH(82)
+		local modalH = scaleH(436)
+		local modalY = h * 0.5 - modalH * 0.5
+		local confirmGap = scaleH(31)
+		local confirmY = modalY + scaleH(333)
+		self.noButton:SetSize(confirmButtonW, confirmButtonH)
+		self.yesButton:SetSize(confirmButtonW, confirmButtonH)
+		self.noButton:SetPos(w * 0.5 - confirmButtonW - confirmGap * 0.5, confirmY)
+		self.yesButton:SetPos(w * 0.5 + confirmGap * 0.5, confirmY)
+
+		if IsValid(self.emotionSelector) then
+			local selectorW = w
+			local selectorH = scaleH(238)
+			self.emotionSelector:SetSize(selectorW, selectorH)
+			self.emotionSelector:SetPos(0, h - scaleH(311))
+		end
+	end
+
+	function PANEL:GetSelectionIntroProgresses()
+		if not self.isShooter or EVENT.stage ~= EVENT.Stage.TargetSelect or self.choiceSent then
+			return 1, 1
+		end
+
+		local turnDuration = EVENT.cameraTurnDuration or 1
+		local turnProgress = EVENT.GetCameraTurnProgress and EVENT:GetCameraTurnProgress() or 1
+		local headerStart = math.Clamp((turnDuration - HEADER_FOOTER_INTRO_DURATION) / turnDuration, 0, 1)
+		local gunStart = math.Clamp((turnDuration - GUN_FADE_IN_DURATION) / turnDuration, 0, 1)
+		local uiProgress = easeInOut01(math.Clamp((turnProgress - headerStart) / math.max(1 - headerStart, 0.001), 0, 1))
+		local gunProgress = easeInOut01(math.Clamp((turnProgress - gunStart) / math.max(1 - gunStart, 0.001), 0, 1))
+
+		return uiProgress, gunProgress
+	end
+
+	function PANEL:AreChoiceButtonsInteractive()
+		if not self.isShooter
+			or EVENT.stage ~= EVENT.Stage.TargetSelect
+			or self.choiceSent
+			or self.confirmChoice ~= nil
+		then
+			return false
+		end
+
+		return self:GetSelectionIntroProgresses() >= 0.999
+	end
+
+	function PANEL:UpdateChoiceButtonsLayout(w, h, footerOffsetY, buttonsInteractive)
+		footerOffsetY = footerOffsetY or 0
+		buttonsInteractive = buttonsInteractive == nil and true or buttonsInteractive
+		self.choiceButtonsInteractive = buttonsInteractive
+		local buttonW = scaleH(464)
+		local buttonH = scaleH(120)
+		local buttonY = h - buttonH - scaleH(60)
+
+		self.leftButton:SetSize(buttonW, buttonH)
+		self.leftButton:SetPos(scaleH(200), buttonY + footerOffsetY)
+		self.leftButton:SetAlpha(255)
+		self.leftButton:SetMouseInputEnabled(buttonsInteractive)
+
+		self.selfButton:SetSize(scaleH(327), buttonH)
+		self.selfButton:SetPos(w * 0.5 - self.selfButton:GetWide() * 0.5, buttonY + footerOffsetY)
+		self.selfButton:SetAlpha(255)
+		self.selfButton:SetMouseInputEnabled(buttonsInteractive)
+
+		self.rightButton:SetSize(buttonW, buttonH)
+		self.rightButton:SetPos(w - scaleH(200) - buttonW, buttonY + footerOffsetY)
+		self.rightButton:SetAlpha(255)
+		self.rightButton:SetMouseInputEnabled(buttonsInteractive)
+	end
+
+	function PANEL:DrawTopStatus(w, timeLeft, secLeft)
+		self:DrawTimerPanel(w)
+
+		if EVENT.stage == EVENT.Stage.TargetDead then
+			drawWithAlpha(EVENT:GetResultRevealProgress(), function()
+				drawText(cachedUpperLT('gameEvents.events.roulette.target'), FONT_TITLE, w * 0.5, scaleH(118), dangerColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+				drawText(cachedUpperLT('gameEvents.events.roulette.destroyedFemale'), FONT_TITLE, w * 0.5, scaleH(151), dangerColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			end)
+			return
+		end
+
+		if EVENT.stage == EVENT.Stage.TargetAlive then
+			drawWithAlpha(EVENT:GetResultRevealProgress(), function()
+				drawText(cachedUpperLT('gameEvents.events.roulette.target'), FONT_TITLE, w * 0.5, scaleH(118), successColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+				drawText(cachedUpperLT('gameEvents.events.roulette.survivedFemale'), FONT_TITLE, w * 0.5, scaleH(151), successColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			end)
+			return
+		end
+
+		drawText(cachedUpperLT('gameEvents.events.roulette.timeToChoose'), FONT_TITLE, w * 0.5, scaleH(118), accentColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		drawText(formatTime(timeLeft), FONT_TIMER, w * 0.5, scaleH(164), dangerColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	function PANEL:DrawTargetsSelectedSplash(w)
+		local splashW = scaleH(620)
+		local splashH = scaleH(200)
+		local splashX = w * 0.5 - splashW * 0.5
+		local splashY = scaleH(78)
+
+		surface.SetMaterial(bloodSplashMaterial)
+		surface.GMOD_SetDrawColor(colors.white)
+		surface.DrawTexturedRect(splashX, splashY, splashW, splashH)
+
+		drawText(cachedUpperLT('gameEvents.events.roulette.target'), FONT_TITLE, w * 0.5, splashY + scaleH(55), accentColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		drawText(cachedUpperLT('gameEvents.events.roulette.selected'), FONT_TITLE, w * 0.5, splashY + scaleH(92), accentColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	function PANEL:DrawTimerPanel(w)
+		local timerW = scaleH(478)
+		local timerH = scaleH(228)
+		local timerX = w * 0.5 - timerW * 0.5
+		local timerY = 0
+
+		droNewUI.drawVerticalGradientEllipse(timerX, timerY, timerW, timerH, timerFillStops)
+		droNewUI.drawVerticalGradientEllipseStroke(timerX, timerY, timerW, timerH, scaleH(2), timerStrokeStops)
+	end
+
+	function PANEL:DrawShotBar(w)
+		local shotW = scaleH(652)
+		local shotH = scaleH(149)
+		local shotX = w - scaleH(69) - shotW
+		local shotY = scaleH(60)
+		local shapePoints = buildMirroredShotShape(shotX, shotY, shotW, shotH)
+
+		droNewUI.drawGradientPoly(shapePoints, shotPanelFillStops, shotX, shotX + shotW)
+		drawLinearGradientOutline(shapePoints, shotOutlineStops, scaleH(3), shotX, shotX + shotW)
+		drawText(cachedShotLabelUpper(), FONT_TITLE, shotX + scaleH(96), shotY + scaleH(40), accentColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+		for i = 1, 6 do
+			local size = scaleH(54)
+			local x = shotX + scaleH(124) + scaleH(88) * (i - 1)
+			local y = shotY + scaleH(99)
+			local isPast = i < (EVENT.currentCycle or 1)
+			local isCurrent = i == EVENT.currentCycle
+			local numberColor = isPast and colors.pastShotNumber or accentColor
+			if isCurrent then
+				numberColor = dangerColor
+			end
+
+			draw.RoundedBox(size * 0.5, x - size * 0.5, y - size * 0.5, size, size, shotCircleColor)
+			local circleX = x - size * 0.5
+			local circleY = y - size * 0.5
+			local gradientRadius = size * 0.5 * 0.70710678
+			drawLinearGradient2DRoundedStroke(
+				circleX,
+				circleY,
+				size,
+				size,
+				size * 0.5,
+				scaleH(1),
+				isCurrent and shotActiveCircleOutlineStops or shotCircleOutlineStops,
+				scaleH(2),
+				x - gradientRadius,
+				y + gradientRadius,
+				x + gradientRadius,
+				y - gradientRadius
+			)
+			drawText(tostring(i), FONT_SHOT_NUMBER, x, y, numberColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+	end
+
+	function PANEL:DrawRoundTimer(w, timeLeft)
+		self:DrawTimerPanel(w)
+		drawText(cachedUpperLT('gameEvents.events.roulette.roundTime'), FONT_TITLE, w * 0.5, scaleH(118), accentColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		drawText(formatTime(timeLeft), FONT_TIMER, w * 0.5, scaleH(164), dangerColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	function PANEL:DrawPlayerBar(label, char, hint)
+		local barX = scaleH(60)
+		local barY = scaleH(60)
+		local shapeX = barX + scaleH(73)
+		local shapeY = barY
+		local shapeW = scaleH(588)
+		local shapeH = scaleH(148)
+		local avatarSize = scaleH(149)
+		local name = getCharName(char)
+		local textX = barX + scaleH(167)
+
+		self.avatarAimLocalX = barX + avatarSize * 0.5
+		self.avatarAimLocalY = barY + avatarSize * 0.5
+		self.avatarAimChar = char
+
+		droNewUI.drawGradientPoly({
+			{ x = shapeX, y = shapeY },
+			{ x = shapeX + shapeW, y = shapeY },
+			{ x = shapeX + shapeW, y = shapeY + shapeH },
+			{ x = shapeX, y = shapeY + shapeH },
+		}, playerBarFillStops, shapeX, shapeX + shapeW)
+
+		drawLinearGradientOutline({
+			{ x = shapeX, y = shapeY },
+			{ x = shapeX + shapeW, y = shapeY },
+			{ x = shapeX + shapeW, y = shapeY + shapeH },
+			{ x = shapeX, y = shapeY + shapeH },
+		}, playerBarOutlineStops, scaleH(3), shapeX, shapeX + shapeW)
+
+		draw.RoundedBox(avatarSize * 0.5, barX, barY, avatarSize, avatarSize, colors.avatarBg)
+		drawCircleMaterial(barX, barY, avatarSize, drp.systems.character.MaterialsEx(char, getCharSkin(char), 'HUD_Sprite'))
+		drawGradientRoundedOutline(barX, barY, avatarSize, avatarSize, avatarSize * 0.5, shotOutlineStops, scaleH(3))
+
+		voiceFadeAvatar = updateVoiceFade(voiceFadeAvatar, isCharSpeaking(char))
+		if voiceFadeAvatar > 0.001 then
+			local oldClipping = DisableClipping(true)
+			local iconSize = scaleH(VOICE_ICON_SIZE)
+			drawVoiceIcon(barX + avatarSize - iconSize * 0.5, barY - iconSize * 0.25, voiceFadeAvatar)
+			DisableClipping(oldClipping)
+		end
+
+		drawText(upper(label), FONT_TITLE, textX, barY + scaleH(27), accentColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		drawText(upper(name or ''), FONT_TITLE, textX, barY + scaleH(63), titleColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		drawText(hint or '', FONT_TEXT, textX, barY + scaleH(111), mutedColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+	function PANEL:DrawCharacterStatus(label, char, hint)
+		self:DrawPlayerBar(label, char, hint)
+	end
+
+	function PANEL:DrawFocusedCharacterStatus(hint)
+		local label = cachedLT('gameEvents.events.roulette.shooter')
+		local char = EVENT.shooter
+
+		if isResultStage() and EVENT.currentTarget and EVENT.currentTarget ~= '' then
+			label = cachedLT('gameEvents.events.roulette.victim')
+			char = EVENT.currentTarget
+		end
+
+		self:DrawCharacterStatus(label, char, hint)
+	end
+
+	function PANEL:DrawInfoPlank(x, y, width, title, subTitle, color, watermarkMaterial, subTitleFont, titleFont)
+		color = color or accentColor
+		subTitleFont = subTitleFont or FONT_BUTTON_SUBTITLE
+		titleFont = titleFont or FONT_BUTTON_TITLE
+		local plankH = scaleH(120)
+		local radius = scaleH(24)
+		local paddingX = scaleH(40)
+		local isMonokuma = watermarkMaterial == monokumaMaterial
+		local logoW = scaleH(isMonokuma and 146 or 94)
+		local logoH = scaleH(isMonokuma and 117 or 85)
+		local logoX = x + width - logoW
+		local logoY = y + scaleH(isMonokuma and 1 or 17)
+
+		draw.RoundedBox(radius, x, y, width, plankH, plankFillColor)
+		droNewUI.drawMeshRoundedBoxStroke(
+			x,
+			y,
+			width,
+			plankH,
+			radius,
+			scaleH(1),
+			colors.emotionCardBorder,
+			plankOutlineStops,
+			1,
+			nil,
+			diagonalGradientLine
+		)
+
+		if watermarkMaterial then
+			surface.SetMaterial(watermarkMaterial)
+			if isMonokuma then
+				surface.GMOD_SetDrawColor(colors.white3)
+			else
+				surface.GMOD_SetDrawColor(colors.logoTint)
+			end
+			surface.DrawTexturedRect(logoX, logoY, logoW, logoH)
+		end
+
+		drawText(title or '', titleFont, x + paddingX, y + scaleH(43), color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		drawText(subTitle or '', subTitleFont, x + paddingX, y + scaleH(76), copyColor(scratchColors.plankSubTitle, color, 189), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+	function PANEL:GetInfoPlankWidth(width, title, subTitle, subTitleFont, titleFont)
+		subTitleFont = subTitleFont or FONT_BUTTON_SUBTITLE
+		titleFont = titleFont or FONT_BUTTON_TITLE
+
+		surface.SetFont(titleFont)
+		local titleW = surface.GetTextSize(title or '')
+		surface.SetFont(subTitleFont)
+		local subTitleW = surface.GetTextSize(subTitle or '')
+
+		return math.max(width, math.max(titleW, subTitleW) + scaleH(80))
+	end
+
+	function PANEL:GetAlignedPlankX(x, width, alignedWidth, align)
+		if align == TEXT_ALIGN_RIGHT then
+			return x + width - alignedWidth
+		end
+
+		if align == TEXT_ALIGN_CENTER then
+			return x + width * 0.5 - alignedWidth * 0.5
+		end
+
+		return x
+	end
+
+	function PANEL:DrawTargetPlank(x, y, width, name, talent, color, align)
+		local plankW = self:GetInfoPlankWidth(width, name, talent)
+		x = self:GetAlignedPlankX(x, width, plankW, align)
+
+		self:DrawInfoPlank(x, y, plankW, name, talent, color)
+	end
+
+	function PANEL:DrawTargetsPlanks(w, h)
+		local plankY = h - scaleH(180)
+		local plankW = scaleH(413)
+		self:DrawTargetPlank(scaleH(230), plankY, plankW, self.target1Name, self.target1Talent)
+		self:DrawTargetPlank(w - scaleH(230) - plankW, plankY, plankW, self.target2Name, self.target2Talent, nil, TEXT_ALIGN_RIGHT)
+	end
+
+	function PANEL:DrawResultCross(w, h)
+		local crossW = scaleH(752)
+		local crossH = scaleH(752)
+		local crossX = w * 0.5 - crossW * 0.5
+		local crossY = h * 0.5 - crossH * 0.5
+
+		surface.SetMaterial(crossMaterial)
+		surface.GMOD_SetDrawColor(colors.resultCross)
+		surface.DrawTexturedRect(crossX, crossY, crossW, crossH)
+	end
+
+	function PANEL:DrawTargetAnnouncement(w, h)
+		local splashStartedAt = self.targetsSelectedSplashStartedAt or 0
+		local splashUntil = self.targetsSelectedSplashUntil or 0
+		if CurTime() >= splashUntil then
+			return
+		end
+
+		local elapsed = CurTime() - splashStartedAt
+		local fadeInDuration = 0.2
+		local holdDuration = 1
+		local fadeOutDuration = 0.2
+		local textTravelX = scaleH(120)
+
+		local splashAlphaMul = 1
+		local textAlphaMul = 1
+		local title1X = w * 0.5 - scaleH(132)
+		local title2X = w * 0.5 + scaleH(45)
+
+		if elapsed < fadeInDuration then
+			local p = easeInOut01(elapsed / fadeInDuration)
+			splashAlphaMul = p
+			textAlphaMul = p
+			title1X = title1X - textTravelX * (1 - p)
+			title2X = title2X + textTravelX * (1 - p)
+		elseif elapsed > fadeInDuration + holdDuration then
+			local p = easeInOut01((elapsed - fadeInDuration - holdDuration) / fadeOutDuration)
+			splashAlphaMul = 1 - p
+			textAlphaMul = 1 - p
+			title1X = title1X - textTravelX * p
+			title2X = title2X + textTravelX * p
+		end
+
+		local splashW = scaleH(1247)
+		local splashH = scaleH(515)
+		local splashCenterOffsetX = scaleH(52)
+		local splashX = w * 0.5 + splashCenterOffsetX - splashW * 0.5
+		local splashY = scaleH(155)
+
+		surface.SetMaterial(bloodSplashMaterial)
+		surface.GMOD_SetDrawColor(copyColor(scratchColors.splashBlood, colors.splashBlood, 190 * splashAlphaMul))
+		surface.DrawTexturedRect(splashX, splashY, splashW, splashH)
+
+		draw.SimpleText(cachedUpperLT('gameEvents.events.roulette.targetsPlural'), FONT_SPLASH_TITLE, title1X, scaleH(308), copyColor(scratchColors.splashTitle, accentColor, 255 * textAlphaMul), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+		draw.SimpleText(cachedUpperLT('gameEvents.events.roulette.selectedPlural'), FONT_SPLASH_TITLE, title2X, scaleH(436), copyColor(scratchColors.splashTitle2, accentColor, 255 * textAlphaMul), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+	end
+
+	function PANEL:PaintObserver(w, h, timeLeft)
+		self.headerOffsetY = 0
+		self:DrawFocusedCharacterStatus(cachedLT('gameEvents.events.roulette.waitChoice'))
+
+		if isResultStage() then
+			self:DrawTopStatus(w, timeLeft)
+			self:DrawShotBar(w)
+			drawWithAlpha(EVENT:GetResultRevealProgress(), function()
+				self:DrawTargetPlank(w * 0.5 - scaleH(232), h - scaleH(180), scaleH(464), self.currentTargetName, self.currentTargetTalent, EVENT.stage == EVENT.Stage.TargetDead and dangerColor or successColor, TEXT_ALIGN_CENTER)
+				if EVENT.stage == EVENT.Stage.TargetDead then
+					self:DrawResultCross(w, h)
+				end
+			end)
+			return
+		end
+
+		self:DrawRoundTimer(w, timeLeft)
+		self:DrawShotBar(w)
+		self:DrawTargetsPlanks(w, h)
+		self:DrawTargetAnnouncement(w, h)
+	end
+
+	function PANEL:PaintTarget(w, h, timeLeft)
+		self.headerOffsetY = 0
+		self:DrawFocusedCharacterStatus(cachedLT('gameEvents.events.roulette.waitChoice'))
+
+		if isResultStage() then
+			self:DrawTopStatus(w, timeLeft)
+			self:DrawShotBar(w)
+			drawWithAlpha(EVENT:GetResultRevealProgress(), function()
+				self:DrawTargetPlank(w * 0.5 - scaleH(232), h - scaleH(180), scaleH(464), self.currentTargetName, self.currentTargetTalent, EVENT.stage == EVENT.Stage.TargetDead and dangerColor or successColor, TEXT_ALIGN_CENTER)
+				if EVENT.stage == EVENT.Stage.TargetDead then
+					self:DrawResultCross(w, h)
+				end
+			end)
+			return
+		end
+
+		self:DrawRoundTimer(w, timeLeft)
+		self:DrawShotBar(w)
+		self:DrawTargetAnnouncement(w, h)
+	end
+
+	function PANEL:DrawSelectedPlank(x, y, width, name, isSelected)
+		local color = isSelected and accentColor or mutedColor
+		self:DrawInfoPlank(
+			x,
+			y,
+			width,
+			name,
+			isSelected and cachedLT('gameEvents.events.roulette.selectedParen') or cachedLT('gameEvents.events.roulette.notSelectedParen'),
+			color
+		)
+	end
+
+	function PANEL:DrawWaitingSelection(w, h)
+		local plankY = h - scaleH(180)
+		local plankW = scaleH(413)
+
+		self:DrawGunArt(w, h)
+		self:DrawSelectedPlank(scaleH(230), plankY, plankW, self.target1Name, self.selectedChoice == 1)
+		self:DrawSelectedPlank(w - scaleH(230) - plankW, plankY, plankW, self.target2Name, self.selectedChoice == 2)
+
+		if self.selectedChoice == 0 then
+			self:DrawSelectedPlank(w * 0.5 - plankW * 0.5, plankY, plankW, cachedLT('gameEvents.events.roulette.targetSelfButton'), true)
+		end
+
+		drawText(cachedUpperLT('gameEvents.events.roulette.fire'), FONT_TITLE, w * 0.5, h - scaleH(270), accentColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	function PANEL:DrawGunArt(w, h)
+		local gunW = scaleH(REVOLVER_TEXTURE_WIDTH)
+		local gunH = scaleH(REVOLVER_TEXTURE_HEIGHT)
+		local gunCenterX = w * 0.5
+		local gunCenterY = h * 0.5 + scaleH(18)
+		local gunX = gunCenterX - gunW * 0.5
+		local gunY = gunCenterY - gunH * 0.5
+		local currentCycle = EVENT.currentCycle or 1
+		local completedShots = math.max(currentCycle - 1, 0)
+		local rotorAngle = 0
+		local rotationFinished = false
+
+		local isCurrentRotation = EVENT.stage == EVENT.Stage.TargetReveal
+			and self.revolverAnimationCycle == currentCycle
+			and self.revolverRotationStartedAt
+
+		if isCurrentRotation then
+			local rotationProgress = (SysTime() - self.revolverRotationStartedAt) / REVOLVER_ROTATION_DURATION
+			rotorAngle = easeInCubic01(rotationProgress) * REVOLVER_CHAMBER_STEP
+			rotationFinished = rotationProgress >= 1
+		end
+
+		surface.SetMaterial(revolverStatorMaterial)
+		surface.GMOD_SetDrawColor(colors.white)
+		surface.DrawTexturedRect(gunX, gunY, gunW, gunH)
+
+		surface.SetMaterial(rouletteRotorMaterial)
+		surface.DrawTexturedRectRotated(gunCenterX, gunCenterY, gunW, gunH, rotorAngle)
+
+		for chamber = 1, 6 do
+			local chamberShot = chamber % 6 + 1
+			local isEmpty = chamberShot <= completedShots
+				or rotationFinished and chamber == REVOLVER_TOP_CHAMBER_AFTER_ROTATION
+			local bulletSize = scaleH(BULLET_TEXTURE_SIZE)
+			local chamberOffset = REVOLVER_CHAMBER_OFFSETS[chamber]
+			local chamberRadius = scaleH(REVOLVER_CHAMBER_RADIUS + chamberOffset.radius)
+			local angle = (
+				REVOLVER_FIRST_CHAMBER_ANGLE
+				+ REVOLVER_CHAMBER_STEP * (chamber - 1)
+				+ chamberOffset.angle
+				+ rotorAngle
+			) * DEG_TO_RAD
+			local bulletX = gunCenterX - math.sin(angle) * chamberRadius
+			local bulletY = gunCenterY - math.cos(angle) * chamberRadius
+
+			surface.SetMaterial(isEmpty and bulletEmptyMaterial or bulletLoadedMaterial)
+			surface.DrawTexturedRect(bulletX - bulletSize * 0.5, bulletY - bulletSize * 0.5, bulletSize, bulletSize)
+		end
+	end
+
+	function PANEL:DrawResult(w, h)
+		local revealProgress = EVENT:GetResultRevealProgress()
+		if revealProgress <= 0 then
+			return
+		end
+
+		local isDead = EVENT.stage == EVENT.Stage.TargetDead
+		local color = isDead and dangerColor or successColor
+		local targetChar = EVENT.currentTarget
+		local targetSkin = getCharSkin(targetChar)
+		local statusText = isDead and getOutcomeLocale('notSurvived', targetChar, targetSkin) or getOutcomeLocale('survived', targetChar, targetSkin)
+		local name = getCharName(targetChar)
+		local plankW = scaleH(464)
+		local plankY = h - scaleH(180)
+
+		drawWithAlpha(revealProgress, function()
+			self:DrawInfoPlank(w * 0.5 - plankW * 0.5, plankY, plankW, name, statusText, color, monokumaMaterial, FONT_MODAL_TARGET_SUBTITLE, FONT_MODAL_TARGET_TITLE)
+
+			if isDead then
+				self:DrawResultCross(w, h)
+			end
+		end)
+	end
+
+	function PANEL:DrawConfirm(w, h)
+		if self.confirmChoice == nil then
+			return
+		end
+
+		draw.DrawBlur(confirmBackdropBlur)
+		surface.GMOD_SetDrawColor(confirmBackdropColor)
+		surface.DrawRect(0, 0, w, h)
+
+		local modalW = scaleH(1044)
+		local modalH = scaleH(436)
+		local panelH = scaleH(382)
+		local x = w * 0.5 - modalW * 0.5
+		local y = h * 0.5 - modalH * 0.5
+		local panelY = y
+		local targetChar = getChoiceChar(self.confirmChoice)
+		local targetName = getChoiceName(self.confirmChoice)
+
+		droNewUI.drawMeshGradientRoundedBox(x, panelY, modalW, panelH, scaleH(24), confirmPanelFillStops, 0.92, nil, diagonalGradientLine)
+		droNewUI.drawMeshRoundedBoxStroke(
+			x,
+			panelY,
+			modalW,
+			panelH,
+			scaleH(24),
+			scaleH(1),
+			colors.confirmStroke,
+			confirmPanelBorderStops,
+			1,
+			nil,
+			oppositeDiagonalGradientLine
+		)
+
+		surface.SetMaterial(confirmLogoMaterial)
+		surface.GMOD_SetDrawColor(colors.logoTint)
+		surface.DrawTexturedRect(x + modalW - scaleH(233) - scaleH(1), panelY + scaleH(1), scaleH(233), scaleH(212))
+
+		local charMat = drp.systems.character.MaterialsEx(targetChar, getCharSkin(targetChar), 'CT_SpriteUnlit_1')
+		if charMat and charMat ~= drp.systems.character.errorMaterial then
+			local borderThickness = scaleH(1)
+			local originalSpriteH = scaleH(1830)
+			local originalSpriteW = originalSpriteH * charMat:Width() / charMat:Height()
+			local baseSpriteW = originalSpriteH * 0.5
+			local originalSpriteX = x - scaleH(235) - math.max(originalSpriteW - baseSpriteW, 0) * 0.5
+			local spriteH = originalSpriteH * 0.5
+			local spriteW = originalSpriteW * 0.5
+			local spriteX = originalSpriteX + (originalSpriteW - spriteW) * 0.5
+			local spriteTop = y - scaleH(140)
+			local spriteStartY = droNewUI.getMaterialStartY(charMat) / charMat:Height() * spriteH
+			local spriteBottom = panelY + panelH - borderThickness
+			local spriteY = math.max(spriteTop - spriteStartY - borderThickness, spriteBottom - spriteH)
+
+			render.SetScissorRect(0, 0, w, spriteBottom, true)
+			surface.SetMaterial(charMat)
+			surface.GMOD_SetDrawColor(colors.white)
+			surface.DrawTexturedRect(spriteX, spriteY, spriteW, spriteH)
+			render.SetScissorRect(0, 0, 0, 0, false)
+		end
+
+		local textX = x + scaleH(419)
+		drawButtonText(cachedUpperLT('gameEvents.events.roulette.areYouSure'), FONT_MODAL_TITLE, textX, y + scaleH(68), accentColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+		local iconSize = scaleH(68)
+		local rowY = y + scaleH(169)
+		local rowTextX = textX + iconSize + scaleH(24)
+		local rowSubText = cachedUpperLT('gameEvents.events.roulette.point')
+		surface.SetFont(FONT_MODAL_TARGET_TITLE)
+		local _, titleH = surface.GetTextSize(targetName)
+		surface.SetFont(FONT_MODAL_TARGET_SUBTITLE)
+		local _, subTitleH = surface.GetTextSize(rowSubText)
+		local rowGap = scaleH(10)
+		local rowTextBlockY = rowY - (titleH + rowGap + subTitleH) * 0.5 - scaleH(3)
+
+		drawChoiceIcon(textX, rowY - iconSize * 0.5, iconSize, choiceAimMaterial, colors.accentIcon)
+		drawButtonText(targetName, FONT_MODAL_TARGET_TITLE, rowTextX, rowTextBlockY + titleH * 0.5, accentColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		drawButtonText(rowSubText, FONT_MODAL_TARGET_SUBTITLE, rowTextX, rowTextBlockY + titleH + rowGap + subTitleH * 0.5, colors.accentSub, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+	function PANEL:Paint(w, h)
+
+		if self:RefreshData() then
+			self:InvalidateLayout(true)
+		end
+
+		local topH = scaleH(228)
+		local bottomH = scaleH(240)
+		local timeLeft = getTimeLeft()
+		local secLeft = math.ceil(timeLeft)
+		local role = self.role or getLocalRole()
+		local shooterIntroProgress, gunIntroProgress = self:GetSelectionIntroProgresses()
+		local isShooterSelectionIntro = role == ROLE_SHOOTER and EVENT.stage == EVENT.Stage.TargetSelect and not self.choiceSent
+		local headerOffsetY = -topH * (1 - shooterIntroProgress)
+		local footerOffsetY = bottomH * (1 - shooterIntroProgress)
+		local buttonsInteractive = not isShooterSelectionIntro or shooterIntroProgress >= 0.999
+		self.headerOffsetY = isShooterSelectionIntro and headerOffsetY or 0
+
+		if isShooterSelectionIntro then
+			drawWithAlpha(shooterIntroProgress, function()
+				drawWithTranslate(0, headerOffsetY, function()
+					droNewUI.drawVerticalGradientRect(0, 0, w, topH, getUpperBarBackgroundStops())
+				end)
+				drawWithTranslate(0, footerOffsetY, function()
+					droNewUI.drawVerticalGradientRect(0, h - bottomH, w, bottomH, getBottomBarBackgroundStops())
+				end)
+			end)
+		else
+			droNewUI.drawVerticalGradientRect(0, 0, w, topH, getUpperBarBackgroundStops())
+			droNewUI.drawVerticalGradientRect(0, h - bottomH, w, bottomH, getBottomBarBackgroundStops())
+		end
+
+		if role == ROLE_TARGET then
+			self:PaintTarget(w, h, timeLeft)
+			drawVoiceIcons()
+			if EVENT.DrawHoverAim then
+				EVENT.DrawHoverAim(self)
+			end
+			return
+		end
+
+		if role == ROLE_SPECTATOR then
+			self:PaintObserver(w, h, timeLeft)
+			drawVoiceIcons()
+			if EVENT.DrawHoverAim then
+				EVENT.DrawHoverAim(self)
+			end
+			return
+		end
+
+		local headerHint = cachedLT('gameEvents.events.roulette.choiceHint', { sec = secLeft })
+		if isShooterSelectionIntro then
+			drawWithAlpha(shooterIntroProgress, function()
+				drawWithTranslate(0, headerOffsetY, function()
+					self:DrawFocusedCharacterStatus(headerHint)
+					self:DrawTopStatus(w, timeLeft, secLeft)
+					self:DrawShotBar(w)
+				end)
+			end)
+		else
+			self:DrawFocusedCharacterStatus(headerHint)
+			self:DrawTopStatus(w, timeLeft, secLeft)
+			self:DrawShotBar(w)
+		end
+
+		if EVENT.stage == EVENT.Stage.TargetDead or EVENT.stage == EVENT.Stage.TargetAlive then
+			self:DrawResult(w, h)
+		elseif self.choiceSent or EVENT.stage == EVENT.Stage.TargetReveal then
+			if isShooterSelectionIntro then
+				drawWithAlpha(shooterIntroProgress, function()
+					drawWithTranslate(0, footerOffsetY, function()
+						self:DrawWaitingSelection(w, h)
+					end)
+				end)
+			else
+				self:DrawWaitingSelection(w, h)
+			end
+		else
+			if isShooterSelectionIntro then
+				drawWithAlpha(gunIntroProgress, function()
+					self:DrawGunArt(w, h)
+				end)
+				drawWithAlpha(shooterIntroProgress, function()
+					drawWithTranslate(0, footerOffsetY, function()
+						drawText(cachedUpperLT('gameEvents.events.roulette.whereToPoint'), FONT_TITLE, w * 0.5, h - scaleH(270), mutedColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+					end)
+				end)
+			else
+				self:DrawGunArt(w, h)
+				drawText(cachedUpperLT('gameEvents.events.roulette.whereToPoint'), FONT_TITLE, w * 0.5, h - scaleH(270), mutedColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			end
+		end
+
+		if not isResultStage() then
+			self:DrawTargetAnnouncement(w, h)
+		end
+
+		if getLocalChar() ~= EVENT.shooter and EVENT.stage == EVENT.Stage.TargetSelect then
+			drawText(cachedLT('gameEvents.events.roulette.waitingShooter'), FONT_TEXT, w * 0.5, h - scaleH(36), mutedColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		if EVENT.DrawHoverAim then
+			EVENT.DrawHoverAim(self)
+		end
+
+		drawVoiceIcons()
+	end
+
+	vgui.Register('dro.roulette.Layout', PANEL, 'EditablePanel')
+end
+
+local function shouldShowLayout()
+	return EVENT:IsActive()
+		and (
+			EVENT.stage == EVENT.Stage.TargetSelect
+			or EVENT.stage == EVENT.Stage.TargetReveal
+			or EVENT.stage == EVENT.Stage.TargetDead
+			or EVENT.stage == EVENT.Stage.TargetAlive
+		)
+end
+
+local layoutOwnsCursor = false
+
+local function enableLayoutCursor()
+	if not vgui.CursorVisible() then
+		gui.EnableScreenClicker(true)
+	end
+
+	layoutOwnsCursor = true
+end
+
+local function removeLayout()
+	if IsValid(EVENT.layoutPanel) then
+		EVENT.layoutPanel:Remove()
+	end
+
+	EVENT.layoutPanel = nil
+	clearLocaleCaches()
+
+	if layoutOwnsCursor then
+		gui.EnableScreenClicker(false)
+		layoutOwnsCursor = false
+	end
+end
+
+hook.Add('Think', 'droGameEvents.events.roulette.ui', function()
+	if not shouldShowLayout() then
+		removeLayout()
+		return
+	end
+
+	if IsValid(EVENT.layoutPanel) and not EVENT.layoutPanel.rouletteNonPopup then
+		EVENT.layoutPanel:Remove()
+		EVENT.layoutPanel = nil
+	end
+
+	local created = false
+	if not IsValid(EVENT.layoutPanel) then
+		EVENT.layoutPanel = vgui.Create('dro.roulette.Layout')
+		created = true
+	end
+
+	enableLayoutCursor()
+
+	local scrW, scrH = ScrW(), ScrH()
+	local sizeChanged = EVENT.layoutPanel:GetWide() ~= scrW or EVENT.layoutPanel:GetTall() ~= scrH
+	if sizeChanged then
+		EVENT.layoutPanel:SetSize(scrW, scrH)
+	end
+
+	local needsLayout = EVENT.layoutPanel:RefreshData() or created or sizeChanged
+	if needsLayout then
+		EVENT.layoutPanel:InvalidateLayout(true)
+	end
+end)
+ 

@@ -1,0 +1,347 @@
+local materials = {
+	pity = {
+		rare = Material('dro/sprites/case_capsules/page/capsule/pity/rare.png', 'smooth mips'),
+		epic = Material('dro/sprites/case_capsules/page/capsule/pity/epic.png', 'smooth mips'),
+		legendary = Material('dro/sprites/case_capsules/page/capsule/pity/legendary.png', 'smooth mips'),
+		ultimate = Material('dro/sprites/case_capsules/page/capsule/pity/ultimate.png', 'smooth mips')
+	},
+	blocks = {
+		rare = Material('dro/sprites/case_capsules/page/capsule/blocks/rare.png', 'smooth mips'),
+		epic = Material('dro/sprites/case_capsules/page/capsule/blocks/epic.png', 'smooth mips'),
+		legendary = Material('dro/sprites/case_capsules/page/capsule/blocks/legendary.png', 'smooth mips'),
+		ultimate = Material('dro/sprites/case_capsules/page/capsule/blocks/ultimate.png', 'smooth mips')
+	}
+}
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self.entries = {}
+		self.shown = 0
+		self.wantVisible = false
+		self.scaleMatrix = Matrix()
+		self:SetAlpha(0)
+		self:SetMouseInputEnabled(false)
+
+		hook.Add('DRO.Shop.OnLocalDataUpdated', self, function(pnl)
+			pnl:Rebuild()
+		end)
+
+		hook.Add('droCapsuleCases.serviceUpdated', self, function(pnl)
+			pnl:Rebuild()
+		end)
+
+		hook.Add('droCapsuleCases.eventsUpdated', self, function(pnl)
+			local event = pnl.event
+			if not event then return end
+
+			local slug = event.capsuleSlug
+			if not slug then return end
+
+			local data = droCapsuleCases.GetEvent(slug)
+			if not data then return end
+
+			pnl:SetEvent(data)
+		end)
+
+	end
+
+	function PANEL:RewardIcon(reward, shopItem)
+
+		if reward.group == 'banner' then
+			return DROUser.GetBannerMaterial(reward.payload), reward.group
+		end
+
+		local image = droShopUI.GetCapsuleRewardIconPath(reward, shopItem)
+
+		return droShopUI.GetProductImageMaterial(image), reward.group
+
+	end
+
+	function PANEL:DrawIcon(mat, group, x, y, w, h)
+
+		if not mat or mat:IsError() then
+			return
+		end
+
+		if group == 'frame' then
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(mat)
+			surface.DrawTexturedRect(x, y, w, h)
+			return
+		end
+
+		draw.FillMask(
+			function()
+				local radius = math.Round(droSystemUI.scaleH(8))
+				draw.RoundedBox2(radius, x, y, w, h, color_white)
+			end,
+			function()
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(mat)
+
+				if group == 'banner' then
+					droSystemUI.DrawTexturedRectFit(mat, x, y, w, h, 'out')
+					return
+				end
+
+				surface.DrawTexturedRect(x, y, w, h)
+			end
+		)
+
+	end
+
+	function PANEL:RarityLabel(rarity)
+
+		local key = 'droHub.casebox.help.rarity.' .. rarity
+		if droLocale:IsValidKey(droLocale.TypeText, key) then
+			return octolib.upper(LT(key))
+		end
+
+		return octolib.upper(droShopUI.GetRarityName(rarity))
+
+	end
+
+	function PANEL:SetEvent(event)
+
+		self.event = event
+		self:Rebuild()
+
+	end
+
+	function PANEL:Rebuild()
+
+		local entries = {}
+		local event = self.event
+		local pityByRarity = {}
+
+		for _, info in ipairs(droCapsuleCases.GetPity(event and event.capsuleSlug) or {}) do
+			if not isstring(info.rarity) or info.rarity == '' then
+				continue
+			end
+
+			pityByRarity[info.rarity] = math.max(math.floor(tonumber(info.value) or 0), 0)
+		end
+
+		for _, reward in ipairs(event and event.rewards or {}) do
+			if not reward.pityRolls then
+				continue
+			end
+
+			local shopItem = droShopUI.GetItemBySlug(reward.slug) or droShopUI.GetItemByPayloadAndGroup(reward.payload, reward.group)
+			if not shopItem then continue end
+			if not shopItem.rarity then continue end
+			if droShop.HasItem(reward.group, reward.payload) then continue end
+
+			local total = math.floor(reward.pityRolls)
+			local value = math.Clamp(pityByRarity[shopItem.rarity] or 0, 0, total)
+			local icon, group = self:RewardIcon(reward, shopItem)
+
+			entries[#entries + 1] = {
+				rarity = shopItem.rarity,
+				total = total,
+				value = value,
+				icon = icon,
+				group = group
+			}
+		end
+
+		self.entries = entries
+
+	end
+
+	function PANEL:PreviewOpen()
+
+		local preview = self:GetParent()
+		local capsule = IsValid(preview) and preview:GetParent()
+
+		return IsValid(capsule) and capsule.displayingPreview
+
+	end
+
+	function PANEL:Think()
+
+		local previewOpen = self:PreviewOpen()
+		local previewChanged = self.previewOpen ~= nil and previewOpen ~= self.previewOpen
+		local visible = #self.entries > 0 and not self:HasSpriteSlider() and not previewOpen
+
+		if visible ~= self.wantVisible then
+			if previewChanged then
+				self.bounce = nil
+			else
+				self.bounce = 0
+				self.bounceGrow = visible
+			end
+
+			self.wantVisible = visible
+		elseif previewChanged then
+			self.bounce = nil
+		end
+
+		self.previewOpen = previewOpen
+
+		local target = self.wantVisible and 1 or 0
+		local shown = self.shown or 0
+		if shown ~= target then
+			shown = math.Approach(shown, target, FrameTime() / 0.3)
+			self.shown = shown
+			self:SetAlpha(math.ease.InOutSine(shown) * 255)
+		end
+
+		if self.bounce and self.bounce < 1 then
+			self.bounce = math.min(self.bounce + RealFrameTime() * 5, 1)
+		end
+
+	end
+
+	function PANEL:AppearScale()
+
+		if not self.bounce or self.bounce >= 1 then
+			return 1
+		end
+
+		local bump = math.sin(self.bounce * math.pi) * 0.08
+		if self.bounceGrow then
+			return 1 + bump
+		end
+
+		return 1 - bump
+
+	end
+
+	function PANEL:PushAppear(w, h)
+
+		local scale = self:AppearScale()
+		if math.abs(scale - 1) <= 0.001 then return end
+
+		local cx, cy = self:LocalToScreen(w * 0.5, h * 0.5)
+		local matrix = self.scaleMatrix
+
+		matrix:Identity()
+		matrix:Translate(Vector(cx, cy, 0))
+		matrix:Scale(Vector(scale, scale, 1))
+		matrix:Translate(Vector(-cx, -cy, 0))
+
+		cam.PushModelMatrix(matrix, true)
+		self.matrixPushed = true
+
+	end
+
+	function PANEL:PopAppear()
+
+		if not self.matrixPushed then
+			return
+		end
+
+		cam.PopModelMatrix()
+		self.matrixPushed = false
+
+	end
+
+	function PANEL:PaintEntry(entry, x, itemW, itemH)
+
+		local rarity = entry.rarity
+		local frame = materials.pity[rarity] or materials.pity.legendary
+		local block = materials.blocks[rarity] or materials.blocks.legendary
+		local rarityColor = droShopUI.rarity[rarity] and droShopUI.rarity[rarity].color or color_white
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(frame)
+		surface.DrawTexturedRect(x, 0, itemW, itemH)
+
+		local y = droSystemUI.scaleH(7)
+		local _, textH = draw.SimpleText(self:RarityLabel(rarity), 'Montserrat Bold 12', x + itemW * 0.5, y, rarityColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+		y = y + textH + droSystemUI.scaleH(7)
+
+		local innerSize = droSystemUI.scaleH(115)
+		local iconPad = droSystemUI.scaleH(6)
+		local iconSize = innerSize - iconPad * 2
+		local innerX = x + (itemW - innerSize) * 0.5
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(block)
+		surface.DrawTexturedRect(innerX, y, innerSize, innerSize)
+		self:DrawIcon(entry.icon, entry.group, innerX + iconPad, y + iconPad, iconSize, iconSize)
+
+		local barH = droSystemUI.scaleH(6)
+		local barPad = droSystemUI.scaleH(14)
+		local barY = itemH - droSystemUI.scaleH(7) - barH
+		local barX = x + barPad
+		local barW = itemW - barPad * 2
+		local progress = entry.total > 0 and math.Clamp(entry.value / entry.total, 0, 1) or 0
+
+		draw.RoundedBox(16, barX, barY, barW, barH, dro.colors.FFFFFF0D)
+		draw.RoundedBox(16, barX, barY, math.floor(barW * progress), barH, dro.colors.FFC555)
+
+		local left = tostring(entry.value)
+		local right = '/' .. tostring(entry.total)
+		surface.SetFont('Montserrat Bold 12')
+		local leftW = surface.GetTextSize(left)
+		local rightW = surface.GetTextSize(right)
+		local textX = x + (itemW - leftW - rightW) * 0.5
+		local textY = barY - droSystemUI.scaleH(4)
+
+		draw.SimpleText(left, 'Montserrat Bold 12', textX, textY, dro.colors.FFFFFF, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+		draw.SimpleText(right, 'Montserrat Bold 12', textX + leftW, textY, dro.colors.FFFFFF80, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+
+	end
+
+	function PANEL:HasSpriteSlider()
+
+		local preview = self:GetParent()
+		local slider = IsValid(preview) and preview.slider
+
+		if not IsValid(slider) then
+			return false
+		end
+
+		if slider.wantVisible then
+			return true
+		end
+
+		return (slider.shown or 0) > 0
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		if (self.shown or 0) <= 0 then
+			return
+		end
+
+		local entries = self.entries
+		local count = #entries
+		if count == 0 then return end
+
+		self:PushAppear(w, h)
+
+		local itemW = droSystemUI.scaleH(140)
+		local itemH = droSystemUI.scaleH(186)
+		local gap = droSystemUI.scaleH(16)
+		local totalW = count * itemW + (count - 1) * gap
+		local x = (w - totalW) * 0.5
+
+		for index, entry in ipairs(entries) do
+			self:PaintEntry(entry, x, itemW, itemH)
+			x = x + itemW
+			if index < count then
+				x = x + gap
+			end
+		end
+
+		local text = LT('droHub.capsuleCases.guaranteedRewards')
+		draw.SimpleText(text, 'Montserrat Bold 18', w * 0.5, h, dro.colors.FFFFFF, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
+
+	end
+
+	function PANEL:PaintOver()
+
+		self:PopAppear()
+
+	end
+
+	vgui.Register('DRO.Hub.Page.CapsuleEvent.Capsule.Preview.Pity', PANEL, 'EditablePanel')
+end 

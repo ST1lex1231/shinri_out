@@ -1,0 +1,392 @@
+include('shared.lua')
+
+TOOL.Information = {
+	{ name = 'left' },
+	{ name = 'right' },
+	{ name = 'reload' },
+}
+
+language.Add('tool.killtool.name', LT('droStools.killtool.name'))
+language.Add('tool.killtool.left', LT('droStools.killtool.left'))
+language.Add('tool.killtool.right', LT('droStools.killtool.right'))
+language.Add('tool.killtool.reload', LT('droStools.killtool.reload'))
+language.Add('tool.killtool.desc', LT('droStools.killtool.desc'))
+
+octolib.setVarDefault('tools.killtool.rpname', '')
+octolib.setVarDefault('tools.killtool.deathdate', '')
+octolib.setVarDefault('tools.killtool.killtype', '')
+octolib.setVarDefault('tools.killtool.killer', '')
+
+do
+	local
+		doNameButtonClick,
+		doDeathDateButtonClick,
+		doKillTypeButtonClick,
+		doOpenKillerCombo,
+		doResetButtonClick,
+		getKillerComboData
+	do
+		do
+			local function drawCharacterMenuOption(self, width, height)
+
+				derma.SkinHook('Paint', 'MenuOption', self, width, height)
+				draw.TexturedRectCenter(
+					height / 2 + 4, height / 2,
+					height * .9, height * .9,
+					drp.systems.character.MaterialsForChar(self.CharID, 'Pixel_Ico'),
+					color_white
+				)
+
+			end
+
+			function doNameButtonClick()
+
+				local nameMenu = vgui.Create('DMenu')
+
+				for charId, charData in pairs(drp.GetCharactersInGame()) do
+					local ply = player.GetBySteamID64(charData.steamID)
+					local name = IsValid(ply) and ply:RPName() or drp.systems.character.GetRPNameByID(charId)
+
+					local menuOption = nameMenu:AddOption(name, function()
+
+						octolib.setVar('tools.killtool.rpname', name)
+
+					end)
+
+					menuOption.CharID = charId
+					menuOption.Paint = drawCharacterMenuOption
+				end
+
+				nameMenu:Open()
+
+			end
+
+			function doOpenKillerCombo(_, menu)
+
+				for i = 1, menu:ChildCount() do
+					for charId, charData in pairs(drp.GetCharactersInGame()) do
+						local option = menu:GetChild(i)
+
+						local ply = player.GetBySteamID64(charData.steamID)
+						local charName = IsValid(ply) and ply:RPName() or drp.systems.character.GetRPNameByID(charId)
+						charName = string.Left(option:GetValue(), string.len(charName))
+
+						if charName == charName then
+							option.CharID = charId
+							option.Paint = drawCharacterMenuOption
+						end
+					end
+				end
+
+			end
+		end
+
+		function doDeathDateButtonClick()
+
+			octolib.setVar('tools.killtool.deathdate', time.GetFormatTime())
+
+		end
+
+		function doResetButtonClick()
+
+			octolib.setVar('tools.killtool.rpname', '')
+			octolib.setVar('tools.killtool.deathdate', '')
+			octolib.setVar('tools.killtool.killtype', '')
+			octolib.setVar('tools.killtool.killer', '')
+
+		end
+
+		do
+			local typesDeath = {}
+			for i = 1, 10 do
+				typesDeath[i] = LT('droStools.killtool.deathTypes.' .. i)
+			end
+
+			function doKillTypeButtonClick()
+
+				local nameMenu = vgui.Create('DMenu')
+
+				for _, killType in ipairs(typesDeath) do
+					nameMenu:AddOption(killType, function()
+						octolib.setVar('tools.killtool.killtype', killType)
+					end)
+				end
+
+				nameMenu:Open()
+
+			end
+		end
+
+		function getKillerComboData()
+
+			local combodata = { { LT('droStools.killtool.killerNone'), '' } }
+
+			for charId, charData in pairs(drp.GetCharactersInGame()) do
+				local ply = player.GetBySteamID64(charData.steamID)
+				if not IsValid(ply) then continue end
+
+				local rpName
+				if charData.rpname then
+					rpName = charData.rpname
+				else
+					local char = drp.systems.character.Get(charId)
+					rpName = char and char.rpname or '???'
+				end
+
+				table.insert(combodata, { rpName .. ' (' .. ply:Nick() .. ')',  charData.steamID })
+			end
+
+			return combodata
+
+		end
+	end
+
+	function TOOL.BuildCPanel(panel)
+
+		panel:Clear()
+
+		if not IsValid(panel.PresetManager) then
+			panel.PresetManager = octolib.varPresetManager(panel, 'tools.killtool', {
+				'tools.killtool.rpname',
+				'tools.killtool.deathdate',
+				'tools.killtool.killtype',
+				'tools.killtool.killer',
+			})
+		end
+
+		panel:Help('')
+
+		do
+			local nameEntry = octolib.varTextEntry(panel, 'tools.killtool.rpname', LT('droStools.killtool.rpname'))
+			nameEntry:SetMaximumCharCount(150)
+
+			local nameButton = nameEntry:Add('DButton')
+			nameButton:Dock(RIGHT)
+			nameButton:SetWide(25)
+			nameButton:SetText('')
+			nameButton:SetIcon('icon16/arrow_down.png')
+			nameButton:SetPaintBackground(false)
+			nameButton.DoClick = doNameButtonClick
+		end
+
+		do
+			local deathDateEntry = octolib.varTextEntry(panel, 'tools.killtool.deathdate', LT('droStools.killtool.deathdate'))
+			deathDateEntry:SetMaximumCharCount(150)
+
+			local deathDateButton = deathDateEntry:Add('DImageButton')
+			deathDateButton:Dock(RIGHT)
+			deathDateButton:SetWide(25)
+			deathDateButton:SetText('')
+			deathDateButton:SetIcon('icon16/clock.png')
+			deathDateButton:SetPaintBackground(false)
+			deathDateButton:SetStretchToFit(false)
+			deathDateButton.DoClick = doDeathDateButtonClick
+		end
+
+		do
+			local killTypeEntry = octolib.varTextEntry(panel, 'tools.killtool.killtype', LT('droStools.killtool.killtype'))
+			killTypeEntry:SetMaximumCharCount(150)
+
+			local killTypeButton = killTypeEntry:Add('DButton')
+			killTypeButton:Dock(RIGHT)
+			killTypeButton:SetWide(25)
+			killTypeButton:SetText('')
+			killTypeButton:SetIcon('icon16/arrow_down.png')
+			killTypeButton:SetPaintBackground(false)
+			killTypeButton.DoClick = doKillTypeButtonClick
+		end
+
+		do
+			local killerCombo = octolib.varComboBox(panel, 'tools.killtool.killer', LT('droStools.killtool.killer'), getKillerComboData())
+			killerCombo.OnMenuOpened = doOpenKillerCombo
+		end
+
+		do
+			local resetButton = vgui.Create('DButton', panel)
+			resetButton:SetText(LT('droStools.killtool.clear'))
+			resetButton.DoClick = doResetButtonClick
+			panel:AddItem(resetButton)
+		end
+
+	end
+end
+
+function TOOL:RefreshCPanel()
+
+	local toolPanel = controlpanel.Get('killtool')
+	if not IsValid(toolPanel) then return end
+
+	self.BuildCPanel(toolPanel, self)
+
+end
+
+do
+	local function killtoolUpdate()
+
+		local ply = LocalPlayer()
+		if not IsValid(ply) or not ply.GetTool then return end
+
+		local tool = ply:GetTool('killtool')
+		if not tool then return end
+
+		tool:RefreshCPanel()
+
+	end
+	hook.Add('drp.addedToGame', 'tool.killtool.update', killtoolUpdate)
+end
+
+function TOOL:LeftClick()
+
+	return true
+
+end
+
+function TOOL:RightClick()
+
+	return true
+
+end
+
+local openKillToolUI do
+	local playerPanel do
+		local PANEL = {}
+
+		AccessorFunc(PANEL, 'charId', 'CharacterID')
+
+		function PANEL:Init()
+
+			self.hoverAnim = danimation.Create(0, 7)
+
+		end
+
+		do
+			local colHoverFrom = Color(40, 40, 45)
+			local colHoverTo = Color(35, 35, 40)
+			local colCharName = Color(200, 200, 200)
+			local colCharStatusInGame = Color(70, 255, 70)
+			local colCharStatusDisconnected = Color(70, 70, 70)
+			local colCharStatusNotInGame = Color(255, 70, 70)
+			function PANEL:Paint(w, h)
+
+				local hoverAnimVal = self.hoverAnim.value
+				draw.RoundedBox(3, 0, 0, w, h, ui.LerpColor(hoverAnimVal, colHoverFrom, colHoverTo))
+
+				local charId = self:GetCharacterID()
+				if not charId then return end
+
+				local charGameData = drp.GetCharactersInGame()[charId]
+				if not charGameData then return end
+
+				local ply = player.GetBySteamID64(charGameData.steamID)
+				if not IsValid(ply) then return end
+
+				draw.TexturedRectCenter(
+					h / 2 + 4, h / 2,
+					h * .9, h * .9,
+					drp.systems.character.Materials(charId, 'Pixel_Ico'),
+					color_white
+				)
+
+				draw.SimpleText(
+					ply:RPName() .. ' (' .. ply:Nick() .. ')',
+					'DermaDefault',
+					h * 1.3 + 4, h / 2,
+					colCharName,
+					TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER
+				)
+
+				local statusColor = colCharStatusInGame
+				if not charGameData.alive then
+					if charGameData.cause == 'disconnect' then
+						statusColor = colCharStatusDisconnected
+					else
+						statusColor = colCharStatusNotInGame
+					end
+				end
+
+				draw.RoundedBoxCenter(h / 4, w - h * .75, h / 2 + 1, h / 2, h / 2, statusColor)
+
+			end
+		end
+
+		function PANEL:OnCursorEntered()
+
+			self.hoverAnim:Play(1)
+
+		end
+
+		function PANEL:OnCursorExited()
+
+			self.hoverAnim:Play(0)
+
+		end
+
+		function PANEL:OnMousePressed()
+
+			local charId = self:GetCharacterID()
+			if not charId then return end
+
+			local charGameData = drp.GetCharactersInGame()[charId]
+			if not charGameData then return end
+
+			nethook.Start('DRO.KillTool.KillPlayer')
+				net.WriteString(charGameData.steamID)
+			nethook.SendToServer()
+
+			timer.Create('killtool.updatechar', .25, 1, function()
+				KillToolUI.playerList:UpdateCharacters()
+			end)
+
+			KillToolUI.playerList:UpdateCharacters()
+
+		end
+
+		playerPanel = vgui.RegisterTable(PANEL, 'EditablePanel')
+	end
+
+	local function playerListUpdate(scrollPanel)
+
+		scrollPanel:GetCanvas():Clear()
+
+		for charId in pairs(drp.GetCharactersInGame()) do
+			local charPanel = vgui.CreateFromTable(playerPanel)
+				charPanel:Dock(TOP)
+				charPanel:DockMargin(0, 0, 0, 5)
+				charPanel:SetTall(20)
+				charPanel:SetMouseInputEnabled(true)
+				charPanel:SetCharacterID(charId)
+			scrollPanel:AddItem(charPanel)
+		end
+
+	end
+
+	local bgColor = Color(30, 30, 30)
+	function openKillToolUI()
+
+		KillToolUI = vgui.Create('drp.window')
+		KillToolUI:SetTitle(LT('droStools.killtool.remoteKillTitle'))
+		KillToolUI:SetSize(800, 400)
+		KillToolUI:DockPadding(10, 30, 10, 10)
+		KillToolUI:Center()
+		KillToolUI:MakePopup()
+
+		local playerListPanel = vgui.Create('drp.panel', KillToolUI)
+		playerListPanel:Dock(FILL)
+		playerListPanel:SetBackgroundColor(bgColor)
+
+		local scrollPanel = vgui.Create('drp.scrollpanel', playerListPanel)
+		scrollPanel:Dock(FILL)
+		scrollPanel.UpdateCharacters = playerListUpdate
+		scrollPanel:UpdateCharacters()
+
+		KillToolUI.playerList = scrollPanel
+
+	end
+end
+
+function TOOL:Reload()
+
+	if IsValid(KillToolUI) then return end
+	openKillToolUI()
+
+end 

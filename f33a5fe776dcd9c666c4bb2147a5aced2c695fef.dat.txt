@@ -1,0 +1,451 @@
+if SAM_LOADED then return end
+
+local sam, command, language = sam, sam.command, sam.language
+
+command.set_category("Fun")
+
+do
+	local sounds = {}
+	for i = 1, 6 do
+		sounds[i] = "physics/body/body_medium_impact_hard" .. i .. ".wav"
+	end
+
+	local slap = function(ply, damage, admin)
+		if not ply:Alive() or ply:sam_get_nwvar("frozen") then return end
+		ply:ExitVehicle()
+
+		ply:SetVelocity(Vector(math.random(-100, 100), math.random(-100, 100), math.random(200, 400)))
+		ply:EmitSound(sounds[math.random(1, 6)], 60, math.random(80, 120))
+
+		if damage > 0 then
+			ply:TakeDamage(damage, admin, DMG_GENERIC)
+		end
+	end
+
+	command.new("slap")
+		:SetPermission("slap", "admin")
+
+		:AddArg("player")
+		:AddArg("number", {hint = "damage", round = true, optional = true, min = 0, default = 0})
+
+		:Help("slap_help")
+
+		:OnExecute(function(ply, targets, damage)
+			for i = 1, #targets do
+				slap(targets[i], damage, ply)
+			end
+
+			if damage > 0 then
+				sam.player.send_message(nil, "slap_damage", {
+					A = ply, T = targets, V = damage
+				})
+			else
+				sam.player.send_message(nil, "slap", {
+					A = ply, T = targets
+				})
+			end
+		end)
+	:End()
+end
+
+command.new("slay")
+	:SetPermission("slay", "admin")
+
+	:AddArg("player")
+
+	:Help("slay_help")
+
+	:OnExecute(function(ply, targets)
+		for i = 1, #targets do
+			local v = targets[i]
+			if not v:sam_get_exclusive(ply) then
+				local deathInfo = {}
+
+				deathInfo.RPName = v:RPName() or "Unknown"
+				deathInfo.DeathDate = time.GetFormatTime()
+				deathInfo.KillType = LT("adminmenu.server.killTypeUnset")
+				drp.systems.life.CustomKillPlayer(v, deathInfo)
+			end
+		end
+
+		sam.player.send_message(nil, "slay", {
+			A = ply, T = targets
+		})
+	end)
+:End()
+
+command.new("hp")
+	:Aliases("sethp", "health", "sethealth")
+
+	:SetPermission("hp", "admin")
+
+	:AddArg("player")
+	:AddArg("number", {hint = "amount", min = 1, max = 2147483647, round = true, optional = true, default = 100})
+
+	:Help("hp_help")
+
+	:OnExecute(function(ply, targets, amount)
+		for i = 1, #targets do
+			targets[i]:SetHealth(amount)
+		end
+
+		sam.player.send_message(nil, "set_hp", {
+			A = ply, T = targets, V = amount
+		})
+	end)
+:End()
+
+command.new("armor")
+	:Aliases("setarmor")
+
+	:SetPermission("armor", "admin")
+
+	:AddArg("player")
+	:AddArg("number", {hint = "amount", min = 1, max = 2147483647, round = true, optional = true, default = 100})
+
+	:Help("armor_help")
+
+	:OnExecute(function(ply, targets, amount)
+		for i = 1, #targets do
+			targets[i]:SetArmor(amount)
+		end
+
+		sam.player.send_message(nil, "set_armor", {
+			A = ply, T = targets, V = amount
+		})
+	end)
+:End()
+
+command.new("ignite")
+	:SetPermission("ignite", "admin")
+
+	:AddArg("player")
+	:AddArg("number", {hint = "seconds", optional = true, default = 60, round = true})
+
+	:Help("ignite_help")
+
+	:OnExecute(function(ply, targets, length)
+		for i = 1, #targets do
+			local target = targets[i]
+
+			if target:IsOnFire() then
+				target:Extinguish()
+			end
+
+			target:Ignite(length)
+		end
+
+		sam.player.send_message(nil, "ignite", {
+			A = ply, T = targets, V = length
+		})
+	end)
+:End()
+
+command.new("unignite")
+	:Aliases("extinguish")
+
+	:SetPermission("ignite", "admin")
+
+	:AddArg("player", {optional = true})
+
+	:Help("unignite_help")
+
+	:OnExecute(function(ply, targets)
+		for i = 1, #targets do
+			targets[i]:Extinguish()
+		end
+
+		sam.player.send_message(nil, "unignite", {
+			A = ply, T = targets
+		})
+	end)
+:End()
+
+command.new("god")
+	:Aliases("invincible")
+
+	:SetPermission("god", "admin")
+
+	:AddArg("player", {optional = true})
+
+	:Help("god_help")
+
+	:OnExecute(function(ply, targets)
+		for i = 1, #targets do
+			local target = targets[i]
+			target:GodEnable()
+			target.sam_has_god_mode = true
+		end
+
+		sam.player.send_message(nil, "god", {
+			A = ply, T = targets
+		})
+	end)
+:End()
+
+command.new("ungod")
+	:Aliases("uninvincible")
+
+	:SetPermission("ungod", "admin")
+
+	:AddArg("player", {optional = true})
+
+	:Help("ungod_help")
+
+	:OnExecute(function(ply, targets)
+		for i = 1, #targets do
+			local target = targets[i]
+			target:GodDisable()
+			target.sam_has_god_mode = nil
+		end
+
+		sam.player.send_message(nil, "ungod", {
+			A = ply, T = targets
+		})
+	end)
+:End()
+
+do
+	command.new("freeze")
+		:SetPermission("freeze", "admin")
+
+		:AddArg("player")
+
+		:Help("freeze_help")
+
+		:OnExecute(function(ply, targets)
+			for i = 1, #targets do
+				local v = targets[i]
+				v:ExitVehicle()
+				if v:sam_get_nwvar("frozen") then
+					v:UnLock()
+				end
+				v:Lock()
+				v:sam_set_nwvar("frozen", true)
+				v:sam_set_exclusive("frozen")
+			end
+
+			sam.player.send_message(nil, "freeze", {
+				A = ply, T = targets
+			})
+		end)
+	:End()
+
+	command.new("unfreeze")
+		:SetPermission("unfreeze", "admin")
+
+		:AddArg("player", {optional = true})
+
+		:Help("unfreeze_help")
+
+		:OnExecute(function(ply, targets)
+			for i = 1, #targets do
+				local v = targets[i]
+				v:UnLock()
+				v:sam_set_nwvar("frozen", false)
+				v:sam_set_exclusive(nil)
+			end
+
+			sam.player.send_message(nil, "unfreeze", {
+				A = ply, T = targets
+			})
+		end)
+	:End()
+
+	local disallow = function(ply)
+		if ply:sam_get_nwvar("frozen") then
+			return false
+		end
+	end
+
+	for _, v in ipairs({"SAM.CanPlayerSpawn", "CanPlayerSuicide", "CanTool"}) do
+		hook.Add(v, "SAM.FreezePlayer." .. v, disallow)
+	end
+end
+
+command.new("cloak")
+	:SetPermission("cloak", "admin")
+
+	:AddArg("player", {optional = true})
+
+	:Help("cloak_help")
+
+	:OnExecute(function(ply, targets)
+		for i = 1, #targets do
+			targets[i]:sam_cloak()
+		end
+
+		sam.player.send_message(nil, "cloak", {
+			A = ply, T = targets
+		})
+	end)
+:End()
+
+command.new("uncloak")
+	:SetPermission("uncloak", "admin")
+
+	:AddArg("player", {optional = true})
+
+	:Help("uncloak_help")
+
+	:OnExecute(function(ply, targets)
+		for i = 1, #targets do
+			targets[i]:sam_uncloak()
+		end
+
+		sam.player.send_message(nil, "uncloak", {
+			A = ply, T = targets
+		})
+	end)
+:End()
+
+command.new("strip")
+	:SetPermission("strip", "admin")
+
+	:AddArg("player")
+
+	:Help("strip_help")
+
+	:OnExecute(function(ply, targets)
+		for i = 1, #targets do
+			targets[i]:StripWeapons()
+		end
+
+		sam.player.send_message(nil, "strip", {
+			A = ply, T = targets
+		})
+	end)
+:End()
+
+command.new("respawn")
+	:SetPermission("respawn", "admin")
+
+	:AddArg("player", {optional = true})
+
+	:Help("respawn_help")
+
+	:OnExecute(function(ply, targets)
+		for i = 1, #targets do
+			targets[i]:Spawn()
+		end
+
+		sam.player.send_message(nil, "respawn", {
+			A = ply, T = targets
+		})
+	end)
+:End()
+
+command.new("setmodel")
+	:SetPermission("setmodel", "founder")
+
+	:AddArg("player")
+	:AddArg("text", {hint = "model"})
+
+	:Help("setmodel_help")
+
+	:OnExecute(function(ply, targets, model)
+		if IsUselessModel(model) or not file.Exists(model, "GAME") then
+			sam.player.send_message(ply, "setmodel_error", {
+				S = model
+			})
+			return
+		end
+
+		for i = 1, #targets do
+			targets[i]:SetModel(model)
+			targets[i]:SetupHands()
+		end
+
+		sam.player.send_message(nil, "setmodel", {
+			A = ply, T = targets, V = model
+		})
+	end)
+:End()
+
+command.new("giveammo")
+	:Aliases("ammo")
+
+	:SetPermission("giveammo", "founder")
+
+	:AddArg("player")
+	:AddArg("number", {hint = "amount", min = 0, max = 99999})
+
+	:Help("giveammo_help")
+
+	:OnExecute(function(ply, targets, amount)
+		if amount == 0 then
+			amount = 99999
+		end
+
+		for i = 1, #targets do
+			local target = targets[i]
+			for _, wep in ipairs(target:GetWeapons()) do
+				if wep:GetPrimaryAmmoType() ~= -1 then
+					target:GiveAmmo(amount, wep:GetPrimaryAmmoType(), true)
+				end
+
+				if wep:GetSecondaryAmmoType() ~= -1 then
+					target:GiveAmmo(amount, wep:GetSecondaryAmmoType(), true)
+				end
+			end
+		end
+
+		sam.player.send_message(nil, "giveammo", {
+			A = ply, T = targets, V = amount
+		})
+	end)
+:End()
+
+do
+	command.new("scale")
+		:SetPermission("scale", "founder")
+
+		:AddArg("player")
+		:AddArg("number", {hint = "amount", optional = true, min = 0, max = 2.5, default = 1})
+
+		:Help("scale_help")
+
+		:OnExecute(function(ply, targets, amount)
+			for i = 1, #targets do
+				local v = targets[i]
+				v:SetModelScale(amount)
+
+
+				v:SetViewOffset(Vector(0, 0, 64 * amount))
+				v:SetViewOffsetDucked(Vector(0, 0, 28 * amount))
+
+				v.sam_scaled = true
+			end
+
+			sam.player.send_message(nil, "scale", {
+				A = ply, T = targets, V = amount
+			})
+		end)
+	:End()
+
+	hook.Add("PlayerSpawn", "SAM.Scale", function(ply)
+		if ply.sam_scaled then
+			ply.sam_scaled = nil
+			ply:SetViewOffset(Vector(0, 0, 64))
+			ply:SetViewOffsetDucked(Vector(0, 0, 28))
+		end
+	end)
+end
+
+sam.command.new("freezeprops")
+	:SetPermission("freezeprops", "admin")
+	:Help("freezeprops_help")
+
+	:OnExecute(function(ply)
+		for _, prop in ipairs(ents.FindByClass("prop_physics")) do
+			local physics_obj = prop:GetPhysicsObject()
+			if IsValid(physics_obj) then
+				physics_obj:EnableMotion(false)
+			end
+		end
+
+		sam.player.send_message(nil, "freezeprops", {
+			A = ply
+		})
+	end)
+:End() 

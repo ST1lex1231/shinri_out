@@ -1,0 +1,439 @@
+local SLIDE_W = 384
+local SLIDE_H = 220
+local STANDALONE_GAP = 22
+local INDICATOR_H = 4
+local INDICATOR_GAP = 8
+local SEGMENT_GAP = 4
+local AUTO_DELAY = 5
+local ANIM_DURATION = 0.5
+local INACTIVE_SEGMENT = Color(255, 255, 255, 255 * 0.25)
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	self.slides = {}
+	self.standaloneSlides = {}
+	self.index = 1
+	self.animOffset = 0
+	self.animating = false
+	self.direction = 1
+	self.holdTime = 0
+
+	self:SetSize(
+		droSystemUI.scaleH(SLIDE_W),
+		droSystemUI.scaleH(SLIDE_H) + droSystemUI.scaleH(INDICATOR_GAP) + droSystemUI.scaleH(INDICATOR_H)
+	)
+
+	local standaloneHost = self:Add('EditablePanel')
+	self.standaloneHost = standaloneHost
+
+	local carouselRoot = self:Add('EditablePanel')
+	self.carouselRoot = carouselRoot
+
+	local viewport = carouselRoot:Add('EditablePanel')
+	self.viewport = viewport
+
+	local indicator = carouselRoot:Add('EditablePanel')
+	self.indicator = indicator
+	indicator:SetCursor('hand')
+
+	function indicator:Paint(w, h)
+		self:GetParent():GetParent():PaintIndicator(w, h)
+	end
+
+	function indicator:OnMousePressed(key)
+		self:GetParent():GetParent():OnIndicatorPressed()
+	end
+
+	function indicator:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+end
+
+function PANEL:BeginSync()
+
+	self.syncSeen = {}
+	self.syncOrder = {}
+	self.standaloneSyncSeen = {}
+	self.standaloneSyncOrder = {}
+
+end
+
+function PANEL:SyncSlide(id, className)
+
+	self.syncSeen[id] = true
+
+	for _, slide in ipairs(self.slides) do
+		if slide.id == id then
+			self.syncOrder[#self.syncOrder + 1] = slide
+			return slide.panel
+		end
+	end
+
+	local panel = self.viewport:Add(className)
+	local slide = { id = id, panel = panel }
+
+	self.syncOrder[#self.syncOrder + 1] = slide
+
+	return panel
+
+end
+
+function PANEL:SyncStandaloneSlide(id, className)
+
+	self.standaloneSyncSeen[id] = true
+
+	for _, slide in ipairs(self.standaloneSlides) do
+		if slide.id == id then
+			self.standaloneSyncOrder[#self.standaloneSyncOrder + 1] = slide
+			return slide.panel
+		end
+	end
+
+	local panel = self.standaloneHost:Add(className)
+	local slide = { id = id, panel = panel }
+
+	self.standaloneSyncOrder[#self.standaloneSyncOrder + 1] = slide
+
+	return panel
+
+end
+
+function PANEL:EndSync()
+
+	for _, slide in ipairs(self.standaloneSlides) do
+		if not self.standaloneSyncSeen[slide.id] and IsValid(slide.panel) then
+			slide.panel:Remove()
+		end
+	end
+
+	self.standaloneSlides = self.standaloneSyncOrder
+	self.standaloneSyncSeen = nil
+	self.standaloneSyncOrder = nil
+
+	for _, slide in ipairs(self.slides) do
+		if not self.syncSeen[slide.id] and IsValid(slide.panel) then
+			slide.panel:Remove()
+		end
+	end
+
+	local prevIds = {}
+	for _, slide in ipairs(self.slides) do
+		prevIds[slide.id] = true
+	end
+
+	local hasNewSlide = false
+	for _, slide in ipairs(self.syncOrder) do
+		if not prevIds[slide.id] then
+			hasNewSlide = true
+			break
+		end
+	end
+
+	local currentId = self.slides[self.index] and self.slides[self.index].id
+	self.slides = self.syncOrder
+	self.syncSeen = nil
+	self.syncOrder = nil
+
+	local n = #self.slides
+	local standaloneCount = #self.standaloneSlides
+	self.animating = false
+	self.animOffset = 0
+	self.animFrom = nil
+	self.animTo = nil
+	self.holdTime = 0
+
+	if n == 0 and standaloneCount == 0 then
+		self.index = 1
+		self:SetVisible(false)
+		self:UpdateSize()
+		return
+	end
+
+	self:SetVisible(true)
+
+	local nextIndex = 1
+	if not hasNewSlide and currentId then
+		for i, slide in ipairs(self.slides) do
+			if slide.id == currentId then
+				nextIndex = i
+				break
+			end
+		end
+	end
+
+	self.index = nextIndex
+	self:UpdateSize()
+	self:InvalidateLayout()
+	self:LayoutSlides()
+
+end
+
+function PANEL:GetStandaloneBlockHeight()
+
+	local bannerH = droSystemUI.scaleH(SLIDE_H)
+	local gap = droSystemUI.scaleH(STANDALONE_GAP)
+	local count = #self.standaloneSlides
+
+	if count == 0 then
+		return 0
+	end
+
+	return count * bannerH + (count - 1) * gap
+
+end
+
+function PANEL:UpdateSize()
+
+	local bannerH = droSystemUI.scaleH(SLIDE_H)
+	local gap = droSystemUI.scaleH(STANDALONE_GAP)
+	local standaloneBlock = self:GetStandaloneBlockHeight()
+	local carouselCount = #self.slides
+
+	local carouselExtra = carouselCount > 1
+		and (droSystemUI.scaleH(INDICATOR_GAP) + droSystemUI.scaleH(INDICATOR_H))
+		or 0
+
+	local carouselBlock = carouselCount > 0 and (bannerH + carouselExtra) or 0
+	local betweenGap = standaloneBlock > 0 and carouselBlock > 0 and gap or 0
+
+	self:SetSize(droSystemUI.scaleH(SLIDE_W), standaloneBlock + betweenGap + carouselBlock)
+
+end
+
+function PANEL:GoTo(index)
+
+	local n = #self.slides
+	if n <= 1 then
+		return false
+	end
+
+	index = ((index - 1) % n) + 1
+
+	if self.animating then
+		self.animating = false
+		self.animOffset = 0
+		self.animFrom = nil
+		self.animTo = nil
+		self:LayoutSlides()
+	end
+
+	if index == self.index then
+		return false
+	end
+
+	local forwardDist = (index - self.index) % n
+	local backwardDist = (self.index - index) % n
+
+	self.direction = forwardDist <= backwardDist and 1 or -1
+	self.animFrom = self.index
+	self.animTo = index
+	self.index = index
+	self.holdTime = 0
+	self.animating = true
+	self.animStart = RealTime()
+
+	return true
+
+end
+
+function PANEL:Advance()
+
+	self:GoTo(self.index + 1)
+
+end
+
+function PANEL:LayoutSlides()
+
+	local viewport = self.viewport
+	local w, h = viewport:GetWide(), viewport:GetTall()
+	local n = #self.slides
+	if n == 0 then return end
+
+	local current = self.animFrom or self.index
+	local incoming = self.animTo
+	local offset = self.animOffset
+	local dir = self.direction
+
+	for i, slide in ipairs(self.slides) do
+		local panel = slide.panel
+		if not IsValid(panel) then continue end
+
+		panel:SetSize(w, h)
+
+		if i == current then
+			panel:SetPos(-dir * offset * w, 0)
+			panel:SetMouseInputEnabled(offset == 0)
+		elseif incoming and i == incoming then
+			panel:SetPos(dir * (1 - offset) * w, 0)
+			panel:SetMouseInputEnabled(false)
+		else
+			panel:SetPos(w * 2, 0)
+			panel:SetMouseInputEnabled(false)
+		end
+	end
+
+end
+
+function PANEL:GetIndicatorSegmentRect(i, n, w, gap, segW)
+
+	local x = math.Round((i - 1) * (segW + gap))
+	local nextX = i == n and w or math.Round(i * (segW + gap) - gap)
+
+	return x, nextX - x
+
+end
+
+function PANEL:GetIndicatorIndexAt(cursorX, w)
+
+	local n = #self.slides
+	if n <= 1 then return end
+
+	local gap = droSystemUI.scaleH(SEGMENT_GAP)
+	local segW = (w - gap * (n - 1)) / n
+
+	for i = 1, n do
+		local x, width = self:GetIndicatorSegmentRect(i, n, w, gap, segW)
+		if cursorX >= x and cursorX < x + width then
+			return i
+		end
+	end
+
+end
+
+function PANEL:PaintIndicator(w, h)
+
+	local n = #self.slides
+	if n <= 1 then return end
+
+	local gap = droSystemUI.scaleH(SEGMENT_GAP)
+	local segW = (w - gap * (n - 1)) / n
+
+	local progress = math.Clamp(self.holdTime / AUTO_DELAY, 0, 1)
+
+	for i = 1, n do
+		local x, width = self:GetIndicatorSegmentRect(i, n, w, gap, segW)
+
+		surface.SetDrawColor(INACTIVE_SEGMENT)
+		surface.DrawRect(x, 0, width, h)
+
+		if i == self.index and progress > 0 then
+			surface.SetDrawColor(dro.colors.yellow)
+			surface.DrawRect(x, 0, math.ceil(width * progress), h)
+		end
+	end
+
+end
+
+function PANEL:OnIndicatorPressed()
+
+	local indicator = self.indicator
+	if not IsValid(indicator) then return end
+
+	local index = self:GetIndicatorIndexAt(indicator:CursorPos(), indicator:GetWide())
+	if not index then return end
+	if not self:GoTo(index) then return end
+
+	ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+end
+
+function PANEL:Think()
+
+	local n = #self.slides
+	if n == 0 then return end
+
+	if self.animating then
+		local t = math.Clamp((RealTime() - self.animStart) / ANIM_DURATION, 0, 1)
+		self.animOffset = math.ease.OutCubic(t)
+		self:LayoutSlides()
+
+		if t >= 1 then
+			self.animating = false
+			self.animOffset = 0
+			self.animFrom = nil
+			self.animTo = nil
+			self:LayoutSlides()
+		end
+	end
+
+	if n <= 1 then
+		return
+	end
+
+	self.holdTime = self.holdTime + FrameTime()
+	if not self.animating and self.holdTime >= AUTO_DELAY then
+		self:Advance()
+	end
+
+end
+
+function PANEL:LayoutStandaloneSlides(w)
+
+	local host = self.standaloneHost
+	if not IsValid(host) then return end
+
+	local bannerH = droSystemUI.scaleH(SLIDE_H)
+	local gap = droSystemUI.scaleH(STANDALONE_GAP)
+	local y = 0
+
+	for index, slide in ipairs(self.standaloneSlides) do
+		local panel = slide.panel
+		if not IsValid(panel) then continue end
+
+		panel:SetPos(0, y)
+		panel:SetSize(w, bannerH)
+		y = y + bannerH
+
+		if index < #self.standaloneSlides then
+			y = y + gap
+		end
+	end
+
+	host:SetPos(0, 0)
+	host:SetSize(w, self:GetStandaloneBlockHeight())
+
+end
+
+function PANEL:PerformLayout(w, h)
+
+	if not IsValid(self.carouselRoot) then return end
+	if not IsValid(self.viewport) then return end
+
+	local bannerH = droSystemUI.scaleH(SLIDE_H)
+	local standaloneGap = droSystemUI.scaleH(STANDALONE_GAP)
+	local standaloneBlock = self:GetStandaloneBlockHeight()
+	local carouselCount = #self.slides
+
+	self:LayoutStandaloneSlides(w)
+
+	local carouselY = standaloneBlock
+	if standaloneBlock > 0 and carouselCount > 0 then
+		carouselY = carouselY + standaloneGap
+	end
+
+	local showIndicator = carouselCount > 1
+	local indicatorH = droSystemUI.scaleH(INDICATOR_H)
+	local indicatorGap = droSystemUI.scaleH(INDICATOR_GAP)
+	local carouselH = carouselCount > 0 and bannerH or 0
+
+	self.carouselRoot:SetPos(0, carouselY)
+	self.carouselRoot:SetSize(w, carouselH + (showIndicator and (indicatorGap + indicatorH) or 0))
+
+	self.viewport:SetPos(0, 0)
+	self.viewport:SetSize(w, carouselH)
+
+	self.indicator:SetVisible(showIndicator)
+
+	if showIndicator then
+		self.indicator:SetPos(0, carouselH + indicatorGap)
+		self.indicator:SetSize(w, indicatorH)
+	end
+
+	self:LayoutSlides()
+
+end
+
+vgui.Register('DRO.Hub.BannerSlider', PANEL, 'EditablePanel') 

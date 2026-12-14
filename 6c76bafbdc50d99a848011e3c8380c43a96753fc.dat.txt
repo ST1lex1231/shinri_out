@@ -1,0 +1,390 @@
+include('sh_bash_property.lua')
+
+
+local door = drp.CreateSystem("door", true)
+
+
+door.util = door.util or {}
+function door.util.CoerceCharacterAndPlayer(x)
+	if TypeID(x) == TYPE_ENTITY and x:IsPlayer() then
+		x = drp.systems.character.GetCharacter(x)
+	end
+
+	assert(TypeID(x) == TYPE_STRING)
+	return x
+end
+
+
+function door.util.CoerceSingleAndArray(x)
+	if TypeID(x) ~= TYPE_TABLE then
+		x = { x }
+	end
+	return x
+end
+
+
+
+function door.IsDoor(entity)
+	return TypeID(entity) == TYPE_ENTITY and entity:IsValid() and string.find(entity:GetClass(), "door") ~= nil
+end
+
+function door.CanKnock(doorEntity)
+	assert(door.IsDoor(doorEntity))
+	return door.IsUseOpens(doorEntity)
+end
+
+function door.CanLockpick(doorEntity)
+	assert(door.IsDoor(doorEntity))
+	if hook.Run('DRO.CanLockpickDoor', doorEntity) == false then return false end
+
+	return not gvars.Get("drp.systems.door.noLockpick", { })[doorEntity:MapCreationID()]
+end
+
+function door.CanBash(doorEntity)
+	assert(door.IsDoor(doorEntity))
+	if hook.Run('DRO.CanBashDoor', doorEntity) == false then return false end
+
+	if not door.IsUseOpens(doorEntity) then return false end
+
+	return not gvars.Get("drp.systems.door.noBash", { })[doorEntity:MapCreationID()]
+end
+
+
+function door.IsUseOpens(doorEntity)
+	if doorEntity:HasSpawnFlags(32768) then return false end
+	if doorEntity:HasSpawnFlags(256) then return true end
+	if doorEntity:HasSpawnFlags(1024) then return true end
+	if doorEntity:HasSpawnFlags(8192) then return true end
+	return false
+end
+
+
+
+
+door.data = door.data or {}
+
+function door.GetData(doorEntity)
+	assert(doorEntity:CreatedByMap())
+	local doorEntityId = doorEntity:MapCreationID()
+	assert(doorEntityId > 0)
+	door.data[doorEntityId] = door.data[doorEntityId] or {}
+	return door.data[doorEntityId]
+end
+
+
+
+
+door.room = door.room or {}
+
+function door.room.NormalizeConfig(roomDoors)
+	roomDoors = roomDoors or {}
+
+	local firstKey, firstVal = next(roomDoors)
+	if firstKey == nil then
+		return {}
+	end
+
+	if isbool(firstVal) then
+		local rooms = {}
+		for id, face in pairs(roomDoors) do
+			rooms[#rooms + 1] = {
+				{
+					id = tonumber(id),
+					face = not not face
+				}
+			}
+		end
+
+		return rooms
+	end
+
+	return roomDoors
+end
+
+function door.room.GetDefs()
+	return gvars.Get('drp.systems.door.room.Defs', {})
+end
+
+function door.room.GetIds()
+	return gvars.Get('drp.systems.door.room.DoorIds', {})
+end
+
+function door.room.GetWrongDirectionIds()
+	return gvars.Get('drp.systems.door.room.WrongDirection', {})
+end
+
+function door.room.IsRoom(room)
+	return istable(room) and door.IsDoor(room[1])
+end
+
+function door.room.IsValid(room)
+	return door.room.IsRoom(room) and IsValid(room[1])
+end
+
+function door.room.IsRoomDoor(doorEntity)
+	if not door.IsDoor(doorEntity) then
+		return false
+	end
+
+	return doorEntity:CreatedByMap() and table.HasValue(door.room.GetIds(), doorEntity:MapCreationID())
+end
+
+local door_room_GetAll_cache
+gvars.OnChange('drp.systems.door.room.Defs', function()
+	door_room_GetAll_cache = nil
+end)
+gvars.OnChange('drp.systems.door.room.DoorIds', function()
+	door_room_GetAll_cache = nil
+end)
+
+function door.room.GetAll()
+	if door_room_GetAll_cache then
+		return door_room_GetAll_cache
+	end
+
+	local rooms = {}
+	for _, roomDef in ipairs(door.room.GetDefs()) do
+		local doors = {}
+		for _, doorDef in ipairs(roomDef) do
+			local id = istable(doorDef) and doorDef.id or doorDef
+			local ent = ents.GetMapCreatedEntity(id)
+
+			if door.IsDoor(ent) then
+				doors[#doors + 1] = ent
+			end
+		end
+
+		if #doors > 0 then
+			rooms[#rooms + 1] = doors
+		end
+	end
+
+	door_room_GetAll_cache = rooms
+	return rooms
+end
+
+function door.room.GetDoors(roomOrDoor)
+	if door.room.IsRoom(roomOrDoor) then
+		return roomOrDoor
+	end
+
+	if not door.room.IsRoomDoor(roomOrDoor) then
+		if door.IsDoor(roomOrDoor) then
+			return { roomOrDoor }
+		end
+
+		return {}
+	end
+
+	local id = roomOrDoor:MapCreationID()
+	for _, room in ipairs(door.room.GetAll()) do
+		for _, ent in ipairs(room) do
+			if IsValid(ent) and ent:MapCreationID() == id then
+				return room
+			end
+		end
+	end
+
+	return { roomOrDoor }
+end
+
+function door.room.GetDoorName(doorEntity)
+	if not IsValid(doorEntity) then
+		return ''
+	end
+
+	local name
+
+	if isfunction(doorEntity.GetName) then
+		name = doorEntity:GetName()
+	end
+
+	if (not isstring(name) or name == '') and isfunction(doorEntity.GetInternalVariable) then
+		name = doorEntity:GetInternalVariable('m_iName')
+	end
+
+	return isstring(name) and name or ''
+end
+
+function door.room.IsEntranceDoor(doorEntity)
+	local name = door.room.GetDoorName(doorEntity)
+
+	return name:find('enterance_door', 1, true) ~= nil
+		or name:find('entrance_door', 1, true) ~= nil
+end
+
+function door.room.IsBathroomDoor(doorEntity)
+	return door.room.GetDoorName(doorEntity):find('bathroom_door', 1, true) ~= nil
+end
+
+function door.room.GetPrimaryDoor(roomOrDoor)
+	local doors = door.room.GetDoors(roomOrDoor)
+	if #doors == 0 then return end
+
+	for _, ent in ipairs(doors) do
+		if door.room.IsEntranceDoor(ent) then
+			return ent
+		end
+	end
+
+	for _, ent in ipairs(doors) do
+		if not door.room.IsBathroomDoor(ent) then
+			return ent
+		end
+	end
+
+	return doors[1]
+end
+
+function door.room.GetRoom(roomOrDoor)
+	local doors = door.room.GetDoors(roomOrDoor)
+	if #doors == 0 then return end
+	if door.room.IsRoom(roomOrDoor) then
+		return roomOrDoor
+	end
+
+	return doors
+end
+
+
+
+
+function door.room.GetOwners(roomOrDoor)
+	local primary = door.room.GetPrimaryDoor(roomOrDoor)
+	assert(primary and door.room.IsRoomDoor(primary))
+	return door.GetData(primary).owners or {}
+end
+
+function door.room.GetOwnerCount(roomOrDoor)
+	return #door.room.GetOwners(roomOrDoor)
+end
+
+function door.room.IsOwner(roomOrDoor, characterOrPlayer)
+	local primary = door.room.GetPrimaryDoor(roomOrDoor)
+	if not primary or not door.room.IsRoomDoor(primary) then
+		return
+	end
+
+	if CLIENT and characterOrPlayer == nil then
+		characterOrPlayer = LocalPlayer()
+	end
+
+	local character = door.util.CoerceCharacterAndPlayer(characterOrPlayer)
+	return table.HasValue(door.room.GetOwners(primary), character)
+end
+
+function door.room.HasRoomDoor(character)
+	for _, room in ipairs(door.room.GetAll()) do
+		if door.room.IsOwner(room, character) then
+			return true
+		end
+	end
+
+	return false
+end
+
+function door.room.GetRoomDoor(character)
+	for _, room in ipairs(door.room.GetAll()) do
+		if door.room.IsOwner(room, character) then
+			return room
+		end
+	end
+end
+
+function door.room.IsFree(roomOrDoor, maxOwners)
+	maxOwners = maxOwners or 1
+	return door.room.GetOwnerCount(roomOrDoor) < maxOwners
+end
+
+function door.room.IsAssignable(roomOrDoor)
+	local primary = door.room.GetPrimaryDoor(roomOrDoor)
+	if not IsValid(primary) or not door.room.IsRoomDoor(primary) then
+		return false
+	end
+
+	return not door.room.IsBathroomDoor(primary)
+end
+
+function door.room.GetAllFree(maxOwners)
+	local freeRooms = {}
+	for _, room in ipairs(door.room.GetAll()) do
+		if not door.room.IsAssignable(room) then continue end
+		if not door.room.IsFree(room, maxOwners) then continue end
+
+		freeRooms[#freeRooms + 1] = room
+	end
+
+	return freeRooms
+end
+
+function door.room.FindFree(maxOwners)
+	for _, room in ipairs(door.room.GetAll()) do
+		if not door.room.IsAssignable(room) then continue end
+		if door.room.IsFree(room, maxOwners) then
+			return room
+		end
+	end
+end
+
+
+
+
+function door.room.GetPreOwners(roomOrDoor)
+	local primary = door.room.GetPrimaryDoor(roomOrDoor)
+	assert(primary and door.room.IsRoomDoor(primary))
+	return door.GetData(primary).preOwners or {}
+end
+
+function door.room.GetPreOwnerCount(roomOrDoor)
+	return #door.room.GetPreOwners(roomOrDoor)
+end
+
+function door.room.GetSignPosAngle(doorEntity)
+	doorEntity = door.room.GetPrimaryDoor(doorEntity) or doorEntity
+
+	local doorEntityMapCreationID = doorEntity:MapCreationID()
+
+	local doorEntityAngle = doorEntity:GetAngles()
+
+	local doorEntityOBBMins = doorEntity:OBBMins()
+	local doorEntityOBBMaxs = doorEntity:OBBMaxs()
+	local doorEntityOBBCenter = doorEntity:OBBCenter()
+
+	doorEntityOBBMins = doorEntity:LocalToWorld(doorEntityOBBMins)
+	doorEntityOBBMaxs = doorEntity:LocalToWorld(doorEntityOBBMaxs)
+	doorEntityOBBCenter = doorEntity:LocalToWorld(doorEntityOBBCenter)
+
+	doorEntityOBBMins = WorldToLocal(doorEntityOBBMins, Angle(), doorEntityOBBCenter, doorEntityAngle)
+	doorEntityOBBMaxs = WorldToLocal(doorEntityOBBMaxs, Angle(), doorEntityOBBCenter, doorEntityAngle)
+
+	local doorEntitySize = doorEntityOBBMaxs - doorEntityOBBMins
+
+	local localNVector
+	if doorEntitySize.x < doorEntitySize.y and doorEntitySize.x < doorEntitySize.z then
+		localNVector = Vector(1, 0, 0)
+	elseif doorEntitySize.y < doorEntitySize.x and doorEntitySize.y < doorEntitySize.z then
+		localNVector = Vector(0, 1, 0)
+	else
+		localNVector = Vector(0, 0, 1)
+	end
+
+	local worldNVector = LocalToWorld(localNVector, Angle(), doorEntityOBBCenter, doorEntityAngle) - doorEntityOBBCenter
+	local forwardAngle = worldNVector:Angle()
+
+	forwardAngle:RotateAroundAxis(forwardAngle:Forward(), 90)
+	forwardAngle:RotateAroundAxis(forwardAngle:Right(), 90)
+
+	if table.HasValue(door.room.GetWrongDirectionIds(), doorEntityMapCreationID) then
+		worldNVector = worldNVector * -1
+
+		forwardAngle:RotateAroundAxis(forwardAngle:Forward(), 180)
+		forwardAngle:RotateAroundAxis(forwardAngle:Up(), 180)
+	end
+
+	forwardAngle:RotateAroundAxis(forwardAngle:Right(), 180)
+	forwardAngle:RotateAroundAxis(forwardAngle:Forward(), -90)
+
+	local pos = doorEntityOBBCenter - worldNVector * 3 + Vector(0, 0, 20)
+	return pos, forwardAngle
+end
+ 

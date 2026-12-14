@@ -1,0 +1,420 @@
+local votingStatus = drp.AddGameStatus('voting')
+
+if CLIENT then
+    votingStatus.monomenuName = LT('classTrial.status.voting')
+    votingStatus.monomenuColor = Color(74, 108, 255)
+end
+
+local VOTING_START = 0
+
+voting = voting or {
+    data = {},
+    replicas = {}
+}
+
+local killerRevealReplica = {
+    fillMarkup = function(inter, chars)
+        inter.killer_name = drpMonokumaTutorial.FormatCharacterName(chars.killer_char)
+    end,
+}
+
+if SERVER then
+    function killerRevealReplica.getReplicaChars()
+        return {
+            killer_char = investigation.blackened.GetKiller(),
+        }
+    end
+end
+
+function voting.hasResultReplica(isScrum, isFinalScrum, isDraw)
+    return isScrum or not isDraw
+end
+
+voting.replicas.defaultStart = drpMonokumaTutorial.register('scrum_debates_default_start', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {
+        [1] = {
+            soundPath = 'droVoice.classTrial.voting.first.1',
+            markupKey = 'classTrial.votingReplicas.defaultStart.1',
+            spriteId = '1',
+            stageId = 'MONOKUMA_TO',
+        },
+        [2] = {
+            soundPath = 'droVoice.classTrial.voting.first.2',
+            markupKey = 'classTrial.votingReplicas.defaultStart.2',
+            spriteId = '1',
+            stageId = 'MONOKUMA_DOWN',
+        },
+        [3] = {
+            soundPath = 'droVoice.classTrial.voting.first.3',
+            markupKey = 'classTrial.votingReplicas.defaultStart.3',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        },
+        [4] = {
+            soundPath = 'droVoice.classTrial.voting.first.4',
+            markupKey = 'classTrial.votingReplicas.defaultStart.4',
+            spriteId = '1',
+            stageId = 'MONOKUMA_TO',
+        },
+    },
+
+    onEnd = function(data)
+        data = data.store
+        if not drp.IsGameStatus('voting') then
+            return
+        end
+
+        nethook.Start('drp.statuses.voting.status')
+        net.WriteUInt(VOTING_START, 3)
+        net.WriteBool(false)
+        net.WriteFloat(CurTime() + data.votingDuration)
+        net.WriteUInt(0, 8)
+        net.WriteBool(false)
+        net.WriteBool(false)
+        nethook.Broadcast()
+
+        voting.start()
+        timer.Create(data.voteResultsTimerName, data.votingDuration, 1, voting.processResults)
+    end,
+    animOrder = 'STRIPPED',
+})
+
+voting.replicas.defaultEnd = drpMonokumaTutorial.register('scrum_debates_default_end', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {
+        [1] = {
+            soundPath = 'droVoice.classTrial.tutorial.1',
+            markupKey = 'classTrial.votingReplicas.defaultEnd.1',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        },
+    },
+
+    onEnd = function(data) voting.stopVoting(data) end,
+    animOrder = 'STRIPPED',
+})
+
+voting.replicas.endAutoGameSuccess = drpMonokumaTutorial.register('voting_end_auto_game_success', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {
+        [1] = {
+            soundPath = 'droVoice.classTrial.trueVerdict.normal.1',
+            markupKey = 'classTrial.votingReplicas.endAutoGameSuccess.1',
+            spriteId = '1',
+            stageId = 'MONOKUMA_DOWN',
+        },
+        [2] = {
+            soundPath = 'droVoice.classTrial.trueVerdict.normal.2',
+            markupKey = 'classTrial.votingReplicas.endAutoGameSuccess.2',
+            spriteId = '1',
+            stageId = 'MONOKUMA_TO',
+        },
+        [3] = {
+            soundPath = 'droVoice.classTrial.trueVerdict.normal.3',
+            markupKey = 'classTrial.votingReplicas.endAutoGameSuccess.3',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        },
+    },
+
+    onEnd = function(data) voting.onAutogameEnd(data) end,
+    animOrder = 'STRIPPED',
+})
+
+voting.replicas.endAutoGameSuccessKilled = drpMonokumaTutorial.register('voting_end_auto_game_success_killed', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {
+        [1] = {
+            soundPath = 'droVoice.classTrial.trueVerdict.dead.1',
+            markupKey = 'classTrial.votingReplicas.endAutoGameSuccessKilled.1',
+            spriteId = '1',
+            stageId = 'MONOKUMA_DOWN',
+        },
+        [2] = {
+            soundPath = 'droVoice.classTrial.trueVerdict.dead.2',
+            markupKey = 'classTrial.votingReplicas.endAutoGameSuccessKilled.2',
+            spriteId = '1',
+            stageId = 'MONOKUMA_TO',
+        },
+        [3] = {
+            soundPath = 'droVoice.classTrial.trueVerdict.dead.3',
+            markupKey = 'classTrial.votingReplicas.endAutoGameSuccessKilled.3',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        },
+    },
+
+    onEnd = function(data) voting.stopVoting(data) end,
+    animOrder = 'STRIPPED',
+})
+
+voting.replicas.endAutoGameFailure = drpMonokumaTutorial.register('voting_end_auto_game_failure', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {
+        [1] = table.Merge({
+            soundPath = 'droVoice.classTrial.falseVerdict.normal.1',
+            markupKey = 'classTrial.votingReplicas.endAutoGameFailure.1',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        }, killerRevealReplica),
+        [2] = {
+            soundPath = 'droVoice.classTrial.falseVerdict.normal.2',
+            markupKey = 'classTrial.votingReplicas.endAutoGameFailure.2',
+            spriteId = '1',
+            stageId = 'MONOKUMA_TO',
+        },
+        [3] = {
+            soundPath = 'droVoice.classTrial.falseVerdict.normal.3',
+            markupKey = 'classTrial.votingReplicas.endAutoGameFailure.3',
+            spriteId = '1',
+            stageId = 'MONOKUMA_DOWN',
+        },
+    },
+
+    onEnd = function(data) voting.onAutogameEnd(data) end,
+    animOrder = 'STRIPPED',
+})
+
+voting.replicas.endAutoGameFailureKilled = drpMonokumaTutorial.register('voting_end_auto_game_failure_killed', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {
+        [1] = table.Merge({
+            soundPath = 'droVoice.classTrial.falseVerdict.dead.1',
+            markupKey = 'classTrial.votingReplicas.endAutoGameFailureKilled.1',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        }, killerRevealReplica),
+        [2] = {
+            soundPath = 'droVoice.classTrial.falseVerdict.dead.2',
+            markupKey = 'classTrial.votingReplicas.endAutoGameFailureKilled.2',
+            spriteId = '1',
+            stageId = 'MONOKUMA_TO',
+        },
+        [3] = {
+            soundPath = 'droVoice.classTrial.falseVerdict.dead.3',
+            markupKey = 'classTrial.votingReplicas.endAutoGameFailureKilled.3',
+            spriteId = '1',
+            stageId = 'MONOKUMA_DOWN',
+        },
+    },
+
+    onEnd = function(data) voting.onAutogameEnd(data) end,
+    animOrder = 'STRIPPED',
+})
+
+voting.replicas.endAutoGameKillerWords = drpMonokumaTutorial.register('voting_end_auto_game_killer_words', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {},
+
+    onEnd = function()
+        hook.Run('voting.stopVoting', voting.data, 'execution')
+        drp.SetGameStatus('execution')
+    end,
+    animOrder = 'KILLER',
+})
+
+do
+    local function onEnd(data)
+        data = data.store
+        if not drp.IsGameStatus('voting') then
+            return
+        end
+
+        local duration = data.scrumVotingDuration or 15
+
+        nethook.Start('drp.statuses.voting.status')
+        net.WriteUInt(VOTING_START, 3)
+        net.WriteBool(true)
+        net.WriteTable(data.drawnCharacters, true)
+        net.WriteFloat(CurTime() + duration + 2)
+        net.WriteUInt(0, 8)
+        net.WriteBool(false)
+        net.WriteBool(false)
+        nethook.Broadcast()
+
+        voting.start()
+        timer.Create(data.voteResultsTimerName, duration, 1, voting.processResults)
+    end
+
+    voting.replicas.scrumFirstStart = drpMonokumaTutorial.register('scrum_debates_scrum_first_start', {
+        animatorCameraClass = 'classTrialCamera',
+        replicas = {
+            [1] = {
+                soundPath = 'droVoice.classTrial.scrum.ending.first.1',
+                markupKey = 'classTrial.votingReplicas.scrumFirstStart.1',
+                spriteId = '1',
+                stageId = 'MONOKUMA_FROM',
+            },
+            [2] = {
+                soundPath = 'droVoice.classTrial.scrum.ending.first.2',
+                markupKey = 'classTrial.votingReplicas.scrumFirstStart.2',
+                spriteId = '1',
+                stageId = 'MONOKUMA_FROM',
+            },
+            [3] = {
+                soundPath = 'droVoice.classTrial.scrum.ending.first.3',
+                markupKey = 'classTrial.votingReplicas.scrumFirstStart.3',
+                spriteId = '1',
+                stageId = 'MONOKUMA_FROM',
+            },
+        },
+
+        onEnd = onEnd,
+        animOrder = 'STRIPPED',
+    })
+
+    voting.replicas.scrumSecondStart = drpMonokumaTutorial.register('scrum_debates_scrum_second_start', {
+        animatorCameraClass = 'classTrialCamera',
+        replicas = {
+            [1] = {
+                soundPath = 'droVoice.classTrial.scrum.ending.second.1',
+                markupKey = 'classTrial.votingReplicas.scrumSecondStart.1',
+                spriteId = '1',
+                stageId = 'MONOKUMA_FROM',
+            },
+            [2] = {
+                soundPath = 'droVoice.classTrial.scrum.ending.second.2',
+                markupKey = 'classTrial.votingReplicas.scrumSecondStart.2',
+                spriteId = '1',
+                stageId = 'MONOKUMA_FROM',
+            },
+            [3] = {
+                soundPath = 'droVoice.classTrial.scrum.ending.second.3',
+                markupKey = 'classTrial.votingReplicas.scrumSecondStart.3',
+                spriteId = '1',
+                stageId = 'MONOKUMA_FROM',
+            },
+        },
+
+        onEnd = onEnd,
+        animOrder = 'STRIPPED',
+    })
+end
+
+voting.replicas.scrumEndDraw = drpMonokumaTutorial.register('scrum_debates_scrum_end_draw', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {
+        [1] = {
+            soundPath = 'droVoice.classTrial.scrum.ending.last.1',
+            markupKey = 'classTrial.votingReplicas.scrumEndDraw.1',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        },
+        [2] = {
+            soundPath = 'droVoice.classTrial.scrum.ending.last.2',
+            markupKey = 'classTrial.votingReplicas.scrumEndDraw.2',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        },
+        [3] = {
+            soundPath = 'droVoice.classTrial.scrum.ending.last.3',
+            markupKey = 'classTrial.votingReplicas.scrumEndDraw.3',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        },
+    },
+
+    onEnd = function(data) voting.stopVoting(data) end,
+    animOrder = 'STRIPPED',
+})
+
+voting.replicas.scrumFinalDraw = drpMonokumaTutorial.register('scrum_debates_final_draw', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {
+        [1] = table.Merge({
+            soundPath = 'droVoice.classTrial.falseVerdict.normal.1',
+            markupKey = 'classTrial.votingReplicas.scrumFinalDraw.1',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        }, killerRevealReplica),
+        [2] = {
+            soundPath = 'droVoice.classTrial.falseVerdict.normal.2',
+            markupKey = 'classTrial.votingReplicas.scrumFinalDraw.2',
+            spriteId = '1',
+            stageId = 'MONOKUMA_TO',
+        },
+        [3] = {
+            soundPath = 'droVoice.classTrial.falseVerdict.normal.3',
+            markupKey = 'classTrial.votingReplicas.scrumFinalDraw.3',
+            spriteId = '1',
+            stageId = 'MONOKUMA_DOWN',
+        },
+    },
+
+    onEnd = function(data) voting.onAutogameEnd(data) end,
+    animOrder = 'STRIPPED',
+})
+
+voting.replicas.endAutoGameNobodyVote = drpMonokumaTutorial.register('voting_end_auto_game_nobody_vote', {
+    animatorCameraClass = 'classTrialCamera',
+    replicas = {
+        [1] = {
+            soundPath = 'droVoice.classTrial.voting.last.1',
+            markupKey = 'classTrial.votingReplicas.endAutoGameNobodyVote.1',
+            spriteId = '1',
+            stageId = 'MONOKUMA_DOWN',
+        },
+        [2] = {
+            soundPath = 'droVoice.classTrial.voting.last.2',
+            markupKey = 'classTrial.votingReplicas.endAutoGameNobodyVote.2',
+            spriteId = '1',
+            stageId = 'MONOKUMA_TO',
+        },
+        [3] = {
+            soundPath = 'droVoice.classTrial.voting.last.3',
+            markupKey = 'classTrial.votingReplicas.endAutoGameNobodyVote.3',
+            spriteId = '1',
+            stageId = 'MONOKUMA_FROM',
+        },
+    },
+
+    onEnd = function(data)
+        data = data.store
+
+        if not drp.IsGameStatus('voting') then
+            return
+        end
+
+        nethook.Start('drp.statuses.voting.status')
+        net.WriteUInt(VOTING_START, 3)
+        net.WriteBool(data.isScrum)
+        if data.isScrum then
+            net.WriteTable(data.drawnCharacters, true)
+        end
+        net.WriteFloat(CurTime() + data.votingDuration)
+        net.WriteUInt(0, 8)
+        net.WriteBool(false)
+        net.WriteBool(false)
+        nethook.Broadcast()
+
+        voting.nobodyVoteBefore = data.nobodyVote
+
+        voting.start()
+        timer.Create(data.voteResultsTimerName, data.votingDuration, 1, voting.processResults)
+    end,
+    animOrder = 'STRIPPED',
+})
+
+
+
+
+
+
+
+
+local tutorialObjects = {}
+
+for key, data in pairs(voting.replicas) do
+    local tutorialObj = drpMonokumaTutorial.create(data.id)
+    voting[key .. 'Tutorial'] = tutorialObj
+    tutorialObjects[#tutorialObjects + 1] = tutorialObj
+end
+
+if SERVER then
+    function voting.clearTutorialObjects()
+        for _, tutorialObj in ipairs(tutorialObjects) do
+            tutorialObj:Stop()
+        end
+    end
+end 

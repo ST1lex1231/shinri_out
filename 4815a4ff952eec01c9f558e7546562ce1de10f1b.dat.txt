@@ -1,0 +1,423 @@
+local UNKNOWN_CHARACTER_NAME = '???'
+
+
+
+function drpMonokumaTutorial.FormatCharacterName(charId)
+    if not charId or charId == '' then
+        return UNKNOWN_CHARACTER_NAME
+    end
+
+    return drp.systems.character.GetRPNameForChar(charId) or UNKNOWN_CHARACTER_NAME
+end
+
+
+
+function drpMonokumaTutorial.FormatCharacterList(charIds)
+    if not charIds or #charIds == 0 then
+        return UNKNOWN_CHARACTER_NAME
+    end
+
+    local names = {}
+    for i = 1, #charIds do
+        names[i] = drpMonokumaTutorial.FormatCharacterName(charIds[i])
+    end
+
+    if #names == 1 then
+        return names[1]
+    end
+
+    if #names == 2 then
+        return LT('classTrial.tutorial.listAnd', {
+            a = names[1],
+            b = names[2]
+        })
+    end
+
+    return table.concat(names, ', ')
+end
+
+local TUTORIAL = {}
+
+function TUTORIAL:StopAllReplicaSounds()
+    for _, replicaData in ipairs(self.data.replicas) do
+        RunConsoleCommand('stopsound', replicaData.soundPath)
+    end
+end
+
+function TUTORIAL:GetTutorialPanelClass()
+    local monokuma = self.master or drp.GetMonokuma()
+
+    if monokuma == LocalPlayer() then
+        return self.data.monokumaMasterClass
+    elseif not IsValid(monokuma) then
+        return self.data.autoPanelClass
+    else
+        return self.data.monokumaPlayerClass
+    end
+end
+
+function TUTORIAL:SetMasterSprite(master, spriteId, cameraAnimId)
+    local tutorialPanel = self.panel
+    if not IsValid(tutorialPanel) then
+        return
+    end
+
+    self.master = master
+
+    local masterChar, masterSkin
+    if IsValid(master) then
+        masterChar = master:Character()
+        masterSkin = master:CharacterSkin()
+    else
+        masterChar = 'character10_1'
+        masterSkin = ''
+    end
+
+    local camera = self.camera
+
+    camera:SetEnabled(true)
+    camera:SetStartTime(CurTime())
+    camera:SetStage(math.Clamp(
+        cameraAnimId,
+        1,
+        camera:GetStagesCount()))
+
+    tutorialPanel:SetCharacterSprite(masterChar, masterSkin, spriteId, 'CT_SpriteUnlit_')
+end
+
+function TUTORIAL:SetTimer(duration)
+    local tutorialPanel = self.panel
+    if not IsValid(tutorialPanel) then
+        return
+    end
+
+    tutorialPanel:SetTimer(duration)
+end
+
+
+function TUTORIAL:CanOpen()
+    return true
+end
+
+function TUTORIAL:Open(master)
+    self:Close()
+
+    if not self:CanOpen() then
+        return
+    end
+
+    self.master = master
+
+    local panel = vgui.Create(self:GetTutorialPanelClass())
+    panel:SetSize(ScrW(), ScrH())
+    panel:SetAnimProgressTo(1)
+    panel:SetTutorialId(self.id)
+
+    self.panel = panel
+
+    if panel.SetAnimOrder then
+        local animOrder = self.data.animOrder
+        if isstring(animOrder) and panel.DEFAULT_ANIM_ORDERS then
+            local predefinedOrder = panel.DEFAULT_ANIM_ORDERS[animOrder]
+            if predefinedOrder then
+                panel:SetAnimOrder(predefinedOrder)
+            end
+        elseif istable(animOrder) then
+            panel:SetAnimOrder(animOrder)
+        end
+    end
+
+    if panel.SendMasterSprite then
+        panel:SendMasterSprite(1)
+    else
+        self:SetMasterSprite(self.master or drp.GetMonokuma(), 1, 1)
+    end
+
+    gui.EnableScreenClicker(true)
+end
+
+function TUTORIAL:GetCloseTimerName()
+    return ('drp.modules.monokumaTutorial.close.%s'):format(self.id)
+end
+
+function TUTORIAL:GetRemovePanelTimerName()
+    return ('drp.modules.monokumaTutorial.removePanel.%s'):format(self.id)
+end
+
+function TUTORIAL:Close(immediate)
+    timer.Remove(self:GetCloseTimerName())
+    timer.Remove(self:GetRemovePanelTimerName())
+
+    local tutorialPanel = self.panel
+    if not IsValid(tutorialPanel) then
+        return
+    end
+
+    if immediate then
+        self.autoData = nil
+
+        if self.camera then
+            self.camera:SetEnabled(false)
+        end
+
+        tutorialPanel:Remove()
+
+        if tutorialPanel == self.panel then
+            self.panel = nil
+        end
+
+        gui.EnableScreenClicker(false)
+        return
+    end
+
+    tutorialPanel:SetAnimProgressTo(0)
+    timer.Create(self:GetRemovePanelTimerName(), 0.9, 1, function()
+        if not IsValid(tutorialPanel) then
+            return
+        end
+
+        self.autoData = nil
+
+        if self.camera then
+            self.camera:SetEnabled(false)
+        end
+
+        tutorialPanel:Remove()
+
+        if tutorialPanel == self.panel then
+            self.panel = nil
+        end
+
+        gui.EnableScreenClicker(false)
+    end)
+end
+
+function TUTORIAL:OnClose(immediate)
+    timer.Remove(self:GetCloseTimerName())
+    self:StopAllReplicaSounds()
+
+    if immediate then
+        self:Close(true)
+        return
+    end
+
+    timer.Create(self:GetCloseTimerName(), 0.9, 1, function()
+        self:Close()
+    end)
+end
+
+function TUTORIAL:SetAutoData(autoData)
+    self.autoData = autoData
+end
+
+function TUTORIAL:GetAutoData()
+    return self.autoData
+end
+
+function TUTORIAL:IsValid()
+    return IsValid(self.panel)
+end
+
+function drpMonokumaTutorial.create(id)
+    local data = drpMonokumaTutorial.registered[id]
+    if not data then
+        return error('Попытка создать несуществующий туториал: ' .. id)
+    end
+
+    local cameraAnim = animator.getCopyByName(data.animatorCameraClass)
+    cameraAnim:SetEnabled(false)
+
+    local tutorialObj = setmetatable({
+        id = id,
+        active = true,
+        camera = cameraAnim,
+        data = data
+    }, {__index = TUTORIAL})
+
+    local old = drpMonokumaTutorial.created[id]
+    if IsValid(old) then
+        old:Close()
+    end
+
+    drpMonokumaTutorial.created[id] = tutorialObj
+
+    return tutorialObj
+end
+
+local function getCurrentTutorial()
+    for id, tutorialObj in pairs(drpMonokumaTutorial.created) do
+        if IsValid(tutorialObj) then
+            return tutorialObj
+        end
+    end
+end
+
+drpMonokumaTutorial.getCurrentTutorial = getCurrentTutorial
+
+local function getTutorialById(id)
+    for tutorialId, tutorialObj in pairs(drpMonokumaTutorial.created) do
+        if tutorialId == id and IsValid(tutorialObj) then
+            return tutorialObj
+        end
+    end
+end
+
+drpMonokumaTutorial.getTutorialById = getTutorialById
+
+nethook.Hook('drp.modules.monokumaTutorial.replica', function()
+
+    local tutorialId = net.ReadString()
+    local replicaId = net.ReadUInt(4)
+    local replicaChars = net.ReadTable()
+
+    local tutorialObj = getTutorialById(tutorialId)
+    if not IsValid(tutorialObj) then
+        tutorialObj = drpMonokumaTutorial.create(tutorialId)
+        tutorialObj:Open()
+    end
+
+    local autoData = tutorialObj.data.replicas[replicaId]
+
+    if not autoData then
+        return
+    end
+
+    local tutorialPanel = tutorialObj.panel
+    if not IsValid(tutorialPanel) then
+        return
+    end
+
+    if not tutorialObj:CanOpen() then
+        return
+    end
+
+    ui.SoundPlaySingle(autoData.soundPath, nil, escmenu.volume:get('dialogs'))
+
+    tutorialObj.camera:SetEnabled(true)
+    tutorialObj.camera:SetStartTime(CurTime())
+    tutorialObj.camera:SetStage(tutorialObj.camera[autoData.stageId])
+    tutorialObj:SetAutoData(autoData)
+
+    tutorialPanel:SetCharacterSprite('character10_1', '', autoData.spriteId, 'CT_SpriteUnlit_')
+    tutorialPanel:UpdateReplicaMarkupText(autoData, replicaChars)
+
+end)
+
+nethook.Hook('drp.modules.monokumaTutorial.votes', function()
+
+    local tutorialId = net.ReadString()
+    local readyCount = net.ReadUInt(8)
+
+    local tutorialObj = getTutorialById(tutorialId)
+    if not IsValid(tutorialObj) then
+        return
+    end
+
+    local panel = tutorialObj.panel
+
+    panel.voteProgress:SetVotedForCount(readyCount)
+    panel.voteProgress:CalculateVotersCount()
+
+end)
+
+nethook.Hook('drp.modules.monokumaTutorial.remove', function()
+
+    local tutorialId = net.ReadString()
+    local immediate = net.ReadBool()
+    local tutorialObj = getTutorialById(tutorialId)
+    if IsValid(tutorialObj) then
+        tutorialObj:OnClose(immediate)
+    end
+
+end)
+
+nethook.Hook('drp.modules.monokumaTutorial.startManual', function()
+
+    local tutorialId = net.ReadString()
+    local tutorialObj = getTutorialById(tutorialId)
+
+    if not IsValid(tutorialObj) then
+        tutorialObj = drpMonokumaTutorial.create(tutorialId)
+    end
+
+    tutorialObj:Open()
+
+end)
+
+nethook.Hook('drp.modules.monokumaTutorial.masterSprite', function()
+
+    local tutorialId = net.ReadString()
+    local master = net.ReadEntity()
+    local spriteId = net.ReadUInt(8)
+    local cameraAnimId = net.ReadUInt(8)
+
+    local tutorialObj = getTutorialById(tutorialId)
+
+    if not IsValid(tutorialObj) then
+        tutorialObj = drpMonokumaTutorial.create(tutorialId)
+        tutorialObj:Open(master)
+    end
+
+    tutorialObj:SetMasterSprite(master, spriteId, cameraAnimId)
+
+end)
+
+nethook.Hook('drp.modules.monokumaTutorial.setTimer', function()
+
+    local tutorialId = net.ReadString()
+    local duration = net.ReadFloat()
+
+    local tutorialObj = getTutorialById(tutorialId)
+
+    if not IsValid(tutorialObj) then
+        return
+    end
+
+    tutorialObj:SetTimer(duration)
+
+end)
+
+hook.Add('DRO.View.Override', 'drp.modules.monokumaTutorial', function()
+    if getCurrentTutorial() then
+        return false
+    end
+end)
+
+hook.Add('PreDrawViewModel', 'drp.statuses.scrumDebatesTutorial', function()
+    if getCurrentTutorial() then
+        return true
+    end
+end)
+
+
+hook.Add('drp.modules.postProcessing.getSettings', 'drp.modules.monokumaTutorial', function()
+    if getCurrentTutorial() then
+        return gvars.Get('drp.modules.monomenu.monokumaTutorialPostProcessing')
+    end
+end, HOOK_HIGH)
+
+hook.Add('CalcView', 'drp.modules.monokumaTutorial', function(ply, origin, angles, fov, znear, zfar)
+    local tutorialObj = getCurrentTutorial()
+    if not tutorialObj then
+        return
+    end
+
+    local camera = tutorialObj.camera
+    if not camera:GetEnabled() then
+        return
+    end
+
+    local view = {
+        origin = origin,
+        angles = angles,
+        fov = fov,
+        znear = znear,
+        zfar = zfar,
+        drawviewer = false,
+    }
+
+    table.Merge(view, camera:Process(tutorialObj:GetAutoData()))
+
+    return view
+end)
+ 

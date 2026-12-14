@@ -1,0 +1,389 @@
+droCharactersUI = droCharactersUI or {}
+
+
+droCharactersUI.favorites = droCharactersUI.favorites or util.JSONToTable(cookie.GetString('droCharactersUI.favorites', '{}')) or {}
+
+
+droCharactersUI.skins = droCharactersUI.skins or util.JSONToTable(cookie.GetString('droCharactersUI.skins', '{}')) or {}
+
+function droCharactersUI.IsFavorite(charId)
+	return droCharactersUI.favorites[charId]
+end
+
+function droCharactersUI.ToggleFavorite(charId)
+	local newValue
+	if not droCharactersUI.favorites[charId] then
+		newValue = true
+	end
+
+	droCharactersUI.favorites[charId] = newValue
+	hook.Run('droCharactersUI.ToggleFavorite', charId, newValue)
+	cookie.Set('droCharactersUI.favorites', util.TableToJSON(droCharactersUI.favorites))
+end
+
+function droCharactersUI.GetSkin(charId)
+	return droCharactersUI.skins[charId] or 'default'
+end
+
+
+
+function droCharactersUI.SetSkin(charId, skinId)
+	local newValue
+	if skinId and skinId ~= 'default' then
+		newValue = skinId
+	end
+
+	droCharactersUI.skins[charId] = newValue
+	hook.Run('droCharactersUI.SetSkin', charId, newValue)
+	cookie.Set('droCharactersUI.skins', util.TableToJSON(droCharactersUI.skins))
+end
+
+local function sortById(a, b)
+	local a_id = tonumber(a.id:match('_(%d+)')) or 0
+	local b_id = tonumber(b.id:match('_(%d+)')) or 0
+	local a_cid = tonumber(a.id:match('(%d+)_')) or 0
+	local b_cid = tonumber(b.id:match('(%d+)_')) or 0
+
+	if a_cid ~= b_cid then
+		return a_cid < b_cid
+	end
+
+	return a_id < b_id
+end
+
+
+
+local function getSmallSprite(charId, skinId)
+	local charData = drp.systems.character.Get(charId)
+
+	local assets = charData.assets
+	local skinData = charData.skins and charData.skins[skinId]
+	if skinData then
+		assets = skinData.assets
+	end
+
+	return assets.ct_sprite[1] or 'error.png'
+end
+
+
+
+local function getPreview(charId, skinId)
+	local charData = drp.systems.character.Get(charId)
+
+	local assetsFolder = charData.assetsFolder
+	local modelPath = charData.model
+	local skinData = charData.skins and charData.skins[skinId]
+	if skinData then
+		assetsFolder = skinData.assetsFolder
+		modelPath = skinData.model
+	end
+
+	if not assetsFolder then
+		return {}
+	end
+
+	local spritesPath = assetsFolder:match('^materials/(.+)$')
+	local files = file.Find('materials/' .. spritesPath .. '/*', 'GAME')
+	local items = {}
+
+	table.insert(items, {
+		type = 'model',
+		path = modelPath,
+	})
+
+	local ct_objection_path = ('%s/ct_objection.vtf'):format(spritesPath)
+	if file.Exists(ct_objection_path, 'GAME') then
+		table.insert(items, {
+			type = 'material',
+			path = ct_objection_path,
+			scale = 0.6,
+		})
+	else
+		table.insert(items, {
+			type = 'material',
+			path = ('%s/ct_argue_1.vtf'):format(spritesPath),
+		})
+	end
+
+	for _, file in ipairs(files) do
+		if file:match('^ct_sprite_(%d+)') then
+			table.insert(items, {
+				type = 'material',
+				path = ('%s/%s'):format(spritesPath, file),
+			})
+		end
+	end
+
+	table.insert(items, {
+		type = 'model',
+		model_type = 'death_portait',
+		path = 'models/dro/other/trial/trial_death_portait.mdl',
+		submaterials = {[1] = ('%s/dead.vtf'):format(spritesPath)},
+	})
+
+	table.insert(items, {
+		type = 'material',
+		path = ('%s/pixel_sprite.vtf'):format(spritesPath),
+		scale = 0.5,
+	})
+
+	for _, file in ipairs(files) do
+		if file:match('^scrum_sprite_(%d+)') then
+			table.insert(items, {
+				type = 'material',
+				path = ('%s/%s'):format(spritesPath, file),
+			})
+		end
+	end
+
+	table.insert(items, {
+		type = 'material',
+		path = ('%s/vote_sprite.vtf'):format(spritesPath),
+		scale = 1,
+	})
+
+	return items
+end
+
+local monogamesSkins = {}
+
+
+
+
+function droCharactersUI.IsMonogamesSkin(skinId)
+	if monogamesSkins[skinId] then
+		return unpack(monogamesSkins[skinId])
+	end
+
+	local is_available = false
+	for _, t in ipairs(droMonogames.AwardItemList) do
+		for _, d in ipairs(t) do
+			if d.payload == skinId then
+				is_available = true
+				break
+			end
+		end
+	end
+
+	local is_monogames_skin = is_available or droMonogames.limitedOffer[skinId]
+	monogamesSkins[skinId] = {is_monogames_skin, is_available}
+
+	return is_monogames_skin, is_available
+end
+
+
+function droCharactersUI.HasSkin(skinId)
+	return LocalPlayer():GetUserGroup() == 'founder' or droShop.HasItem('skin', skinId)
+end
+
+function droCharactersUI.getCharProductItem(charId)
+	local charData = dro.systems.character.Get(charId)
+
+	local perks = {}
+	local perk = drp.systems.character.GetPerk(charId)
+
+	if perk then
+		table.insert(perks, {
+			name = perk.name,
+			subname = perk.subname,
+			type = 'text',
+			data = perk.desc,
+		})
+	end
+
+	if charData.items then
+		table.insert(perks, {
+			name = LT('droHub.charSelect.starterItems'),
+			type = 'items',
+			data = charData.items,
+		})
+	end
+	local effects = drp.systems.character.GetEffects(charId)
+	if #effects > 0 then
+		table.insert(perks, {
+			name = LT('droHub.charSelect.characterTraits'),
+			type = 'effects',
+			data = effects,
+		})
+	end
+
+	local skinId = droCharactersUI.GetSkin(charId)
+
+	return {
+		id = charId,
+		name = drp.systems.character.GetRPName(charId),
+		subname = drp.systems.character.GetTalentName(charId),
+		subnameColored = true,
+		desc = drp.systems.character.GetDesc(charId) or '',
+		count = 1,
+		image_url = getSmallSprite(charId, skinId),
+		image_type = 'char',
+		preview = getPreview(charId, skinId),
+		categoryId = 1,
+		applyType = 'droCharactersUI.char',
+		applyText = LT('droHub.charSelect.selectOutfit'),
+		perks = perks,
+	}
+end
+
+
+
+function droCharactersUI.getSkinProductItem(charId, skinId)
+	local charData = dro.systems.character.Get(charId)
+
+	if not skinId or skinId == 'default' then
+		return {
+			charId = charId,
+			id = 0,
+			skinId = 'default',
+			name = drp.systems.character.GetRPName(charId),
+			subname = drp.systems.character.GetTalentName(charId),
+			cardname = drp.systems.character.GetTalentName(charId),
+			desc = drp.systems.character.GetDesc(charId) or '',
+			rarity = 'common',
+			count = 1,
+			image_url = charData.assets.vote_sprite[1] or 'error.png',
+			image_type = 'skin',
+			preview = getPreview(charId),
+			categoryId = 1,
+			hasSkin = true,
+			applyType = 'skin',
+			applyText = LT('droHub.charSelect.apply'),
+			checked = droCharactersUI.GetSkin(charId) == 'default',
+		}
+	end
+
+	local skinData = charData.skins[skinId]
+	local isMonogamesSkin, isAvailable = droCharactersUI.IsMonogamesSkin(skinId)
+	local hasSkin = droCharactersUI.HasSkin(skinId)
+
+	local shopItem, purchase = droShopUI.GetItemByPayloadAndGroup(skinId, 'skin')
+	if not hasSkin and not (isMonogamesSkin and isAvailable) then
+		purchase = droShopUI.GetPayloadPurchaseData(skinId, 'skin')
+	end
+
+	local item = {
+		charId = charId,
+		isMonogamesSkin = isMonogamesSkin,
+		isAvailable = isAvailable,
+		id = purchase and purchase.id or (shopItem and shopItem.id or 0),
+		skinId = skinId,
+		name = drp.systems.character.GetRPName(charId, skinId),
+		subname = drp.systems.character.GetSkinName(charId, skinId),
+		cardname = drp.systems.character.GetSkinName(charId, skinId),
+		desc = drp.systems.character.GetDesc(charId, skinId) or '',
+		rarity = skinData.rarity,
+		count = 1,
+		image_url = skinData.assets.vote_sprite[1] or 'error.png',
+		image_type = 'skin',
+		preview = getPreview(charId, skinId),
+		categoryId = 1,
+		hasSkin = hasSkin,
+		desaturated = not hasSkin,
+		applyType = hasSkin and 'skin' or isMonogamesSkin and isAvailable and 'monogames' or nil,
+		applyText = hasSkin and LT('droHub.charSelect.apply') or isMonogamesSkin and isAvailable and LT('droHub.charSelect.talentSearch') or nil,
+		price_sale = purchase and purchase.price_sale,
+		price_no_sale = purchase and purchase.price_no_sale,
+		expires_at = purchase and purchase.expires_at,
+		balance_type = purchase and purchase.balance_type,
+		isBundle = purchase and purchase.isBundle,
+		maxPurchases = purchase and purchase.maxPurchases,
+		isIrlMoney = purchase and purchase.isIrlMoney,
+		limitedOffer = not purchase and isMonogamesSkin and not isAvailable,
+		checked = droCharactersUI.GetSkin(charId) == skinId,
+	}
+
+	local overrideData = droShopUI.overrideData[skinId]
+	if overrideData and overrideData.showcase_image then
+		item.showcase_image = overrideData.showcase_image
+	end
+
+	if purchase and purchase.image_url then
+		item.purchase_url = purchase.image_url
+	end
+
+	return item
+end
+
+function droCharactersUI.getFavouriteCharacters(addRandomChar)
+	local chars = {}
+
+	for charId in pairs(droCharactersUI.favorites) do
+		table.insert(chars, droCharactersUI.getCharProductItem(charId))
+	end
+
+	table.sort(chars, sortById)
+
+	if addRandomChar then
+		table.insert(chars, 1, {
+			id = 'random',
+			name = LT('droHub.charSelect.randomCharacter'),
+			subname = LT('droHub.charSelect.randomStatus'),
+			subnameColored = true,
+			desc = '',
+			count = 1,
+			image = 'dro/sprites/hub/icons/dices.png',
+			image_type = 'random',
+			preview = {},
+			categoryId = 1,
+			hideFav = true,
+			applyType = 'droCharactersUI.randomChar',
+			applyText = LT('droHub.charSelect.selectOutfit'),
+		})
+	end
+
+	return chars
+end
+
+function droCharactersUI.getCharacters(addRandomChar)
+	local collections = {
+		'Danganronpa: THH',
+		'Danganronpa 2: GD',
+		'Danganronpa V3: KH',
+		'Danganronpa: UDG',
+		'Danganronpa/Zero',
+	}
+
+	local characters = {}
+	local collectionChars = {}
+
+	for i, c in ipairs(collections) do
+		collectionChars[i] = {}
+		table.insert(characters, c)
+		table.insert(characters, collectionChars[i])
+	end
+
+	local allCharacters = drp.systems.character.GetAllCharacters()
+	for charIndex, charData in SortedPairsByMemberValue(allCharacters, 'rpname', false) do
+		local chars = collectionChars[charData.collection]
+		if not chars then continue end
+		if charIndex == 'spectator' then continue end
+		if drp.IsMonokuma(charIndex) then continue end
+
+		table.insert(chars, droCharactersUI.getCharProductItem(charIndex))
+	end
+
+	for _, chars in ipairs(collectionChars) do
+		table.sort(chars, sortById)
+	end
+
+	local favorites = LT('droHub.charSelect.favorites')
+	table.insert(characters, 1, favorites)
+	table.insert(characters, 2, droCharactersUI.getFavouriteCharacters(addRandomChar))
+
+	return characters
+end
+
+function droCharactersUI.getSkins(charId)
+	local charData = drp.systems.character.Get(charId)
+	local skins = charData.skins or {}
+
+	local items = {droCharactersUI.getSkinProductItem(charId)}
+	for skinId, skinData in pairs(skins) do
+		table.insert(items, droCharactersUI.getSkinProductItem(charId, skinId))
+	end
+
+	droShopUI.sortByRarity(items)
+
+	return items
+end 

@@ -1,0 +1,1090 @@
+
+local imageCache = {}
+local function getImageExtension(url, headers)
+    local contentType = headers and (headers["Content-Type"] or headers["content-type"])
+    if contentType then
+        contentType = string.lower(contentType)
+        if string.find(contentType, "image/png", 1, true) then return "png" end
+        if string.find(contentType, "image/jpeg", 1, true) then return "jpg" end
+        if string.find(contentType, "image/webp", 1, true) then return "webp" end
+    end
+
+    local cleanUrl = string.match(url, "^[^?#]+") or url
+    local ext = string.match(string.lower(cleanUrl), "%.([a-z0-9]+)$")
+    if ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" then
+        return ext
+    end
+
+    return "png"
+end
+
+local function GetWebMaterial(url, callback)
+    if imageCache[url] then callback(imageCache[url]) return end
+    if imageCache[url] == false then return end
+
+    imageCache[url] = false
+    local crc = util.CRC(url)
+
+    for _, ext in ipairs({"png", "jpg", "jpeg", "webp"}) do
+        local filename = "dro_imgcache_" .. crc .. "." .. ext
+        if file.Exists(filename, "DATA") then
+            imageCache[url] = Material("data/" .. filename, "noclamp smooth")
+            callback(imageCache[url])
+            return
+        end
+    end
+
+    http.Fetch(url, function(body, len, headers, code)
+        if code == 200 then
+            local filename = "dro_imgcache_" .. crc .. "." .. getImageExtension(url, headers)
+            file.Write(filename, body)
+            imageCache[url] = Material("data/" .. filename, "noclamp smooth")
+            callback(imageCache[url])
+        end
+    end)
+end
+
+local PANEL = {}
+local DEFAULT_SELECTION_COLOR = Color(243, 182, 77, 100)
+local DOUBLE_CLICK_INTERVAL = 0.3
+local DOUBLE_CLICK_MAX_DISTANCE = 4
+PANEL.AllowImageUrls = true
+PANEL.MultilineEnabled = true
+PANEL.LineHeight = nil
+PANEL.VerticalContentCentered = false
+
+PANEL.content = {}
+
+local charWidthCache = {}
+
+local function getCharWidth(font, char)
+    if char == "\n" then return 0 end
+
+    local fontCache = charWidthCache[font]
+    if not fontCache then
+        fontCache = {}
+        charWidthCache[font] = fontCache
+    end
+
+    local width = fontCache[char]
+    if width ~= nil then return width end
+
+    width = surface.GetTextSize(char)
+    fontCache[char] = width
+    return width
+end
+
+local function contentToString(content)
+    local result = {}
+    for i, item in ipairs(content) do
+        if type(item) == "string" then
+            result[i] = item
+        else
+            result[i] = "[IMG:" .. item.url .. "]"
+        end
+    end
+
+    return table.concat(result)
+end
+
+local function isImageUrl(str)
+    if not str or str == "" then return false end
+
+    local normalized = string.lower(str)
+    if not string.match(normalized, "^https?://") then return false end
+
+    local cleanUrl = string.match(normalized, "^[^?#]+") or normalized
+    return string.match(cleanUrl, "%.png$")
+        or string.match(cleanUrl, "%.jpg$")
+        or string.match(cleanUrl, "%.jpeg$")
+        or string.match(cleanUrl, "%.webp$")
+end
+
+local function normalizeImageUrl(str)
+    if not str or str == "" then return nil end
+
+    if webUrl and webUrl.ToImagePath then
+        local normalized = webUrl.ToImagePath(str)
+        if normalized then
+            str = normalized
+        end
+    end
+
+    return isImageUrl(str) and str or nil
+end
+
+local function fitSize(maxW, maxH, rawW, rawH)
+    if not rawW or not rawH or rawW <= 0 or rawH <= 0 then
+        return maxW, maxH
+    end
+
+    local scale = math.min(maxW / rawW, maxH / rawH)
+    scale = math.min(scale, 1)
+
+    return math.max(1, math.floor(rawW * scale)), math.max(1, math.floor(rawH * scale))
+end
+
+local function scaled(v)
+    return droSystemUI and droSystemUI.scaleH(v) or v
+end
+
+function PANEL:Init()
+    self:SetCursor("beam")
+    self:SetKeyboardInputEnabled(true)
+    self:SetMouseInputEnabled(true)
+    self:SetAllowNonAsciiCharacters(true)
+    self.PaintBackgroundEnabled = false
+    self:SetPaintBackground(false)
+    self:SetPaintBackgroundEnabled(false)
+    self:SetDrawLanguageID(false)
+    DTextEntry.SetText(self, "")
+    
+    self.Content = {}
+    self.Caret = 0
+    self.Selection = nil
+    self.Dragging = false
+    self.ScrollX = 0
+    self.ScrollY = 0
+    self.ContentWidth = 0
+    self.ContentHeight = 0
+    self.ScrollSpeed = droSystemUI and droSystemUI.scaleH(48) or 48
+    self.LayoutCache = nil
+    
+    self:BuildContent()
+end
+
+function PANEL:OnValueChange(_value)
+end
+
+function PANEL:SetPaintBackgroundEnabled(enabled)
+    self.PaintBackgroundEnabled = enabled ~= false
+end
+
+function PANEL:GetPaintBackgroundEnabled()
+    return self.PaintBackgroundEnabled == true
+end
+
+
+function PANEL:SetSelectionColor(color)
+    self.SelectionColor = color
+end
+
+
+function PANEL:GetSelectionColor()
+    return self.SelectionColor or DEFAULT_SELECTION_COLOR
+end
+
+function PANEL:PaintBackground()
+end
+
+function PANEL:EmitValueChange()
+    self:InvalidateLayoutCache()
+    self:ScrollCaretIntoView()
+    self:OnValueChange(self:GetText())
+end
+
+function PANEL:InvalidateLayoutCache()
+    self.LayoutCache = nil
+end
+
+function PANEL:OnSizeChanged()
+    self:InvalidateLayoutCache()
+end
+
+function PANEL:SetFont(font)
+    DTextEntry.SetFont(self, font)
+    self:InvalidateLayoutCache()
+end
+
+function PANEL:AllowInput(char)
+    if not self._isPasting and (input.IsKeyDown(KEY_LCONTROL) or input.IsKeyDown(KEY_RCONTROL)) then return true end
+    if self:HasSelection() then self:DeleteSelection() end
+    table.insert(self.Content, self.Caret + 1, char)
+    self.Caret = self.Caret + 1
+    if char == " " or char == "\n" then
+        self:TryConvertUrlBeforeCaret()
+    end
+    self:EmitValueChange()
+    return true
+end
+
+function PANEL:OnTextChanged()
+    local str = DTextEntry.GetText(self)
+    if str == "" then return end
+
+    self:InsertSerializedText(str)
+    DTextEntry.SetText(self, "")
+end
+
+function PANEL:OnKeyCodeTyped(key)
+    if self:HandleKeyCode(key) then
+        return true
+    end
+
+    local ctrl = input.IsKeyDown(KEY_LCONTROL) or input.IsKeyDown(KEY_RCONTROL)
+    if ctrl and key == KEY_V then
+        self._isPasting = true
+    end
+
+    if monoui and monoui.IsInputFocused and monoui.IsInputFocused(self) then
+        return true
+    end
+
+    return DTextEntry.OnKeyCodeTyped(self, key)
+end
+
+function PANEL:OnKeyCodeReleased(key)
+    if key == KEY_V or key == KEY_LCONTROL or key == KEY_RCONTROL then
+        self._isPasting = nil
+    end
+end
+
+function PANEL:BuildContent()
+    self.Content = {}
+    for _, block in ipairs(self.content or {}) do
+        if block.type == "text" then
+            for p, c in utf8.codes(block.data) do
+                table.insert(self.Content, utf8.char(c))
+            end
+        elseif block.type == "image" then
+            table.insert(self.Content, { is_img = true, url = block.data })
+        end
+    end
+    self.Caret = #self.Content
+    self:InvalidateLayoutCache()
+end
+
+function PANEL:SetText(value)
+    DTextEntry.SetText(self, "")
+
+    self.Content = {}
+    self.Selection = nil
+
+    if not value or value == "" then
+        self.Caret = 0
+        self:SetHorizontalScroll(0)
+        self:SetScroll(0)
+        self:InvalidateLayoutCache()
+        return
+    end
+
+    if not self:GetAllowImageUrls() then
+        for _, code in utf8.codes(value) do
+            table.insert(self.Content, utf8.char(code))
+        end
+
+        self.Caret = #self.Content
+        self:SetHorizontalScroll(0)
+        self:SetScroll(0)
+        self:EmitValueChange()
+        return
+    end
+
+    for text, url in string.gmatch(value, "(.-)%[IMG:([^%]]+)%]") do
+        for _, code in utf8.codes(text) do
+            table.insert(self.Content, utf8.char(code))
+        end
+
+        table.insert(self.Content, { is_img = true, url = url })
+    end
+
+    local remaining = string.match(value, ".*%[IMG:[^%]]+%](.*)$")
+    if not string.find(value, "%[IMG:") then remaining = value end
+
+    if remaining then
+        for _, code in utf8.codes(remaining) do
+            table.insert(self.Content, utf8.char(code))
+        end
+    end
+
+    self.Caret = #self.Content
+    self:SetHorizontalScroll(0)
+    self:SetScroll(0)
+    self:EmitValueChange()
+end
+
+function PANEL:GetText()
+    return contentToString(self.Content)
+end
+
+function PANEL:IsEmpty()
+    return #self.Content == 0
+end
+
+function PANEL:IsInputFocused()
+    if self:HasFocus() then return true end
+    if monoui and monoui.IsInputFocused then
+        return monoui.IsInputFocused(self)
+    end
+
+    return false
+end
+
+function PANEL:InsertImage(url)
+    if not self:GetAllowImageUrls() then return end
+
+    table.insert(self.Content, self.Caret + 1, { is_img = true, url = url })
+    self.Caret = self.Caret + 1
+    self.Selection = nil
+    self:EmitValueChange()
+end
+
+function PANEL:SetAllowImageUrls(allow)
+    local allowed = allow ~= false
+    if self.AllowImageUrls == allowed then return end
+
+    local value = self.Content and self:GetText() or ''
+    self.AllowImageUrls = allowed
+
+    if value ~= '' then
+        self:SetText(value)
+    end
+end
+
+function PANEL:GetAllowImageUrls()
+    return self.AllowImageUrls ~= false
+end
+
+function PANEL:SetMultilineEnabled(enabled)
+    self.MultilineEnabled = enabled ~= false
+    self:InvalidateLayoutCache()
+end
+
+function PANEL:GetMultilineEnabled()
+    return self.MultilineEnabled ~= false
+end
+
+function PANEL:SetLineHeight(lineHeight)
+    self.LineHeight = tonumber(lineHeight)
+    self:InvalidateLayoutCache()
+end
+
+
+
+function PANEL:SetVerticalContentCentered(centered)
+
+    self.VerticalContentCentered = centered == true
+
+end
+
+function PANEL:SetScrollSpeed(scrollSpeed)
+    self.ScrollSpeed = tonumber(scrollSpeed) or self.ScrollSpeed
+end
+
+function PANEL:SetScrollbarGrabWidth(width)
+    self.ScrollbarGrabWidth = tonumber(width)
+end
+
+function PANEL:GetScrollbarGrabWidth()
+    return self.ScrollbarGrabWidth or scaled(12)
+end
+
+function PANEL:GetContentHeight()
+    if self._calculatingLayout then
+        return self.ContentHeight or self:GetTall()
+    end
+
+    self:CalculateLayout(false)
+    return self.ContentHeight or self:GetTall()
+end
+
+function PANEL:GetContentWidth()
+    if self._calculatingLayout then
+        return self.ContentWidth or self:GetWide()
+    end
+
+    self:CalculateLayout(false)
+    return self.ContentWidth or self:GetWide()
+end
+
+function PANEL:GetMaxScroll()
+    return math.max(self:GetContentHeight() - self:GetTall(), 0)
+end
+
+function PANEL:GetMaxHorizontalScroll()
+    return math.max(self:GetContentWidth() - self:GetWide(), 0)
+end
+
+function PANEL:SetScroll(scroll)
+    self.ScrollY = math.Clamp(scroll or 0, 0, self:GetMaxScroll())
+end
+
+function PANEL:GetScroll()
+    return self.ScrollY or 0
+end
+
+function PANEL:SetHorizontalScroll(scroll)
+    self.ScrollX = math.Clamp(scroll or 0, 0, self:GetMaxHorizontalScroll())
+end
+
+function PANEL:GetHorizontalScroll()
+    return self.ScrollX or 0
+end
+
+function PANEL:OnMouseWheeled(delta)
+    self:SetScroll(self:GetScroll() - delta * (self.ScrollSpeed or 48))
+    return true
+end
+
+function PANEL:GetVerticalScrollbarMetrics()
+    local maxScroll = self:GetMaxScroll()
+    if maxScroll <= 0 then return end
+
+    local h = self:GetTall()
+    local contentHeight = self:GetContentHeight()
+    local gripHeight = math.Clamp(h / contentHeight * h, math.min(h, scaled(10)), h)
+    local trackHeight = h - gripHeight
+    local gripY = trackHeight > 0 and self:GetScroll() / maxScroll * trackHeight or 0
+    local grabWide = self:GetScrollbarGrabWidth()
+
+    return self:GetWide() - grabWide, grabWide, gripY, gripHeight, maxScroll
+end
+
+function PANEL:GetLineHeight(measuredTextH)
+    if self.LineHeight then return self.LineHeight end
+
+    local minLineHeight = droSystemUI and droSystemUI.scaleH(20) or 20
+    return math.max(measuredTextH or 0, minLineHeight)
+end
+
+function PANEL:GetImageLayoutSize(item, availableW)
+    local maxW = math.max(32, math.min(droSystemUI and droSystemUI.scaleH(240) or 240, availableW or 240))
+    local maxH = droSystemUI and droSystemUI.scaleH(140) or 140
+
+    local mat = imageCache[item.url]
+    if not mat then
+        return math.min(64, maxW), math.min(64, maxH)
+    end
+
+    return fitSize(maxW, maxH, mat:Width(), mat:Height())
+end
+
+function PANEL:TryConvertUrlBeforeCaret()
+    if not self:GetAllowImageUrls() then return false end
+
+    local tokenEnd = self.Caret
+    local delimiter = self.Content[tokenEnd]
+    if type(delimiter) == "string" and string.match(delimiter, "%s") then
+        tokenEnd = tokenEnd - 1
+    end
+
+    if tokenEnd <= 0 then return false end
+
+    local tokenStart = tokenEnd
+    while tokenStart > 0 do
+        local item = self.Content[tokenStart]
+        if type(item) ~= "string" or string.match(item, "%s") then
+            tokenStart = tokenStart + 1
+            break
+        end
+        tokenStart = tokenStart - 1
+    end
+
+    if tokenStart < 1 then tokenStart = 1 end
+    if tokenStart > tokenEnd then return false end
+
+    local parts = {}
+    for i = tokenStart, tokenEnd do
+        local item = self.Content[i]
+        if type(item) ~= "string" then
+            return false
+        end
+        parts[#parts + 1] = item
+    end
+
+    local url = table.concat(parts)
+    url = normalizeImageUrl(url)
+    if not url then return false end
+
+    for i = tokenEnd, tokenStart, -1 do
+        table.remove(self.Content, i)
+    end
+
+    local imageIndex = tokenStart
+    table.insert(self.Content, imageIndex, { is_img = true, url = url })
+    self.Caret = self.Caret - (tokenEnd - tokenStart)
+    self:EmitValueChange()
+    return true
+end
+
+function PANEL:HasSelection() return self.Selection ~= nil and self.Selection ~= self.Caret end
+
+function PANEL:GetSelectionRange()
+    if not self:HasSelection() then return nil end
+    return math.min(self.Caret, self.Selection), math.max(self.Caret, self.Selection)
+end
+
+function PANEL:SelectAll()
+    self.Selection = 0
+    self.Caret = #self.Content
+    self:ScrollCaretIntoView()
+end
+
+function PANEL:DeleteSelection()
+    local sStart, sEnd = self:GetSelectionRange()
+    if not sStart then return end
+    for i = sEnd, sStart + 1, -1 do table.remove(self.Content, i) end
+    self.Caret = sStart
+    self.Selection = nil
+    self:EmitValueChange()
+end
+
+function PANEL:DoCopy()
+    local sStart, sEnd = self:GetSelectionRange()
+    if not sStart then return end
+    local parts = {}
+    for i = sStart + 1, sEnd do
+        local item = self.Content[i]
+        if type(item) == "string" then
+            parts[#parts + 1] = item
+        else
+            parts[#parts + 1] = "[IMG:" .. item.url .. "]"
+        end
+    end
+    SetClipboardText(table.concat(parts))
+end
+
+function PANEL:InsertSerializedText(str)
+    if not str or str == "" then return end
+    if not self:GetMultilineEnabled() then
+        str = string.gsub(str, "[\r\n]+", " ")
+    end
+    if self:HasSelection() then self:DeleteSelection() end
+
+    if not self:GetAllowImageUrls() then
+        for _, code in utf8.codes(str) do
+            table.insert(self.Content, self.Caret + 1, utf8.char(code))
+            self.Caret = self.Caret + 1
+        end
+
+        self:EmitValueChange()
+        return
+    end
+
+    for text, url in string.gmatch(str, "(.-)%[IMG:([^%]]+)%]") do
+        for p, c in utf8.codes(text) do 
+            table.insert(self.Content, self.Caret + 1, utf8.char(c))
+            self.Caret = self.Caret + 1 
+        end
+        table.insert(self.Content, self.Caret + 1, { is_img = true, url = url })
+        self.Caret = self.Caret + 1
+    end
+    
+    local remaining = string.match(str, ".*%[IMG:[^%]]+%](.*)$")
+    if not string.find(str, "%[IMG:") then remaining = str end
+
+    if remaining then
+        for p, c in utf8.codes(remaining) do
+            table.insert(self.Content, self.Caret + 1, utf8.char(c))
+            self.Caret = self.Caret + 1
+        end
+    end
+
+    if self:GetAllowImageUrls() and string.match(str, "%s$") then
+        self:TryConvertUrlBeforeCaret()
+    end
+
+    self:EmitValueChange()
+end
+
+function PANEL:DoPaste()
+
+end
+
+function PANEL:OnProxyTextChanged(str)
+    self:InsertSerializedText(str)
+end
+
+function PANEL:OnProxyKeyCodeTyped(proxy, key)
+    if self:HandleKeyCode(key) then
+        return true
+    end
+
+    local ctrl = input.IsKeyDown(KEY_LCONTROL) or input.IsKeyDown(KEY_RCONTROL)
+    if ctrl and key == KEY_V then
+        self._isPasting = true
+        proxy._isPasting = true
+        return DTextEntry.OnKeyCodeTyped(proxy, key)
+    end
+
+    return true
+end
+
+function PANEL:OnProxyKeyCodeReleased(proxy, key)
+    if key == KEY_V or key == KEY_LCONTROL or key == KEY_RCONTROL then
+        self._isPasting = nil
+        proxy._isPasting = nil
+    end
+end
+
+
+function PANEL:HandleKeyCode(key)
+    local ctrl = input.IsKeyDown(KEY_LCONTROL) or input.IsKeyDown(KEY_RCONTROL)
+    local shift = input.IsKeyDown(KEY_LSHIFT) or input.IsKeyDown(KEY_RSHIFT)
+
+
+    if key == KEY_LEFT then
+        if shift and not self.Selection then self.Selection = self.Caret end
+        self.Caret = math.max(0, self.Caret - 1)
+        if not shift then self.Selection = nil end
+        self:ScrollCaretIntoView()
+        return true
+    elseif key == KEY_RIGHT then
+        if shift and not self.Selection then self.Selection = self.Caret end
+        self.Caret = math.min(#self.Content, self.Caret + 1)
+        if not shift then self.Selection = nil end
+        self:ScrollCaretIntoView()
+        return true
+    
+
+    elseif key == KEY_BACKSPACE then
+        if self:HasSelection() then self:DeleteSelection()
+        elseif self.Caret > 0 then
+            table.remove(self.Content, self.Caret)
+            self.Caret = self.Caret - 1
+            self:EmitValueChange()
+        end
+        return true
+    elseif key == KEY_DELETE then
+        if self:HasSelection() then self:DeleteSelection()
+        elseif self.Caret < #self.Content then
+            table.remove(self.Content, self.Caret + 1)
+            self:EmitValueChange()
+        end
+        return true
+        
+
+    elseif ctrl and key == KEY_C then self:DoCopy(); return true
+    elseif ctrl and key == KEY_X then self:DoCopy(); self:DeleteSelection(); return true
+    elseif ctrl and key == KEY_A then self:SelectAll(); return true
+    
+
+    elseif key == KEY_ENTER or key == KEY_PAD_ENTER then
+        if not self:GetMultilineEnabled() then
+            return true
+        end
+        if self:HasSelection() then self:DeleteSelection() end
+        table.insert(self.Content, self.Caret + 1, "\n")
+        self.Caret = self.Caret + 1
+        self:EmitValueChange()
+        return true
+    end
+end
+
+function PANEL:ScrollCaretIntoView()
+    if self._calculatingLayout then return end
+
+    local caretX, caretY, caretH = self:CalculateLayout(false)
+    if not caretY then return end
+
+    if not self:GetMultilineEnabled() then
+        local scroll = self:GetHorizontalScroll()
+        if caretX < 5 then
+            self:SetHorizontalScroll(scroll + caretX - 5)
+        elseif caretX > self:GetWide() - 7 then
+            self:SetHorizontalScroll(scroll + caretX - self:GetWide() + 7)
+        else
+            self:SetHorizontalScroll(scroll)
+        end
+
+        return
+    end
+
+    local scroll = self:GetScroll()
+    if caretY < 0 then
+        self:SetScroll(scroll + caretY - 5)
+    elseif caretY + caretH > self:GetTall() then
+        self:SetScroll(scroll + caretY + caretH - self:GetTall() + 5)
+    else
+        self:SetScroll(scroll)
+    end
+end
+
+function PANEL:BuildLayoutCache()
+    local font = self:GetFont()
+    surface.SetFont(font)
+
+    local _, textH = surface.GetTextSize("Ag")
+    textH = self:GetLineHeight(textH)
+
+    local multiline = self:GetMultilineEnabled()
+    local startX = 5
+    local contentStartX = 5
+    local startY = multiline and 5 or math.max(0, math.floor((self:GetTall() - textH) * 0.5))
+    local wrapRight = self:GetWide() - 10
+
+    local cache = {
+        chunks = {},
+        rects = {},
+        carets = {},
+        lines = {},
+        font = font,
+        textH = textH,
+        multiline = multiline,
+        width = self:GetWide(),
+        height = self:GetTall(),
+    }
+
+    local x, y = startX, startY
+    local currentLineMaxH = textH
+    local maxRight = x
+    local chunkChars
+    local chunkStartIndex
+    local chunkX
+    local lineIndex = 1
+
+    cache.carets[0] = { x = x, y = y, h = textH, line = lineIndex }
+
+    local function flushChunk()
+        if not chunkChars or #chunkChars == 0 then return end
+
+        cache.chunks[#cache.chunks + 1] = {
+            type = "text",
+            text = table.concat(chunkChars),
+            x = chunkX,
+            y = y,
+            h = currentLineMaxH,
+            startIndex = chunkStartIndex,
+            endIndex = chunkStartIndex + #chunkChars - 1,
+        }
+
+        chunkChars = nil
+        chunkStartIndex = nil
+        chunkX = nil
+    end
+
+    local function beginChunk(index)
+        if chunkChars then return end
+
+        chunkChars = {}
+        chunkStartIndex = index
+        chunkX = x
+    end
+
+    local function newLine()
+        flushChunk()
+        cache.lines[lineIndex] = { y = y, h = currentLineMaxH }
+        x = startX
+        y = y + currentLineMaxH
+        currentLineMaxH = textH
+        lineIndex = lineIndex + 1
+        maxRight = math.max(maxRight, x)
+    end
+
+    for i, item in ipairs(self.Content) do
+        if type(item) == "string" then
+            local char = item
+            if char == "\n" then
+                flushChunk()
+                cache.rects[i] = { x = x, y = y, w = 10, h = currentLineMaxH }
+                newLine()
+                cache.carets[i] = { x = x, y = y, h = textH, line = lineIndex }
+            else
+                local charW = getCharWidth(font, char)
+                if multiline and x > startX and x + charW > wrapRight then
+                    newLine()
+                end
+
+                beginChunk(i)
+                chunkChars[#chunkChars + 1] = char
+                cache.rects[i] = { x = x, y = y, w = charW, h = currentLineMaxH }
+                x = x + charW
+                maxRight = math.max(maxRight, x)
+                cache.carets[i] = { x = x, y = y, h = currentLineMaxH, line = lineIndex }
+            end
+        else
+            flushChunk()
+
+            local availableW = wrapRight - x
+            local imgW, imgH = self:GetImageLayoutSize(item, math.max(32, availableW))
+
+            if multiline and x > startX and x + imgW > wrapRight then
+                newLine()
+                imgW, imgH = self:GetImageLayoutSize(item, wrapRight - x)
+            end
+
+            if currentLineMaxH < imgH then currentLineMaxH = imgH end
+
+            local drawY = y + math.floor((currentLineMaxH - imgH) * 0.5)
+            cache.rects[i] = { x = x, y = drawY, w = imgW, h = imgH }
+            cache.chunks[#cache.chunks + 1] = {
+                type = "image",
+                item = item,
+                x = x,
+                y = drawY,
+                w = imgW,
+                h = imgH,
+                index = i,
+            }
+
+            x = x + imgW
+            maxRight = math.max(maxRight, x)
+            cache.carets[i] = { x = x, y = drawY, h = imgH, line = lineIndex }
+        end
+    end
+
+    flushChunk()
+    cache.lines[lineIndex] = { y = y, h = currentLineMaxH }
+
+    cache.rawContentHeight = y + currentLineMaxH + 5
+    cache.contentWidth = math.max(self:GetWide(), maxRight - contentStartX + 10)
+    cache.contentHeight = math.max(self:GetTall(), cache.rawContentHeight)
+
+    self.LayoutCache = cache
+    self.ContentWidth = cache.contentWidth
+    self.ContentHeight = cache.contentHeight
+
+    return cache
+end
+
+function PANEL:GetLayoutCache()
+    local cache = self.LayoutCache
+    if cache
+        and cache.font == self:GetFont()
+        and cache.multiline == self:GetMultilineEnabled()
+        and cache.width == self:GetWide()
+        and cache.height == self:GetTall()
+    then
+        return cache
+    end
+
+    return self:BuildLayoutCache()
+end
+
+function PANEL:CalculateLayout(doRender, mouseX, mouseY)
+    self._calculatingLayout = true
+
+    local cache = self:GetLayoutCache()
+    local multiline = cache.multiline
+    local offsetX = multiline and 0 or -self:GetHorizontalScroll()
+    local offsetY = multiline and -self:GetScroll() or 0
+    local rawContentHeight = cache.rawContentHeight or cache.contentHeight
+    if multiline and self.VerticalContentCentered and rawContentHeight < self:GetTall() then
+        offsetY = offsetY + math.floor((self:GetTall() - rawContentHeight) * 0.5)
+    end
+    local renderTextColor = self.GetTextColor and self:GetTextColor() or color_white
+    local caret = cache.carets[self.Caret] or cache.carets[#self.Content] or cache.carets[0]
+    local caretX = (caret and caret.x or 5) + offsetX
+    local caretY = (caret and caret.y or 5) + offsetY
+    local caretH = caret and caret.h or cache.textH
+    local bestIdx = 0
+
+    self.ContentWidth = cache.contentWidth
+    self.ContentHeight = cache.contentHeight
+    self.ScrollX = math.Clamp(self.ScrollX or 0, 0, math.max(self.ContentWidth - self:GetWide(), 0))
+    self.ScrollY = math.Clamp(self.ScrollY or 0, 0, math.max(self.ContentHeight - self:GetTall(), 0))
+
+    if mouseX then
+        local targetLine = 1
+        local bestLineDist = math.huge
+        for index, line in ipairs(cache.lines) do
+            local centerY = line.y + offsetY + line.h / 2
+            local dist = math.abs(centerY - mouseY)
+            if dist < bestLineDist then
+                bestLineDist = dist
+                targetLine = index
+            end
+        end
+
+        local bestDist = math.huge
+        for index = 0, #self.Content do
+            local pos = cache.carets[index]
+            if pos.line == targetLine then
+                local dist = math.abs(pos.x + offsetX - mouseX)
+                if dist < bestDist then
+                    bestDist = dist
+                    bestIdx = index
+                end
+            end
+        end
+    end
+
+    if doRender then
+        local selStart, selEnd = self:GetSelectionRange()
+        if selStart then
+            surface.SetDrawColor(self:GetSelectionColor())
+            for index = selStart + 1, selEnd do
+                local rect = cache.rects[index]
+                if rect then
+                    local y = rect.y + offsetY
+                    if y + rect.h >= 0 and y <= self:GetTall() then
+                        surface.DrawRect(rect.x + offsetX, y, rect.w, rect.h)
+                    end
+                end
+            end
+        end
+
+        surface.SetFont(cache.font)
+        for _, chunk in ipairs(cache.chunks) do
+            local y = chunk.y + offsetY
+            local h = chunk.h or cache.textH
+            if y + h >= 0 and y <= self:GetTall() then
+                if chunk.type == "text" then
+                    surface.SetTextPos(chunk.x + offsetX, y)
+                    surface.SetTextColor(renderTextColor)
+                    surface.DrawText(chunk.text)
+                else
+                    local item = chunk.item
+                    local mat = imageCache[item.url]
+                    if mat then
+                        surface.SetDrawColor(255, 255, 255)
+                        surface.SetMaterial(mat)
+                        surface.DrawTexturedRect(chunk.x + offsetX, y, chunk.w, chunk.h)
+                    else
+                        if imageCache[item.url] == nil then
+                            GetWebMaterial(item.url, function()
+                                if IsValid(self) then
+                                    self:InvalidateLayoutCache()
+                                end
+                            end)
+                        end
+                        surface.SetDrawColor(100, 100, 100)
+                        surface.DrawRect(chunk.x + offsetX, y, chunk.w, chunk.h)
+                    end
+                end
+            end
+        end
+    end
+
+    self._calculatingLayout = nil
+    return caretX, caretY, caretH, bestIdx
+end
+
+
+function PANEL:OnMousePressed(code)
+    if code == MOUSE_LEFT then
+        if monoui and monoui.SetActiveInput then
+            monoui.SetActiveInput(self)
+        else
+            self:RequestFocus()
+        end
+        
+        local mx, my
+        if monoui and monoui.GetRelativeCursorPos then
+            mx, my = monoui.GetRelativeCursorPos(self)
+        else
+            mx, my = self:CursorPos()
+        end
+
+        local barX, _, gripY, gripH, maxScroll = self:GetVerticalScrollbarMetrics()
+        if self:GetMultilineEnabled() and barX and mx >= barX then
+            self.ScrollbarDragging = true
+            self.ScrollbarDragHoldY = my >= gripY and my <= gripY + gripH and my - gripY or gripH / 2
+            self:MouseCapture(true)
+
+            local trackH = math.max(self:GetTall() - gripH, 1)
+            self:SetScroll((my - self.ScrollbarDragHoldY) / trackH * maxScroll)
+            return
+        end
+
+        local _, _, _, bestIdx = self:CalculateLayout(false, mx, my)
+
+        local now = SysTime()
+        local maxDistance = scaled(DOUBLE_CLICK_MAX_DISTANCE)
+        local clickDeltaX = mx - (self.LastClickX or mx)
+        local clickDeltaY = my - (self.LastClickY or my)
+        local isDoubleClick = self.LastClickTime
+            and now - self.LastClickTime <= DOUBLE_CLICK_INTERVAL
+            and clickDeltaX * clickDeltaX + clickDeltaY * clickDeltaY <= maxDistance * maxDistance
+
+        self.LastClickTime = isDoubleClick and nil or now
+        self.LastClickX = mx
+        self.LastClickY = my
+
+        if isDoubleClick then
+            self:SelectAll()
+            self.Dragging = false
+            return
+        end
+        
+        self.Caret = bestIdx
+        self.Selection = bestIdx
+        self.Dragging = true
+        self:MouseCapture(true)
+    end
+end
+
+function PANEL:OnCursorMoved(mx, my)
+    if self.ScrollbarDragging then
+        local _, _, _, gripH, maxScroll = self:GetVerticalScrollbarMetrics()
+        if gripH and maxScroll then
+            local trackH = math.max(self:GetTall() - gripH, 1)
+            self:SetScroll((my - (self.ScrollbarDragHoldY or gripH / 2)) / trackH * maxScroll)
+        end
+
+        return
+    end
+
+    if self.Dragging then
+        local _, _, _, bestIdx = self:CalculateLayout(false, mx, my)
+        self.Caret = bestIdx
+    end
+end
+
+function PANEL:OnMouseReleased(code)
+    if code == MOUSE_LEFT then
+        if self.ScrollbarDragging then
+            self.ScrollbarDragging = false
+            self.ScrollbarDragHoldY = nil
+            self:MouseCapture(false)
+            return
+        end
+
+        self.Dragging = false
+        self:MouseCapture(false)
+        if self.Selection == self.Caret then
+            self.Selection = nil
+        end
+    end
+end
+
+function PANEL:Paint(w, h)
+    if self:GetPaintBackgroundEnabled() then
+        surface.SetDrawColor(30, 30, 30)
+        surface.DrawRect(0, 0, w, h)
+    end
+
+    local caretX, caretY, caretH
+    if self:IsEmpty() then
+        local placeholderText = self.GetPlaceholderText and self:GetPlaceholderText()
+        local placeholderColor = self.GetPlaceholderColor and self:GetPlaceholderColor()
+        if placeholderText and placeholderText:Trim() ~= "" and placeholderColor then
+            surface.SetFont(self:GetFont())
+            surface.SetTextPos(5, 5)
+            surface.SetTextColor(placeholderColor)
+            surface.DrawText(language.GetPhrase(placeholderText))
+        end
+    else
+        local oldTextColor = self.GetTextColor and self:GetTextColor() or color_white
+        surface.SetTextColor(oldTextColor)
+        caretX, caretY, caretH = self:CalculateLayout(true)
+    end
+
+    if not caretX then
+        caretX, caretY, caretH = self:CalculateLayout(false)
+    end
+
+    if self:IsInputFocused() and math.floor(SysTime() * 2) % 2 == 0 then
+        surface.SetDrawColor(255, 255, 255)
+        surface.DrawRect(caretX, caretY, 2, caretH)
+    end
+end
+
+vgui.Register('DRO.TextImageInput', PANEL, 'DTextEntry')
+
+
+
+local testWindow = nil
+function OpenTestWindow()
+    if IsValid(testWindow) then testWindow:Remove() end
+    testWindow = vgui.Create('DFrame')
+    testWindow:SetSize(800, 600)
+    testWindow:Center()
+    testWindow:MakePopup()
+    testWindow:SetTitle('Test Editor')
+
+    local inputPanel = testWindow:Add('DRO.TextImageInput')
+    inputPanel:Dock(FILL)
+    inputPanel:DockMargin(10, 10, 10, 10)
+end
+ 

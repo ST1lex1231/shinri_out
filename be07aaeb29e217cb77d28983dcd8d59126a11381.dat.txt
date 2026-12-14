@@ -1,0 +1,755 @@
+droView.isTaunt = false
+droView.isFirstPerson = false
+droView.isLoopWalk = false
+droView.tauntViewDistance = 1
+droView.plyPos = nil
+
+local CVAR_FOV = GetConVar('fov_desired')
+
+local playerLockAngles
+local curActiveAnimCategory
+local savedThirdPersonZoom
+
+local inLerp = 0
+local outLerp = 1
+local inLerpStart = 0
+local inLerpEnd = 0
+local outLerpStart = 0
+local outLerpEnd = 0
+local cameraInDuration = 0.4
+local cameraOutDuration = 0.4
+local customAngles = Angle()
+local loopWalkYaw = 0
+local loopWalkCameraPitch = 12
+local loopWalkLerpOrigin
+local blockingJump = false
+
+local leftButtonDown = false
+local rightButtonDown = false
+local forwardButtonDown = false
+local backButtonDown = false
+
+local hideBack = Vector(-100, 100, 0)
+local maxFPViewOffset = 45
+local movementStopDist = 1
+
+local traceMins = Vector(-8, -8, -8)
+local traceMaxs = Vector(8, 8, 8)
+local fpOffset = Vector()
+local tauntOffset = Vector()
+
+local tauntZoomStep = 0.08
+local tauntZoomMin = 0.25
+local tauntZoomMax = 1.25
+
+local cachedBones = {}
+
+local traceData = {
+	start = vector_origin,
+	endpos = vector_origin,
+	mask = MASK_SHOT,
+	mins = traceMins,
+	maxs = traceMaxs
+}
+
+local function invalidateBoneCache()
+	cachedBones.ply = nil
+	cachedBones.model = nil
+	cachedBones.head = nil
+	cachedBones.foot = nil
+	cachedBones.eyes = nil
+end
+
+local function updateBoneCache(ply)
+	if cachedBones.ply ~= ply or cachedBones.model ~= ply:GetModel() then
+		cachedBones.ply = ply
+		cachedBones.model = ply:GetModel()
+		cachedBones.head = ply:LookupBone('ValveBiped.Bip01_Head1')
+		cachedBones.foot = ply:LookupBone('ValveBiped.Bip01_R_Foot')
+		cachedBones.eyes = ply:LookupAttachment('eyes')
+	end
+
+	return cachedBones
+end
+
+local function shouldDrawLocalPlayer()
+	return droView.isTaunt or outLerp < 0.8
+end
+
+local function setHeadVisible(visible)
+	local ply = LocalPlayer()
+	if not IsValid(ply) then return end
+
+	local cache = updateBoneCache(ply)
+	local bone = cache.head
+	if not bone then return end
+
+	ply:ManipulateBoneScale(bone, visible and Vector(1, 1, 1) or vector_origin)
+	ply:ManipulateBonePosition(bone, visible and vector_origin or hideBack)
+end
+
+local function finishCalcView(ply, view, pos, ang)
+	hook.Run('DRO.View.CalcViewPost', ply, view, pos, ang)
+	return view
+end
+
+local function shouldUseThirdPersonCoords()
+	return droThirdPerson.IsRequested() and not droView.isFirstPerson and not droView.isLoopWalk
+end
+
+local function isLoopWalkActive(ply)
+	local animData = ply.droAnimation
+	if not animData then return false end
+
+	local catData = droAnims.animations and droAnims.animations[animData[1]]
+	if not catData then return false end
+
+	local seqData = catData.anims[animData[2]]
+	if not seqData then return false end
+
+	return (seqData.type or catData.type) == 'loop_walk'
+end
+
+local function getLoopWalkFacing()
+	return Angle(0, loopWalkYaw, 0)
+end
+
+local function syncLoopWalkCameraAngles()
+	customAngles.p = loopWalkCameraPitch
+	customAngles.y = loopWalkYaw
+	customAngles.r = 0
+end
+
+local function applyLoopWalkMove(cmd)
+	local turnSpeed = FrameTime() * 100
+	local turnDelta = 0
+
+	if cmd:KeyDown(IN_MOVELEFT) then
+		turnDelta = turnSpeed
+	elseif cmd:KeyDown(IN_MOVERIGHT) then
+		turnDelta = -turnSpeed
+	end
+
+	if turnDelta ~= 0 then
+		loopWalkYaw = math.NormalizeAngle(loopWalkYaw + turnDelta)
+	end
+
+	syncLoopWalkCameraAngles()
+
+	cmd:ClearMovement()
+	cmd:RemoveKey(IN_BACK)
+	cmd:RemoveKey(IN_MOVELEFT)
+	cmd:RemoveKey(IN_MOVERIGHT)
+	cmd:RemoveKey(IN_DUCK)
+	cmd:RemoveKey(IN_SPEED)
+
+	if cmd:KeyDown(IN_FORWARD) then
+		cmd:SetForwardMove(10000)
+	end
+
+	cmd:SetViewAngles(getLoopWalkFacing())
+end
+
+local function easeInOutSmooth(frac)
+	frac = math.Clamp(frac, 0, 1)
+	return frac * frac * (3 - 2 * frac)
+end
+
+local function getTimedLerp(startTime, endTime)
+	if endTime <= startTime then
+		return 1
+	end
+
+	return easeInOutSmooth(math.TimeFraction(startTime, endTime, CurTime()))
+end
+
+local function startInLerp(instant)
+	if instant then
+		inLerp = 1
+		inLerpStart = 0
+		inLerpEnd = 0
+		return
+	end
+
+	inLerp = 0
+	inLerpStart = CurTime()
+	inLerpEnd = inLerpStart + cameraInDuration
+end
+
+local function startOutLerp(instant)
+	if instant then
+		outLerp = 1
+		outLerpStart = 0
+		outLerpEnd = 0
+		return
+	end
+
+	outLerp = 0
+	outLerpStart = CurTime()
+	outLerpEnd = outLerpStart + cameraOutDuration
+end
+
+local function restoreThirdPersonZoom()
+	if savedThirdPersonZoom == nil then return end
+	if not droThirdPerson.SetZoomOffset then return end
+
+	droThirdPerson.SetZoomOffset(savedThirdPersonZoom)
+	savedThirdPersonZoom = nil
+end
+
+local function resetAnimZoom(useThirdPerson)
+	if useThirdPerson then
+		restoreThirdPersonZoom()
+	else
+		droView.tauntViewDistance = 1
+	end
+end
+
+local function resetAnimCameraAngles(ply)
+	local eyeAng = ply:EyeAngles()
+	playerLockAngles = Angle(eyeAng.p, eyeAng.y, eyeAng.r)
+	customAngles = Angle(eyeAng.p, eyeAng.y, eyeAng.r)
+end
+
+local function resetLoopWalkCameraAngles(ply, useThirdPersonCoords)
+
+	loopWalkLerpOrigin = nil
+
+	if useThirdPersonCoords then
+		local tpView = droThirdPerson.GetViewTable()
+		if tpView and tpView.angles then
+			playerLockAngles = Angle(tpView.angles.p, tpView.angles.y, tpView.angles.r)
+			loopWalkYaw = tpView.angles.y
+
+			if tpView.origin then
+				loopWalkLerpOrigin = Vector(tpView.origin)
+			end
+		else
+			local eyeAng = ply:EyeAngles()
+			playerLockAngles = Angle(eyeAng.p, eyeAng.y, 0)
+			loopWalkYaw = eyeAng.y
+		end
+	else
+		local eyeAng = ply:EyeAngles()
+		playerLockAngles = Angle(eyeAng.p, eyeAng.y, 0)
+		loopWalkYaw = eyeAng.y
+	end
+
+	customAngles = Angle(loopWalkCameraPitch, loopWalkYaw, 0)
+
+end
+
+local function normalizeAngle(ang)
+	ang.p = math.NormalizeAngle(ang.p)
+	ang.y = math.NormalizeAngle(ang.y)
+	ang.r = math.NormalizeAngle(ang.r)
+
+	return ang
+end
+
+local function calcAnimView(ply, pos, ang)
+	local isCameraTransitionActive = droView.isTaunt or droView.isFirstPerson or outLerp < 1
+
+	local overrideView = hook.Run('DRO.View.CalcViewOverride', ply, pos, ang)
+	if overrideView ~= nil then return overrideView end
+
+	local wep = ply:GetActiveWeapon()
+	if IsValid(wep) and not isCameraTransitionActive then
+		if wep.CalcView then return end
+		if wep.GetIronSights and wep:GetIronSights() then return end
+	end
+
+	local ct = CurTime()
+	if (droView.ignoreCalcView or 0) > ct then return end
+
+	local view = {
+		fov = droView.fov or CVAR_FOV:GetFloat() or 90,
+		znear = 3
+	}
+
+	if droView.fovStart and droView.targetFov then
+		local st = math.Clamp(math.TimeFraction(droView.fovStart, droView.fovEnd, ct), 0, 1)
+		local frac = octolib.quadInOut(st)
+
+		if frac > 0 then
+			droView.fov = Lerp(frac, droView.startFov, droView.targetFov)
+		elseif frac == 1 then
+			droView.fov = droView.targetFov
+			droView.fovStart = nil
+			droView.fovEnd = nil
+			droView.startFov = nil
+			droView.targetFov = nil
+		end
+
+		view.fov = droView.fov
+	end
+
+	local cache = updateBoneCache(ply)
+
+	if droView.isFirstPerson and ply:GetViewEntity() == ply then
+		local head = cache.head
+		if not head then return view end
+
+		local manipPos = ply:GetManipulateBonePosition(head)
+		ply:ManipulateBonePosition(head, vector_origin)
+
+		local camData = cache.eyes and ply:GetAttachment(cache.eyes)
+
+		ply:ManipulateBonePosition(head, manipPos)
+
+		if not camData then return view end
+
+		fpOffset:SetUnpacked(6, 0, 0)
+		fpOffset:Rotate(Angle(0, camData.Ang.y, 0))
+
+		view.origin = camData.Pos + fpOffset
+		view.drawviewer = true
+
+		return finishCalcView(ply, view, pos, ang)
+	end
+
+	if droView.isTaunt then
+		if droView.isLoopWalk then
+			syncLoopWalkCameraAngles()
+		end
+
+		local headBone = cache.head
+		local footBone = cache.foot
+
+		if headBone and footBone then
+			local headPos = ply:GetBonePosition(headBone)
+			local footPos = ply:GetBonePosition(footBone)
+
+			if headPos and footPos then
+				tauntOffset:SetUnpacked(0, 0, (headPos.z - footPos.z) * 0.2)
+				pos = pos - tauntOffset
+			end
+		end
+	end
+
+	if droView.isTaunt or outLerp < 1 then
+		if shouldUseThirdPersonCoords() and droThirdPerson.BuildView then
+			local tpView = droThirdPerson.BuildView(ply, pos, customAngles, view.fov, customAngles)
+			if tpView then
+				view.origin = tpView.origin
+				view.angles = tpView.angles
+				view.drawviewer = tpView.drawviewer
+				view.fov = tpView.fov or view.fov
+
+				return finishCalcView(ply, view, pos, ang)
+			end
+		end
+
+		local targetOrigin = pos - customAngles:Forward() * 100 * math.Remap(droView.tauntViewDistance, 0, 1, 0.2, 1)
+
+		traceData.start = pos
+		traceData.endpos = targetOrigin
+		traceData.filter = ply
+
+		local tr = util.TraceHull(traceData)
+		targetOrigin = tr.HitPos + tr.HitNormal
+
+		if inLerp < 1 then
+			inLerp = getTimedLerp(inLerpStart, inLerpEnd)
+			local lerpStartOrigin = (droView.isLoopWalk and loopWalkLerpOrigin) or pos
+			view.origin = LerpVector(inLerp, lerpStartOrigin, targetOrigin)
+			view.angles = LerpAngle(inLerp, playerLockAngles, customAngles)
+
+			return finishCalcView(ply, view, pos, ang)
+		end
+
+		if outLerp < 1 then
+			outLerp = getTimedLerp(outLerpStart, outLerpEnd)
+			view.origin = LerpVector(1 - outLerp, pos, targetOrigin)
+			view.angles = LerpAngle(1 - outLerp, playerLockAngles, customAngles)
+
+			return finishCalcView(ply, view, pos, ang)
+		end
+
+		view.origin = targetOrigin
+		view.angles = customAngles * 1
+
+		return finishCalcView(ply, view, pos, ang)
+	end
+
+	view.origin = pos
+	view.angles = ang
+
+	if droView.disableShaking then
+		view.origin = pos
+	end
+
+	return finishCalcView(ply, view, pos, ang)
+end
+
+local function createAnimMove(cmd)
+	if not droView.isTaunt and not droView.isFirstPerson then return end
+
+	if playerLockAngles == nil then
+		playerLockAngles = customAngles * 1
+	end
+
+	if droView.isFirstPerson then
+		cmd:SetViewAngles(customAngles)
+	elseif isLoopWalkActive(LocalPlayer()) then
+		cmd:SetViewAngles(getLoopWalkFacing())
+	else
+		local dx = FrameTime() * 100
+
+		if leftButtonDown then
+			playerLockAngles.yaw = playerLockAngles.yaw + dx
+		elseif rightButtonDown then
+			playerLockAngles.yaw = playerLockAngles.yaw - dx
+		end
+
+		if forwardButtonDown then
+			playerLockAngles.pitch = math.Clamp(playerLockAngles.pitch - dx, -75, 75)
+		elseif backButtonDown then
+			playerLockAngles.pitch = math.Clamp(playerLockAngles.pitch + dx, -75, 75)
+		end
+
+		playerLockAngles.r = 0
+		playerLockAngles:Normalize()
+
+		cmd:SetViewAngles(playerLockAngles)
+	end
+
+	return true
+end
+
+local function applyAnimMouse(cmd, x, y, ang)
+	if not droView.isTaunt and not droView.isFirstPerson then return end
+	if isLoopWalkActive(LocalPlayer()) then return end
+
+	if playerLockAngles == nil then
+		playerLockAngles = Angle(ang.p, ang.y, ang.r)
+	end
+
+	customAngles = customAngles or Angle(ang.p, ang.y, ang.r)
+
+	customAngles.p = customAngles.p + y * 0.02
+	customAngles.y = customAngles.y - x * 0.02
+	customAngles.r = 0
+
+	customAngles.p = math.Clamp(math.NormalizeAngle(customAngles.p), -89, 89)
+	customAngles.y = math.NormalizeAngle(customAngles.y)
+
+	if droView.isFirstPerson then
+		playerLockAngles.p = 0
+		playerLockAngles.r = 0
+
+		local diff = playerLockAngles - customAngles
+		diff:Normalize()
+
+		diff.p = -math.Clamp(diff.p, -maxFPViewOffset, maxFPViewOffset)
+		diff.y = -math.Clamp(diff.y, -maxFPViewOffset, maxFPViewOffset)
+		diff.r = 0
+
+		customAngles = normalizeAngle(playerLockAngles + diff)
+		cmd:SetViewAngles(customAngles)
+	else
+		cmd:SetViewAngles(playerLockAngles)
+	end
+
+	return true
+end
+
+local function onTurnOn()
+	hook.Add('CalcView', 'DRO.View.Anim', calcAnimView)
+	hook.Add('CreateMove', 'DRO.View.Anim', createAnimMove)
+	hook.Add('InputMouseApply', 'DRO.View.Anim', applyAnimMouse)
+	hook.Add('ShouldDrawLocalPlayer', 'DRO.View.Anim', shouldDrawLocalPlayer)
+end
+
+local function onTurnOff()
+	hook.Remove('CalcView', 'DRO.View.Anim')
+	hook.Remove('CreateMove', 'DRO.View.Anim')
+	hook.Remove('InputMouseApply', 'DRO.View.Anim')
+	hook.Remove('ShouldDrawLocalPlayer', 'DRO.View.Anim')
+
+	droView.isTaunt = false
+	droView.isLoopWalk = false
+	droView.isFirstPerson = false
+	droView.tauntViewDistance = 1
+	droView.plyPos = nil
+	droView.ignoreCalcView = nil
+
+	inLerp = 0
+	outLerp = 1
+	inLerpStart = 0
+	inLerpEnd = 0
+	outLerpStart = 0
+	outLerpEnd = 0
+	customAngles = Angle()
+	playerLockAngles = nil
+	loopWalkYaw = 0
+	loopWalkLerpOrigin = nil
+	blockingJump = false
+	leftButtonDown = false
+	rightButtonDown = false
+	forwardButtonDown = false
+	backButtonDown = false
+	curActiveAnimCategory = nil
+	savedThirdPersonZoom = nil
+	droView.tauntViewDistance = 1
+
+	invalidateBoneCache()
+end
+
+hook.Add('Think', 'DRO.View.Anim', function()
+	if not droView.active then return end
+
+	local ply = LocalPlayer()
+	if not IsValid(ply) then return end
+
+	local animData = ply.droAnimation
+	if not animData then return end
+
+	local catId, animId, _, runData = unpack(animData)
+	if runData.droViewActive then return end
+
+	runData.droViewActive = true
+
+	if droView.isTaunt then return end
+
+	if animId and catId ~= 'walk' then
+		droView.plyPos = ply:GetPos()
+		droView.isTaunt = true
+		droView.isLoopWalk = isLoopWalkActive(ply)
+		droView.isFirstPerson = false
+
+		local useThirdPersonCoords = droThirdPerson.IsRequested()
+		if droView.isLoopWalk then
+			if useThirdPersonCoords and droThirdPerson.GetZoomOffset then
+				savedThirdPersonZoom = droThirdPerson.GetZoomOffset()
+			else
+				savedThirdPersonZoom = nil
+				droView.tauntViewDistance = 1
+			end
+
+			resetLoopWalkCameraAngles(ply, useThirdPersonCoords)
+			startInLerp(false)
+		elseif useThirdPersonCoords then
+			if droThirdPerson.GetZoomOffset then
+				savedThirdPersonZoom = droThirdPerson.GetZoomOffset()
+			end
+
+			local tpView = droThirdPerson.GetViewTable()
+			if tpView and tpView.angles then
+				playerLockAngles = Angle(tpView.angles.p, tpView.angles.y, tpView.angles.r)
+				customAngles = Angle(tpView.angles.p, tpView.angles.y, tpView.angles.r)
+			else
+				resetAnimCameraAngles(ply)
+			end
+
+			startInLerp(true)
+		else
+			savedThirdPersonZoom = nil
+			droView.tauntViewDistance = 1
+
+			resetAnimCameraAngles(ply)
+			startInLerp(false)
+		end
+
+		outLerp = 1
+		curActiveAnimCategory = catId
+
+		updateBoneCache(ply)
+		setHeadVisible(true)
+	end
+end)
+
+hook.Add('PlayerButtonUp', 'DRO.View.Anim', function(ply, button)
+	if not IsFirstTimePredicted() then return end
+	if not curActiveAnimCategory then return end
+	if ply ~= LocalPlayer() then return end
+	if isLoopWalkActive(ply) then return end
+
+	if button == KEY_LCONTROL or button == KEY_RCONTROL then
+		if droView.isFirstPerson then
+			inLerp = 1
+			inLerpStart = 0
+			inLerpEnd = 0
+			outLerp = 1
+			customAngles = playerLockAngles * 1
+
+			droView.isTaunt = true
+			droView.isFirstPerson = false
+
+			setHeadVisible(true)
+		else
+			droView.isFirstPerson = true
+			droView.isTaunt = false
+
+			setHeadVisible(false)
+		end
+	end
+end)
+
+hook.Add('StartCommand', 'DRO.View.Anim', function(ply, cmd)
+	if ply ~= LocalPlayer() then return end
+
+	local jump = cmd:KeyDown(IN_JUMP)
+	if blockingJump then
+		if jump then
+			cmd:RemoveKey(IN_JUMP)
+		else
+			blockingJump = false
+		end
+	end
+
+	if not droView.isTaunt and not droView.isFirstPerson then return end
+
+	if jump then
+		if playerLockAngles then
+			playerLockAngles.p = 0
+			cmd:SetViewAngles(playerLockAngles)
+		end
+
+		local useThirdPerson = droThirdPerson.IsRequested()
+		if useThirdPerson and droThirdPerson.StartAnimReturn then
+			droThirdPerson.StartAnimReturn(customAngles, 0.5)
+		end
+
+		startOutLerp(useThirdPerson)
+		droView.isTaunt = false
+		droView.isLoopWalk = false
+		resetAnimZoom(useThirdPerson)
+
+		droAnims.stopAnimations(ply)
+		nethook.Start('DRO.Anim.Stop')
+		nethook.SendToServer()
+
+		setHeadVisible(true)
+
+		cmd:RemoveKey(IN_JUMP)
+		blockingJump = true
+
+		return
+	end
+
+	cmd:RemoveKey(IN_DUCK)
+
+	if isLoopWalkActive(ply) then
+		applyLoopWalkMove(cmd)
+		return
+	end
+
+	leftButtonDown = cmd:KeyDown(IN_MOVELEFT)
+	rightButtonDown = cmd:KeyDown(IN_MOVERIGHT)
+	forwardButtonDown = cmd:KeyDown(IN_FORWARD)
+	backButtonDown = cmd:KeyDown(IN_BACK)
+
+	cmd:ClearMovement()
+end, HOOK_HIGH)
+
+hook.Add('FinishMove', 'DRO.View.Anim', function(ply, mvd)
+	if ply ~= LocalPlayer() then return end
+
+	local loopWalk = isLoopWalkActive(ply)
+	if
+		loopWalk and
+		not ply:IsStunRagdollized() and
+		ply:GetMoveType() ~= MOVETYPE_OBSERVER
+	then return end
+
+	local attack = mvd:KeyDown(IN_ATTACK)
+	local attack2 = mvd:KeyDown(IN_ATTACK2)
+	local moved = droView.plyPos and ply:GetPos():DistToSqr(droView.plyPos) > movementStopDist or false
+
+	if (droView.isTaunt and inLerp >= 1) and (attack or attack2 or moved) then
+		local useThirdPerson = droThirdPerson.IsRequested()
+		if useThirdPerson and droThirdPerson.StartAnimReturn then
+			droThirdPerson.StartAnimReturn(customAngles, 0.5)
+		end
+
+		startOutLerp(useThirdPerson)
+		droView.isTaunt = false
+		droView.isLoopWalk = false
+		resetAnimZoom(useThirdPerson)
+
+		droAnims.stopAnimations(ply)
+		setHeadVisible(true)
+	end
+end)
+
+hook.Add('DRO.Anims.AnimationStopped', 'DRO.View.Anim', function(ply)
+	if ply ~= LocalPlayer() then return end
+
+	setHeadVisible(true)
+
+	if droView.isFirstPerson then
+		outLerp = 1
+		droView.isFirstPerson = false
+	elseif droView.isTaunt then
+		local useThirdPerson = droThirdPerson.IsRequested()
+		if useThirdPerson and droThirdPerson.StartAnimReturn then
+			droThirdPerson.StartAnimReturn(customAngles, 0.5)
+		end
+
+		startOutLerp(useThirdPerson)
+		droView.isTaunt = false
+		droView.isLoopWalk = false
+		resetAnimZoom(useThirdPerson)
+	end
+
+	curActiveAnimCategory = nil
+end)
+
+hook.Add('PlayerBindPress', 'DRO.View.Anim', function(ply, bind, pressed)
+	if ply ~= LocalPlayer() then return end
+	if not pressed then return end
+	if not droView.isTaunt then return end
+	if droView.isFirstPerson then return end
+	if droThirdPerson.IsRequested() then return end
+
+	bind = string.lower(bind)
+
+	local wheelDown = string.find(bind, 'invnext', 1, true)
+	local wheelUp = string.find(bind, 'invprev', 1, true)
+	if not wheelDown and not wheelUp then return end
+
+	if wheelDown then
+		droView.tauntViewDistance = math.Clamp(droView.tauntViewDistance + tauntZoomStep, tauntZoomMin, tauntZoomMax)
+	else
+		droView.tauntViewDistance = math.Clamp(droView.tauntViewDistance - tauntZoomStep, tauntZoomMin, tauntZoomMax)
+	end
+
+	return true
+end)
+
+hook.Add('PreDrawViewModel', 'DRO.View.Anim', function(_, ply)
+	if droView.isTaunt and ply == LocalPlayer() and ply:GetViewEntity() == ply then
+		return true
+	end
+end)
+
+hook.Add('HUDShouldDraw', 'DRO.View.Anim', function(name)
+	if not droView.isTaunt then return end
+	if droView.isFirstPerson then return end
+
+	if name == 'CHudWeaponSelection' then return false end
+	if name == 'DRO.WepSel' then return false end
+end)
+
+hook.Add('DRO.View.TurnOn', 'DRO.View.Anim', onTurnOn)
+hook.Add('DRO.View.TurnOff', 'DRO.View.Anim', onTurnOff)
+
+if droView.active then
+	onTurnOn()
+end
+
+netstream.Hook('DRO.View.PlayerAnimStop', function()
+	if (droView.isTaunt and inLerp >= 1) or droView.isFirstPerson then
+		droAnims.stopAnimations(LocalPlayer())
+	end
+end)
+
+netstream.Hook('DRO.View.LockAnglesSync', function(lockAngles)
+	playerLockAngles = lockAngles
+	customAngles = Angle(lockAngles)
+end)
+
+netstream.Hook('DRO.View.SetFov', function(dt, time)
+	droView.fovMod(dt, time)
+end) 

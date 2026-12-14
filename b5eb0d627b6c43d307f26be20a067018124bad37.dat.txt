@@ -1,0 +1,1363 @@
+
+
+local messageUi = droMonopad.userMessages.ui
+local colors = messageUi.colors
+local materials = messageUi.materials
+local scale = messageUi.scale
+local findController = messageUi.findController
+local drawText = messageUi.drawText
+local drawTextEllipsis = messageUi.drawTextEllipsis
+local drawMaterial = messageUi.drawMaterial
+local drawRoundedMaterialEx = messageUi.drawRoundedMaterialEx
+local getMenuItemAt = messageUi.getMenuItemAt
+local closeMenuOnOutsideClick = messageUi.closeMenuOnOutsideClick
+local drawLocalHorizontalGradient = messageUi.drawLocalHorizontalGradient
+local firstLetter = messageUi.firstLetter
+local wrapText = messageUi.wrapText
+local wrapTextPreserveBreaks = messageUi.wrapTextPreserveBreaks
+local paintTextEntry = messageUi.paintTextEntry
+local paintSearchBox = messageUi.paintSearchBox
+local buildCirclePoly = messageUi.buildCirclePoly
+local paintAvatar = messageUi.paintAvatar
+local drawRoundedOutlinedBox = messageUi.drawRoundedOutlinedBox
+local drawRoundedBorder = messageUi.drawRoundedBorder
+local drawKebab = messageUi.drawKebab
+local drawClose = messageUi.drawClose
+local drawStubIcon = messageUi.drawStubIcon
+local getContextMenuHeight = messageUi.getContextMenuHeight
+local getContextMenuWidth = messageUi.getContextMenuWidth
+local positionContextMenu = messageUi.positionContextMenu
+local drawContextMenu = messageUi.drawContextMenu
+local setupTextImageInput = messageUi.setupTextImageInput
+local isOwnMessage = messageUi.isOwnMessage
+local shouldDrawMessageAuthor = messageUi.shouldDrawMessageAuthor
+local getCharacterSkinId = messageUi.getCharacterSkinId
+local getChatAvatarCharacter = messageUi.getChatAvatarCharacter
+local drawAvatarInnerHighlight = messageUi.drawAvatarInnerHighlight
+local drawAvatarInnerShadow = messageUi.drawAvatarInnerShadow
+local drawGroupAvatarMarker = messageUi.drawGroupAvatarMarker
+local drawLeftRoundedRect = messageUi.drawLeftRoundedRect
+local drawRightRoundedRect = messageUi.drawRightRoundedRect
+local isChatBlocked = messageUi.isChatBlocked
+local uiDraw = droMonopad.uiDraw
+
+local MAX_GROUP_NAME_LEN = 25
+local MAX_PLAYER_SEARCH_LEN = 30
+local DELETE_HOVER_SHADOW = Color(160, 39, 39, 90)
+local BUTTON_GRADIENT_ANGLE = 164.908427
+local DELETE_DEFAULT_START = Color(139, 32, 32)
+local DELETE_DEFAULT_END = Color(192, 48, 48)
+local DELETE_HOVER_START = Color(185, 45, 45)
+local DELETE_HOVER_END = Color(237, 59, 59)
+local CREATE_DEFAULT_START = Color(226, 184, 105)
+local CREATE_DEFAULT_END = Color(168, 125, 38)
+local CREATE_HOVER_START = Color(255, 200, 97)
+local CREATE_HOVER_END = Color(242, 180, 57)
+local CREATE_DISABLED_START = Color(226, 184, 105, 77)
+local CREATE_DISABLED_END = Color(168, 125, 38, 77)
+local GROUP_CREATE_LIMIT_MESSAGE_KEYS = {
+	creator_limit = 'monopad.messenger.groupCreate.creatorLimitReached',
+	server_limit = 'monopad.messenger.groupCreate.serverLimitReached',
+}
+
+local function showGroupCreateError(reason)
+
+	local messageKey = GROUP_CREATE_LIMIT_MESSAGE_KEYS[reason]
+		or 'monopad.messenger.groupCreate.failed'
+
+	octolib.notify('warning', LT(messageKey))
+
+end
+
+local function limitSingleLineText(text, maxLen)
+	text = tostring(text or ''):gsub('[\r\n]+', ' ')
+
+	if (utf8.len(text) or #text) > maxLen then
+		text = utf8.sub(text, 1, maxLen)
+	end
+
+	return text
+end
+
+local groupIconMaterials = {}
+local function getGroupIconMaterial(path)
+	path = path or droMonopad.userMessages.getGroupIconPath(1)
+	groupIconMaterials[path] = groupIconMaterials[path] or Material(path, 'smooth mips')
+
+	return groupIconMaterials[path]
+end
+local isChatLocked = messageUi.isChatLocked
+local isChatHost = messageUi.isChatHost
+local isChatPinned = messageUi.isChatPinned
+local isChatGroup = messageUi.isChatGroup
+local isChatPersonal = messageUi.isChatPersonal
+local addChatPinAction = messageUi.addChatPinAction
+local addChatBlockAction = messageUi.addChatBlockAction
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self.mode = 'message'
+		self:SetSize(scale(572), scale(177))
+		self:SetVisible(false)
+
+		local cancelButton = self:Add('DRO.Monopad.Button')
+		self.cancelButton = cancelButton
+		cancelButton:SetText('')
+		cancelButton:SetPaintBackground(false)
+		function cancelButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+		function cancelButton.DoClick()
+			self:OnCancel()
+		end
+
+		local deleteButton = self:Add('DRO.Monopad.Button')
+		self.deleteButton = deleteButton
+		deleteButton:SetText('')
+		deleteButton:SetPaintBackground(false)
+		function deleteButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+		function deleteButton.DoClick()
+			self:OnDelete()
+		end
+	end
+
+	function PANEL:SetMessage(chat, message)
+		self.mode = 'message'
+		self.message = message
+		self.chat = chat
+		self:SetSize(scale(572), scale(177))
+		self:InvalidateLayout(true)
+		self:CenterInParent()
+	end
+
+	function PANEL:SetChat(chat)
+		self.mode = 'chat'
+		self.chat = chat
+		self.message = nil
+		self:SetSize(scale(671), scale(280))
+		self:InvalidateLayout(true)
+		self:CenterInParent()
+	end
+
+	function PANEL:SetContact(chat)
+		self.mode = 'contact'
+		self.chat = chat
+		self.message = nil
+		self:SetSize(scale(671), scale(280))
+		self:InvalidateLayout(true)
+		self:CenterInParent()
+	end
+
+	function PANEL:CenterInParent()
+		local parent = self:GetParent()
+		if not IsValid(parent) then return end
+
+		self:SetPos((parent:GetWide() - self:GetWide()) / 2, (parent:GetTall() - self:GetTall()) / 2)
+	end
+
+	function PANEL:PerformLayout(w, h)
+		local buttonW = scale(178)
+		local buttonH = scale(48)
+		local buttonGap = scale(16)
+		local buttonsW = buttonW * 2 + buttonGap
+		local cancelX = (w - buttonsW) / 2
+		local deleteX = cancelX + buttonW + buttonGap
+		local buttonY = h - scale(30) - buttonH
+
+		self.cancelButton:SetPos(cancelX, buttonY)
+		self.cancelButton:SetSize(buttonW, buttonH)
+		self.deleteButton:SetPos(deleteX, buttonY)
+		self.deleteButton:SetSize(buttonW, buttonH)
+	end
+
+	function PANEL:PaintButton(button, text, negative)
+		local x, y = button:GetPos()
+		local w, h = button:GetSize()
+
+		if negative then
+			local hovered = button:IsHovered()
+			local gradientStart = hovered and (colors.dialogDeleteHoverStart or DELETE_HOVER_START)
+				or colors.dialogDeleteStart or DELETE_DEFAULT_START
+			local gradientEnd = hovered and (colors.dialogDeleteHoverEnd or DELETE_HOVER_END)
+				or colors.dialogDeleteEnd or colors.dialogDelete or DELETE_DEFAULT_END
+			local shadow = hovered and (colors.dialogDeleteHoverShadow or DELETE_HOVER_SHADOW) or colors.dialogDeleteShadow or Color(139, 32, 32, 70)
+			local old = DisableClipping(true)
+			local padx = h * 0.2
+			local pady = h * 0.4
+			draw.TexturedRectRotated(x + w / 2, y + h / 2, h + pady * 2, w + padx * 2, materials.centerGradient or Material('gui/center_gradient'), 90, shadow, 0, 0)
+			DisableClipping(old)
+
+			uiDraw.roundedLinearGradient(self, scale(14), x, y, w, h, gradientStart, gradientEnd, BUTTON_GRADIENT_ANGLE)
+			drawText(text, 'Roboto SemiBold 18', colors.dialogDeleteText or Color(255, 221, 221), x + w / 2, y + h / 2, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			return
+		end
+
+		local hovered = button:IsHovered()
+		local background = hovered and colors.dialogCancelHover or colors.dialogCancel or Color(200, 134, 10, 255 * 0.06)
+		local border = hovered and colors.dialogCancelHoverBorder or colors.dialogCancelBorder or Color(200, 134, 10, 255 * 0.18)
+		drawRoundedOutlinedBox(self, scale(14), x, y, w, h, background, border, true, true, true, true)
+		drawText(text, 'Roboto SemiBold 18', colors.dialogCancelText or Color(138, 112, 85), x + w / 2, y + h / 2, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	function PANEL:PaintSubjectPill(w, y)
+		local chat = self.chat
+		if not chat then return y end
+
+		local name = droMonopad.userMessages.getChatName(chat)
+		local font = 'Roboto SemiBold 12'
+		surface.SetFont(font)
+		local textW, textH = surface.GetTextSize(name)
+		local iconSize = scale(12)
+		local gap = scale(8)
+		local pillW = iconSize + gap + textW + scale(26)
+		local pillH = scale(30)
+		local pillX = (w - pillW) / 2
+
+		drawRoundedOutlinedBox(self, scale(10), pillX, y, pillW, pillH, colors.dialogGroupDeletePill, colors.dialogGroupDeletePillBorder, true, true, true, true)
+		local icon = self.mode == 'contact' and (materials.ctxPrivate2 or materials.ctxMessage2 or materials.ctxMessage) or materials.ctxGroup2
+		drawMaterial(icon, pillX + scale(13), y + (pillH - iconSize) / 2, iconSize, iconSize, colors.dialogGroupDeletePillText)
+		drawText(name, font, colors.dialogGroupDeletePillText, pillX + scale(13) + iconSize + gap, y + (pillH - textH) / 2, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+		return y + pillH
+	end
+
+	function PANEL:Paint(w, h)
+		drawRoundedOutlinedBox(self, scale(16), 0, 0, w, h, colors.dialogBg or Color(34, 20, 8, 255 * 0.8), colors.dialogBorder or Color(200, 134, 10, 255 * 0.3), true, true, true, true)
+
+		local titleKey = self.mode == 'chat' and 'groupTitle'
+			or self.mode == 'contact' and 'contactTitle'
+			or 'messageTitle'
+		local title = LT('monopad.messenger.delete.' .. titleKey)
+		drawText(title, 'Roboto SemiBold 24', colors.dialogTitle or Color(232, 213, 176), w / 2, scale(30), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+
+		if self.mode ~= 'message' then
+			local y = self:PaintSubjectPill(w, scale(82)) + scale(24)
+			local descriptionKey = self.mode == 'contact' and 'contactDescription' or 'groupDescription'
+			local description = LT('monopad.messenger.delete.' .. descriptionKey)
+			local lines = wrapText(description, 'Roboto Medium 18', w - scale(70))
+			local lineH = scale(22)
+			local textY = y
+			for i, line in ipairs(lines) do
+				drawText(line, 'Roboto Medium 18', colors.dialogDescription or Color(232, 213, 176, 255 * 0.7), w / 2, textY + (i - 1) * lineH, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+			end
+		end
+
+		self:PaintButton(self.cancelButton, octolib.upper(LT('monopad.messenger.delete.cancel')), false)
+		self:PaintButton(self.deleteButton, octolib.upper(LT('monopad.messenger.delete.delete')), true)
+	end
+
+	function PANEL:OnCancel()
+		local parent = self:GetParent()
+		if IsValid(parent) and parent.HideModalTint then
+			parent:HideModalTint()
+		end
+
+		self:SetVisible(false)
+	end
+
+	function PANEL:OnDelete()
+		if self.mode == 'chat' and self.chat then
+			hook.Run('DRO.Monopad.Messages.RemoveGroup', self.chat.id)
+		elseif self.mode == 'contact' and self.chat then
+			hook.Run('DRO.Monopad.Messages.ChatContextAction', self.chat.id, 'removeContact')
+		elseif self.chat and self.message then
+			hook.Run('DRO.Monopad.Messages.MessageContextAction', self.chat.id, self.message.id or 0, 'trash')
+		end
+
+		local parent = self:GetParent()
+		if IsValid(parent) and parent.HideModalTint then
+			parent:HideModalTint()
+		end
+
+		self:SetVisible(false)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageDeletePopup', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetSize(scale(40), scale(40))
+		self.selected = false
+		self.charMaterial = nil
+	end
+
+	function PANEL:SetCharacter(charId, skinId)
+		if not charId then
+			self.charMaterial = nil
+			return
+		end
+
+		self.charMaterial = drp.systems.character.MaterialsEx(charId, skinId or getCharacterSkinId(charId), 'HUD_Sprite')
+	end
+
+	function PANEL:SetSelected(selected)
+		self.selected = selected
+	end
+
+	function PANEL:Paint(w, h)
+		local radius = scale(14)
+		local border = self.selected and colors.dialogGroupPlayerAvatarSelectedBorder or colors.dialogGroupPlayerAvatarBorder
+		local mat = self.charMaterial
+		if not mat or mat == drp.systems.character.errorMaterial then
+			mat = materials.groupAvatar or materials.imageStub
+		end
+
+		draw.RoundedBox(radius, 0, 0, w, h, colors.dialogGroupPlayerAvatar)
+		drawRoundedMaterialEx(radius, 0, 0, w, h, mat, color_white, true, true, true, true)
+		drawRoundedBorder(self, radius, 0, 0, w, h, border)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageGroupCreatePlayerAvatar', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetTall(scale(66))
+		self.selected = false
+
+		local avatar = self:Add('DRO.Monopad.Tabs.MessageGroupCreatePlayerAvatar')
+		self.avatar = avatar
+
+		local overButton = self:Add('DRO.Monopad.Button')
+		self.overButton = overButton
+		overButton:SetText('')
+		overButton:SetPaintBackground(false)
+		function overButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+		function overButton.DoClick()
+			self.selected = not self.selected
+			self.avatar:SetSelected(self.selected)
+			local parent = self:GetParent()
+			while IsValid(parent) do
+				if parent.OnPlayerSelectionChanged then
+					parent:OnPlayerSelectionChanged(self)
+					break
+				end
+				parent = parent:GetParent()
+			end
+		end
+	end
+
+	function PANEL:SetPlayerName(name)
+		self.name = name
+	end
+
+	function PANEL:SetData(data)
+		self.data = data
+		self:SetPlayerName(data and data.name or '')
+		self:SetCharacter(data and data.char, data and data.skinId)
+	end
+
+	function PANEL:SetSelected(selected)
+		self.selected = selected
+		self.avatar:SetSelected(selected)
+	end
+
+	function PANEL:SetCharacter(charId, skinId)
+		self.avatar:SetCharacter(charId, skinId)
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.avatar:SetPos(scale(15), scale(13))
+		self.avatar:SetSize(scale(40), scale(40))
+		self.overButton:SetSize(w, h)
+	end
+
+	function PANEL:Paint(w, h)
+		local selected = self.selected
+		local hovered = self.overButton:IsHovered()
+		local bg = selected
+			and (hovered and (colors.dialogGroupRowSelectedHover or Color(255, 210, 131, 7)) or colors.dialogGroupRowSelected)
+			or (hovered and (colors.dialogGroupRowHover or Color(255, 210, 131, 5)) or colors.dialogGroupRow)
+		local border = selected
+			and (hovered and (colors.dialogGroupRowSelectedHoverBorder or Color(255, 210, 131, 70)) or colors.dialogGroupRowSelectedBorder)
+			or (hovered and (colors.dialogGroupRowHoverBorder or Color(255, 210, 131, 24)) or colors.dialogGroupRowBorder)
+
+		drawRoundedOutlinedBox(self, scale(12), 0, 0, w, h, bg, border, true, true, true, true)
+		drawText(self.name or '', 'Roboto SemiBold 20', colors.dialogGroupText, scale(67), h / 2, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+		local boxSize = scale(20)
+		local boxX = w - scale(15) - boxSize
+		local boxY = scale(22)
+		messageUi.drawGroupCheckbox(self, boxX, boxY, boxSize, selected)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageGroupCreatePlayerRow', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	local function scrollParent(panel, delta)
+		local parent = panel:GetParent()
+		while IsValid(parent) do
+			if parent.OnMouseWheeled then
+				return parent:OnMouseWheeled(delta)
+			end
+			parent = parent:GetParent()
+		end
+	end
+
+	function PANEL:Init()
+		self:SetSize(scale(96), scale(96))
+
+		local button = self:Add('DRO.Monopad.Button')
+		self.button = button
+		button:SetText('')
+		button:SetPaintBackground(false)
+		function button:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+		function button.DoClick()
+			local parent = self:GetParent()
+			while IsValid(parent) do
+				if parent.SelectAvatarIndex then
+					parent:SelectAvatarIndex(self.avatarIndex)
+					break
+				end
+				parent = parent:GetParent()
+			end
+		end
+		function button:OnMouseWheeled(delta)
+			return scrollParent(self, delta)
+		end
+	end
+
+	function PANEL:SetAvatarIndex(index)
+		self.avatarIndex = index
+		self.avatarPath = droMonopad.userMessages.getGroupIconPath(index)
+		self.avatarMaterial = getGroupIconMaterial(self.avatarPath)
+	end
+
+	function PANEL:SetSelected(selected)
+		self.selected = selected
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.button:SetSize(w, h)
+	end
+
+	function PANEL:OnMouseWheeled(delta)
+		return scrollParent(self, delta)
+	end
+
+	function PANEL:Paint(w, h)
+		local hovered = IsValid(self.button) and self.button:IsHovered()
+		local border = self.selected and colors.dialogGroupAvatarSelectedBorder
+			or hovered and colors.dialogGroupAvatarTileHoverBorder
+			or colors.dialogGroupAvatarTileBorder
+
+		drawRoundedOutlinedBox(self, scale(12), 0, 0, w, h, colors.dialogGroupAvatarTile, border, true, true, true, true)
+		drawRoundedMaterialEx(scale(12), scale(1), scale(1), w - scale(2), h - scale(2), self.avatarMaterial or materials.groupAvatar or materials.imageStub, color_white, true, true, true, true)
+		if self.selected then
+			drawGroupAvatarMarker(self, scale(70), scale(70), scale(18))
+		end
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageGroupAvatarTile', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetSize(scale(491), scale(576))
+		self:SetVisible(false)
+		self.mode = 'create'
+		self.view = 'form'
+		self.selectedPlayers = {}
+		self.selectedPlayerInfo = {}
+		self.selectedChips = {}
+		self.chipButtons = {}
+		self.avatarIndex = nil
+		self.avatarPickerIndex = nil
+		self.maxPlayers = droMonopad.userMessages.MAX_GROUP_CHAT_MEMBERS - 1
+		self.playerRows = {}
+		self.hasContacts = false
+
+		local avatarButton = self:Add('DRO.Monopad.Button')
+		self.avatarButton = avatarButton
+		avatarButton:SetText('')
+		avatarButton:SetPaintBackground(false)
+		function avatarButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+		function avatarButton.DoClick()
+			self:OpenAvatarPicker()
+		end
+
+		local nameBox = self:Add('EditablePanel')
+		self.nameBox = nameBox
+
+		local nameEntry = nameBox:Add('DRO.TextImageInput')
+		self.nameEntry = nameEntry
+		setupTextImageInput(nameEntry, LT('monopad.messenger.groupCreate.namePlaceholder'), 'Roboto Medium 16')
+		nameEntry:SetTextColor(colors.dialogGroupInputText)
+		nameEntry:SetPlaceholderColor(colors.dialogGroupTextMuted)
+		function nameEntry:Paint(w, h)
+			paintTextEntry(self, w, h)
+		end
+		function nameEntry:OnValueChange()
+			if self._trimmingValue then return end
+
+			local value = self:GetText() or ''
+			local limited = limitSingleLineText(value, MAX_GROUP_NAME_LEN)
+			if limited ~= value then
+				self._trimmingValue = true
+				self:SetText(limited)
+				self._trimmingValue = nil
+			end
+		end
+		function nameBox:Paint(w, h)
+			drawRoundedOutlinedBox(self, scale(12), 0, 0, w, h, colors.dialogGroupField, colors.dialogGroupFieldBorder, true, true, true, true)
+		end
+
+		local searchBox = self:Add('EditablePanel')
+		self.searchBox = searchBox
+
+		local searchEntry = searchBox:Add('DRO.TextImageInput')
+		self.searchEntry = searchEntry
+		setupTextImageInput(searchEntry, LT('monopad.messenger.groupCreate.searchPlaceholder'), 'Roboto Medium 12')
+		searchEntry:SetTextColor(colors.dialogGroupText)
+		searchEntry:SetPlaceholderColor(colors.dialogGroupTextMuted)
+		function searchBox:Paint(w, h)
+			drawRoundedOutlinedBox(self, scale(12), 0, 0, w, h, colors.dialogGroupField, colors.dialogGroupSearchBorder, true, true, true, true)
+			drawMaterial(materials.search, scale(13), scale(10), scale(12), scale(12), colors.dialogGroupTextMuted)
+		end
+		function searchEntry:Paint(w, h)
+			paintTextEntry(self, w, h)
+		end
+		function searchEntry:OnValueChange()
+			if self._trimmingValue then return end
+
+			local value = self:GetText() or ''
+			local limited = limitSingleLineText(value, MAX_PLAYER_SEARCH_LEN)
+			if limited ~= value then
+				self._trimmingValue = true
+				self:SetText(limited)
+				self._trimmingValue = nil
+			end
+
+			local popup = self:GetParent() and self:GetParent():GetParent()
+			if IsValid(popup) and popup.RebuildPlayers then
+				popup:RebuildPlayers()
+			end
+		end
+
+		local list = self:Add('DRO.Monopad.ScrollPanel')
+		self.list = list
+		list:SetPaintBackground(false)
+		list:SetBarWide(scale(4))
+		list:SetIsSquare(true)
+		list:SetBarColor(colors.accent)
+		list:SetRailColor(colors.activeSoft)
+		list:SetScrollBarVisible(false)
+
+		local avatarGrid = self:Add('DRO.Monopad.ScrollPanel')
+		self.avatarGrid = avatarGrid
+		avatarGrid:SetPaintBackground(false)
+		avatarGrid:SetBarWide(scale(4))
+		avatarGrid:SetIsSquare(true)
+		avatarGrid:SetBarColor(colors.dialogGroupAvatarScrollBar)
+		avatarGrid:SetRailColor(colors.dialogGroupAvatarScrollRail)
+		avatarGrid:SetScrollBarVisible(true)
+
+		self.avatarButtons = {}
+
+		local cancelButton = self:Add('DRO.Monopad.Button')
+		self.cancelButton = cancelButton
+		cancelButton:SetText('')
+		cancelButton:SetPaintBackground(false)
+		function cancelButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+		function cancelButton.DoClick()
+			if self.view == 'avatar' then
+				self:CancelAvatarPicker()
+				return
+			end
+
+			local parent = self:GetParent()
+			if IsValid(parent) and parent.HideModalTint then
+				parent:HideModalTint()
+			end
+
+			self:SetVisible(false)
+		end
+
+		local createButton = self:Add('DRO.Monopad.Button')
+		self.createButton = createButton
+		createButton:SetText('')
+		createButton:SetPaintBackground(false)
+		function createButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+		function createButton.DoClick()
+			if self.mode == 'invite' then
+				self:SubmitInvites()
+				return
+			end
+
+			if not droMonopad.userMessages.canCreateGroups() then return end
+
+			if self.pendingCreate then
+				return
+			end
+
+			if self.view == 'avatar' then
+				if self.avatarPickerIndex then
+					self:ConfirmAvatarPicker()
+				end
+
+				return
+			end
+
+			local name = self:GetGroupName()
+			local members = self:GetSelectedCharacters()
+			local icon = self:GetSelectedGroupIcon()
+			if not droMonopad.userMessages.validateInputName(name) then
+				showGroupCreateError('invalid_name')
+				return
+			end
+			if not droMonopad.userMessages.validateInputMembers(members) then
+				showGroupCreateError('invalid_members')
+				return
+			end
+
+			local selfChar = droMonopad.userMessages.getPlayerCharacter()
+			local groupMembers = table.Copy(members)
+			groupMembers[#groupMembers + 1] = selfChar
+			if droMonopad.userMessages.hasBlockedMemberPair(groupMembers) then
+				showGroupCreateError('blocked_members')
+				return
+			end
+
+			self.pendingCreate = true
+			hook.Run('DRO.Monopad.Messages.CreateGroup', name, members, icon)
+		end
+
+		hook.Add('DRO.Monopad.Messages.GroupCreateResult', self, function(panel, success, uid, data, reason)
+			if not IsValid(panel) or not panel.pendingCreate then return end
+
+			panel.pendingCreate = false
+			if not success then
+				showGroupCreateError(reason)
+				return
+			end
+			if not isstring(uid) or not istable(data) then
+				return
+			end
+
+			local parent = panel:GetParent()
+			if IsValid(parent) and parent.HideModalTint then
+				parent:HideModalTint()
+			end
+
+			droMonopad.userMessages.setChat(uid, data)
+
+			if IsValid(parent) and IsValid(parent.sidebar) and parent.sidebar.SetFilter then
+				parent.sidebar:SetFilter('all')
+			end
+
+			if IsValid(parent) and parent.SelectChat then
+				parent:SelectChat(uid)
+			else
+				droMonopad.userMessages.setSelectedChat(uid)
+				hook.Run('DRO.Monopad.Messages.SelectedChatChanged', uid)
+			end
+
+			panel:SetVisible(false)
+		end)
+		end
+
+	function PANEL:SetView(view)
+		self.view = view
+		if view == 'avatar' then
+			self:StartAvatarGridBuild()
+		elseif view == 'form' then
+			self:RebuildPlayers()
+		end
+
+		self:RebuildChipButtons()
+		self:InvalidateLayout(true)
+	end
+
+	function PANEL:OpenAvatarPicker()
+		self.avatarPickerIndex = self.avatarIndex
+		self:SetView('avatar')
+	end
+
+	function PANEL:CancelAvatarPicker()
+		self.avatarPickerIndex = nil
+		self:SetView('form')
+	end
+
+	function PANEL:ConfirmAvatarPicker()
+		if not self.avatarPickerIndex then return end
+
+		self.avatarIndex = self.avatarPickerIndex
+		self.avatarPickerIndex = nil
+		self:SetView('form')
+	end
+
+	function PANEL:Open()
+		self.mode = 'create'
+		self.inviteChat = nil
+		self.maxPlayers = droMonopad.userMessages.MAX_GROUP_CHAT_MEMBERS - 1
+		self:ResetForm()
+		self:SetView('form')
+		self:SetVisible(true)
+		self:MoveToFront()
+
+		local panel = self
+		timer.Simple(0, function()
+			if not IsValid(panel) or not panel:IsVisible() or panel.view ~= 'form' then return end
+			if not IsValid(panel.nameEntry) then return end
+
+			monoui.SetActiveInput(panel.nameEntry)
+		end)
+	end
+
+	function PANEL:OpenInvite(chat)
+		self.mode = 'invite'
+		self.inviteChat = chat
+		self.maxPlayers = math.max(
+			0,
+			droMonopad.userMessages.MAX_GROUP_CHAT_MEMBERS
+				- droMonopad.userMessages.getVisibleChatMemberCount(chat)
+		)
+		self:ResetForm()
+		self:SetView('form')
+		self:SetVisible(true)
+		self:MoveToFront()
+
+		local panel = self
+		timer.Simple(0, function()
+			if not IsValid(panel) or not panel:IsVisible() or panel.mode ~= 'invite' then return end
+			if not IsValid(panel.searchEntry) then return end
+
+			monoui.SetActiveInput(panel.searchEntry)
+		end)
+	end
+
+	function PANEL:CanSubmitInvites()
+		local chat = self.inviteChat
+			and droMonopad.userMessages.getChatById(self.inviteChat.id)
+		if self.mode ~= 'invite' or not chat then return false end
+		if not droMonopad.userMessages.isChatAdmin(chat, LocalPlayer()) then return false end
+
+		local selectedCount = self:GetSelectedPlayerCount()
+		local freeSlots = droMonopad.userMessages.MAX_GROUP_CHAT_MEMBERS
+			- droMonopad.userMessages.getVisibleChatMemberCount(chat)
+
+		return selectedCount > 0 and selectedCount <= freeSlots
+	end
+
+	function PANEL:SubmitInvites()
+		if not self:CanSubmitInvites() then return end
+
+		local chat = droMonopad.userMessages.getChatById(self.inviteChat.id)
+		hook.Run('DRO.Monopad.Messages.AddGroupMembers', chat.id, self:GetSelectedCharacters())
+
+		local parent = self:GetParent()
+		if IsValid(parent) and parent.HideModalTint then
+			parent:HideModalTint()
+		end
+
+		self:SetVisible(false)
+	end
+
+	function PANEL:ResetForm()
+		self.selectedPlayers = {}
+		self.selectedPlayerInfo = {}
+		self.selectedChips = {}
+		self:ClearChipButtons()
+		self.pendingCreate = nil
+		self.avatarIndex = nil
+		self.avatarPickerIndex = nil
+		if IsValid(self.nameEntry) then
+			self.nameEntry:SetText('')
+		end
+		if IsValid(self.searchEntry) then
+			self.searchEntry:SetText('')
+		end
+	end
+
+	function PANEL:GetSearchQuery()
+		if not IsValid(self.searchEntry) then return '' end
+
+		return utf8.lower(tostring(self.searchEntry:GetText() or ''):Trim())
+	end
+
+	function PANEL:RebuildPlayers()
+		if not IsValid(self.list) then return end
+
+		self.list:Clear()
+		self.playerRows = {}
+		self.hasContacts = false
+
+		local query = self:GetSearchQuery()
+		local selfChar = droMonopad.userMessages.getPlayerCharacter()
+		for _char in pairs(droMonopad.userMessages.getContactCharacters(selfChar)) do
+			self.hasContacts = true
+			break
+		end
+
+		local candidates = droMonopad.userMessages.collectGroupCandidates(function(data)
+			local inviteChat = self.inviteChat
+				and droMonopad.userMessages.getChatById(self.inviteChat.id)
+			if self.mode == 'invite'
+				and inviteChat
+				and droMonopad.userMessages.isChatMember(inviteChat, data.char)
+			then return false end
+			if query == '' then return true end
+
+			return utf8.find(utf8.lower(data.name or ''), query, 1, true) ~= nil
+		end)
+
+		for i, data in ipairs(candidates) do
+			local row = self.list:Add('DRO.Monopad.Tabs.MessageGroupCreatePlayerRow')
+			row:Dock(TOP)
+			row:DockMargin(0, 0, 0, i == #candidates and 0 or scale(6))
+			row:SetData(data)
+			row:SetSelected(self.selectedPlayers[data.char] or false)
+			self.playerRows[#self.playerRows + 1] = row
+		end
+	end
+
+	function PANEL:PaintNoContacts()
+		if self.hasContacts then return end
+
+		local x = scale(23)
+		local _, _, _, playersY = self:GetPlayerSectionLayout()
+		local y = scale(playersY + 2)
+		local w = scale(445)
+		local h = scale(48)
+
+		drawRoundedOutlinedBox(self, scale(12), x, y, w, h, colors.dialogGroupField, colors.dialogGroupSearchBorder, true, true, true, true)
+		drawText(LT('monopad.messenger.groupCreate.noContacts'), 'Roboto Medium 16', colors.dialogGroupTextMuted, x + w / 2, y + h / 2, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	function PANEL:StartAvatarGridBuild()
+		if self.avatarGridBuilt then return end
+		if self.avatarGridBuildIndex then return end
+
+		self.avatarGridBuildIndex = #self.avatarButtons + 1
+	end
+
+	function PANEL:BuildNextAvatarTile()
+		if self.avatarGridBuilt then return end
+		if not self.avatarGridBuildIndex then return end
+		if not IsValid(self.avatarGrid) then return end
+
+		local index = self.avatarGridBuildIndex
+		if not droMonopad.userMessages.groupIconPaths[index] then
+			self.avatarGridBuildIndex = nil
+			self.avatarGridBuilt = true
+			return
+		end
+
+		local tile = self.avatarGrid:Add('DRO.Monopad.Tabs.MessageGroupAvatarTile')
+		self.avatarButtons[index] = tile
+		tile:SetAvatarIndex(index)
+		tile:SetSelected(index == self.avatarPickerIndex)
+
+		self.avatarGridBuildIndex = index + 1
+		self:InvalidateLayout(true)
+	end
+
+	function PANEL:SelectAvatarIndex(index)
+		self.avatarPickerIndex = index
+		for i, tile in ipairs(self.avatarButtons) do
+			if IsValid(tile) then
+				tile:SetSelected(i == index)
+			end
+		end
+	end
+
+	function PANEL:Think()
+		if self.mode == 'invite' and self.inviteChat then
+			local chat = droMonopad.userMessages.getChatById(self.inviteChat.id)
+			self.maxPlayers = chat and math.max(
+				0,
+				droMonopad.userMessages.MAX_GROUP_CHAT_MEMBERS
+					- droMonopad.userMessages.getVisibleChatMemberCount(chat)
+			) or 0
+		end
+
+		if IsValid(self.createButton) then
+			local enabled = self.mode == 'invite' and self:CanSubmitInvites()
+				or self.mode == 'create'
+					and droMonopad.userMessages.canCreateGroups()
+					and (self.view == 'form' or self.avatarPickerIndex ~= nil)
+
+			self.createButton:SetEnabled(enabled)
+		end
+
+		if self.view == 'avatar' then
+			self:BuildNextAvatarTile()
+		end
+	end
+
+	function PANEL:GetSelectedGroupIcon()
+		return droMonopad.userMessages.getGroupIconPath(self.avatarIndex)
+	end
+
+	function PANEL:GetSelectedGroupIconMaterial()
+		return getGroupIconMaterial(self:GetSelectedGroupIcon())
+	end
+
+	function PANEL:OnPlayerSelectionChanged(row)
+		if not IsValid(row) then return end
+
+		local data = row.data
+		if not data then return end
+
+		if row.selected and self:GetSelectedPlayerCount() >= self.maxPlayers then
+			row:SetSelected(false)
+			return
+		end
+
+		self.selectedPlayers[data.char] = row.selected or nil
+		self.selectedPlayerInfo[data.char] = row.selected and data or nil
+		self:RebuildChipButtons()
+		self:InvalidateLayout(true)
+	end
+
+	function PANEL:ClearChipButtons()
+		for _, button in ipairs(self.chipButtons or {}) do
+			if IsValid(button) then
+				button:Remove()
+			end
+		end
+
+		self.chipButtons = {}
+	end
+
+	function PANEL:GetSelectedPlayerCount()
+		local count = 0
+		for _, selected in pairs(self.selectedPlayers) do
+			if selected then
+				count = count + 1
+			end
+		end
+		return count
+	end
+
+	function PANEL:GetSelectedPlayerInfos()
+		local infos = {}
+		for _, data in pairs(self.selectedPlayerInfo or {}) do
+			if data then
+				infos[#infos + 1] = data
+			end
+		end
+
+		table.sort(infos, function(a, b)
+			if a.name == b.name then
+				return a.char < b.char
+			end
+
+			return a.name < b.name
+		end)
+
+		return infos
+	end
+
+	function PANEL:GetPlayerSectionLayout()
+		if self.mode == 'invite' then
+			return 67, 80, 107, 157
+		end
+
+		return 137, 150, 177, 227
+	end
+
+	function PANEL:GetSelectedChipRows()
+		local rows = 0
+		local x = scale(23)
+		local maxX = self:GetWide() - scale(23)
+		local chipGap = scale(8)
+		local rowGap = scale(6)
+		local chipH = scale(24)
+
+		surface.SetFont('Roboto SemiBold 12')
+		for _, data in ipairs(self:GetSelectedPlayerInfos()) do
+			local textW = surface.GetTextSize(data.name or '')
+			local chipW = textW + scale(35)
+			if rows > 0 and x + chipW > maxX then
+				x = scale(23)
+			end
+
+			if x == scale(23) then
+				rows = rows + 1
+			end
+
+			x = x + chipW + chipGap
+		end
+
+		return rows, rows > 0 and rows * chipH + (rows - 1) * rowGap or 0
+	end
+
+	function PANEL:ForEachSelectedChip(callback)
+		local x = scale(23)
+		local _, _, _, playersY = self:GetPlayerSectionLayout()
+		local y = scale(playersY)
+		local maxX = self:GetWide() - scale(23)
+		local chipGap = scale(8)
+		local rowGap = scale(6)
+		local chipH = scale(24)
+
+		surface.SetFont('Roboto SemiBold 12')
+		for _, data in ipairs(self:GetSelectedPlayerInfos()) do
+			local textW = surface.GetTextSize(data.name or '')
+			local chipW = textW + scale(35)
+			if x + chipW > maxX and x > scale(23) then
+				x = scale(23)
+				y = y + chipH + rowGap
+			end
+
+			local closeSize = scale(14)
+			callback(data, x, y, chipW, chipH, x + chipW - scale(21), y + scale(5), closeSize)
+
+			x = x + chipW + chipGap
+		end
+	end
+
+	function PANEL:RebuildChipButtons()
+		self:ClearChipButtons()
+		if self.view ~= 'form' then return end
+
+		self:ForEachSelectedChip(function(data, x, y, chipW, chipH)
+			local button = self:Add('DRO.Monopad.Button')
+			self.chipButtons[#self.chipButtons + 1] = button
+			button:SetText('')
+			button:SetPaintBackground(false)
+			button:SetPos(x, y)
+			button:SetSize(chipW, chipH)
+			function button.DoClick()
+				self:RemoveSelectedPlayer(data.char)
+			end
+			function button:OnCursorEntered()
+				inventory.PlayHoverSound()
+			end
+			button:MoveToFront()
+		end)
+	end
+
+	function PANEL:PositionChipButtons()
+		local index = 0
+		self:ForEachSelectedChip(function(_, x, y, chipW, chipH)
+			index = index + 1
+
+			local button = self.chipButtons and self.chipButtons[index]
+			if not IsValid(button) then return end
+
+			button:SetVisible(self.view == 'form')
+			button:SetPos(x, y)
+			button:SetSize(chipW, chipH)
+			button:MoveToFront()
+		end)
+	end
+
+	function PANEL:GetSelectedCharacters()
+		local chars = {}
+		for char, selected in pairs(self.selectedPlayers) do
+			if selected then
+				chars[#chars + 1] = char
+			end
+		end
+		return chars
+	end
+
+	function PANEL:GetGroupName()
+		if not IsValid(self.nameEntry) then return '' end
+		return tostring(self.nameEntry:GetText() or '')
+	end
+
+	function PANEL:PerformLayout(w, h)
+		local isAvatar = self.view == 'avatar'
+		local isInvite = self.mode == 'invite'
+
+		self.avatarButton:SetVisible(not isAvatar and not isInvite)
+		self.nameBox:SetVisible(not isAvatar and not isInvite)
+		self.searchBox:SetVisible(not isAvatar)
+		self.list:SetVisible(not isAvatar)
+		self.avatarGrid:SetVisible(isAvatar)
+
+		self.cancelButton:SetPos(scale(60), scale(505))
+		self.cancelButton:SetSize(scale(178), scale(48))
+		self.createButton:SetPos(scale(254), scale(505))
+		self.createButton:SetSize(scale(178), scale(48))
+
+		if isAvatar then
+			self.avatarGrid:SetPos(scale(23), scale(67))
+			self.avatarGrid:SetSize(scale(445), scale(413))
+
+			local size = scale(96)
+			local gapX = scale(11)
+			local gapY = scale(12)
+			for i, tile in ipairs(self.avatarButtons) do
+				local col = (i - 1) % 4
+				local row = math.floor((i - 1) / 4)
+				tile:SetPos(col * (size + gapX), row * (size + gapY))
+				tile:SetSize(size, size)
+				tile:SetSelected(i == self.avatarPickerIndex)
+			end
+			return
+		end
+
+		self.avatarButton:SetPos(scale(23), scale(63))
+		self.avatarButton:SetSize(scale(58), scale(58))
+
+		self.nameBox:SetPos(scale(93), scale(85))
+		self.nameBox:SetSize(scale(375), scale(36))
+		self.nameEntry:SetPos(scale(11), 0)
+		self.nameEntry:SetSize(scale(300), scale(36))
+
+		local _, _, searchY, playersY = self:GetPlayerSectionLayout()
+		self.searchBox:SetPos(scale(23), scale(searchY))
+		self.searchBox:SetSize(scale(445), scale(36))
+		self.searchEntry:SetPos(scale(34), 0)
+		self.searchEntry:SetSize(scale(390), scale(36))
+
+		local _, chipsH = self:GetSelectedChipRows()
+		local listY = self:GetSelectedPlayerCount() > 0
+			and scale(playersY) + chipsH + scale(13)
+			or scale(playersY)
+		self.list:SetPos(scale(23), listY)
+		self.list:SetSize(scale(445), scale(480) - listY)
+
+		self:PositionChipButtons()
+	end
+
+	function PANEL:RemoveSelectedPlayer(char)
+		if not char then return end
+
+		self.selectedPlayers[char] = nil
+		self.selectedPlayerInfo[char] = nil
+		self.selectedChips = {}
+		self:RebuildChipButtons()
+
+		for _, row in ipairs(self.playerRows or {}) do
+			if IsValid(row) and row.data and row.data.char == char then
+				row:SetSelected(false)
+				break
+			end
+		end
+
+		self:InvalidateLayout(true)
+	end
+
+	function PANEL:Paint(w, h)
+		drawRoundedOutlinedBox(self, scale(12), 0, 0, w, h, colors.dialogBg or Color(28, 17, 6, 245), colors.dialogBorder or Color(200, 134, 10, 77), true, true, true, true)
+
+		if self.view == 'avatar' then
+			self:PaintAvatarPicker(w, h)
+		else
+			self:PaintForm(w, h)
+		end
+
+		self:PaintFooter(w, h)
+	end
+
+	function PANEL:PaintSeparator(y, x, w)
+		x = x or 0
+		w = w or self:GetWide()
+
+		local middle = colors.dialogGroupSeparator
+		local transparent = ColorAlpha(middle, 0)
+		local halfW = math.floor(w / 2)
+		local screenX, screenY = self:LocalToScreen(x, y)
+
+		draw.SimpleLinearGradient(screenX, screenY, halfW, 1, transparent, middle, true)
+		draw.SimpleLinearGradient(screenX + halfW, screenY, w - halfW, 1, middle, transparent, true)
+	end
+
+	function PANEL:PaintAvatarButton(x, y, size)
+		local hovered = IsValid(self.avatarButton) and self.avatarButton:IsHovered()
+		local bg = hovered and (colors.dialogGroupAvatarButtonHover or Color(255, 210, 131, 8)) or colors.dialogGroupRowCheckbox
+		local border = hovered and (colors.dialogGroupAvatarButtonHoverBorder or Color(255, 210, 131, 28)) or colors.dialogGroupRowBorder
+
+		drawRoundedOutlinedBox(self, scale(12), x, y, size, size, bg, border, true, true, true, true)
+		if self.avatarIndex then
+			drawRoundedMaterialEx(scale(12), x + scale(1), y + scale(1), size - scale(2), size - scale(2), self:GetSelectedGroupIconMaterial(), color_white, true, true, true, true)
+			return
+		end
+
+		drawStubIcon('group', x + (size - scale(20)) / 2, y + (size - scale(20)) / 2, scale(20), colors.dialogGroupText)
+	end
+
+	function PANEL:PaintForm(w, h)
+		local isInvite = self.mode == 'invite'
+		local titleKey = isInvite and 'monopad.messenger.groupInvite.title'
+			or 'monopad.messenger.groupCreate.title'
+		drawText(LT(titleKey), 'Roboto SemiBold 24', colors.dialogGroupTitle, scale(23), scale(23), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+		if not isInvite then
+			self:PaintAvatarButton(scale(23), scale(63), scale(58))
+			drawText(octolib.upper(LT('monopad.messenger.groupCreate.nameLabel')), 'Roboto SemiBold 12', colors.dialogGroupLabel, scale(93), scale(63), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+			local name = self:GetGroupName()
+			local nameLength = tostring(utf8.len(name) or #name)
+			local nameLimit = '/25'
+			surface.SetFont('Roboto Medium 12')
+			local limitW = surface.GetTextSize(nameLimit)
+			drawText(nameLimit, 'Roboto Medium 12', colors.dialogGroupCounterTextMax, scale(454), scale(94), TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+			drawText(nameLength, 'Roboto Medium 12', colors.dialogGroupCounterTextSelected, scale(454) - limitW, scale(94), TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+		end
+
+		local separatorY, labelY = self:GetPlayerSectionLayout()
+		self:PaintSeparator(scale(separatorY), 0, w)
+
+		drawText(octolib.upper(LT('monopad.messenger.groupCreate.addPlayers')), 'Roboto SemiBold 12', colors.dialogGroupLabel, scale(23), scale(labelY), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		local selectedCount = self:GetSelectedPlayerCount()
+		self.selectedChips = {}
+		if selectedCount > 0 then
+			self:PaintPlayerCounter(selectedCount, self.maxPlayers, scale(168), scale(labelY - 2))
+			self:PaintSelectedChips()
+		end
+
+		self:PaintNoContacts()
+	end
+
+	function PANEL:PaintPlayerCounter(selectedCount, maxPlayers, x, y)
+		local selectedText = tostring(selectedCount)
+		local maxText = '/' .. tostring(maxPlayers)
+		local font = 'Roboto SemiBold 11'
+
+		surface.SetFont(font)
+		local selectedW, textH = surface.GetTextSize(selectedText)
+		local maxW = surface.GetTextSize(maxText)
+		local padX = scale(5)
+		local badgeW = math.max(scale(27), selectedW + maxW + padX * 2)
+		local badgeH = scale(18)
+
+		draw.RoundedBox(scale(4), x, y, badgeW, badgeH, colors.dialogGroupCounterBg)
+		local textX = x + padX
+		local textY = y + math.floor((badgeH - textH) / 2)
+		drawText(selectedText, font, colors.dialogGroupCounterTextSelected, textX, textY, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		drawText(maxText, font, colors.dialogGroupCounterTextMax, textX + selectedW, textY, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+	end
+
+	function PANEL:PaintSelectedChips()
+		self.selectedChips = {}
+		local index = 0
+
+		self:ForEachSelectedChip(function(data, x, y, chipW, chipH, closeX, closeY, closeSize)
+			index = index + 1
+			local button = self.chipButtons and self.chipButtons[index]
+			local hovered = IsValid(button) and button:IsHovered()
+			local text = data.name or ''
+			local background = hovered and colors.dialogGroupChipHover or colors.dialogGroupChip
+			local border = hovered and colors.dialogGroupChipHoverBorder or colors.dialogGroupChipBorder
+			local closeBackground = hovered and colors.dialogGroupChipButtonHover or colors.dialogGroupChipButton
+			local closeColor = hovered and colors.dialogGroupChipCloseHover or colors.dialogGroupChipClose
+
+			drawRoundedOutlinedBox(self, scale(6), x, y, chipW, chipH, background, border, true, true, true, true)
+			drawText(text, 'Roboto SemiBold 12', colors.dialogGroupChipText, x + scale(9), y + scale(5) + scale(colors.dialogGroupChipTextOffsetY or 0), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+			draw.RoundedBox(scale(4), closeX, closeY, closeSize, closeSize, closeBackground)
+			local iconX = closeX + (closeSize - scale(8)) * 0.5
+			local iconY = closeY + (closeSize - scale(8)) * 0.5
+			local thickness = math.max(scale(0.66667), 1)
+			uiDraw.roundedLine(self, iconX + scale(2), iconY + scale(2), iconX + scale(6), iconY + scale(6), thickness, closeColor)
+			uiDraw.roundedLine(self, iconX + scale(6), iconY + scale(2), iconX + scale(2), iconY + scale(6), thickness, closeColor)
+
+			self.selectedChips[#self.selectedChips + 1] = {
+				char = data.char,
+				close = {
+					x = closeX,
+					y = closeY,
+					w = closeSize,
+					h = closeSize
+				}
+			}
+		end)
+	end
+
+	function PANEL:PaintAvatarPicker(w, h)
+		drawText(LT('monopad.messenger.groupCreate.avatarTitle'), 'Roboto SemiBold 24', colors.dialogGroupTitle, scale(23), scale(23), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+	end
+
+	function PANEL:PaintFooter(w, h)
+		local footerY = scale(480)
+		draw.RoundedBoxEx(scale(12), 0, footerY, w, h - footerY, colors.dialogBg, false, false, true, true)
+		if self.view ~= 'avatar' then
+			self:PaintSeparator(footerY, 0, w)
+		end
+
+		local cancelX, cancelY = self.cancelButton:GetPos()
+		local createX, createY = self.createButton:GetPos()
+		local cancelHovered = self.cancelButton:IsHovered()
+		local cancelColor = cancelHovered and colors.dialogCancelHover or colors.dialogCancel
+		local cancelBorder = cancelHovered and colors.dialogCancelHoverBorder or colors.dialogCancelBorder
+		local cancelText = colors.dialogGroupCancelText
+		drawRoundedOutlinedBox(self, scale(14), cancelX, cancelY, self.cancelButton:GetWide(), self.cancelButton:GetTall(), cancelColor, cancelBorder, true, true, true, true)
+		drawText(octolib.upper(LT('monopad.messenger.groupCreate.cancel')), 'Roboto SemiBold 18', cancelText, cancelX + self.cancelButton:GetWide() / 2, cancelY + self.cancelButton:GetTall() / 2, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+		local enabled = self.mode == 'invite' and self:CanSubmitInvites()
+			or self.mode == 'create'
+				and droMonopad.userMessages.canCreateGroups()
+				and (self.view == 'form' or self.avatarPickerIndex ~= nil)
+		local createHovered = enabled and self.createButton:IsHovered()
+		local createStart = not enabled and (colors.dialogGroupButtonDisabledStart or CREATE_DISABLED_START)
+			or createHovered and (colors.dialogGroupButtonHoverStart or CREATE_HOVER_START)
+			or colors.dialogGroupButtonStart or CREATE_DEFAULT_START
+		local createEnd = not enabled and (colors.dialogGroupButtonDisabledEnd or CREATE_DISABLED_END)
+			or createHovered and (colors.dialogGroupButtonHoverEnd or CREATE_HOVER_END)
+			or colors.dialogGroupButtonEnd or colors.dialogGroupButton or CREATE_DEFAULT_END
+		local createBorder = enabled and colors.dialogGroupButtonBorder or colors.dialogGroupButtonBorderDisabled
+		uiDraw.roundedLinearGradient(
+			self,
+			scale(14),
+			createX,
+			createY,
+			self.createButton:GetWide(),
+			self.createButton:GetTall(),
+			createStart,
+			createEnd,
+			BUTTON_GRADIENT_ANGLE
+		)
+		drawRoundedBorder(self, scale(14), createX, createY, self.createButton:GetWide(), self.createButton:GetTall(), createBorder)
+		local label = self.mode == 'invite' and LT('monopad.messenger.groupInvite.invite')
+			or self.view == 'avatar' and LT('monopad.messenger.groupCreate.select')
+			or LT('monopad.messenger.groupCreate.create')
+		if self.view == 'form' then
+			local iconSize = scale(24)
+			local gap = scale(4)
+			surface.SetFont('Roboto SemiBold 18')
+			local textW = surface.GetTextSize(label)
+			local groupW = iconSize + gap + textW
+			local groupX = createX + (self.createButton:GetWide() - groupW) / 2
+
+			local textColor = enabled and colors.dialogGroupButtonText or colors.dialogGroupButtonTextDisabled
+			drawMaterial(materials.plus, groupX, createY + (self.createButton:GetTall() - iconSize) / 2, iconSize, iconSize, textColor)
+			drawText(label, 'Roboto SemiBold 18', textColor, groupX + iconSize + gap, createY + self.createButton:GetTall() / 2, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		else
+			drawText(label, 'Roboto SemiBold 18', enabled and colors.dialogGroupButtonText or colors.dialogGroupButtonTextDisabled, createX + self.createButton:GetWide() / 2, createY + self.createButton:GetTall() / 2, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+	end
+
+	function PANEL:PaintOver(w, h)
+		drawRoundedBorder(self, scale(12), 0, 0, w, h, colors.dialogBorder or Color(200, 134, 10, 77))
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.MessageGroupCreatePopup', PANEL, 'EditablePanel')
+end
+
+monoui.TestUiHotReload()
+ 

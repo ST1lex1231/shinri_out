@@ -1,0 +1,220 @@
+return droLocale.TypeText, {
+	effects = {
+		trap_gas = {
+			name = 'Gaz toxique',
+			desc = 'La santé maximale est réduite de 10 unités.',
+		},
+		trap_trap = {
+			name = 'Piège',
+			desc = 'La vitesse de déplacement est réduite de 30%.',
+		},
+		absolute_resistance = {
+			name = 'Résistance absolue',
+			desc = 'Le personnage subit 50% moins de dégâts et les effets négatifs ne s\'appliquent pas.',
+		},
+		bleed = {
+			name = 'Saignement',
+			desc = 'Perte progressive de santé due au saignement continu après une blessure grave.',
+		},
+		bloody_gloves = {
+			name = 'Gants ensanglantés',
+			desc = 'Toute **interaction avec des objets** laisse des **traces de sang** qui peuvent tracer les actions du joueur.\nPour retirer l\'effet, **enlevez les gants**.',
+		},
+		bloody_hands = {
+			name = 'Mains ensanglantées',
+			desc = 'Interagir avec des objets laisse des traces de sang. Lavez vos mains ou utilisez un chiffon pour l\'enlever.',
+		},
+		tar_hands = {
+			name = 'Mains couvertes de goudron',
+			desc = 'Interagir avec des objets laisse des traces noires de goudron. Lavez vos mains ou utilisez un chiffon pour l\'enlever.',
+		},
+		bloody_shoes = {
+			name = 'Chaussures ensanglantées',
+			desc = 'Des empreintes de sang restent sur le sol. Essuyez vos chaussures avec un chiffon ou rincez dans l\'eau. Elles disparaissent après quelques pas.',
+		},
+		tar_gloves = {
+			name = 'Gants couverts de goudron',
+			desc = 'Toute **interaction avec des objets** laisse des **traces de goudron** qui peuvent tracer les actions du joueur.\nPour retirer l\'effet, **enlevez les gants**.',
+		},
+		caffeine_shock = {
+			name = 'Choc à la caféine',
+			desc = 'La caféine excessive a causé une surcharge grave.\n- Récupération d\'endurance réduite\n- Perte de somnolence augmentée\n- Récupération de somnolence réduite',
+		},
+		chemical_heating_pad = {
+			name = 'Chaufferette chimique',
+			desc = 'Vous ne savez pas ce qu\'il y a à l\'intérieur. Mieux vaut ne pas demander. Ça tient chaud.',
+		},
+		concussion = {
+			name = 'Commotion cérébrale',
+			desc = 'L\'explosion a causé une commotion cérébrale, altérant temporairement la coordination et la perception.',
+		},
+		decreased_reaction_speed = {
+			name = 'Vitesse de réaction réduite',
+			desc = 'Le temps de réponse aux actions et aux attaques augmente ; le personnage exécute les commandes 15% plus lentement.',
+		},
+		dirty_shoes = {
+			name = 'Chaussures sales',
+			desc = 'Des empreintes sales restent sur le sol. Essuyez vos chaussures avec un chiffon ou rincez dans l\'eau. Elles disparaissent après quelques pas.',
+		},
+		disorientation = {
+			name = 'Désorientation',
+			desc = 'L\'image à l\'écran est légèrement déformée ; la vision est brouillée pendant un moment.',
+		},
+		edibles_poisoning = {
+			name = 'Intoxication alimentaire grave',
+			desc = 'Le personnage a mangé de la nourriture contenant un poison puissant.',
+		},
+		energy_drink = {
+			name = 'Boisson énergétique',
+			desc = 'Bonus à la vitesse de récupération d\'endurance. Bonus à la vitesse de déplacement.',
+		},
+		exhaustion_of_satiety = {
+			name = 'Épuisement de la satiété',
+			desc = 'La satiété s\'épuise 30% plus vite.',
+		},
+		exhaustion_of_wakefulness = {
+			name = 'Épuisement de la vigilance',
+			desc = 'La vigilance s\'épuise 20% plus vite.',
+		},
+		femur_break = {
+			name = 'Jambe cassée',
+			desc = 'Une grave blessure à la jambe qui limite la mobilité et réduit l\'efficacité au combat.',
+		},
+		full_overcarry = {
+			name = 'Surcharge totale',
+			desc = 'Vous êtes surchargé et ne pouvez pas vous déplacer ni combattre.',
+		},
+		heavy_overcarry = {
+			name = 'Surcharge lourde',
+			desc = 'Vous êtes lourdement surchargé et ne pouvez pas vous déplacer ni combattre efficacement.',
+		},
+		hyperthermia_1 = {
+			name = 'Légère surchauffe',
+			desc = '<color=255,0,0>Consommation d\'endurance augmentée de 25%</color>',
+		},
+		hyperthermia_2 = {
+			name = 'Surchauffe modérée',
+			desc = '<color=255,0,0>Consommation d\'endurance augmentée de 25%\n\nVitesse de marche et de course réduite de 10%</color>',
+		},
+		hyperthermia_3 = {
+			name = 'Surchauffe critique',
+			desc = '<color=255,0,0>Consommation d\'endurance augmentée de 25%\n\nVitesse de marche et de course réduite de 10%\n\nRisque élevé de perdre conscience</color>',
+		},
+		hyperthermia_4 = {
+			name = 'Décès par coup de chaleur',
+			desc = 'Décès par coup de chaleur.',
+		},
+		hypothermia_1 = {
+			name = 'Légère hypothermie',
+			desc = '<color=255,0,0>Consommation de vigilance augmentée de 15%</color>',
+		},
+		hypothermia_2 = {
+			name = 'Hypothermie modérée',
+			desc = '<color=255,0,0>Consommation de vigilance augmentée de 15%\n\nVitesse de marche et de course réduite de 15%\nConsommation d\'endurance augmentée de 50%</color>',
+		},
+		hypothermia_3 = {
+			name = 'Hypothermie critique',
+			desc = '<color=255,0,0>Consommation de vigilance augmentée de 15%\n\nVitesse de marche et de course réduite de 15%\nConsommation d\'endurance augmentée de 50%\n\nRisque élevé de perdre conscience</color>',
+		},
+		hypothermia_4 = {
+			name = 'Décès par hypothermie',
+			desc = 'Décès par hypothermie.',
+		},
+		ice_capsule = {
+			name = 'Capsule de glace',
+			desc = 'Ressemble à un bonbon qui va gâcher votre journée.',
+		},
+		increased_hunger_resistance = {
+			name = 'Résistance à la faim accrue',
+			desc = 'La satiété diminue 50% plus lentement.',
+		},
+		increased_speed = {
+			name = 'Vitesse de déplacement augmentée',
+			desc = 'La vitesse de déplacement augmente de 20%.',
+		},
+		increased_stamina = {
+			name = 'Endurance accrue',
+			desc = 'La consommation d\'endurance est réduite de 30%.',
+		},
+		overcarry = {
+			name = 'Surcharge',
+			desc = 'J\'ai l\'impression d\'essayer de porter trop de choses...',
+		},
+		overeating = {
+			name = 'Trop-plein',
+			desc = 'Estomac lourd, digestion lente, faiblesse.',
+		},
+		poison_acid = {
+			name = 'Poison "Acide"',
+			desc = 'Empoisonnement qui draine périodiquement la santé. Neutralisé par l\'Antidote, le Kit médical, le Bocal de médicaments, l\'Anti-toxine et le Sérum d\'espoir.',
+		},
+		poison_despair = {
+			name = 'Poison "Désespoir"',
+			desc = 'Empoisonnement qui draine périodiquement la santé. Neutralisé par le Sérum d\'espoir.',
+		},
+		poison_widows_kiss = {
+			name = 'Poison "Baiser de la veuve"',
+			desc = 'Empoisonnement qui draine périodiquement la santé. Neutralisé par le Kit médical, l\'Anti-toxine et le Sérum d\'espoir.',
+		},
+		poisoning = {
+			name = 'Empoisonnement',
+			desc = 'Le personnage a été empoisonné par de la nourriture crue ou avariée.',
+		},
+		sleepiness_1 = {
+			name = 'Légère somnolence',
+			desc = 'Le personnage se sent légèrement somnolent et a du mal à se concentrer sur les tâches.',
+		},
+		sleepiness_2 = {
+			name = 'Forte somnolence',
+			desc = 'Une forte somnolence obscurcit l\'esprit. La concentration et l\'efficacité diminuent.',
+		},
+		sleepiness_3 = {
+			name = 'Somnolence critique',
+			desc = 'Le personnage est sur le point de s\'endormir en marchant. Sans repos il perdra bientôt conscience.',
+		},
+		smell_chemicals = {
+			name = 'Odeur de produits chimiques',
+			desc = 'Vos mains dégagent une odeur âcre et chimique de réactifs. Lavez vos mains pour l\'enlever.',
+		},
+		smell_kitchen = {
+			name = 'Odeur de cuisine',
+			desc = 'Vos mains sont imprégnées d\'une forte odeur de cuisine. Lavez vos mains pour l\'enlever.',
+		},
+		starve_1 = {
+			name = 'Légère faim',
+			desc = 'Le personnage se sent légèrement affamé, ce qui le distrait des tâches.',
+		},
+		starve_2 = {
+			name = 'Grande faim',
+			desc = 'Une grande faim nuit à la concentration et aux compétences de combat.',
+		},
+		starve_3 = {
+			name = 'Faim critique',
+			desc = 'Le personnage est au bord de la famine. Il a besoin de nourriture rapidement ou il mourra.',
+		},
+		spirit_boost = {
+			name = 'Entrain',
+			desc = 'Bonus de vitesse de récupération d\'endurance +20 %. Bonus de vitesse de déplacement +20 %.',
+		},
+		stew = {
+			name = 'Ragoût',
+			desc = 'Bonus aux dégâts d\'arme de mêlée. Consommation d\'endurance réduite.',
+		},
+		sandwich = {
+			name = 'Sandwich',
+			desc = 'Réduction des dégâts reçus.',
+		},
+		warm_jacket = {
+			name = 'Veste chaude "Obscurité Douce"',
+			desc = 'Vieille, usée, et clairement pas la vôtre. Chaude à l\'intérieur.',
+		},
+		notify = {
+			weaknessBlocksMove = 'Une attaque de faiblesse vous empêche de vous déplacer',
+			sleepinessBlocksMove = 'Une attaque de sommeil vous empêche de vous déplacer',
+		},
+		killAppend = {
+			poisoning = 'Le corps semble émacié et pâle. Mousse verte sur les lèvres ; nourriture mal cuite à proximité. La victime a probablement été **empoisonnée par de la nourriture crue ou avariée**.',
+		},
+	}
+}
+ 

@@ -1,0 +1,372 @@
+droSit.IsPreviewActive = false
+droSit.PreviewRotationTarget = 0
+
+local getSitSequence do
+	local currentAnimId = 1
+
+	function getSitSequence()
+
+		return droSit.AnimSitList[currentAnimId], currentAnimId
+
+	end
+
+	function droSit.ScrollAnimation(step)
+
+		local maxId = #droSit.AnimSitList
+
+		if currentAnimId + step <= 0 then
+			currentAnimId = maxId
+		elseif currentAnimId + step > maxId then
+			currentAnimId = 1
+		else
+			currentAnimId = currentAnimId + step
+		end
+
+	end
+end
+
+do
+	local baseVec = Vector(0, 0, 0)
+	local baseAng = Angle(0, 0, 0)
+
+	function droSit.GetPreviewEnt(model)
+
+		local csEnt = droSit.previewEnt
+		if IsValid(csEnt) then
+			if csEnt:GetModel() == model then
+				csEnt:ResetSequence(getSitSequence())
+				return csEnt
+			else
+				csEnt:Remove()
+			end
+		end
+
+		csEnt = ClientsideModel(model)
+		if not IsValid(csEnt) then return end
+
+		csEnt:SetNoDraw(true)
+		csEnt:SetPos(baseVec)
+		csEnt:SetAngles(baseAng)
+		csEnt:ResetSequence(getSitSequence())
+
+		droSit.previewEnt = csEnt
+
+		return csEnt
+
+	end
+end
+
+local previewPos, previewAng
+local previewRotation = 0
+local usePressed = false
+local traceEnt
+local function offPreview()
+
+	droSit.IsPreviewActive = false
+	previewPos, previewAng = nil
+	usePressed = false
+	traceEnt = nil
+
+	previewRotation = 0
+	droSit.PreviewRotationTarget = 0
+
+end
+
+local function trySit()
+
+	local csEnt = droSit.previewEnt
+	if not IsValid(csEnt) then return end
+
+	local ply = LocalPlayer()
+	if droTie.HasAnyWeakItem(ply) then return end
+
+	nethook.Start('dro_sit')
+		local sitOnEnt = IsValid(traceEnt)
+		net.WriteBool(sitOnEnt)
+		if sitOnEnt then
+			net.WriteEntity(traceEnt)
+		end
+		net.WriteVector(csEnt:GetPos())
+		net.WriteAngle(csEnt:GetAngles())
+		local _anim, id = getSitSequence()
+		net.WriteUInt(id, 4)
+	nethook.SendToServer()
+
+end
+
+local updatePreviewOrientation do
+	local renderAngle = Angle()
+
+	function updatePreviewOrientation(csEnt, tr)
+
+		local ply = LocalPlayer()
+
+		if not previewPos or not previewAng then
+			previewPos, previewAng = droSit.CalcSeatOrientation(ply, tr)
+		end
+
+		renderAngle.p = previewAng.p
+		renderAngle.y = previewAng.y
+		renderAngle.r = previewAng.r
+
+		previewRotation = Lerp(FrameTime() * 10, previewRotation, droSit.PreviewRotationTarget)
+		renderAngle:RotateAroundAxis(renderAngle:Up(), previewRotation + (input.IsShiftDown() and -180 or 0))
+
+		csEnt:SetPos(previewPos)
+		csEnt:SetAngles(renderAngle)
+
+	end
+end
+
+local function renderPreview(ply)
+
+	local csEnt = droSit.GetPreviewEnt(ply:GetModel())
+	if not IsValid(csEnt) then return end
+
+	local tr, canSit = droSit.TracePlayerSit(ply)
+	if not tr or not canSit then
+		offPreview()
+		return
+	end
+
+	updatePreviewOrientation(csEnt, tr)
+
+	if previewPos and previewPos:DistToSqr(ply:EyePos()) > CFG.useDistSqr then
+		offPreview()
+		return
+	end
+
+	if IsValid(tr.Entity) then
+		if IsValid(traceEnt) and traceEnt ~= tr.Entity then
+			offPreview()
+			return
+		end
+
+		traceEnt = tr.Entity
+	end
+
+	csEnt:SetupBones()
+
+
+
+
+	local oldBlend = render.GetBlend()
+	local oldR, oldG, oldB = render.GetColorModulation()
+
+	render.SuppressEngineLighting(true)
+
+
+		render.OverrideColorWriteEnable(true, false)
+			csEnt:DrawModel()
+		render.OverrideColorWriteEnable(false, false)
+
+		render.SetBlend(0.5)
+		render.SetColorModulation(canSit and 0 or 1, canSit and 1 or 0, 0)
+			csEnt:DrawModel()
+		render.SetColorModulation(oldR, oldG, oldB)
+		render.SetBlend(oldBlend)
+	render.SuppressEngineLighting(false)
+
+end
+
+hook.Add('PostDrawTranslucentRenderables', 'DRO.Sit.Preview', function(_bDepth, bSkybox)
+
+	if bSkybox then return end
+
+	local ply = LocalPlayer()
+	if droTie.HasAnyWeakItem(ply) then
+		offPreview()
+		return
+	end
+
+	if
+		not input.IsButtonDown(KEY_LALT) or
+		not droSit.CanSit(ply) or
+		chat.IsTalking(ply)
+	then
+		offPreview()
+		return
+	else
+		droSit.IsPreviewActive = true
+	end
+
+	renderPreview(ply)
+
+end)
+
+local isVehicleThirdPersonMode = false
+
+hook.Add('CreateMove', 'DRO.Sit', function(cmd)
+
+	if droSit.IsPreviewActive then
+		cmd:RemoveKey(IN_ATTACK + IN_ATTACK2)
+
+		if input.WasKeyPressed(KEY_LEFT) then
+			droSit.ScrollAnimation(-1)
+		elseif input.WasKeyPressed(KEY_RIGHT) then
+			droSit.ScrollAnimation(1)
+		end
+
+		if input.IsMouseDown(MOUSE_LEFT) then
+			droSit.PreviewRotationTarget = droSit.PreviewRotationTarget + 1.2
+		elseif input.IsMouseDown(MOUSE_RIGHT) then
+			droSit.PreviewRotationTarget = droSit.PreviewRotationTarget - 1.2
+		end
+
+		do
+			local wheel = cmd:GetMouseWheel()
+			if wheel < 0 then
+				droSit.ScrollAnimation(-1)
+			elseif wheel > 0 then
+				droSit.ScrollAnimation(1)
+			end
+		end
+
+		do
+			local usePressedNow = cmd:KeyDown(IN_USE)
+			if usePressedNow then
+				cmd:RemoveKey(IN_USE)
+			end
+			if usePressedNow and not usePressed then
+				usePressed = true
+				trySit()
+			end
+			if not usePressedNow and usePressed then
+				usePressed = false
+			end
+		end
+	end
+
+	do
+		local ply = LocalPlayer()
+		local veh = ply:GetVehicle()
+		if not IsValid(veh) then
+			isVehicleThirdPersonMode = false
+			return
+		end
+
+		isVehicleThirdPersonMode = (GetViewEntity() == ply and ply:EyePos() ~= EyePos()) or (IsValid(veh) and veh:GetThirdPersonMode())
+
+		if veh:GetClass() ~= 'prop_vehicle_prisoner_pod' then return end
+
+
+		if cmd:KeyDown(IN_JUMP) then
+			cmd:AddKey(IN_USE)
+		end
+	end
+
+end)
+
+do
+	local CAMERA_HULL_OFFSET = 4
+	local traceCamera = {
+		mask = MASK_SOLID_BRUSHONLY,
+		mins = Vector(-CAMERA_HULL_OFFSET, -CAMERA_HULL_OFFSET, -CAMERA_HULL_OFFSET),
+		maxs = Vector(CAMERA_HULL_OFFSET, CAMERA_HULL_OFFSET, CAMERA_HULL_OFFSET),
+	}
+
+	hook.Add('CalcVehicleView', 'DRO.Sit.HandleCamera', function(veh, ply, view)
+
+		if veh:GetClass() ~= 'prop_vehicle_prisoner_pod' then return end
+		if not veh:GetNWBool('IsDROSit', false) then return end
+		if not veh:GetThirdPersonMode() then return view end
+
+		local min, max = veh:GetRenderBounds()
+		view.angles.r = 0
+		view.origin = veh:GetPos() + (min + max) / 2
+
+		local radius = (min - max):Length()
+		radius = radius + radius * veh:GetCameraDistance()
+
+		traceCamera.start  = view.origin
+		traceCamera.endpos = view.origin + (view.angles:Forward() * -radius) + Vector(0, 0, 15)
+		local tr = util.TraceHull(traceCamera)
+
+		view.origin = tr.HitPos
+		view.drawviewer = true
+
+		if tr.Hit and (not tr.StartSolid) then
+			view.origin = view.origin + tr.HitNormal * CAMERA_HULL_OFFSET
+		end
+
+		return view
+
+	end)
+end
+
+hook.Add('PlayerBindPress', 'DRO.Sit.DisableWeaponScroll', function(ply, bind, press)
+
+	local veh = ply:GetVehicle()
+	if not IsValid(veh) then return end
+	if veh:GetClass() ~= 'prop_vehicle_prisoner_pod' then return end
+	if not veh:GetNWBool('IsDROSit', false) then return end
+	if not veh:GetThirdPersonMode() then return end
+	
+	local lower = string.lower(bind)
+	if string.find(lower, 'invnext') then return true end
+	if string.find(lower, 'invprev') then return true end
+
+end)
+
+hook.Add('HUDShouldDraw', 'DRO.Sit.HideCHudMenu', function(name)
+
+	local altKey = input.IsKeyDown(KEY_LALT)
+
+	if name == 'CHudWeaponSelection' or name == 'DRO.WepSel' then
+		if droSit.IsPreviewActive then return false end
+		if isVehicleThirdPersonMode and not altKey then return false end
+	end
+
+end)
+
+hook.Add('DRO.View.Override', 'DRO.Sit', function()
+
+	if LocalPlayer():InVehicle() then return false end
+
+end)
+
+do
+	local HANDLE_ANIMATION_UPDATE_TIMEOUT = 5
+	local pendingSeats = setmetatable({}, { __mode = 'k' })
+
+	local function handleAnimation(seat, ply)
+
+		return droSit.GetPlayerAnimationSequence(
+			seat,
+			ply,
+			seat:GetNWString('DRO.Sit.AnimName', 'sit')
+		)
+
+	end
+
+	local function queueHandleAnimationUpdate(ent)
+
+		if not IsValid(ent) then return end
+		if ent:GetClass() ~= 'prop_vehicle_prisoner_pod' then return end
+
+		pendingSeats[ent] = CurTime() + HANDLE_ANIMATION_UPDATE_TIMEOUT
+
+	end
+
+	hook.Add('NetworkEntityCreated', 'DRO.Sit.UpdateHandleAnim', queueHandleAnimationUpdate)
+
+	hook.Add('Think', 'DRO.Sit.UpdateHandleAnim', function()
+
+		local now = CurTime()
+		for seat, deadline in pairs(pendingSeats) do
+			if not IsValid(seat) or deadline < now then
+				pendingSeats[seat] = nil
+			elseif seat:GetNWBool('IsDROSit', false) then
+				seat.HandleAnimation = handleAnimation
+				pendingSeats[seat] = nil
+			end
+		end
+
+	end)
+
+	for _, ent in ipairs(ents.FindByClass('prop_vehicle_prisoner_pod')) do
+		queueHandleAnimationUpdate(ent)
+	end
+
+end
+ 

@@ -1,0 +1,423 @@
+local itemGroups = {
+	'skin',
+	'avatar',
+	'frame',
+	'banner',
+	'experienceCard',
+	'letter',
+	'monopad',
+	'monopadSkin',
+	'dance'
+}
+
+local charSpritePathPatterns = {
+	'ct_sprite_',
+	'scrum_sprite_',
+	'vote_sprite',
+	'pixel_sprite',
+	'ct_objection'
+}
+
+function droCasebox.getShopItem(entry)
+
+	if not entry then return end
+	if not entry.slug then return end
+
+	local data = droShopUI.GetItemBySlug(entry.slug)
+	if data then
+		return data
+	end
+
+	for _, group in ipairs(itemGroups) do
+		data = droShopUI.GetItemByPayloadAndGroup(entry.slug, group)
+		if data then
+			return data
+		end
+	end
+
+	for _, shopItem in ipairs(droShopUI.servicesItems or {}) do
+		if shopItem.payload == entry.slug then
+			return droShopUI.GetItemById(shopItem.id)
+		end
+	end
+
+	local id = tonumber(entry.slug)
+	if id then
+		return droShopUI.GetItemById(id)
+	end
+
+end
+
+function droCasebox.getReceivedCount(slug, entry)
+
+	return droCasebox.getReceivedCountFromList(droCasebox.getService(slug), entry)
+
+end
+
+function droCasebox.getSubItems(entry)
+
+	if not entry then
+		return {}
+	end
+
+	local shop = droCasebox.getShopItem(entry)
+	local payload = (shop and shop.payload) or entry.slug
+	local items = {}
+
+	local sub = payload and droShopUI.subItems and droShopUI.subItems[payload]
+	if sub and #sub > 0 then
+		for i, item in ipairs(sub) do
+			items[i] = item
+		end
+	elseif shop and shop.id then
+		local productItems = droShopUI.GetProductItems(shop.id, shop.isBundle)
+		for i, item in ipairs(productItems or {}) do
+			items[i] = item
+		end
+	end
+
+	return droCasebox.withSkinModel(entry, items)
+
+end
+
+function droCasebox.getSkinData(skinId)
+
+	if not skinId then
+		return
+	end
+
+	for charId, charData in pairs(drp.systems.character.GetAllCharacters()) do
+		local skins = charData.skins
+		if not skins then continue end
+
+		local skin = skins[skinId]
+		if skin then
+			return charId, skin
+		end
+
+		for id, skinData in pairs(skins) do
+			if id == skinId or skinData.shopItemSlug == skinId then
+				return charId, skinData
+			end
+		end
+	end
+
+end
+
+function droCasebox.getSkinVoteSpriteIconPath(shop, skinId)
+
+	if shop and shop.image_url and shop.image_url:find('preview_vote_sprite', 1, true) then
+		return shop.image_url
+	end
+
+	skinId = skinId or (shop and shop.payload)
+	if skinId and droShopUI.subItems then
+		local sub = droShopUI.subItems[skinId]
+		if sub then
+			for _, part in ipairs(sub) do
+				local url = part.image_url
+				if url and url:find('preview_vote_sprite', 1, true) then
+					return url
+				end
+			end
+		end
+	end
+
+	local _, skin = droCasebox.getSkinData(skinId)
+	local spritesPath = skin and skin.assetsFolder and skin.assetsFolder:match('^materials/(.+)$')
+	if not spritesPath then return end
+
+	local path = spritesPath .. '/preview_vote_sprite.png'
+	if file.Exists('materials/' .. path, 'GAME') then
+		return path
+	end
+
+end
+
+function droCasebox.getCharIdFromSkin(skinId)
+
+	local charId = droCasebox.getSkinData(skinId)
+	return charId
+
+end
+
+function droCasebox.isPlayerModelSubItem(item)
+
+	local preview = item and item.preview and item.preview[1]
+	return preview and preview.type == 'model' and not preview.model_type
+
+end
+
+function droCasebox.withSkinModel(entry, items)
+
+	local shop = droCasebox.getShopItem(entry)
+	local skinId = (shop and shop.payload) or (entry and entry.slug)
+	local charId, skin = droCasebox.getSkinData(skinId)
+	if not charId or not skin or not skin.model then
+		return items
+	end
+
+	local spritesPath = skin.assetsFolder and skin.assetsFolder:match('^materials/(.+)$')
+	local iconPath = spritesPath and (spritesPath .. '/preview_model.png')
+
+	for _, item in ipairs(items) do
+		if droCasebox.isPlayerModelSubItem(item) then
+			item.image_url = iconPath or item.image_url
+			item.showcase_image = iconPath or item.showcase_image
+
+			local preview = item.preview and item.preview[1]
+			if preview and not preview.anim_name then
+				preview.anim_name = skin.customIdleAnim or 'dro_char_stand'
+			end
+
+			if preview and not preview.flexes and skin.customIdleFlex then
+				preview.flexes = octolib.flex.FindEmoteFlexes(charId, skinId, skin.customIdleFlex)
+			end
+
+			return items
+		end
+	end
+
+	table.insert(items, 1, {
+		name = LT('shopItems.skinParts.characterModel'),
+		subname = LT('shopItems.skinSubnameFormat', { character = drp.systems.character.GetRPName(charId) }),
+		rarity = (shop and shop.rarity) or 'legendary',
+		count = 1,
+		image_url = iconPath,
+		showcase_image = iconPath,
+		preview = {
+			{
+				type = 'model',
+				anim_name = skin.customIdleAnim or 'dro_char_stand',
+				flexes = octolib.flex.FindEmoteFlexes(charId, skinId, skin.customIdleFlex),
+				path = skin.model
+			}
+		}
+	})
+
+	return items
+
+end
+
+function droCasebox.getDancePreviewPlayerModel()
+
+	local main = droCasebox.mainFrame
+	if not main then return end
+
+	local event = main.event
+	if not event then return end
+	if not event.items then return end
+
+	for _, rarity in ipairs({ 'ultimate', 'legendary', 'epic', 'rare' }) do
+		local pool = event.items[rarity]
+		if not pool then continue end
+		if not pool.items then continue end
+
+		for _, entry in ipairs(pool.items) do
+			local shop = droCasebox.getShopItem(entry)
+			local group = shop and (shop.group or droShopUI.getCategoryGroup(shop.categoryId))
+			if group ~= 'skin' then continue end
+
+			local skinId = shop.payload or entry.slug
+			local _, skin = droCasebox.getSkinData(skinId)
+			if skin and skin.model then
+				return skin.model
+			end
+		end
+	end
+
+end
+
+function droCasebox.buildDancePreview(shop)
+
+	if not shop then return end
+	if not shop.payload then return end
+
+	local dance = droShopUI.FindDanceByShopId(shop.payload)
+	if not dance then return end
+
+	return {
+		{
+			type = 'model',
+			path = droCasebox.getDancePreviewPlayerModel() or 'models/dro/player/characters2/char1/char1.mdl',
+			anim_name = dance.anim_name,
+			submodels = dance.submodels,
+			music = dance.music,
+			previewSound = dance.previewSound,
+			previewInterval = dance.previewInterval
+		}
+	}
+
+end
+
+function droCasebox.playModelAnim(ent, animName)
+
+	if not IsValid(ent) then
+		return false
+	end
+
+	local names = {}
+	if isstring(animName) and animName ~= '' then
+		names[#names + 1] = string.Trim(animName)
+	end
+
+	if names[1] ~= 'dro_char_stand' then
+		names[#names + 1] = 'dro_char_stand'
+	end
+
+	for _, name in ipairs(names) do
+		local seq = ent:LookupSequence(name)
+		if seq and seq > 0 then
+			ent:ResetSequence(seq)
+			ent:ResetSequenceInfo()
+			ent:SetCycle(0)
+			ent:SetPlaybackRate(1)
+			ent:InvalidateBoneCache()
+			ent:SetupBones()
+			return true
+		end
+	end
+
+	return false
+
+end
+
+function droCasebox.getDefaultSubItem(items)
+
+	for _, item in ipairs(items) do
+		if droCasebox.isPlayerModelSubItem(item) then
+			return item
+		end
+	end
+
+	return items[1]
+
+end
+
+function droCasebox.getDisplay(entry, rarity)
+
+	local dropType = entry.dropType
+	if not dropType then
+		dropType = entry.balanceType and droCasebox.DROP_CURRENCY or droCasebox.DROP_ITEM
+	end
+
+	if dropType == droCasebox.DROP_CURRENCY then
+		local balanceType = entry.balanceType or ''
+		local path
+		if balanceType == 'DespairFragments' then
+			path = 'dro/sprites/hub/monogames/despair_shard_large.png'
+		else
+			path = droShopUI.balanceTypeMaterialPaths[balanceType]
+		end
+
+		return {
+			name = LT('droHub.shop.currencyNames.' .. balanceType),
+			desc = balanceType ~= '' and LT('droHub.shop.currencyDescs.' .. balanceType) or '',
+			typeText = LT(droCasebox.groupTypeKeys.currency),
+			rarity = rarity or 'rare',
+			group = 'currency',
+			iconPath = path,
+			amount = entry.amount,
+			preview = path and {
+				{
+					type = 'material',
+					path = path,
+					scale = 0.65
+				}
+			}
+		}
+	end
+
+	local shop = droCasebox.getShopItem(entry)
+	if not shop then
+		return {
+			name = entry.slug or '',
+			rarity = rarity or 'rare',
+			group = 'item'
+		}
+	end
+
+	local group = shop.group or droShopUI.getCategoryGroup(shop.categoryId)
+	local typeKey = droCasebox.groupTypeKeys[group or '']
+	local name = shop.cardname or shop.name or shop.payload or entry.slug
+	if group == 'skin' then
+		local skinId = shop.payload or entry.slug
+		local charId = droCasebox.getCharIdFromSkin(skinId)
+		if charId then
+			name = drp.systems.character.GetSkinName(charId, skinId) or name
+		end
+	end
+
+	local preview = shop.preview
+	local iconPath
+	if group == 'graffiti' then
+		iconPath = droShopUI.GetCapsuleRewardIconPath({
+			group = group,
+			payload = entry.payload or shop.payload,
+			slug = entry.slug or shop.slug,
+		}, shop)
+	else
+		if group == 'banner' then
+			iconPath = shop.ingameInventoryPath or shop.showcase_image or droShopUI.GetProductIconPath(shop)
+		else
+			iconPath = droShopUI.GetProductIconPath(shop)
+		end
+
+		iconPath = iconPath or shop.image_url or shop.ingameInventoryPath
+	end
+
+	if group == 'skin' then
+		local voteIcon = droCasebox.getSkinVoteSpriteIconPath(shop, shop.payload or entry.slug)
+		if voteIcon then
+			iconPath = voteIcon
+		end
+	end
+
+	if group == 'dance' then
+		local dancePreview = droCasebox.buildDancePreview(shop)
+		if dancePreview then
+			preview = dancePreview
+		end
+
+		local danceData = droShopUI.FindDanceByShopId(shop.payload)
+		if danceData and danceData.icon then
+			iconPath = danceData.icon
+		end
+	end
+
+	if (not preview or #preview == 0) and iconPath then
+		preview = {
+			{
+				type = 'material',
+				path = iconPath
+			}
+		}
+	end
+
+	return {
+		name = name,
+		typeText = typeKey and LT(typeKey) or (shop.subname or ''),
+		rarity = rarity or shop.rarity or 'rare',
+		group = group,
+		iconPath = iconPath,
+		preview = preview,
+		shopItem = shop
+	}
+
+end
+
+function droCasebox.isCharacterSpritePath(path)
+
+	if not path then
+		return false
+	end
+
+	for i = 1, #charSpritePathPatterns do
+		if path:find(charSpritePathPatterns[i], 1, true) then
+			return true
+		end
+	end
+
+	return false
+
+end 

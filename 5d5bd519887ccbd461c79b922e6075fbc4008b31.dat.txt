@@ -1,0 +1,452 @@
+
+
+
+surface.CreateFont('octoinv.droCraftWindow.title', {
+	font = 'HeliosC',
+	size = 17,
+	weight = 700,
+	extended = true,
+})
+surface.CreateFont('octoinv.droCraftWindow.text', {
+	font = 'Forma DJR Cyrillic Micro',
+	size = 14,
+	weight = 300,
+	extended = true,
+})
+
+
+
+
+local pendingCraft = {}
+local errMatPath = 'dro/icons/color-64/error.png'
+
+local function itemData(data)
+	local item = octoinv.items[data.class or '']
+	local icon = data.icon
+	if not icon then
+		local mat = item and item.icon
+		icon = TypeID(mat) == TYPE_MATERIAL and (mat:GetName() .. '.png') or mat
+	end
+	icon = icon or errMatPath
+
+	local craft = {
+		name = data.name or (item and item.name),
+		desc = data.desc or (item and item.desc) or 'inventory.defaults.noDesc',
+		icon = icon,
+		class = data.class,
+		wepclass = data.wepclass,
+		nostack = item.nostack,
+	}
+
+
+	if istable(data.amount) then
+		table.Merge(craft, data.amount)
+	end
+
+	return craft
+end
+
+local function itemCount(item)
+	if not item or not item.class then return 0 end
+	if octoinv.isCraftIngClassOnly(item) then
+		return LocalPlayer():HasItemCount(item.class, 'class')
+	end
+
+	return LocalPlayer():HasItemCount(octoinv.getCraftIngQuery(item))
+end
+octoinv.itemCount = itemCount
+
+local function createItemPanel(frame, item, isTool)
+	local p = frame.craft_list.mats:Add 'DPanel'
+	p:Dock(TOP)
+	p:DockMargin(0, 0, 0, 5)
+	p:SetHeight(42)
+
+	p.icon = p:Add 'DImage'
+	p.icon:Dock(LEFT)
+	p.icon:DockMargin(5, 5, 5, 5)
+	p.icon:SetWide(32)
+	p.icon:SetMaterial(octolib.GetUIIconMaterial(item.icon))
+
+	local i_count = item.amount or 1
+	local count_have = math.max(0, itemCount(item))
+	local count_need = i_count
+	if not isTool then
+		count_need = count_need * frame.craft_count
+	end
+	local count_can = count_have >= count_need
+	local name = string.format('%s (%s/%s)', octoinv.LocaleField(item.name), count_have, count_need)
+	p.label = p:Add 'DLabel'
+	p.label:Dock(FILL)
+	p.label:SetText(name)
+	p.label:SetFont('octoinv.droCraftWindow.text')
+	if not count_can then
+		p.label:SetColor(Color(255, 0, 0))
+	end
+
+	if isTool then
+		frame.can_craft_count = count_can and frame.can_craft_count or 0
+	else
+		frame.can_craft_count = math.min(frame.can_craft_count, math.floor(count_have / i_count))
+	end
+
+	return count_can
+end
+
+local function createCraftList(frame)
+	frame.craft_list = frame:Add 'DPanel'
+	frame.craft_list:Dock(FILL)
+	frame.craft_list:DockMargin(5, 0, 0, 0)
+
+	frame.craft_list.mats_title = frame.craft_list:Add 'DLabel'
+	frame.craft_list.mats_title:Dock(TOP)
+	frame.craft_list.mats_title:DockMargin(5, 0, 5, 0)
+	frame.craft_list.mats_title:SetText(LT('inventory.octoinv.craftWindow.required'))
+	frame.craft_list.mats_title:SetFont('octoinv.droCraftWindow.title')
+	frame.craft_list.mats_title:SetZPos(999)
+
+	frame.craft_list.bottom = frame.craft_list:Add 'DPanel'
+	frame.craft_list.bottom:Dock(BOTTOM)
+	frame.craft_list.bottom:DockMargin(0, 5, 0, 0)
+	frame.craft_list.bottom:SetHeight(60)
+
+	frame.craft_list.btns = frame.craft_list.bottom:Add 'DPanel'
+	frame.craft_list.btns:Dock(BOTTOM)
+	frame.craft_list.btns.m_bBackground = false
+end
+
+function octoinv.DroCraftWindow(pnl, ent, contID)
+	local frame = octoinv.DroCraftWindowNoParent(pnl, ent, contID)
+	if not frame then
+		return
+	end
+	frame:SetParent(octoinv.mainPnl)
+	return frame
+end
+
+function octoinv.DroCraftWindowNoParent(pnl, ent, contID)
+	if not IsValid(pnl) or IsValid(pnl.myCraftWindow) then return end
+
+	local frame = vgui.Create('DFrame')
+	frame:SetSize(800, 600)
+	frame:DockPadding(0, 24, 0, 0)
+
+	local titleName
+	local stationInfo = droStation and droStation.GetTypeInfo(contID)
+	if stationInfo then
+		titleName = LT(stationInfo.name)
+	elseif octoinv.invs[ent] and octoinv.invs[ent][contID] then
+		titleName = LT(octoinv.invs[ent][contID].name)
+	end
+
+	if titleName then
+		frame:SetTitle(LT('inventory.octoinv.craftWindowTitle', { name = titleName }))
+	else
+		frame:SetTitle(LT('inventory.octoinv.craftWindow.title'))
+	end
+	frame:Center()
+
+	function frame:RefreshContainer()
+
+	end
+
+	frame.invOwner = ent
+	frame.contID = contID
+
+	frame.mat_list_bg = frame:Add 'DPanel'
+	frame.mat_list_bg:Dock(LEFT)
+	frame.mat_list_bg:SetWide(350)
+	frame.mat_list = frame.mat_list_bg:Add 'DScrollPanel'
+	frame.mat_list:Dock(FILL)
+	frame.mat_list:DockMargin(5, 5, 5, 5)
+	frame.mat_btns = {}
+
+	frame.craft_count = 1
+
+	do
+		createCraftList(frame)
+
+		frame.craft_list.craft_btn = frame.craft_list.btns:Add 'DButton'
+		frame.craft_list.craft_btn:Dock(FILL)
+		frame.craft_list.craft_btn:DockMargin(3, 0, 3, 3)
+		frame.craft_list.craft_btn:SetText(LT('inventory.octoinv.craftWindow.create'))
+		frame.craft_list.craft_btn:SetEnabled(false)
+		frame.craft_list.craft_btn.DoClick = function()
+			if IsValid(pnl) then
+				pnl.btnClose:DoClick()
+			else
+				frame:Remove()
+			end
+			netstream.Start('ST.Inv.Craft', frame.invOwner, frame.contID, frame.c_id, frame.craft_count)
+		end
+
+		frame.craft_list.slider_zone = frame.craft_list.bottom:Add 'DPanel'
+		frame.craft_list.slider_zone:Dock(FILL)
+		frame.craft_list.slider_zone.m_bBackground = false
+
+		frame.craft_list.slider = frame.craft_list.slider_zone:Add 'DNumSlider'
+		frame.craft_list.slider:Dock( FILL )
+		frame.craft_list.slider:DockMargin( 5, 5, 5, 5 )
+		frame.craft_list.slider:SetText(LT('inventory.octoinv.craftWindow.amount'))
+		frame.craft_list.slider.Label:SetFont('octoinv.droCraftWindow.text')
+		frame.craft_list.slider:SetValue( 1 )
+		frame.craft_list.slider:SetMin( 1 )
+		frame.craft_list.slider:SetMax( 15 )
+		frame.craft_list.slider:SetDecimals( 0 )
+		frame.craft_list.slider:SetVisible( false )
+		frame.craft_list.slider.OnValueChanged = function(self, val)
+			if self.noOnValueChanged then
+				return
+			end
+			val = math.Round(val)
+			frame.craft_count = val
+			frame:SetCraft()
+		end
+
+		frame.craft_list.mats = frame.craft_list:Add 'DScrollPanel'
+		frame.craft_list.mats:Dock(FILL)
+		frame.craft_list.mats:DockMargin(10, 0, 10, 0)
+	end
+
+	frame.itemsChildren = {}
+	function frame:ClearCraftItems()
+		for i, child in pairs(self.itemsChildren) do
+			child:Remove()
+		end
+		self.itemsChildren = {}
+	end
+
+	function frame:CraftItems()
+		local data = frame.c_data
+		local finishItems = data.finish or {{
+			name = data.name,
+			desc = data.desc,
+			icon = data.icon,
+			class = data.class,
+		}}
+
+		for i = #finishItems + 1, #self.itemsChildren do
+			self.itemsChildren[i]:Remove()
+			self.itemsChildren[i] = nil
+		end
+
+		for i, craft in pairs(finishItems) do
+			local item = itemData(craft)
+
+			local top = frame.itemsChildren[i]
+			if not IsValid(top) then
+				top = frame.craft_list:Add 'DPanel'
+				top:Dock(TOP)
+				top:DockMargin(5, 5, 5, 5)
+				top:SetHeight(64)
+				top.m_bBackground = false
+				frame.itemsChildren[i] = top
+				top:SetZPos(i)
+
+				local icon = top:Add 'DImage'
+				icon:SetSize(64, 64)
+				top.icon = icon
+
+				local text_panel = top:Add 'DPanel'
+				text_panel:Dock(FILL)
+				text_panel:DockMargin(68, 0, 0, 0)
+				text_panel.m_bBackground = false
+
+				local title = text_panel:Add 'DLabel'
+				title:Dock(TOP)
+				title:DockMargin(5, 0, 5, 0)
+				title:SetFont('octoinv.droCraftWindow.title')
+				top.title = title
+
+				local desc = text_panel:Add 'DLabel'
+				desc:Dock(TOP)
+				desc:DockMargin(5, 0, 5, 0)
+				desc:SetFont('octoinv.droCraftWindow.text')
+				desc:SetWrap(true)
+				desc:SetAutoStretchVertical(true)
+				top.desc = desc
+
+				local count = text_panel:Add 'DLabel'
+				count:Dock(TOP)
+				count:DockMargin(5, 0, 5, 0)
+				count:SetFont('octoinv.droCraftWindow.text')
+				top.count = count
+			end
+
+			top.icon:SetMaterial(octolib.GetUIIconMaterial(item.icon or craft.icon))
+			top.title:SetText(octoinv.GetCraftName(craft))
+			top.desc:SetText(octoinv.LocaleField(item.desc or craft.desc))
+			top.count:SetText(LT('inventory.craftWindow.haveCount', { count = itemCount(item) }))
+
+			timer.Simple(0, function()
+				if not IsValid(top) then return end
+
+				local _, h = top.desc:GetTextSize()
+				local newHeight = math.max(64, h + 40)
+				top:SetHeight(newHeight)
+			end)
+		end
+	end
+
+	function frame:SetCraft(id, data)
+		id = id or frame.c_id
+		data = data or frame.c_data
+
+		frame.c_id = id
+		frame.c_data = data
+
+		if not frame.c_id then return end
+
+		for k, btn in pairs(self.mat_btns) do
+			if btn.craftID then
+				btn:SetToggle(btn.craftID == id)
+			end
+		end
+
+		frame:CraftItems()
+		frame.craft_list.mats_title:Show()
+
+		frame.can_craft_count = 999
+
+		frame.craft_list.mats:Clear()
+
+		local canCraft = true
+
+		for _,v in pairs(data.tools) do
+			canCraft = createItemPanel(frame, v, true) and canCraft
+		end
+
+		local totalIngs = {}
+		for _,v in pairs(data.ings) do
+			local ingId = v.nostack and (v.class .. v.name .. v.icon) or v.class
+			if totalIngs[ingId] then
+				totalIngs[ingId].amount = totalIngs[ingId].amount + (v.amount or 1)
+			else
+				totalIngs[ingId] = table.Copy(v)
+				totalIngs[ingId].amount = totalIngs[ingId].amount or 1
+			end
+		end
+
+		for _,v in pairs(totalIngs) do
+			canCraft = createItemPanel(frame, v) and canCraft
+		end
+
+		frame.craft_list.craft_btn:SetEnabled(canCraft)
+
+		frame.craft_list.slider:SetVisible(frame.can_craft_count > 1)
+		frame.craft_list.slider.noOnValueChanged = true
+		frame.craft_list.slider:SetMax(math.max(frame.can_craft_count, 1))
+		frame.craft_list.slider.noOnValueChanged = false
+
+		hook.Add( 'octoinv.refresh', 'octoinv.craftWindow', function()
+			if not IsValid(frame) then return end
+			frame:SetCraft()
+		end )
+	end
+
+	function frame:ClearCraft()
+		self.c_id = nil
+		self.c_data = nil
+
+		self:ClearCraftItems()
+
+		self.craft_list.mats:Clear()
+		self.craft_list.mats_title:Hide()
+
+		self.craft_list.slider:Hide()
+		self.craft_list.craft_btn:SetEnabled(false)
+	end
+
+	pendingCraft[contID] = pendingCraft[contID] or {}
+	pendingCraft[contID][ent] = frame
+	netstream.Start('ST.Inv.CraftList', ent, contID)
+
+	return frame
+end
+
+hook.Add('octoinv.refreshCrafts', 'octoinv.droCraftWindow', function()
+	for pnl in pairs(octoinv.guiCurInv.pnls) do
+		if not IsValid(pnl.myCraftWindow) then continue end
+
+		local ent = pnl.myCraftWindow.invOwner
+		local contID = pnl.myCraftWindow.contID
+
+		pnl.myCraftWindow:ClearCraft()
+
+		pendingCraft[contID] = pendingCraft[contID] or {}
+		pendingCraft[contID][ent] = pnl.myCraftWindow
+		netstream.Start('ST.Inv.CraftList', ent, contID)
+	end
+end)
+
+netstream.Hook( 'ST.Inv.CraftList', function(data, ent, contID)
+
+	local panel = inventory.panel
+	if
+		IsValid(panel) and
+		inventory.panelClass == 'dro.inv.craft' and
+		panel.entId == ent and
+		panel.contId == contID
+	then
+		panel:SetCraftList(data)
+		return
+	end
+
+	local main_pnl = pendingCraft[contID] and pendingCraft[contID][ent]
+	if not IsValid(main_pnl) then return end
+	pendingCraft[contID][ent] = nil
+
+	main_pnl:ClearCraft()
+	main_pnl.mat_list:Clear()
+	main_pnl.mat_btns = {}
+
+	local added = 0
+	for craftID, craft in SortedPairsByMemberValue(data, 'can', true) do
+		local pnl = main_pnl.mat_list:Add 'DButton'
+		pnl:SetIsToggle(true)
+		pnl:Dock(TOP)
+		pnl:DockMargin(0, 0, 0, 5)
+		pnl:SetHeight(74)
+		pnl:SetText('')
+		pnl.craftID = craftID
+
+		local item = itemData(craft.finish[1])
+		craft.name = craft.name or item.name
+		craft.desc = craft.desc or item.desc
+		craft.icon = craft.icon or item.icon
+
+		main_pnl.mat_btns[#main_pnl.mat_btns + 1] = pnl
+
+		pnl.DoClick = function(self)
+			main_pnl.craft_list.slider:SetValue(1)
+			main_pnl:SetCraft(craftID, craft)
+		end
+
+		pnl.icon = pnl:Add 'DImage'
+		pnl.icon:Dock(LEFT)
+		pnl.icon:DockMargin(5, 5, 5, 5)
+		pnl.icon:SetWide(64)
+		pnl.icon:SetMaterial(octolib.GetUIIconMaterial(craft.icon))
+		pnl.icon:SetMouseInputEnabled(false)
+
+		pnl.title = pnl:Add 'DLabel'
+		pnl.title:Dock(TOP)
+		pnl.title:DockMargin(0, 0, 5, 0)
+		pnl.title:SetText(octoinv.GetCraftName(craft))
+		pnl.title:SetMouseInputEnabled(false)
+		pnl.title:SetFont('octoinv.droCraftWindow.title')
+
+		pnl.desc = pnl:Add 'DLabel'
+		pnl.desc:Dock(FILL)
+		pnl.desc:DockMargin(0, 0, 5, 14)
+		pnl.desc:SetText(octoinv.LocaleField(craft.desc))
+		pnl.desc:SetWrap(true)
+		pnl.desc:SetMouseInputEnabled(false)
+		pnl.desc:SetFont('octoinv.droCraftWindow.text')
+		pnl.desc:SetContentAlignment(7)
+
+		added = added + 1
+	end
+
+end )
+ 

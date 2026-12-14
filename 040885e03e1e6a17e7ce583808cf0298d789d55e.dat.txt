@@ -1,0 +1,583 @@
+local materials = {
+	background = Material('dro/sprites/hub/caseboxgames/modal.png', 'smooth'),
+	icons = {
+		close = Material('dro/sprites/hub/caseboxgames/icons/close.png', 'smooth')
+	},
+	glyphs = {
+		minus = Material('dro/sprites/hub/caseboxgames/icons/minus.png', 'smooth'),
+		plus = Material('dro/sprites/hub/caseboxgames/icons/plus.png', 'smooth')
+	},
+	keys = {
+		capsulebox_key_26 = Material('dro/sprites/hub/shop/key_universal.png', 'smooth mips'),
+		transfer_letter = Material('dro/sprites/hub/shop/item_enrollment_letter.png', 'smooth mips')
+	},
+	currency = {
+		hope_fragments = Material('dro/sprites/hub/monogames/hope_fragment_small.png', 'smooth'),
+		monocoins = Material('dro/sprites/hub/monogames/coin.png', 'smooth')
+	}
+}
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		droCasebox.purchaseModal = self
+
+		self.startTime = SysTime()
+		self.backdrop = FrameNumber()
+
+		self:SetSize(ScrW(), ScrH())
+		self:SetPos(0, 0)
+		self:SetAlpha(0)
+		self:AlphaTo(255, 0.2)
+		self:MakePopup()
+		self:MoveToFront()
+		self:CreateContainer()
+
+		hook.Add('droCasebox.OnServiceUpdate', self, function()
+			if not IsValid(self) then
+				return
+			end
+
+			self:RefreshOffer()
+		end)
+
+		hook.Add('DRO.Shop.OnLocalDataUpdated', self, function()
+			if not IsValid(self) or not IsValid(self.cont) then
+				return
+			end
+
+			self.cont:InvalidateLayout(true)
+		end)
+
+	end
+
+	function PANEL:OnRemove()
+
+		hook.Remove('droCasebox.OnServiceUpdate', self)
+		hook.Remove('DRO.Shop.OnLocalDataUpdated', self)
+
+		if droCasebox.purchaseModal == self then
+			droCasebox.purchaseModal = nil
+		end
+
+		droCasebox.purchasingKeys = false
+
+	end
+
+	function PANEL:SetEvent(event)
+
+		if self.event ~= event then
+			self.count = nil
+		end
+
+		self.event = event
+		self:RefreshOffer()
+
+	end
+
+	function PANEL:GetMetrics(w, h)
+
+		local icon = droSystemUI.scaleH(120)
+		local hintH = droSystemUI.scaleH(28)
+		local rowH = droSystemUI.scaleH(70)
+		local sliderW = droSystemUI.scaleH(296)
+		local chipW = droSystemUI.scaleH(72)
+		local gap = droSystemUI.scaleH(16)
+		local rowW = chipW + gap + sliderW + gap + chipW
+		local iconY = droSystemUI.scaleH(125)
+		local hintY = iconY + icon + droSystemUI.scaleH(20)
+		local rowY = hintY + hintH + droSystemUI.scaleH(16)
+		local btnH = droSystemUI.scaleH(80)
+		local btnW = droSystemUI.scaleH(300)
+		local btnGap = droSystemUI.scaleH(24)
+
+		return {
+			icon = icon,
+			iconX = (w - icon) * 0.5,
+			iconY = iconY,
+			hintY = hintY,
+			rowX = (w - rowW) * 0.5,
+			rowY = rowY,
+			rowW = rowW,
+			rowH = rowH,
+			chipW = chipW,
+			chipH = droSystemUI.scaleH(60),
+			sliderW = sliderW,
+			sliderX = chipW + gap,
+			btnH = btnH,
+			btnW = btnW,
+			btnX = (w - btnW * 2 - btnGap) * 0.5,
+			btnY = h - btnH * 0.5,
+			btnGap = btnGap
+		}
+
+	end
+
+	function PANEL:RefreshOffer()
+
+		local event = self.event
+		local service = event and droCasebox.getServiceForEvent(event)
+		local keyItem = service and droShopUI.GetItemById(service.keyItemId)
+		self.iconMat = keyItem and materials.keys[keyItem.slug]
+
+		local maxCount = math.max(1, event and droCasebox.getRemainingKeysNeeded(event) or 1)
+		self.maxCount = maxCount
+
+		local needed = 1
+		if event then
+			needed = math.max(1, droCasebox.getNextKeysRequired(event) - droCasebox.getOwnedKeyCount(event))
+		end
+
+		self.count = math.Clamp(self.count or needed, 1, maxCount)
+		self.hopeUnit = droCasebox.getKeyUnitPrice(event, 'HopeFragments')
+		self.coinUnit = droCasebox.getKeyUnitPrice(event, 'Monocoin')
+		self.hopeAvailable = droCasebox.hasKeyPrice(event, 'HopeFragments')
+		self.coinAvailable = droCasebox.hasKeyPrice(event, 'Monocoin')
+
+		if IsValid(self.cont) then
+			self.cont:InvalidateLayout(true)
+		end
+
+	end
+
+	function PANEL:AddCount(delta)
+
+		self.count = math.Clamp((self.count or 1) + delta, 1, self.maxCount or 1)
+
+		if IsValid(self.cont) then
+			self.cont:InvalidateLayout(true)
+		end
+
+	end
+
+	function PANEL:CreateContainer()
+
+		local modal = self
+
+		local cont = self:Add('EditablePanel')
+		self.cont = cont
+		cont:SetSize(droSystemUI.scaleH(900), droSystemUI.scaleH(472))
+		cont:Center()
+
+		function cont:Paint(w, h)
+			local radius = droSystemUI.scaleH(24)
+			draw.RoundedBox2(radius, 0, 0, w, h, dro.colors.FFFFFF4D)
+
+			draw.FillMask(
+				function()
+					draw.RoundedBox2(math.max(radius - 1, 0), 1, 1, w - 2, h - 2, color_white)
+				end,
+				function()
+					surface.GMOD_SetDrawColor(255, 255, 255)
+					surface.SetMaterial(materials.background)
+					surface.DrawTexturedRect(0, 0, w, h)
+				end
+			)
+
+			local titleY = droSystemUI.scaleH(20) + droSystemUI.scaleH(50) * 0.5
+			draw.SimpleText(LT('droHub.casebox.purchaseTitle'), 'Montserrat Bold 36', w * 0.5, titleY, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+			local padX = droSystemUI.scaleH(40)
+			surface.GMOD_SetDrawColor(dro.colors.FFFFFF33)
+			surface.DrawRect(padX, droSystemUI.scaleH(86), w - padX * 2, 1)
+
+			local box = modal:GetMetrics(w, h)
+			local frame = droSystemUI.scaleH(16)
+			draw.RoundedBox2(frame, box.iconX, box.iconY, box.icon, box.icon, dro.colors.FFFFFF33)
+			draw.RoundedBox2(math.max(frame - 1, 0), box.iconX + 1, box.iconY + 1, box.icon - 2, box.icon - 2, dro.colors._000000E6)
+
+			local icon = modal.iconMat
+			if icon and not icon:IsError() then
+				local pad = droSystemUI.scaleH(14)
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(icon)
+				surface.DrawTexturedRect(box.iconX + pad, box.iconY + pad, box.icon - pad * 2, box.icon - pad * 2)
+			end
+
+			draw.SimpleText(LT('droHub.casebox.chooseAmount'), 'Montserrat Medium 24', w * 0.5, box.hintY, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+		end
+
+		function cont:PerformLayout(w, h)
+			if IsValid(self.close) then
+				local size = droSystemUI.scaleH(50)
+				self.close:SetSize(size, size)
+				self.close:SetPos(w - size - droSystemUI.scaleH(10), droSystemUI.scaleH(20))
+			end
+
+			modal:LayoutContent(w, h)
+		end
+
+		local close = cont:Add('DButton')
+		cont.close = close
+		close:SetText('')
+		close:SetZPos(10)
+
+		function close:Paint(w, h)
+			surface.GMOD_SetDrawColor(255, 255, 255, self:IsHovered() and 255 or 128)
+			surface.SetMaterial(materials.icons.close)
+			surface.DrawTexturedRect(0, 0, w, h)
+		end
+
+		function close:Think()
+			inventory.ThinkPlayHoverSound(self)
+		end
+
+		function close:DoClick()
+			modal:Close()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		end
+
+		self:CreateQuantity()
+		self:CreatePayButtons()
+		cont:InvalidateLayout(true)
+
+	end
+
+	function PANEL:CreateQuantity()
+
+		local modal = self
+		local row = self.cont:Add('EditablePanel')
+		self.quantity = row
+
+		local center = row:Add('EditablePanel')
+		row.center = center
+
+		function center:Paint(w, h)
+			local radius = droSystemUI.scaleH(16)
+			draw.RoundedBox(radius, 0, 0, w, h, dro.colors.FFFFFF0D)
+			draw.RoundedBox(radius, 1, 1, w - 2, h - 2, dro.colors._000000E6)
+			draw.SimpleText(tostring(modal.count or 1), 'Montserrat Bold 32', w * 0.5, h * 0.5, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		local step = 5
+		row.minus = self:CreateGlyph(center, materials.glyphs.minus, -1)
+		row.plus = self:CreateGlyph(center, materials.glyphs.plus, 1)
+		row.down = self:CreateChip(row, '-' .. step, -step)
+		row.up = self:CreateChip(row, '+' .. step, step)
+
+	end
+
+	function PANEL:CreateGlyph(parent, icon, delta)
+
+		local modal = self
+		local button = parent:Add('DButton')
+		button:SetText('')
+		button.hover = 0
+		button.scaleMatrix = Matrix()
+
+		local cover = dro.colors._000000E6
+		button.fillColor = Color(cover.r, cover.g, cover.b, cover.a)
+
+		function button:Paint(w, h)
+			local scale = 1
+			if self.bounce and self.bounce < 1 then
+				scale = 1 - math.sin(self.bounce * math.pi) * 0.175
+			end
+
+			local scaled = scale < 0.999
+			if scaled then
+				local cx, cy = self:LocalToScreen(w * 0.5, h * 0.5)
+				local matrix = self.scaleMatrix
+				matrix:Identity()
+				matrix:Translate(Vector(cx, cy, 0))
+				matrix:Scale(Vector(scale, scale, 1))
+				matrix:Translate(Vector(-cx, -cy, 0))
+				cam.PushModelMatrix(matrix, true)
+			end
+
+			local radius = droSystemUI.scaleH(16)
+			draw.RoundedBox(radius, 0, 0, w, h, dro.colors.FFD283)
+
+			self.fillColor.a = cover.a * (1 - self.hover)
+			if self.fillColor.a > 0 then
+				draw.RoundedBox(radius, 1, 1, w - 2, h - 2, self.fillColor)
+			end
+
+			local pad = droSystemUI.scaleH(11)
+			surface.GMOD_SetDrawColor(dro.colors.F2D9A6:Lerp(cover, self.hover))
+			surface.SetMaterial(icon)
+			surface.DrawTexturedRect(pad, pad, w - pad * 2, h - pad * 2)
+
+			if scaled then
+				cam.PopModelMatrix()
+			end
+		end
+
+		function button:Think()
+			self.hover = Lerp(math.min(RealFrameTime() * 10, 1), self.hover, self:IsHovered() and 1 or 0)
+			if self.bounce and self.bounce < 1 then
+				self.bounce = math.min(self.bounce + RealFrameTime() * 5, 1)
+			end
+			inventory.ThinkPlayHoverSound(self)
+		end
+
+		function button:DoClick()
+			self.bounce = 0
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			modal:AddCount(delta)
+		end
+
+		return button
+
+	end
+
+	function PANEL:CreateChip(parent, text, delta)
+
+		local modal = self
+		local button = parent:Add('DButton')
+		button:SetText('')
+		button.hover = 0
+		button.scaleMatrix = Matrix()
+
+		function button:Paint(w, h)
+			local scale = 1
+			if self.bounce and self.bounce < 1 then
+				scale = 1 - math.sin(self.bounce * math.pi) * 0.175
+			end
+
+			local scaled = scale < 0.999
+			if scaled then
+				local cx, cy = self:LocalToScreen(w * 0.5, h * 0.5)
+				local matrix = self.scaleMatrix
+				matrix:Identity()
+				matrix:Translate(Vector(cx, cy, 0))
+				matrix:Scale(Vector(scale, scale, 1))
+				matrix:Translate(Vector(-cx, -cy, 0))
+				cam.PushModelMatrix(matrix, true)
+			end
+
+			local radius = droSystemUI.scaleH(16)
+			draw.RoundedBox(radius, 0, 0, w, h, dro.colors.E1E1E133:Lerp(dro.colors._67676733, self.hover))
+			draw.SimpleText(text, 'Montserrat Bold 22', w * 0.5, h * 0.5, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+			if scaled then
+				cam.PopModelMatrix()
+			end
+		end
+
+		function button:Think()
+			self.hover = Lerp(math.min(RealFrameTime() * 10, 1), self.hover, self:IsHovered() and 1 or 0)
+			if self.bounce and self.bounce < 1 then
+				self.bounce = math.min(self.bounce + RealFrameTime() * 5, 1)
+			end
+			inventory.ThinkPlayHoverSound(self)
+		end
+
+		function button:DoClick()
+			self.bounce = 0
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			modal:AddCount(delta)
+		end
+
+		return button
+
+	end
+
+	function PANEL:CreatePayButtons()
+
+		self.hope = self:CreatePayButton(materials.currency.hope_fragments, dro.colors.DAE6F3, dro.colors._777D83, 'hopeUnit', 'HopeFragments')
+		self.coins = self:CreatePayButton(materials.currency.monocoins, dro.colors.FFD283, dro.colors.A38552, 'coinUnit', 'Monocoin')
+
+	end
+
+	function PANEL:CreatePayButton(icon, colorBase, colorHover, unitKey, balanceType)
+
+		local modal = self
+		local button = self:Add('DButton')
+		button:SetText('')
+		button.hover = 0
+
+		function button:Paint(w, h)
+			local enabled = self:IsEnabled()
+
+			local hover = enabled and self.hover or 0
+			draw.RoundedBox(16, 0, 0, w, h, colorBase:Lerp(colorHover, hover))
+
+			if not enabled then
+				draw.RoundedBox(16, 0, 0, w, h, dro.colors._000000B3)
+			end
+
+			local count = modal.count or 1
+			local total = (modal[unitKey] or 0) * count
+			local label = droShopUI.FormatPrice('%s', total)
+			local font = 'Montserrat Bold 24'
+			local iconSize = droSystemUI.scaleH(40)
+			local gap = droSystemUI.scaleH(12)
+
+			surface.SetFont(font)
+			local textW = surface.GetTextSize(label)
+			local totalW = iconSize + gap + textW
+			local x = (w - totalW) * 0.5
+			local y = (h - iconSize) * 0.5
+
+			if icon and not icon:IsError() then
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(icon)
+				surface.DrawTexturedRect(x, y, iconSize, iconSize)
+			end
+
+			draw.SimpleText(label, font, x + iconSize + gap, h * 0.5, color_black, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
+
+		function button:Think()
+			local enabled = self:IsEnabled()
+			self.hover = Lerp(math.min(RealFrameTime() * 10, 1), self.hover, self:IsHovered() and enabled and 1 or 0)
+
+			if enabled then
+				inventory.ThinkPlayHoverSound(self)
+			end
+		end
+
+		function button:DoClick()
+			if droCasebox.purchasingKeys then return end
+			if droCasebox.rolling then return end
+
+			droCasebox.purchaseKeys(modal.count or 1, modal.event, balanceType)
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		end
+
+		return button
+
+	end
+
+	function PANEL:LayoutContent(w, h)
+
+		local box = self:GetMetrics(w, h)
+		local row = self.quantity
+
+		if IsValid(row) then
+			row:SetPos(box.rowX, box.rowY)
+			row:SetSize(box.rowW, box.rowH)
+
+			local chipY = math.floor((box.rowH - box.chipH) * 0.5)
+			if IsValid(row.down) then
+				row.down:SetSize(box.chipW, box.chipH)
+				row.down:SetPos(0, chipY)
+			end
+
+			if IsValid(row.center) then
+				row.center:SetPos(box.sliderX, 0)
+				row.center:SetSize(box.sliderW, box.rowH)
+			end
+
+			if IsValid(row.up) then
+				row.up:SetSize(box.chipW, box.chipH)
+				row.up:SetPos(box.sliderX + box.sliderW + droSystemUI.scaleH(16), chipY)
+			end
+
+			local pad = droSystemUI.scaleH(4)
+			local size = droSystemUI.scaleH(60)
+			local glyphY = math.floor((box.rowH - size) * 0.5)
+
+			if IsValid(row.minus) then
+				row.minus:SetSize(size, size)
+				row.minus:SetPos(pad, glyphY)
+			end
+
+			if IsValid(row.plus) then
+				row.plus:SetSize(size, size)
+				row.plus:SetPos(box.sliderW - pad - size, glyphY)
+			end
+		end
+
+		local cont = self.cont
+		local contX, contY = 0, 0
+		if IsValid(cont) then
+			contX, contY = cont:GetPos()
+		end
+
+		local count = self.count or 1
+		local hopeShown = self.hopeAvailable == true
+		local hopeAffordable = droCasebox.canAffordHopeKeys(count, self.event)
+
+		local pay do
+			pay = {}
+
+			if hopeShown and IsValid(self.hope) then
+				pay[#pay + 1] = self.hope
+			end
+
+			if self.coinAvailable and IsValid(self.coins) then
+				pay[#pay + 1] = self.coins
+			end
+		end
+
+		if IsValid(self.hope) then
+			self.hope:SetVisible(hopeShown)
+			self.hope:SetEnabled(hopeAffordable)
+			self.hope:SetCursor(hopeAffordable and 'hand' or 'no')
+		end
+
+		if IsValid(self.coins) then
+			self.coins:SetVisible(self.coinAvailable == true)
+			self.coins:SetEnabled(true)
+			self.coins:SetCursor('hand')
+		end
+
+		local payCount = #pay
+		if payCount >= 1 then
+			local totalW = payCount * box.btnW + (payCount - 1) * box.btnGap
+			local x = contX + (w - totalW) * 0.5
+			local btnY = contY + box.btnY
+
+			for i = 1, payCount do
+				local button = pay[i]
+				button:SetSize(box.btnW, box.btnH)
+				button:SetPos(x, btnY)
+				x = x + box.btnW + box.btnGap
+			end
+		end
+
+	end
+
+	function PANEL:Close()
+
+		if self.closing then
+			return
+		end
+
+		self.closing = true
+		self:SetMouseInputEnabled(false)
+		self:SetKeyboardInputEnabled(false)
+
+		self:AlphaTo(0, 0.2, 0, function()
+			self:Remove()
+		end)
+
+	end
+
+	function PANEL:OnMousePressed()
+
+		if FrameNumber() <= (self.backdrop or 0) then
+			return
+		end
+
+		self:Close()
+
+	end
+
+	function PANEL:Think()
+
+		if not (
+			(IsValid(droHub.ui) and droHub.ui:IsVisible()) and
+			(IsValid(droCasebox.mainFrame) and droCasebox.mainFrame:IsVisible())
+		) then
+			self:Close()
+		end
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 150)
+		surface.DrawRect(0, 0, w, h)
+
+		Derma_DrawBackgroundBlur(self, self.startTime)
+
+	end
+
+	vgui.Register('dro_hub.ui.caseboxgames.PurchaseModal', PANEL, 'EditablePanel')
+end 

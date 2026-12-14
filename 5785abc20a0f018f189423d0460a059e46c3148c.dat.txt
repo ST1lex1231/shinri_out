@@ -1,0 +1,329 @@
+local TILE_W = 340
+local TILE_H = 210
+local TILE_RADIUS = 32
+local ICON_BOX = 120
+local ICON_SIZE = 120
+local LABEL_Y = 156
+local NOTIFY_DOT_SIZE = 16
+local NOTIFY_DOT_X = 300
+local NOTIFY_DOT_Y = 24
+
+local menuItems = {
+	{ title = LT('monopad.menu.chats'), tabId = 'message', iconKey = 'iconChat', x = 125, y = 159, state = 'active', unread = true },
+	{ title = LT('monopad.menu.notes'), tabId = 'notes', iconKey = 'iconNotes', x = 505, y = 159, state = 'active' },
+	{ title = LT('monopad.menu.dataLoading'), tabId = 'dataLoading', iconKey = 'iconStorage', x = 885, y = 159, state = 'active', dataStatus = true },
+	{ title = LT('monopad.menu.cards'), tabId = 'cards', iconKey = 'iconSearchPerson', x = 125, y = 407, state = 'disabled', infoKey = 'future' },
+	{ title = LT('monopad.menu.map'), tabId = 'map', iconKey = 'iconMap', x = 505, y = 407, state = 'disabled', infoKey = 'future' },
+	{ title = LT('monopad.menu.tasks'), tabId = 'assignments', iconKey = 'iconRang', x = 885, y = 407, state = 'active', assignments = true },
+}
+
+local fallbackColors = {
+	tile = Color(18, 14, 2, 255 * 0.3),
+	tileHover = Color(43, 33, 6, 255 * 0.3),
+	tileBorder = Color(255, 210, 131, 255 * 0.7),
+	tileText = Color(255, 234, 192, 255 * 0.8),
+	tileIcon = Color(255, 234, 192),
+	tileInactiveIcon = Color(255, 234, 192, 255 * 0.5),
+	tileInactiveText = Color(255, 234, 192, 255 * 0.3),
+	tileDisabledContent = Color(255, 234, 192, 255 * 0.2),
+	tileLock = Color(255, 210, 131, 255 * 0.2),
+	unread = Color(80, 229, 113),
+	dataReady = Color(80, 229, 113),
+}
+
+local function scale(v)
+
+	return droSystemUI.scaleH(v)
+
+end
+
+local function getColors()
+
+	local skin = monoui.GetSkin()
+	local colors = skin.colors and skin.colors.menu or {}
+
+	return {
+		tile = colors.tile or fallbackColors.tile,
+		tileHover = colors.tileHover or fallbackColors.tileHover,
+		tileBorder = colors.tileBorder or fallbackColors.tileBorder,
+		tileText = colors.tileText or fallbackColors.tileText,
+		tileIcon = colors.tileIcon or fallbackColors.tileIcon,
+		tileInactiveIcon = colors.tileInactiveIcon or fallbackColors.tileInactiveIcon,
+		tileInactiveText = colors.tileInactiveText or fallbackColors.tileInactiveText,
+		tileDisabledContent = colors.tileDisabledContent or fallbackColors.tileDisabledContent,
+		tileLock = colors.tileLock or fallbackColors.tileLock,
+		unread = colors.unread or fallbackColors.unread,
+		dataReady = colors.dataReady or fallbackColors.dataReady,
+	}
+
+end
+
+local function getRoot(pnl)
+
+	while IsValid(pnl) do
+		if pnl.GoHome and pnl.GoTab then
+			return pnl
+		end
+
+		pnl = pnl:GetParent()
+	end
+
+end
+
+local function hasUnreadMessages()
+
+	return droMonopad.userMessages and droMonopad.userMessages.getUnreadCount and droMonopad.userMessages.getUnreadCount() > 0
+
+end
+
+local function getMenuItemState(tabId, state)
+
+	if not droMonopad.IsTabEnabled(tabId) then
+		return 'disabled'
+	end
+
+	return state
+
+end
+
+local function hasPendingAssignments()
+
+	return droMonopad.assignments and droMonopad.assignments.HasPending and droMonopad.assignments.HasPending() or false
+
+end
+
+local function hasDataLoadingCarriers()
+
+	return droMonopad.dataLoading and droMonopad.dataLoading.HasFilledCarriers and droMonopad.dataLoading.HasFilledCarriers() or false
+
+end
+
+local function isDataLoadingScanning()
+
+	local state = droMonopad.dataLoading and droMonopad.dataLoading.GetState and droMonopad.dataLoading.GetState()
+	return state and state.loadingCarriers == true
+
+end
+
+local drawRoundedBorder = droMonopad.uiDraw.roundedOutline
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetSize(scale(TILE_W), scale(TILE_H))
+		self:SetCursor('hand')
+		self.title = ''
+		self.tabTitle = nil
+		self.tabId = nil
+		self.iconKey = 'iconBook'
+		self.drawUnread = false
+		self.drawDataStatus = false
+		self.state = 'active'
+		self.infoKey = nil
+
+		local overButton = self:Add('DRO.Monopad.Button')
+		self.overButton = overButton
+		overButton:SetText('')
+		overButton:SetPaintBackground(false)
+		function overButton.OnCursorEntered()
+			local root = getRoot(self)
+			if root and self.infoKey then
+				root:ShowTooltip(LT('monopad.menu.info.' .. self.infoKey), self)
+			end
+
+			if self:GetState() ~= 'active' then return end
+
+			inventory.PlayHoverSound()
+		end
+		function overButton.OnCursorExited()
+			local root = getRoot(self)
+			if root then
+				root:HideTooltip(self)
+			end
+		end
+		function overButton.DoClick()
+			if not self.tabId then
+				return
+			end
+
+			local root = getRoot(self)
+			if not root then return end
+
+			local tileState = self:GetState()
+			if tileState ~= 'active' and self.tabId ~= 'dataLoading' then
+				return
+			end
+
+			if self.tabId == 'dataLoading' then
+				if not droMonopad.dataLoading then return end
+
+				local state = droMonopad.dataLoading.GetState and droMonopad.dataLoading.GetState()
+				if state and not state.loadingCarriers and not hasDataLoadingCarriers() then
+					root:ShowNotification(LT('monopad.dataLoading.noExternalStorage'))
+					return
+				end
+			end
+
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			root:GoTab(self.tabTitle or self.title, self.tabId)
+		end
+
+	end
+
+	function PANEL:GetState()
+
+		local state = getMenuItemState(self.tabId, self.state)
+		if self.tabId == 'dataLoading' and state == 'active' and not isDataLoadingScanning() and not hasDataLoadingCarriers() then
+			return 'inactive'
+		end
+
+		return state
+
+	end
+
+	function PANEL:SetData(data)
+
+		self.title = data.title
+		self.tabTitle = data.tabTitle
+		self.tabId = data.tabId
+		self.iconKey = data.iconKey
+		self.drawUnread = data.unread == true
+		self.drawDataStatus = data.dataStatus == true
+		self.state = data.state or 'active'
+		self.drawNotify = data.notify == true
+		self.drawAssignments = data.assignments == true
+		self.infoKey = data.infoKey
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self.overButton:SetSize(w, h)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local skin = monoui.GetSkin()
+		local colors = getColors()
+		local hovered = self.overButton:IsHovered()
+		local state = self:GetState()
+		local isActive = state == 'active'
+		local isInactive = state == 'inactive'
+		local isDisabled = state == 'disabled'
+		local radius = scale(TILE_RADIUS)
+
+		if hovered and isActive then
+			if colors.tileHover.a > 0 then
+				draw.RoundedBox(radius, 0, 0, w, h, colors.tileHover)
+			end
+			drawRoundedBorder(self, radius, 0, 0, w, h, colors.tileBorder)
+		else
+			if colors.tile.a > 0 then
+				draw.RoundedBox(radius, 0, 0, w, h, colors.tile)
+			end
+		end
+
+		local iconBox = scale(ICON_BOX)
+		local iconSize = scale(ICON_SIZE)
+		local iconX = (w - iconBox) / 2 + (iconBox - iconSize) / 2
+		local iconY = scale(34) + (iconBox - iconSize) / 2
+		local mat = skin.materials.menu[self.iconKey]
+		local iconColor = colors.tileIcon
+		local textColor = colors.tileText
+
+		if isInactive then
+			iconColor = colors.tileInactiveIcon
+			textColor = colors.tileInactiveText
+		elseif isDisabled then
+			iconColor = colors.tileDisabledContent
+			textColor = colors.tileDisabledContent
+		end
+
+		if mat then
+			surface.SetMaterial(mat)
+			surface.SetDrawColor(iconColor)
+			surface.DrawTexturedRect(iconX, iconY, iconSize, iconSize)
+		end
+
+		draw.SimpleText(self.title, 'Roboto Medium 26', w / 2, scale(LABEL_Y), textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+
+		if isDisabled and skin.materials.menu.lock then
+			local lockSize = scale(38)
+			surface.SetMaterial(skin.materials.menu.lock)
+			surface.SetDrawColor(colors.tileDisabledContent)
+			surface.DrawTexturedRect(scale(16), scale(16), lockSize, lockSize)
+		end
+
+		if not isDisabled and self.drawDataStatus and hasDataLoadingCarriers() then
+			local dotSize = scale(NOTIFY_DOT_SIZE)
+			local dotX = scale(NOTIFY_DOT_X)
+			local dotY = scale(NOTIFY_DOT_Y)
+
+			surface.SetDrawColor(colors.dataReady)
+			if skin.materials.menu.circle then
+				surface.SetMaterial(skin.materials.menu.circle)
+				surface.DrawTexturedRect(dotX, dotY, dotSize, dotSize)
+			else
+				draw.RoundedBox(dotSize / 2, dotX, dotY, dotSize, dotSize, colors.dataReady)
+			end
+		elseif not isDisabled and (self.drawNotify or (self.drawUnread and hasUnreadMessages()) or (self.drawAssignments and hasPendingAssignments())) then
+			local dotSize = scale(NOTIFY_DOT_SIZE)
+			local dotX = scale(NOTIFY_DOT_X)
+			local dotY = scale(NOTIFY_DOT_Y)
+
+			surface.SetDrawColor(colors.unread)
+			if skin.materials.menu.circle then
+				surface.SetMaterial(skin.materials.menu.circle)
+				surface.DrawTexturedRect(dotX, dotY, dotSize, dotSize)
+			else
+				draw.RoundedBox(dotSize / 2, dotX, dotY, dotSize, dotSize, colors.unread)
+			end
+		end
+
+	end
+
+	vgui.Register('DRO.Monopad.MenuTile', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetSize(scale(monoui.screenW), scale(monoui.screenH))
+
+		for _, data in ipairs(menuItems) do
+			local item = self:Add('DRO.Monopad.MenuTile')
+			item:SetData(data)
+			item:SetPos(scale(data.x), scale(data.y))
+		end
+
+		if droMonopad.dataLoading and droMonopad.dataLoading.RefreshCarriers then
+			droMonopad.dataLoading.RefreshCarriers()
+		end
+
+		hook.Add('DRO.Monopad.DataLoading.Changed', self, function()
+			if IsValid(self) then
+				self:InvalidateLayout()
+			end
+		end)
+
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:OnRemove()
+		hook.Remove('DRO.Monopad.DataLoading.Changed', self)
+	end
+
+	vgui.Register('DRO.Monopad.Menu', PANEL, 'EditablePanel')
+end
+
+monoui.TestUiHotReload()
+ 

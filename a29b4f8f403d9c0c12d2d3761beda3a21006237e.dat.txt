@@ -1,0 +1,281 @@
+
+local colors = {
+    white = Color(255, 255, 255),
+    gray = Color(100, 100, 100),
+    black = Color(0, 0, 0),
+}
+
+local unique_icon = Material('dro/sprites/inventory/unique_icon.png')
+local rarity_frame = Material('dro/sprites/inventory/rarity_frame.png')
+
+local function taggedIcon(icon, suffix)
+    local name = icon:match('^(.+)%.')
+    if not name or name == '' or name:find('_' .. suffix .. '$') then
+        return icon
+    end
+
+    local resolved = octolib.ResolveUIIconPath(('%s_%s.vtf'):format(name, suffix))
+    if file.Exists('materials/' .. resolved, 'GAME') then
+        return resolved
+    end
+
+    return icon
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+    self:SetText('')
+    self:Droppable('dndInvBox')
+    self:SetSelectable(true)
+
+    local oldOnMousePressed = self.OnMousePressed
+    function self:OnMousePressed(...)
+        local IsShiftDown = input.IsShiftDown
+        input.IsShiftDown = function() return false end
+        oldOnMousePressed(self, ...)
+        input.IsShiftDown = IsShiftDown
+    end
+
+    local oldOnStartDragging = self.OnStartDragging
+    function self:OnStartDragging()
+        oldOnStartDragging(self)
+        ui.SoundPlaySingle('dro/inventory/sfx_ui_hold.ogg', nil, escmenu.volume:get('effects'))
+    end
+
+    self.isAmountEnabled = true
+    self.isActionsEnabled = true
+    self.isSoundEnabled = true
+end
+
+function PANEL:SetItem(item, ent, contID)
+    self.item = item
+    self.ent = ent
+    self.contID = contID
+
+    local icon = octoinv.getItemData(item, 'icon') or ''
+
+    local bloodyTag = octoinv.getItemTag(item, 'bloody')
+    local bloodyMopTag = octoinv.getItemTag(item, 'bloody_mop')
+    local tarTag = octoinv.getItemTag(item, 'tar')
+    local useTarIcon = tarTag and tarTag.effect and not (bloodyTag and bloodyTag.effect)
+
+    if (bloodyTag or bloodyMopTag) and not useTarIcon then
+        icon = taggedIcon(icon, 'bloody')
+    elseif tarTag then
+        icon = taggedIcon(icon, 'tar')
+    end
+
+    self.iconMat = octolib.GetUIIconMaterial(icon)
+
+    local tooltipPanel = self.GetTooltipPanel and self:GetTooltipPanel()
+    if IsValid(tooltipPanel) and tooltipPanel.RefreshFromItem then
+        tooltipPanel:RefreshFromItem()
+    end
+end
+
+function PANEL:SetFilter(filter)
+    self.filter = filter
+end
+
+function PANEL:Think()
+    if self.isSoundEnabled then
+        inventory.ThinkPlayHoverSound(self)
+    end
+end
+
+function PANEL:EnableSound(isSoundEnabled)
+    self.isSoundEnabled = isSoundEnabled
+end
+
+function PANEL:EnableAmount(isAmountEnabled)
+    self.isAmountEnabled = isAmountEnabled
+end
+
+function PANEL:EnableActions(isActionsEnabled)
+    self.isActionsEnabled = isActionsEnabled
+    if not isActionsEnabled then
+        self.m_DragSlot = nil
+    end
+end
+
+function PANEL:Paint(w, h)
+    local item = self.item
+
+    local rarity = octoinv.getItemData(item, 'rarity') or 'common'
+    local rarityData = inventory.GetRarityData(rarity)
+
+    local itemCategory = octoinv.getItemData(item, 'category') or 'other'
+    local filterApplied = self.filter and itemCategory ~= self.filter
+
+    local pad = math.floor(droSystemUI.scaleH(4))
+
+    if rarityData.bg ~= false then
+        local r, g, b = rarityData.color:Unpack()
+        if filterApplied then
+            surface.GMOD_SetDrawColor(100, 100, 100, 255 * 0.4)
+        else
+            surface.GMOD_SetDrawColor(r, g, b, 255 * 0.4)
+        end
+        surface.SetMaterial(rarity_frame)
+        surface.DrawTexturedRect(pad, pad, w - pad * 2, h - pad * 2)
+        surface.SetDrawColor(filterApplied and colors.gray or rarityData.color)
+        surface.DrawOutlinedRect(pad, pad, w - pad * 2, h - pad * 2, 1)
+    end
+
+    surface.GMOD_SetDrawColor(255, 255, 255, 0.1 * 255)
+    if self:IsSelected() then
+        surface.DrawRect(3, 3, w - 6, h - 6)
+    end
+
+    surface.GMOD_SetDrawColor(255, 255, 255)
+
+    local pad = math.floor(droSystemUI.scaleH(6))
+    local white, black = colors.white, colors.black
+
+    if filterApplied then
+        white = dro.colors.FFFFFF2F
+    end
+
+    surface.SetDrawColor(white)
+    surface.SetMaterial(self.iconMat)
+    surface.DrawTexturedRect(pad, pad, w - pad * 2, h - pad * 2)
+
+    if self.isAmountEnabled then
+        local amount = self.amount or octoinv.getItemData(item, 'amount')
+        local text = (amount > 1 or self.forceAmount) and tostring(amount) or ''
+        surface.SetFont('Montserrat SemiBold 16')
+        local tw, th = surface.GetTextSize(text)
+
+        local pad2 = math.ceil(w / 8)
+        draw.SimpleTextOutlined(
+            text,
+            'Montserrat SemiBold 16',
+            w - tw - pad2,
+            h - th - pad2 + droSystemUI.scaleH(2),
+            white,
+            TEXT_ALIGN_LEFT,
+            TEXT_ALIGN_TOP,
+            droSystemUI.scaleH(2),
+            black
+        )
+    end
+
+    if octoinv.getItemData(item, 'unique') then
+        surface.GMOD_SetDrawColor(255, 208, 117)
+        surface.SetMaterial(unique_icon)
+        surface.DrawTexturedRect(pad, pad, droSystemUI.scaleH(18), droSystemUI.scaleH(18))
+    end
+
+    surface.GMOD_SetDrawColor(255, 255, 255)
+end
+
+function PANEL:OpenRigthMenuUnselected()
+    local item = self.item
+    local ent = self.ent
+    local contID = self.contID
+    local itemID = item.id
+
+    octoinv.pendingUse = {ent, contID, itemID}
+    octoinv.pendingUseItem = item
+    netstream.Start('octoinv.uselist', ent, contID, itemID)
+end
+
+function PANEL:OpenRightMenuSelected()
+    local ent = self.ent
+    local contID = self.contID
+
+    local canvas = self:GetSelectionCanvas()
+    if not IsValid(canvas) then
+        return
+    end
+
+    local pnls = canvas:GetSelectedChildren()
+
+    local items = {}
+    for _, pnl in pairs(pnls) do
+        table.insert(items, pnl.item)
+    end
+    table.sort(items, function(a, b)
+        return a.id > b.id
+    end)
+
+    local m = vgui.Create('dro.newUI.menu')
+    inventory.dmenu = m
+    m:SetPos(gui.MouseX() + 10, gui.MouseY())
+    m:SetItemSize(droSystemUI.scaleH(42))
+    m:SetFont('Montserrat SemiBold 14')
+
+    m:AddChoice(LT('inventory.context.dropAll'), nil, function()
+        for _, item in ipairs(items) do
+            netstream.Start('ST.Inv.Drop', ent, contID, item.id, octoinv.getItemData(item, 'amount'))
+        end
+        for _, pnl in ipairs(pnls) do
+            pnl:SetSelected(false)
+        end
+        ui.SoundPlaySingle('dro/other/dro_sounds_item_drop.ogg', nil, escmenu.volume:get('effects'))
+    end)
+
+    if LocalPlayer():IsAdmin() then
+        m:AddChoice(LT('inventory.context.deleteAll'), nil, function()
+            for _, item in ipairs(items) do
+                netstream.Start('octoinv_admin_actions.DeleteInv', ent, contID, item.id)
+            end
+        end)
+    end
+end
+
+function PANEL:DoRightClick()
+    if not self.isActionsEnabled then
+        return
+    end
+
+    if self.contID == 'tradeGet' or self.contID == 'tradeGive' then
+        return
+    end
+
+    ui.SoundPlaySingle('items/gift_pickup.wav', 100, escmenu.volume:get('effects'))
+
+    local canvas = self:GetSelectionCanvas()
+    if not IsValid(canvas) or not self:IsSelected() then
+        self:OpenRigthMenuUnselected()
+        return
+    end
+
+    self:OpenRightMenuSelected()
+end
+
+function PANEL:DoClick() end
+
+function PANEL:DoDoubleClick()
+    CloseDermaMenus()
+    octoinv.pendingUse = {}
+
+    if not self.isActionsEnabled then
+        return
+    end
+
+    if not inventory.doubleClickMove then
+        netstream.Start('ST.Inv.Use', self.ent, self.contID, self.item.id, "first")
+        return
+    end
+
+    local item = self.item
+    local amount = item.amount or 1
+    local plyId = LocalPlayer():EntIndex()
+
+    local ent, contID = self.ent, self.contID
+    local _ent, _contId = unpack(inventory.doubleClickMove)
+
+    if ent == _ent and contID == _contId then
+        inventory.MoveItem(item.constId, ent, contID, plyId, 'bag')
+        ui.SoundPlaySingle('dro/inventory/sfx_container_loot.ogg', nil, settings.GetParameter("soundVolume", 1))
+    elseif ent == plyId and contID == 'bag' then
+        inventory.MoveItem(item.constId, ent, contID, _ent, _contId)
+        ui.SoundPlaySingle('dro/inventory/sfx_container_unloot.ogg', nil, settings.GetParameter("soundVolume", 1))
+    end
+end
+
+vgui.Register('dro.inv.inventoryField.invItemPanel', PANEL, 'DButton')
+ 

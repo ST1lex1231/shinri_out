@@ -1,0 +1,286 @@
+local scale = droSystemUI.scaleH
+
+local materials = {
+    [40] = {
+        corp = Material('dro/sprites/keys/mouse/40/corp.png', 'smooth'),
+        lmb = Material('dro/sprites/keys/mouse/40/lmb.png', 'smooth'),
+        lmb_both = Material('dro/sprites/keys/mouse/40/lmb_both.png', 'smooth'),
+        lmb_down = Material('dro/sprites/keys/mouse/40/lmb_down.png', 'smooth'),
+        lmb_up = Material('dro/sprites/keys/mouse/40/lmb_up.png', 'smooth'),
+        rmb = Material('dro/sprites/keys/mouse/40/rmb.png', 'smooth'),
+        rmb_both = Material('dro/sprites/keys/mouse/40/rmb_both.png', 'smooth'),
+        rmb_down = Material('dro/sprites/keys/mouse/40/rmb_down.png', 'smooth'),
+        rmb_up = Material('dro/sprites/keys/mouse/40/rmb_up.png', 'smooth'),
+        scroll_down = Material('dro/sprites/keys/mouse/40/scroll_down.png', 'smooth'),
+        scroll_up = Material('dro/sprites/keys/mouse/40/scroll_up.png', 'smooth'),
+        wheel = Material('dro/sprites/keys/mouse/40/wheel.png', 'smooth'),
+    },
+    [32] = {
+        corp = Material('dro/sprites/keys/mouse/32/corp.png', 'smooth'),
+        lmb = Material('dro/sprites/keys/mouse/32/lmb.png', 'smooth'),
+        lmb_both = Material('dro/sprites/keys/mouse/32/lmb_both.png', 'smooth'),
+        lmb_down = Material('dro/sprites/keys/mouse/32/lmb_down.png', 'smooth'),
+        lmb_up = Material('dro/sprites/keys/mouse/32/lmb_up.png', 'smooth'),
+        rmb = Material('dro/sprites/keys/mouse/32/rmb.png', 'smooth'),
+        rmb_both = Material('dro/sprites/keys/mouse/32/rmb_both.png', 'smooth'),
+        rmb_down = Material('dro/sprites/keys/mouse/32/rmb_down.png', 'smooth'),
+        rmb_up = Material('dro/sprites/keys/mouse/32/rmb_up.png', 'smooth'),
+        scroll_down = Material('dro/sprites/keys/mouse/32/scroll_down.png', 'smooth'),
+        scroll_up = Material('dro/sprites/keys/mouse/32/scroll_up.png', 'smooth'),
+        wheel = Material('dro/sprites/keys/mouse/32/wheel.png', 'smooth'),
+    },
+    [20] = {
+        corp = Material('dro/sprites/keys/mouse/20/corp.png', 'smooth'),
+        lmb = Material('dro/sprites/keys/mouse/20/lmb.png', 'smooth'),
+        rmb = Material('dro/sprites/keys/mouse/20/rmb.png', 'smooth'),
+        scroll_both = Material('dro/sprites/keys/mouse/20/scroll_both.png', 'smooth'),
+        scroll_down = Material('dro/sprites/keys/mouse/20/scroll_down.png', 'smooth'),
+        scroll_up = Material('dro/sprites/keys/mouse/20/scroll_up.png', 'smooth'),
+        wheel = Material('dro/sprites/keys/mouse/20/wheel.png', 'smooth'),
+    },
+    arrow = Material('dro/sprites/keys/mouse/arrow.png', 'smooth'),
+}
+
+local function invert(t)
+    local _t = {}
+    for k, v in pairs(t) do
+        _t[v] = k
+    end
+    return _t
+end
+
+local states = {
+    [40] = {
+        text = {x = 8, y = 4, h = 32, r = 4, font = 'Montserrat Bold 16', inset = -1, xpad = 6},
+        none = {'corp', 'lmb', 'rmb', 'wheel'},
+        lmb = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'lmb'}},
+        rmb = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'rmb'}},
+        lmb_rmb = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'lmb', 'rmb'}},
+        wheel = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'wheel'}},
+        scroll_up = {'corp', 'lmb_up', 'rmb_up', 'wheel', 'scroll_up', colored = invert {'wheel', 'scroll_up'}},
+        scroll_down = {'corp', 'lmb_down', 'rmb_down', 'wheel', 'scroll_down', colored = invert {'wheel', 'scroll_down'}},
+        scroll_both = {'corp', 'lmb_both', 'rmb_both', 'wheel', 'scroll_up', 'scroll_down', colored = invert {'wheel', 'scroll_up', 'scroll_down'}},
+    },
+    [32] = {
+        text = {x = 8, y = 2, h = 28, r = 4, font = 'Montserrat Bold 14', inset = -1, xpad = 6},
+        none = {'corp', 'lmb', 'rmb', 'wheel'},
+        lmb = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'lmb'}},
+        rmb = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'rmb'}},
+        lmb_rmb = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'lmb', 'rmb'}},
+        wheel = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'wheel'}},
+        scroll_up = {'corp', 'lmb_up', 'rmb_up', 'wheel', 'scroll_up', colored = invert {'wheel', 'scroll_up'}},
+        scroll_down = {'corp', 'lmb_down', 'rmb_down', 'wheel', 'scroll_down', colored = invert {'wheel', 'scroll_down'}},
+        scroll_both = {'corp', 'lmb_both', 'rmb_both', 'wheel', 'scroll_up', 'scroll_down', colored = invert {'wheel', 'scroll_up', 'scroll_down'}},
+    },
+    [20] = {
+        text = {x = 6, y = 0, h = 20, r = 3, font = 'Montserrat Bold 12', inset = -1, xpad = 4},
+        none = {'corp', 'lmb', 'rmb', 'wheel'},
+        lmb = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'lmb'}},
+        rmb = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'rmb'}},
+        lmb_rmb = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'lmb', 'rmb'}},
+        wheel = {'corp', 'lmb', 'rmb', 'wheel', colored = invert {'wheel'}},
+        scroll_up = {'corp', 'lmb', 'rmb', 'wheel', 'scroll_up',
+            colored = invert {'wheel', 'scroll_up'},
+            pos = {scroll_up = {18, 3}},
+            add_size = 12,
+        },
+        scroll_down = {'corp', 'lmb', 'rmb', 'wheel', 'scroll_down',
+            colored = invert {'wheel', 'scroll_down'},
+            pos = {scroll_down = {18, 3}},
+            add_size = 12,
+        },
+        scroll_both = {'corp', 'lmb', 'rmb', 'wheel', 'scroll_both',
+            colored = invert {'wheel', 'scroll_both'},
+            pos = {scroll_both = {18, 1}},
+            add_size = 12,
+        },
+    },
+}
+
+local function getSubPos(state, name)
+    if state.pos and state.pos[name] then
+        return unpack(state.pos[name])
+    end
+    return 0, 0
+end
+
+
+local PANEL = {}
+
+PANEL.sizeType = 40
+PANEL.state = 'text'
+PANEL.text = 'QWE123'
+
+PANEL.xPadding = 0
+PANEL.leftTextFont = 'Montserrat Bold 14'
+
+PANEL.hasArrowLeft = false
+PANEL.hasArrowRight = false
+
+function PANEL:Init()
+    self:SetText('')
+end
+
+
+function PANEL:SetSizeType(sizeType)
+    self.sizeType = sizeType
+end
+
+function PANEL:SetFromButton(value)
+    value = value:lower()
+    local i = tonumber(value:match('^mouse(.+)$'))
+    local a = value:match('^mouse_(.+)$')
+    local dir = value:match('^mwheel(.+)$')
+    if i == 1 then
+        self.state = 'lmb'
+    elseif i == 2 then
+        self.state = 'rmb'
+    elseif i == 3 then
+        self.state = 'wheel'
+    elseif a then
+        self.state = a
+    elseif i then
+        self.state = 'text'
+        self.text = 'MB ' .. i
+    elseif dir then
+        self.state = 'scroll_' .. dir
+    end
+end
+
+function PANEL:SetLeftText(text)
+    self.leftText = text
+end
+
+function PANEL:GetButtonWidth()
+    local sum = 0
+
+    local stateName = self.state
+    local isText = stateName == 'text'
+    if isText then
+        stateName = 'none'
+    end
+
+    local st = self.sizeType
+    local state = states[st][stateName]
+
+    local mw, mh = materials[st].corp:Width(), materials[st].corp:Height()
+
+    local size = scale(st)
+    sum = sum + mw * size / mh
+
+    local leftText = self.leftText
+    if leftText then
+        surface.SetFont(self.leftTextFont)
+        sum = sum + surface.GetTextSize(leftText) + scale(6)
+    end
+
+    if self.hasArrowLeft then
+        sum = sum + scale(20 + 6)
+    end
+    if self.hasArrowRight then
+        sum = sum + scale(20 + 6)
+    end
+
+    if not isText then
+        return sum + scale(state.add_size or 0)
+    end
+
+    state = states[st].text
+
+    local text = self.text
+    surface.SetFont(state.font)
+    sum = sum + surface.GetTextSize(text)
+
+    return sum + scale(state.x) + scale(state.xpad * 2)
+end
+
+function PANEL:SetXPadding(xPad)
+    self.xPadding = xPad
+end
+
+function PANEL:GetContentRect(w, h)
+    local bw = self:GetButtonWidth()
+    local bh = scale(self.sizeType)
+    local x, y = (w - bw) / 2, (h - bh) / 2
+    return x, y, bw, bh
+end
+
+function PANEL:PerformLayout(w, h)
+    self:SetWide(math.ceil(self:GetButtonWidth() + self.xPadding * 2))
+end
+
+function PANEL:Paint(w, h)
+    local bw = self:GetButtonWidth()
+    local bh = scale(self.sizeType)
+
+    local color = dro.colors.yellow
+
+    local stateName = self.state
+    local isText = stateName == 'text'
+    if isText then
+        stateName = 'none'
+    end
+
+    local st = self.sizeType
+    local state = states[st][stateName]
+
+    local mw, mh = materials[st].corp:Width(), materials[st].corp:Height()
+
+    local matScale = bh / mh
+    local x, y = (w - bw) / 2, (h - bh) / 2
+
+    if self.hasArrowLeft then
+        surface.SetDrawColor(color)
+        surface.SetMaterial(materials.arrow)
+        surface.DrawTexturedRect(x, y + scale(7), scale(20), scale(18))
+        x = x + scale(20 + 6)
+    end
+
+    local leftText = self.leftText
+    if leftText then
+        surface.SetTextColor(color)
+        surface.SetFont(self.leftTextFont)
+        surface.SetTextPos(x + scale(2), y + scale(0))
+        surface.DrawText(leftText)
+        x = x + surface.GetTextSize(leftText) + scale(6)
+    end
+
+    for _, name in ipairs(state) do
+        local mat = materials[st][name]
+        local mw, mh = mat:Width(), mat:Height()
+        local subx, suby = getSubPos(state, name)
+        surface.SetDrawColor(state.colored and state.colored[name] and color or color_white)
+        surface.SetMaterial(mat)
+        surface.DrawTexturedRect(x + subx, y + suby, mw * matScale, mh * matScale)
+    end
+    x = x + mw * matScale
+
+    if isText then
+        state = states[st].text
+
+        local text = self.text
+        surface.SetFont(state.font)
+        local textW = surface.GetTextSize(text)
+
+        local fx, fy, fw, fh = x + scale(state.x), y + scale(state.y), textW + scale(state.xpad * 2), scale(state.h)
+        draw.RoundedBox(scale(state.r), fx, fy, fw, fh, color_white)
+
+        local th = math.max(scale(2), 2)
+        draw.RoundedBox(scale(state.r) - th, fx + th, fy + th, fw - th * 2, fh - th * 2, dro.colors._161616)
+
+        draw.SimpleText(text, state.font, fx + fw / 2, fy + fh / 2 + scale(state.inset), color, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+        x = x + scale(state.x) + fw
+    end
+
+    if self.hasArrowRight then
+        x = x + scale(6)
+        surface.SetDrawColor(color)
+        surface.SetMaterial(materials.arrow)
+        surface.DrawTexturedRectUV(x, y + scale(7), scale(20), scale(18), 1, 0, 0, 1)
+        x = x + scale(20)
+    end
+end
+
+vgui.Register('dro.newUI.mouseButton', PANEL, 'DButton')
+ 

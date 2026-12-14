@@ -1,0 +1,434 @@
+local speakersQueue = { }
+
+local oldChar = "spectator"
+local playedIntro = false
+local calculatedNewPlayerView = true
+local uiPanel
+local investFieldPanel
+local currentArguePanel
+
+local function CloseUIPanel()
+    local panel = classTrial.uiPanel
+
+    if not panel or not IsValid(panel) then
+        return
+    end
+
+    panel.endTime = SysTime()
+    timer.Simple(1, function()
+        if IsValid(panel) then
+            panel:Remove()
+        end
+    end)
+    classTrial.uiPanel = nil
+end
+
+local function CreateUIPanel()
+    CloseUIPanel()
+
+    local panel = vgui.Create('dro.classTrial.nonstopDebates')
+    panel:SetSize(ScrW(), ScrH())
+
+    classTrial.uiPanel = panel
+
+    gui.EnableScreenClicker(true)
+end
+
+if classTrial and classTrial.uiPanel and IsValid(classTrial.uiPanel) then
+    classTrial.uiPanel:Remove()
+end
+
+hook.Add('Think', 'drp.statuses.classTrial.voiceControll', function()
+
+    if IsValid(crossDebate.uiRebuttalMenu) then return end
+
+
+    if IsValid(classTrial.rebuttalAnimUI) then return end
+    if IsValid(crossDebate.uiPanel) then return end
+
+    local currentTime = CurTime()
+    local currentSpeaker = classTrial.GetCurrentSpeaker()
+
+    if  not calculatedNewPlayerView and currentSpeaker and
+        (
+            (currentSpeaker.argue and currentTime - currentSpeaker.timeFromStart > 2.5) or
+            not currentSpeaker.argue
+        )
+    then
+        classTrial.PlaySpeakerAnim()
+        calculatedNewPlayerView = true
+    end
+
+    local startClassTrialTime = gvars.Get('drp.statuses.classTrial.startClassTrialTime', 0)
+    local endClassTrialTime = gvars.Get('drp.statuses.classTrial.endClassTrialTime', 0)
+
+    if startClassTrialTime == 0 then
+        startClassTrialTime = currentTime
+    end
+
+    if endClassTrialTime == 0 then
+        endClassTrialTime = currentTime
+    end
+
+    if drp.IsGameStatus('class_trial') then
+        if drp.systems.character.GetCharacter(LocalPlayer()) ~= oldChar then
+            oldChar = drp.systems.character.GetCharacter(LocalPlayer())
+            CreateUIPanel()
+        end
+    else
+        return
+    end
+
+    if  chat.IsOpen() or
+        gui.IsGameUIVisible() or
+        vgui.GetKeyboardFocus()
+    then
+        return
+    end
+end)
+
+hook.Add('PlayerStartVoice', 'drp.statuses.classTrial.voiceControl', function(ply)
+    if ply == LocalPlayer() then
+        nethook.Start('ST.Statuses.ClassTrial.Voice')
+        net.WriteBool(true)
+        nethook.SendToServer()
+    end
+end)
+
+hook.Add('PlayerEndVoice', 'drp.statuses.classTrial.voiceControl', function(ply)
+    if ply == LocalPlayer() then
+        nethook.Start('ST.Statuses.ClassTrial.Voice')
+        net.WriteBool(false)
+        nethook.SendToServer()
+    end
+end)
+
+hook.Add('OnScreenSizeChanged', 'drp.statuses.classTrial.recreateUI', function()
+    if drp.IsGameStatus('class_trial') then
+        CreateUIPanel()
+    end
+end)
+
+hook.Add('DRO.View.Override', 'drp.statuses.classTrial.offDroView', function()
+    local currentTime = CurTime()
+
+    local startClassTrialTime = gvars.Get('drp.statuses.classTrial.startClassTrialTime', 0)
+    local endClassTrialTime = gvars.Get('drp.statuses.classTrial.endClassTrialTime', 0)
+
+    if startClassTrialTime == 0 then
+        startClassTrialTime = currentTime
+    end
+
+    if endClassTrialTime == 0 then
+        endClassTrialTime = currentTime
+    end
+
+    local timeFromStart = currentTime - startClassTrialTime
+    local timeFromEnd = currentTime - endClassTrialTime
+
+    if  (drp.IsGameStatus('class_trial') and timeFromStart < 1.2) or
+        (not drp.IsGameStatus('class_trial') and timeFromEnd > 1.2) or
+        drp.IsGameStatus('preparation')
+    then
+        return
+    end
+
+    return false
+end)
+
+hook.Add('PreDrawViewModel', 'drp.statuses.classTrial', function()
+    if drp.IsClassTrialStatus() then
+        return true
+    end
+end)
+
+hook.Add('investigation.menu.refresh', 'ui.refresh', function()
+    if not LocalPlayer():IsValid() then
+        return
+    end
+
+    if IsValid(uiPanel) then
+        if IsValid(investFieldPanel) then
+            investFieldPanel:Remove()
+        end
+
+        local panel = vgui.Create('Panel')
+        panel:SetPos(-999, -999)
+        investFieldPanel = investigation.menu.BuildLists(panel, true)
+
+        investFieldPanel:SetParent(uiPanel.investigationPanel)
+        investFieldPanel:Dock(FILL)
+
+        uiPanel.investigationPanel.investFieldPanel = investFieldPanel
+    elseif IsValid(investFieldPanel) then
+        investFieldPanel:SetVisible(false)
+    end
+end)
+
+do
+    local voiceAnim
+    hook.Add('drp.modules.hud.voicePaint', 'drp.statuses.classTrial.customVoice', function(voice)
+        if drp.IsGameStatus('class_trial') then
+            voiceAnim = voice
+            return true
+        end
+    end)
+
+    local function getQueuePos()
+        local me = LocalPlayer()
+        for pos, ply in ipairs(speakersQueue) do
+            if ply == me then
+                return pos
+            end
+        end
+
+        return 0
+    end
+
+    nethook.Hook('drp.statuses.classTrial.voiceQueue', function()
+
+        speakersQueue = net.ReadTable(true)
+
+    end)
+
+    dfont.Create('dro.classTrial.nd.queue', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(28),
+        weight = 800,
+        antialias = true,
+    })
+
+    dfont.Create('dro.classTrial.nd.queueCount', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(36),
+        weight = 800,
+        antialias = true,
+    })
+
+    hook.Add('HUDPaint', 'drp.statuses.classTrial.customVoice', function()
+        if not voiceAnim or not drp.IsGameStatus('class_trial') then
+            return
+        end
+
+        if voiceAnim.alpha <= 0 then
+            return
+        end
+
+        local queuePos = tostring(getQueuePos())
+        if queuePos == '0' then
+            return
+        end
+
+        surface.SetAlphaMultiplier(voiceAnim.alpha)
+
+        local yOffset = droSystemUI.scaleH(62)
+        local sw, sh = ScrW(), ScrH()
+
+        local queueStringW = 0
+        local queueStringYOffset = droSystemUI.scaleH(4)
+
+        surface.SetFont('dro.classTrial.nd.queue')
+        queueStringW = queueStringW + surface.GetTextSize(LT('classTrial.nonstopUi.queue'))
+
+        surface.SetFont('dro.classTrial.nd.queueCount')
+        queueStringW = queueStringW + surface.GetTextSize(queuePos)
+
+        local addW, addH = droNewUI.drawShadowText(
+            LT('classTrial.nonstopUi.queue'),
+            'dro.classTrial.nd.queue',
+            (sw - queueStringW) / 2,
+            sh - yOffset - queueStringYOffset,
+            color_white)
+
+        droNewUI.drawShadowText(
+            queuePos,
+            'dro.classTrial.nd.queueCount',
+            (sw - queueStringW) / 2 + addW,
+            sh - yOffset + addH/2 - queueStringYOffset,
+            color_white,
+            nil,
+            1)
+
+        surface.SetAlphaMultiplier(1)
+    end)
+end
+
+do
+    local function retentionStart()
+        if not playedIntro then
+            playedIntro = true
+            CreateUIPanel()
+        end
+
+        local cameraAnim = classTrial.cameraAnim
+        cameraAnim:ResetCamData()
+        cameraAnim:SetEnabled(true)
+
+        if classTrial.GetCurrentSpeaker() then
+            classTrial.PlaySpeakerAnim()
+            calculatedNewPlayerView = true
+        elseif cameraAnim.animName ~= 'NonStopDebateInfClockwise' then
+            cameraAnim:SetAnimation('NonStopDebateInfClockwise', { noTransit = true, })
+        end
+    end
+
+    local function defaultStart()
+        if playedIntro then
+            return
+        end
+
+        playedIntro = true
+
+        local durations = classTrial.durations
+        local cameraAnim = classTrial.cameraAnim
+
+        timer.Simple(durations.cameraAnimStartDelay, function()
+            cameraAnim:ResetCamData()
+            cameraAnim:SetEnabled(true)
+            cameraAnim:SetAnimation('NonStopDebateOverview', { duration = { durations.startAnim + durations.fadeWait - 1 } })
+        end)
+
+
+        timer.Simple(durations.fadeWait, function()
+            if not drp.IsGameStatus('class_trial') then
+                return
+            end
+
+            local startAnim = vgui.Create('dro.classTrial.nonstopDebateStartAnimNew')
+            startAnim:SetSize(ScrW(), ScrH())
+            startAnim:StartAnimation()
+
+
+            timer.Simple(durations.startAnim, function()
+                startAnim:Remove()
+
+                if not drp.IsGameStatus('class_trial') then
+                    return
+                end
+
+                cameraAnim:SetAnimation('NonStopDebateInfClockwise')
+                CreateUIPanel()
+            end)
+        end)
+    end
+
+    nethook.Hook('drp.statuses.classTrial.start', function()
+
+        local me = LocalPlayer()
+        if IsValid(me) then
+            oldChar = drp.systems.character.GetCharacter(me)
+        end
+
+        if net.ReadBool() then
+            retentionStart()
+        else
+            defaultStart()
+        end
+
+    end)
+end
+
+nethook.Hook('drp.statuses.classTrial.stop', function()
+
+    playedIntro = false
+
+    CloseUIPanel()
+    timer.Simple(1.1, function()
+        if drp.IsGameStatus('class_trial') then
+            return
+        end
+
+        classTrial.cameraAnim:SetEnabled(false)
+    end)
+
+    if IsValid(currentArguePanel) then
+        currentArguePanel:Remove()
+    end
+
+end)
+
+nethook.Hook('ST.Statuses.ClassTrial.AgreeWithSpeaker', function()
+
+    local plyAgreed = net.ReadEntity()
+    local speakerPly = net.ReadEntity()
+
+    if not IsValid(plyAgreed) or not IsValid(speakerPly) then
+        return
+    end
+
+    hook.Run('drp.statuses.classTrial.onAgreeWithCurrentSpeaker', plyAgreed, speakerPly)
+
+end)
+
+do
+    local function processCurrentSpeaker()
+        calculatedNewPlayerView = false
+    end
+
+    local function processArgue()
+        ui.SoundPlaySingle('lobby/classtrial_argue.mp3', nil, escmenu.volume:get('effects'))
+
+        if IsValid(currentArguePanel) then
+            currentArguePanel:Remove()
+        end
+
+        currentArguePanel = vgui.Create('dro.classTrial.nonstopDebates.argueOverlay')
+        currentArguePanel:SetSize(ScrW(), ScrH())
+
+        timer.Simple(classTrial.durations.argueAnimDur, function()
+            if IsValid(currentArguePanel) then
+                currentArguePanel:Remove()
+            end
+
+            if drp.IsClassTrialStatus() then
+                calculatedNewPlayerView = false
+            end
+        end)
+    end
+
+    gvars.OnChange('drp.statuses.classTrial.currentSpeaker', function(oldValue, value)
+        if not value then
+            local cameraAnim = classTrial.cameraAnim
+            cameraAnim:SetAnimation('NonStopDebateInfClockwise')
+
+            local uiPanel = classTrial.uiPanel
+            if IsValid(uiPanel) and IsValid(uiPanel.charList) then
+                uiPanel.charList:SetCurrentCharacter()
+            end
+
+            return
+        end
+
+        if  (oldValue and value and oldValue.character ~= value.character) or
+            value
+        then
+            if value.argueSpriteId then
+                processArgue()
+            else
+                processCurrentSpeaker()
+            end
+        end
+    end)
+end
+
+
+gvars.OnChange('drp.statuses.classTrial.timerEndTime', function(_, new)
+    local uiPanel = classTrial.uiPanel
+    if not IsValid(uiPanel) then
+        return
+    end
+
+    uiPanel.timer:SetEndTime(new)
+end)
+
+hook.Add('gvars.allVarsSynced', 'drp.statuses.classTrial.timerEndTime', function()
+    local uiPanel = classTrial.uiPanel
+    if not IsValid(uiPanel) then
+        return
+    end
+
+    uiPanel.timer:SetEndTime(gvars.Get('drp.statuses.classTrial.timerEndTime'))
+end)
+ 

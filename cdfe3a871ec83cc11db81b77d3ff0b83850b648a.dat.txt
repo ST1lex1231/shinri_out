@@ -1,0 +1,262 @@
+
+local materials = {
+    bg_gradient_light = Material('dro/sprites/inventory/bg_gradient_light.png', 'smooth'),
+    bg_overlay = Material('dro/sprites/inventory/craft/bg_overlay.png', 'smooth'),
+    craft_workbench_icon = Material('dro/sprites/inventory/craft/craft_workbench_icon.png', 'smooth'),
+    craft_all_workshops_icon = Material('dro/sprites/inventory/craft/craft_all_workshops_icon.png', 'smooth'),
+    craft_chemical_laboratory_icon = Material('dro/sprites/inventory/craft/craft_chemical_laboratory_icon.png', 'smooth'),
+    craft_stove_icon = Material('dro/sprites/inventory/craft/craft_stove_icon.png', 'smooth'),
+    craft_weapon_workbench_icon = Material('dro/sprites/inventory/craft/craft_weapon_workbench_icon.png', 'smooth'),
+    task_icon = Material('dro/sprites/hud2/quests/task_icon.png', 'smooth'),
+}
+
+local colors = {
+    yellow = Color(255, 208, 117),
+}
+
+local PANEL = {}
+
+function PANEL:Init()
+	local infoPanel = self
+
+    local recipeInfo = self:Add('EditablePanel')
+    self.recipeInfo = recipeInfo
+    recipeInfo:Dock(FILL)
+    recipeInfo:DockPadding(0, droSystemUI.scaleH(20), 0, droSystemUI.scaleH(20))
+    function recipeInfo:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.bg_gradient_light)
+        surface.DrawTexturedRect(0, 0, w, h)
+        surface.GMOD_SetDrawColor(62, 53, 34)
+        surface.DrawOutlinedRect(0, 0, w, h)
+    end
+
+    local questInfoScroll = recipeInfo:Add('dro.systemUI.scrollPanelThin')
+    self.questInfoScroll = questInfoScroll
+    questInfoScroll:Dock(FILL)
+    questInfoScroll:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    questInfoScroll:SetIsSquare(true)
+    questInfoScroll:SetBarColor(Color(255, 208, 117))
+    questInfoScroll:SetRailColor(Color(32, 32, 32, 255))
+    questInfoScroll:SetBarWide(droSystemUI.scaleH(4))
+
+    local scrollContent = questInfoScroll:Add('EditablePanel')
+    self.scrollContent = scrollContent
+    scrollContent:Dock(TOP)
+    scrollContent:DockMargin(droSystemUI.scaleH(20), 0, droSystemUI.scaleH(8), 0)
+    function scrollContent:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    local endStateFrame = scrollContent:Add('EditablePanel')
+    self.endStateFrame = endStateFrame
+    endStateFrame:Dock(TOP)
+    endStateFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(20))
+    endStateFrame:SetTall(droSystemUI.scaleH(56))
+    endStateFrame.status = 'completed'
+    function endStateFrame:Paint(w, h)
+        if self.status == 'completed' then
+            surface.GMOD_SetDrawColor(102, 173, 97)
+        else
+            surface.GMOD_SetDrawColor(236, 77, 80)
+        end
+        surface.DrawRect(0, 0, w, h)
+
+        if self.status == 'completed' then
+            draw.SimpleText(LT('quests.ui.completed'), 'Montserrat SemiBold 18', w / 2, h / 2, color_black, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        else
+            draw.SimpleText(LT('quests.ui.failed'), 'Montserrat SemiBold 18', w / 2, h / 2, color_black, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        end
+    end
+
+    local bigQuestItem = scrollContent:Add('EditablePanel')
+    self.bigQuestItem = bigQuestItem
+    bigQuestItem:Dock(TOP)
+    bigQuestItem:SetTall(droSystemUI.scaleH(104))
+    bigQuestItem:DockPadding(droSystemUI.scaleH(16), droSystemUI.scaleH(24), droSystemUI.scaleH(16), droSystemUI.scaleH(24))
+    bigQuestItem:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+    function bigQuestItem:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.bg_gradient_light)
+        surface.DrawTexturedRect(0, 0, w, h)
+        surface.GMOD_SetDrawColor(62, 53, 34)
+        surface.DrawOutlinedRect(0, 0, w, h)
+    end
+    function bigQuestItem:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+	local titleLabelGroup = bigQuestItem:Add('EditablePanel')
+	self.titleLabelGroup = titleLabelGroup
+	titleLabelGroup:Dock(TOP)
+    titleLabelGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(15))
+    function titleLabelGroup:PerformLayout(w, h)
+        infoPanel.iconGroup:InvalidateLayout(true)
+        infoPanel.titleMarkupBox:InvalidateLayout(true)
+        self:SizeToChildren(false, true)
+        infoPanel.iconGroup:InvalidateLayout(true)
+        infoPanel.questIcon:InvalidateLayout(true)
+    end
+
+
+
+
+
+	local iconGroup = titleLabelGroup:Add('EditablePanel')
+	self.iconGroup = iconGroup
+	iconGroup:Dock(LEFT)
+	iconGroup:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+	iconGroup:SetWide(droSystemUI.scaleH(40))
+    function iconGroup:PerformLayout(w, h)
+        if h < droSystemUI.scaleH(40) then
+            self:SetTall(droSystemUI.scaleH(40))
+        end
+    end
+
+
+
+
+
+
+
+    local questIcon = iconGroup:Add('dro.quests.questIcon')
+    self.questIcon = questIcon
+    questIcon:SetSize(droSystemUI.scaleH(40), droSystemUI.scaleH(40))
+    function questIcon:PerformLayout(w, h)
+        self:Center()
+    end
+
+    local titleMarkupBox = titleLabelGroup:Add('EditablePanel')
+    self.titleMarkupBox = titleMarkupBox
+    titleMarkupBox:Dock(FILL)
+    function titleMarkupBox:PerformLayout(w, h)
+        infoPanel.titleMarkup:InvalidateLayout(true)
+        self:SizeToChildren(false, true)
+    end
+
+    local titleMarkup = titleMarkupBox:Add('DMarkup')
+    self.titleMarkup = titleMarkup
+    function titleMarkup:PerformLayout(w, h)
+        self:Center()
+    end
+    function titleMarkup:SetMarkupText(text)
+        self:SetText(('<font=Montserrat SemiBold 22><color=%s>%s</color></font>'):format(colors.yellow, text))
+    end
+    titleMarkup:SetWide(droSystemUI.scaleH(378))
+
+    titleMarkup:SetMarkupText('Большое навание основного задания')
+
+    local separator = bigQuestItem:Add('dro.newUI.separator')
+    self.separator = separator
+    separator:Dock(TOP)
+    separator:DockMargin(0, 0, 0, droSystemUI.scaleH(15))
+    separator:SetColor(Color(70, 70, 70, 255))
+
+    self.taskPanels = {}
+
+
+
+    local descMarkup = scrollContent:Add('DMarkup')
+    self.descMarkup = descMarkup
+    descMarkup:Dock(TOP)
+    descMarkup:DockMargin(droSystemUI.scaleH(16), 0, droSystemUI.scaleH(16), 0)
+    function descMarkup:SetMarkupText(text)
+        self:SetText(('<font=Montserrat Medium 14><color=255,255,255,55>%s</color></font>'):format(text))
+    end
+    descMarkup:SetWide(droSystemUI.scaleH(430))
+    descMarkup:SetMarkupText(('a '):rep(256))
+
+
+
+    local craftButtonGroup = self:Add('EditablePanel')
+    self.craftButtonGroup = craftButtonGroup
+    craftButtonGroup:Dock(BOTTOM)
+    craftButtonGroup:DockMargin(0, droSystemUI.scaleH(16), 0, 0)
+    craftButtonGroup:SetTall(droSystemUI.scaleH(48))
+
+    local largeFollowButton = craftButtonGroup:Add('dro.inv.button')
+    self.largeFollowButton = largeFollowButton
+    largeFollowButton:Dock(FILL)
+    largeFollowButton:SetText(LT('quests.ui.tracking'))
+    largeFollowButton:SetFont('Montserrat Bold 16')
+    largeFollowButton:SetSelected(true)
+    function largeFollowButton:DoClick()
+		local quest = droQuests.quests[infoPanel.questId]
+		if not quest then
+			return
+		end
+		if quest:IsFollowed() then
+			quest:Unfollow()
+			self:SetText(LT('quests.ui.notTracking'))
+		else
+			quest:Follow()
+			self:SetText(LT('quests.ui.tracking'))
+		end
+    end
+    function largeFollowButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+		local quest = droQuests.quests[infoPanel.questId]
+		if not quest then
+			return
+		end
+        self.isSelected = quest:IsFollowed()
+        self:SetIconMat(self.isSelected and materials.task_icon)
+        self:SetText(self.isSelected and LT('quests.ui.tracking') or LT('quests.ui.notTracking'))
+    end
+	largeFollowButton:SetIconMat(materials.task_icon)
+
+    self.recipeInfo:SetVisible(false)
+    self.craftButtonGroup:SetVisible(false)
+
+	self:UpdateQuest()
+end
+
+function PANEL:SelectQuest(questId)
+	droQuests.ui.selectedQuestId = questId
+end
+
+function PANEL:UpdateQuest()
+	if self.questId == droQuests.ui.selectedQuestId then
+		return
+	end
+	self.questId = droQuests.ui.selectedQuestId
+
+    local quest = droQuests.quests[self.questId]
+    if not quest then
+        self.recipeInfo:SetVisible(false)
+        self.craftButtonGroup:SetVisible(false)
+        return
+    end
+    self.recipeInfo:SetVisible(true)
+    self.craftButtonGroup:SetVisible(quest.status == 'active')
+    self.endStateFrame.status = quest.status
+    self.endStateFrame:SetVisible(quest.status == 'completed' or quest.status == 'failed')
+
+    self.questIcon:SetType(quest.type)
+    self.titleMarkup:SetMarkupText(droQuests.GetQuestName(quest.class))
+    self.descMarkup:SetMarkupText(droQuests.GetQuestDesc(quest.class))
+
+    for _, pnl in ipairs(self.taskPanels) do
+        pnl:Remove()
+    end
+
+    self.taskPanels = {}
+    for i, taskId in ipairs(quest.tasksIds) do
+        local taskPanel = self.bigQuestItem:Add('dro.hud.quest.task')
+        taskPanel:Dock(TOP)
+        taskPanel:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+        taskPanel:SetQuestAndTaskIds(self.questId, taskId)
+        taskPanel.font = 'Montserrat SemiBold 16'
+        taskPanel:SetLineSize(20)
+        taskPanel.noAnim = true
+        taskPanel:Think()
+        table.insert(self.taskPanels, taskPanel)
+    end
+end
+
+function PANEL:Think()
+	self:UpdateQuest()
+end
+
+vgui.Register('dro.quests.questInfo', PANEL, 'EditablePanel')
+ 

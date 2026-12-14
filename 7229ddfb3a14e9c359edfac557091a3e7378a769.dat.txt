@@ -1,0 +1,1506 @@
+local materials = {
+	back = Material('dro/sprites/hub/shop/back.png', 'smooth'),
+	buyButtonGlow = Material('gui/center_gradient'),
+	coin = Material('dro/sprites/case_capsules/coin.png', 'smooth mips'),
+	gift = Material('dro/sprites/case_capsules/gift_icon.png', 'smooth'),
+	timer = Material('dro/sprites/case_capsules/timer_anim_icon.png', 'smooth'),
+	rarityGlow = Material('dro/sprites/case_capsules/rarity_glow.png', 'smooth'),
+	rarityBrush = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth'),
+	rarityGradient = Material('vgui/gradient-d', 'smooth'),
+}
+
+local colors = {
+	muted = Color(255, 255, 255, 150),
+	yellow = Color(255, 208, 117),
+}
+
+local fonts = {
+	buyPrice = 'Montserrat Bold 24 Shop',
+	buyPriceOld = 'Montserrat Bold 16 Shop',
+	discount = 'Montserrat Bold Italic 18 Shop',
+}
+
+local rewardsHeaderBorderGradient = {
+	{ offset = 0, color = Color(255, 208, 117, 0) },
+	{ offset = 0.5, color = Color(255, 208, 117, 128) },
+	{ offset = 1, color = Color(255, 208, 117, 0) },
+}
+
+local openButtonGradient = {
+	{ offset = 0, color = Color(217, 229, 241) },
+	{ offset = 0.5, color = Color(248, 252, 255) },
+	{ offset = 1, color = Color(207, 221, 237) },
+}
+
+local buyButtonGradient = {
+	{ offset = 0, color = Color(201, 139, 36) },
+	{ offset = 0.5, color = Color(255, 215, 118) },
+	{ offset = 1, color = Color(212, 151, 49) },
+}
+
+local buyButtonBorderGradient = {
+	{ offset = 0, color = Color(255, 208, 117, 0) },
+	{ offset = 0.5, color = Color(255, 245, 215, 128) },
+	{ offset = 1, color = Color(255, 208, 117, 0) },
+}
+
+local openHeaderGradient = {
+	{ offset = 0, color = Color(214, 230, 246, 0) },
+	{ offset = 1, color = Color(214, 230, 246, 15) },
+}
+
+local buyHeaderGradient = {
+	{ offset = 0, color = Color(255, 208, 117, 0) },
+	{ offset = 1, color = Color(255, 208, 117, 15) },
+}
+
+local discountBadgeGradient = {
+	{ offset = 0, color = dro.colors.FF5959 },
+	{ offset = 1, color = dro.colors.D22929 },
+}
+
+local function buildPaymentOptions(product)
+	if not product then
+		return {}
+	end
+
+	if product.paymentOptions and #product.paymentOptions > 0 then
+		return product.paymentOptions
+	end
+
+	if not product.price_sale or not product.balance_type then
+		return {}
+	end
+
+	return {
+		{
+			balance_type = product.balance_type,
+			price_sale = product.price_sale,
+			price_no_sale = product.price_no_sale
+		}
+	}
+end
+
+local function resolveDiscountText(product)
+	local options = buildPaymentOptions(product)
+
+	for _, option in ipairs(options) do
+		if option.price_no_sale and option.price_no_sale > option.price_sale then
+			return droShopUI.FormatSale(option.price_no_sale, option.price_sale)
+		end
+	end
+
+	if product and product.price_no_sale and product.price_sale and product.price_no_sale > product.price_sale then
+		return droShopUI.FormatSale(product.price_no_sale, product.price_sale)
+	end
+end
+
+local function drawStrikethroughPrice(text, x, y)
+	surface.SetFont(fonts.buyPriceOld)
+	local textW = surface.GetTextSize(text)
+
+	draw.SimpleText(text, fonts.buyPriceOld, x, y, dro.colors._00000080, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+	surface.SetDrawColor(dro.colors.D2292980)
+	surface.DrawRect(x, y, textW, math.max(droShopUI.Scale(2), 2))
+end
+
+local function drawPaymentOption(x, contentW, h, option, padV, align)
+	local scale = droShopUI.Scale
+
+	padV = padV or 0
+	align = align or 'center'
+
+	local iconSize = scale(36)
+	local gap = scale(8)
+	local icon = droShopUI.balanceTypeMaterials[option.balance_type] or materials.coin
+	local priceText = droShopUI.FormatPrice('%s', option.price_sale)
+
+	surface.SetFont(fonts.buyPrice)
+	local priceW = surface.GetTextSize(priceText)
+
+	local oldW = 0
+	local oldBlockH = 0
+	if option.price_no_sale and option.price_no_sale > option.price_sale then
+		surface.SetFont(fonts.buyPriceOld)
+		oldW = surface.GetTextSize(tostring(option.price_no_sale))
+		oldBlockH = scale(18)
+	end
+
+	local stackW = math.max(priceW, oldW)
+	local stackH = oldBlockH + (oldBlockH > 0 and scale(2) or 0) + scale(24)
+	local totalW = iconSize + gap + stackW
+
+	local startX = x
+	if align == 'innerRight' then
+		startX = x + contentW - totalW
+	elseif align == 'center' then
+		startX = x + (contentW - totalW) * 0.5
+	end
+
+	local contentH = h - padV * 2
+	local centerY = padV + contentH * 0.5
+
+	surface.SetDrawColor(color_white)
+	surface.SetMaterial(icon)
+	surface.DrawTexturedRect(startX, centerY - iconSize * 0.5, iconSize, iconSize)
+
+	local textX = startX + iconSize + gap
+
+	if oldBlockH > 0 then
+		local oldY = centerY - stackH * 0.5 + oldBlockH * 0.5
+		drawStrikethroughPrice(tostring(option.price_no_sale), textX, oldY)
+		draw.SimpleText(priceText, fonts.buyPrice, textX, centerY + stackH * 0.5 - scale(12), color_black, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	else
+		draw.SimpleText(priceText, fonts.buyPrice, textX, centerY, color_black, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+end
+
+local function paintDiscountBadge(panel, badgeX, badgeY, badgeW, badgeH, text)
+	local radius = droShopUI.Scale(8)
+	local screenX, screenY = panel:LocalToScreen(badgeX, badgeY)
+
+	draw.FillMask(
+		function()
+			draw.RoundedBox2(radius, badgeX, badgeY, badgeW, badgeH, color_white)
+		end,
+		function()
+			droNewUI.drawVerticalGradientRect(screenX, screenY, badgeW, badgeH, discountBadgeGradient)
+		end
+	)
+
+	draw.SimpleText(text, fonts.discount, badgeX + badgeW * 0.5, badgeY + badgeH * 0.5, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+end
+
+local timerGradient = {
+	{ offset = 0, color = Color(0, 0, 0, 180) },
+	{ offset = 0.72, color = Color(0, 0, 0, 90) },
+	{ offset = 1, color = Color(0, 0, 0, 0) },
+}
+
+
+
+
+local TITLE_LETTER_SPACING = 3
+local MAX_ROLL_COUNT = 10
+
+local function getCapsuleDetailsButtonY(event)
+	local scale = droShopUI.Scale
+	if event and event.endDate then
+		return scale(226)
+	end
+
+	return scale(178)
+end
+
+local getRewardShopItem
+local PANEL = {}
+
+local function getEnterProgress(startedAt, delay, duration)
+
+	if not startedAt then return 1 end
+	return math.ease.OutCubic(math.Clamp((SysTime() - startedAt - delay) / duration, 0, 1))
+
+end
+
+hook.Add('OnScreenSizeChanged', 'droHub.capsuleCases.resetTitleGradient', function()
+	titleGradient = nil
+end)
+
+local function drawEventTitle(text, x, y)
+
+	droNewUI.drawSpacedText(text, 'Montserrat ExtraBold 40 Shop', x, y, color_white, TITLE_LETTER_SPACING)
+
+
+
+
+
+
+end
+
+function PANEL:Init()
+
+	self.displayingPreview = false
+	self.previewProgress = 0
+	self.previewAnimTime = 0.18
+	self.enterStartedAt = SysTime()
+	self:SetKeyboardInputEnabled(true)
+
+	local model = self:Add('dro_hub.ui.shop.tab.Images.Items.ModelPreview')
+	self.model = model
+	model:SetZPos(-100)
+	model:SetMouseInputEnabled(false)
+	model:MoveToBack()
+
+	local imagePreview = self:Add('EditablePanel')
+	self.imagePreview = imagePreview
+	imagePreview:SetZPos(-90)
+	imagePreview:SetMouseInputEnabled(false)
+	function imagePreview:Paint(w, h)
+		local item = self.item
+		if not item or not item.previewMaterial then return end
+
+		local drawW, drawH
+		if item.type == 'banner' then
+			drawW, drawH = droShopUI.Scale(782), droShopUI.Scale(80)
+		else
+			drawW, drawH = droShopUI.Scale(420), droShopUI.Scale(420)
+		end
+
+		local x, y = (w - drawW) / 2, (h - drawH) / 2
+		surface.SetDrawColor(color_white)
+		surface.SetMaterial(item.previewMaterial)
+		surface.DrawTexturedRect(x, y, drawW, drawH)
+
+		if item.type == 'avatar' then
+			surface.SetDrawColor(24, 25, 29)
+			surface.DrawOutlinedRect(x, y, drawW, drawH, droShopUI.Scale(7))
+		end
+	end
+
+	local rewards = self:Add('EditablePanel')
+	self.rewards = rewards
+
+	function rewards:Paint(w, h)
+		surface.SetDrawColor(0, 0, 0, 89)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(255, 208, 117, 26)
+		surface.DrawOutlinedRect(0, 0, w, h)
+
+		surface.SetDrawColor(255, 255, 255, 3)
+		surface.DrawRect(0, 0, w, droShopUI.Scale(50))
+
+		surface.SetDrawColor(colors.yellow)
+		surface.SetMaterial(materials.gift)
+		surface.DrawTexturedRect(droShopUI.Scale(24), droShopUI.Scale(13), droShopUI.Scale(24), droShopUI.Scale(24))
+		draw.SimpleText(LT('droHub.capsuleCases.possibleRewards'), 'Montserrat SemiBold 16', droShopUI.Scale(56), droShopUI.Scale(25), color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+		local x, y = self:LocalToScreen(0, droShopUI.Scale(49))
+		draw.LinearGradient(x, y, w, 1, rewardsHeaderBorderGradient, true)
+	end
+
+	local rewardsScroll = rewards:Add('DScrollPanel')
+	self.rewardsScroll = rewardsScroll
+	local rewardsCanvas = rewardsScroll:GetCanvas()
+	self.rewardsCanvas = rewardsCanvas
+
+	local scrollBar = rewardsScroll:GetVBar()
+	scrollBar:SetWide(droShopUI.Scale(4))
+	scrollBar:SetHideButtons(true)
+	function scrollBar:Paint(w, h)
+		surface.SetDrawColor(255, 255, 255, 26)
+		surface.DrawRect(0, 0, w, h)
+	end
+	function scrollBar.btnGrip:Paint(w, h)
+		surface.SetDrawColor(255, 255, 255, 51)
+		surface.DrawRect(0, 0, w, h)
+	end
+
+	self.rewardCards = {}
+	rewardsCanvas.capsulesPanel = self
+
+	local openHeader = self:Add('EditablePanel')
+	self.openHeader = openHeader
+	openHeader:SetVisible(false)
+	local buyHeader = self:Add('EditablePanel')
+	self.buyHeader = buyHeader
+	buyHeader:SetVisible(false)
+
+	local openButton = self:Add('DButton')
+	self.openButton = openButton
+	openButton:SetText(LT('droHub.capsuleCases.open'))
+	openButton:SetFont('Montserrat ExtraBold 24 Shop')
+	openButton:SetTextColor(color_black)
+	openButton:SetVisible(false)
+
+	function openButton:DoClick()
+		if droCapsuleCases.IsRewardFlowActive() then
+			return
+		end
+
+		local panel = self:GetParent()
+		if panel:GetOpenCount() > 0 then
+			panel:OpenOwnedCases()
+		else
+			panel:OpenPurchaseModal()
+		end
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+	function openButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	function openButton:Paint(w, h)
+		local x, y = self:LocalToScreen(0, 0)
+		droNewUI.drawVerticalGradientRect(x, y, w, h, openButtonGradient)
+
+		if self:IsHovered() then
+			surface.SetDrawColor(255, 208, 117, 45)
+			surface.DrawRect(0, 0, w, h)
+		end
+	end
+
+	local buyButton = self:Add('DButton')
+	self.buyButton = buyButton
+	buyButton:SetText('')
+	buyButton:SetVisible(false)
+
+	function buyButton:DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:GetParent():OpenPurchaseModal()
+	end
+
+	function buyButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	function buyButton:Paint(w, h)
+		local x, y = self:LocalToScreen(0, 0)
+		local oldClipping = DisableClipping(true)
+		local paddingX = droShopUI.Scale(10)
+		local paddingY = droShopUI.Scale(6)
+		local glowColor = Color(255, 197, 76, self:IsHovered() and 150 or 110)
+		surface.SetDrawColor(glowColor)
+		surface.SetMaterial(materials.buyButtonGlow)
+		draw.TexturedRectRotated(w / 2, h / 2, h + paddingX * 2, w + paddingY * 2, materials.buyButtonGlow, 90, glowColor, 0, 0)
+		DisableClipping(oldClipping)
+
+		draw.LinearGradient(x, y, w, h, buyButtonGradient, true)
+		draw.LinearGradient(x, y, w, 1, buyButtonBorderGradient, true)
+		draw.LinearGradient(x, y + h - 1, w, 1, buyButtonBorderGradient, true)
+
+		if self:IsHovered() then
+			surface.SetDrawColor(255, 255, 255, 25)
+			surface.DrawRect(0, 0, w, h)
+		end
+
+		local parent = self:GetParent()
+		if parent.caseIsIrlMoney then
+			local priceText = droShopUI.FormatIrlPrice(parent.casePrice or 0, parent.caseIrlCurrency)
+			draw.SimpleText(priceText, fonts.buyPrice, w / 2, h / 2, color_black, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			return
+		end
+
+		local options = parent.casePaymentOptions or {}
+		local optionCount = #options
+
+		if optionCount > 1 then
+			local scale = droShopUI.Scale
+			local padV = scale(6)
+			local dividerGap = scale(16)
+			local halfW = w * 0.5
+			local dividerW = math.max(scale(2), 2)
+			local dividerX = math.floor(halfW - dividerW * 0.5)
+			local columnW = halfW - dividerGap
+
+			surface.SetDrawColor(dro.colors._00000033)
+			surface.DrawRect(dividerX, padV, dividerW, h - padV * 2)
+
+			for index, option in ipairs(options) do
+				if index == 1 then
+					drawPaymentOption(0, columnW, h, option, padV, 'innerRight')
+				else
+					drawPaymentOption(halfW + dividerGap, columnW, h, option, padV, 'innerLeft')
+				end
+			end
+
+			return
+		end
+
+		if optionCount == 1 then
+			drawPaymentOption(0, w, h, options[1], droShopUI.Scale(6))
+		end
+	end
+
+	local backButtonCont = self:Add('EditablePanel')
+	self.backButtonCont = backButtonCont
+	backButtonCont:SetAlpha(0)
+	backButtonCont:SetMouseInputEnabled(false)
+
+	local backButton = backButtonCont:Add('DButton')
+	backButton:Dock(LEFT)
+	backButton:DockMargin(0, 0, droShopUI.Scale(24), 0)
+	backButton:SetWide(droShopUI.Scale(48))
+	backButton:SetText('')
+	function backButton:Paint(w, h)
+		local color = self:IsHovered() and colors.yellow or color_white
+		surface.SetDrawColor(color)
+		local thickness = math.max(droShopUI.Scale(2), 2)
+		surface.DrawOutlinedRect(0, 0, w, h, thickness)
+		surface.SetMaterial(materials.back)
+		surface.DrawTexturedRect(thickness, thickness, w - thickness * 2, h - thickness * 2)
+	end
+	function backButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+	function backButton:DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:GetParent():GetParent():SetDisplayingPreview(false)
+	end
+
+	local backLabel = backButtonCont:Add('DLabel')
+	backLabel:Dock(FILL)
+	backLabel:SetText(octolib.upper(LT('common.back')))
+	backLabel:SetFont('Montserrat Bold 32 Shop')
+	backLabel:SetTextColor(color_white)
+
+	local exitControls = self:Add('EditablePanel')
+	self.exitControls = exitControls
+
+	local quitButton = exitControls:Add('dro.newUI.controlsRow2')
+	quitButton:Dock(LEFT)
+	quitButton:SetText(LT('common.quit'))
+	quitButton:SetFont('Montserrat SemiBold 16')
+	quitButton:AddControl('Esc')
+
+	local previewControls = self:Add('EditablePanel')
+	self.previewControls = previewControls
+
+	local zoomButton = previewControls:Add('dro.newUI.controlsRow2')
+	self.zoomButton = zoomButton
+	zoomButton:Dock(LEFT)
+	zoomButton:DockMargin(0, 0, droShopUI.Scale(24), 0)
+	zoomButton:SetText(LT('common.zoom'))
+	zoomButton:SetFont('Montserrat SemiBold 16')
+	zoomButton:AddControl('mwheelboth')
+
+	local rotateButton = previewControls:Add('dro.newUI.controlsRow2')
+	self.rotateButton = rotateButton
+	rotateButton:Dock(LEFT)
+	rotateButton:DockMargin(0, 0, droShopUI.Scale(24), 0)
+	rotateButton:SetText(LT('common.rotate'))
+	rotateButton:SetFont('Montserrat SemiBold 16')
+	local rotateControl = rotateButton:AddControl('mouse1')
+	rotateControl:SetMouseLeftRightArrows(true, true)
+
+	local detailsButton = self:Add('dro_hub.ui.monogames.MonogamesDetalisButton')
+	self.detailsButton = detailsButton
+	function detailsButton:OnClick()
+		local event = self:GetParent().event
+		if not event then return end
+
+		if IsValid(droMonogamesUI.modal) then
+			droMonogamesUI.modal:Remove()
+			droMonogamesUI.modal = nil
+		end
+
+		local modal = vgui.Create('dro_hub.ui.monogames.InfoModal')
+		droMonogamesUI.modal = modal
+
+		local rows = {
+			{ header = true, LT('droHub.capsuleCases.reward'), LT('droHub.capsuleCases.probability') },
+		}
+
+		local allRewards = {}
+		for _, reward in ipairs(event.rewards) do
+			allRewards[#allRewards + 1] = reward
+		end
+
+		droCapsuleCases.sortRewardsByChance(allRewards)
+
+		for _, reward in ipairs(allRewards) do
+			local item = getRewardShopItem(reward)
+			if item then
+				rows[#rows + 1] = { item.name, tostring(reward.chance):gsub('%.', ',') .. '%' }
+			end
+		end
+
+		modal:SetTitle(LT('droHub.capsuleCases.opening'))
+		modal:SetDetailsOnly(true)
+		modal:SetInfo({ { type = 'table', unpack(rows) } })
+	end
+
+	local previewButton = previewControls:Add('dro.newUI.controlsRow2')
+	self.previewButton = previewButton
+	previewButton:Dock(LEFT)
+	previewButton:SetText(LT('common.preview'))
+	previewButton:SetFont('Montserrat SemiBold 16')
+	previewButton:AddControl(LT('droHub.shopUi.space'))
+
+	hook.Add('droCapsuleCases.eventsUpdated', self, function(pnl)
+		pnl:ShowResolvedEvent()
+	end)
+
+	hook.Add('DRO.Shop.OnLocalDataUpdated', self, function()
+		self:UpdateActions()
+	end)
+
+	hook.Add('droCapsuleCases.serviceUpdated', self, function(pnl)
+		pnl:ShowResolvedEvent()
+	end)
+
+	hook.Add('DRO.Shop.OnShopDataFetched', self, function(pnl)
+		pnl:UpdateActions()
+	end)
+
+	hook.Add('droCapsuleCases.rollCompleted', self, function(_, result)
+		if result.capsuleSlug ~= self.capsuleSlug then return end
+		self:UpdateActions()
+	end)
+
+	hook.Add('droCapsuleCases.rewardFlowEnded', self, function(pnl)
+		if not IsValid(pnl) then return end
+		pnl:UpdateActions()
+	end)
+
+	hook.Add('droCapsuleCases.rewardFlowStarted', self, function(pnl)
+		if not IsValid(pnl) then return end
+		pnl:UpdateActions()
+	end)
+
+end
+
+function PANEL:GetEventName()
+
+	local event = self.event
+	if not event then return '' end
+	return droCapsuleCases.GetEventTitle(event)
+
+end
+
+function PANEL:GetCaseAmount()
+
+	return droCapsuleCases.GetOwnedKeyCount(self.event)
+
+end
+
+function PANEL:GetOpenCount()
+
+	return droCapsuleCases.GetAffordableRolls(self.event, self:GetCaseAmount())
+
+end
+
+function PANEL:IsEventActive()
+
+	local event = self.event
+	if not event then return false end
+
+	return droCapsuleCases.IsEventAvailable(event)
+
+end
+
+
+
+function PANEL:CreateRewardCard(item)
+
+	local card = self.rewardsCanvas:Add('DButton')
+	card:SetText('')
+	card.item = item
+
+	function card:DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:GetParent().capsulesPanel:SetSelectedReward(self.item)
+	end
+
+	function card:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	function card:Paint(w, h)
+		local rarityColor = droShopUI.rarity[self.item.rarity].color
+		surface.SetDrawColor(255, 255, 255, self:IsHovered() and 24 or 13)
+		surface.DrawRect(0, 0, w, h)
+
+		surface.SetDrawColor(ColorAlpha(rarityColor, 102))
+		surface.SetMaterial(materials.rarityGradient)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		local imageX, imageY, imageW, imageH = 0, 0, w, h
+		surface.SetDrawColor(color_white)
+		if self.item.type == 'banner' then
+			imageH = w * (46 / 160)
+			imageY = (h - imageH) / 2
+			droSystemUI.DrawTexturedRectFit(self.item.material, imageX, imageY, imageW, imageH, 'out')
+		else
+			surface.SetMaterial(self.item.material)
+			surface.DrawTexturedRect(imageX, imageY, imageW, imageH)
+		end
+
+		surface.SetDrawColor(rarityColor)
+		surface.DrawRect(0, h - droShopUI.Scale(4), w, droShopUI.Scale(4))
+
+		if self:IsHovered() or self.item == self:GetParent().capsulesPanel.selectedReward then
+			surface.SetDrawColor(dro.colors.yellow)
+			surface.DrawOutlinedRect(0, 0, w, h, droShopUI.Scale(2))
+		end
+	end
+
+	self.rewardCards[#self.rewardCards + 1] = card
+	return card
+
+end
+
+function getRewardShopItem(reward)
+
+	return droShopUI.GetItemBySlug(reward.slug) or droShopUI.GetItemByPayloadAndGroup(reward.payload, reward.group)
+
+end
+
+local rewardTypeLocaleKeys = {
+	avatar = 'droHub.monogames.itemTypes.portrait',
+	banner = 'droHub.monogames.itemTypes.banner',
+	frame = 'droHub.header.frame',
+	skin = 'droHub.monogames.itemTypes.charSkin',
+	graffiti = 'droHub.monogames.itemTypes.graffiti',
+}
+
+
+
+
+local function getRewardCategoryLabel(reward)
+
+	if reward.group ~= 'graffiti' then return end
+
+	local graffiti = droGraffiti.catalogById[reward.slug]
+	if not graffiti then return end
+
+	return octolib.upper(droGraffiti.GetGroupLabel(graffiti.group))
+
+end
+
+
+local function buildRewardItem(reward)
+
+	local shopItem = getRewardShopItem(reward)
+	if not shopItem then return end
+
+	local image = droShopUI.GetCapsuleRewardIconPath(reward, shopItem)
+	local previewImage = image
+
+	local material = reward.group == 'banner' and DROUser.GetBannerMaterial(reward.payload) or nil
+	material = material or droShopUI.GetProductImageMaterial(image)
+
+	local typeLocaleKey = rewardTypeLocaleKeys[reward.group]
+
+	return {
+		slug = reward.slug,
+		payload = reward.payload,
+		type = reward.group,
+		path = image,
+		previewPath = previewImage,
+		material = material,
+		previewMaterial = droShopUI.GetProductImageMaterial(previewImage),
+		rarity = shopItem.rarity,
+		chance = reward.chance,
+		typeName = octolib.upper(typeLocaleKey and LT(typeLocaleKey) or reward.group),
+		categoryLabel = getRewardCategoryLabel(reward),
+		name = octolib.upper(shopItem.name),
+	}
+
+end
+
+local function getEventRewardsSignature(event)
+
+	local parts = {}
+	for index, reward in ipairs(event.rewards) do
+		parts[index] = reward.slug .. ':' .. reward.chance
+	end
+	return table.concat(parts, ',')
+
+end
+
+function PANEL:ResolveDisplayedEvent()
+
+	local shop = DroHudShopPanel
+	local selectedItem = IsValid(shop) and IsValid(shop.menu) and shop.menu.selectedItem
+	local slug = selectedItem and selectedItem.capsuleSlug or self.capsuleSlug
+
+	return slug and droCapsuleCases.Events[slug] or droCapsuleCases.GetActiveEvent()
+
+end
+
+function PANEL:ShowResolvedEvent()
+
+	local event = self:ResolveDisplayedEvent()
+	if not event then return end
+
+	self.capsuleSlug = event.capsuleSlug
+	self:SetEvent(event)
+
+end
+
+
+function PANEL:PrepareEvents(events)
+
+	for _, event in pairs(events) do
+		for _, reward in ipairs(event.rewards) do
+
+
+			buildRewardItem(reward)
+		end
+	end
+
+	self:ShowResolvedEvent()
+
+end
+
+function PANEL:SetEvent(event)
+
+	if not event then return end
+	self.event = event
+	self:BindBackground(event)
+
+	local rewardsSignature = getEventRewardsSignature(event)
+	if self.rewardsSignature == rewardsSignature and #self.rewardCards > 0 then
+		self:UpdateActions()
+		return
+	end
+	self.rewardsSignature = rewardsSignature
+
+	local selectedSlug = self.selectedReward and self.selectedReward.slug
+	for _, card in ipairs(self.rewardCards) do
+		card:Remove()
+	end
+	table.Empty(self.rewardCards)
+
+	local items = {}
+	for _, reward in ipairs(event.rewards) do
+		local item = buildRewardItem(reward)
+		if item then
+			items[#items + 1] = item
+		end
+	end
+
+	droShopUI.sortByRarity(items, true)
+
+	for _, item in ipairs(items) do
+		self:CreateRewardCard(item)
+	end
+
+	local selectedCard
+	if selectedSlug then
+		for _, card in ipairs(self.rewardCards) do
+			if card.item.slug == selectedSlug then
+				selectedCard = card
+				break
+			end
+		end
+	end
+
+	selectedCard = selectedCard or self.rewardCards[1]
+	if IsValid(selectedCard) then
+		self:SetSelectedReward(selectedCard.item)
+	else
+		self.selectedReward = nil
+		self.model:SetVisible(false)
+		self.imagePreview:SetVisible(false)
+	end
+	self:UpdateActions()
+
+end
+
+function PANEL:UpdateActions()
+
+	if droCapsuleCases.IsRewardFlowActive() then
+		if IsValid(self.openButton) then
+			self.openButton:SetEnabled(false)
+		end
+
+		if IsValid(self.buyButton) then
+			self.buyButton:SetEnabled(false)
+		end
+
+		return
+	end
+
+	if IsValid(self.openButton) then
+		self.openButton:SetEnabled(true)
+	end
+
+	if IsValid(self.buyButton) then
+		self.buyButton:SetEnabled(true)
+	end
+
+	local amount = self:GetOpenCount()
+	local product = droCapsuleCases.GetKeyProduct(self.event)
+	local active = self:IsEventActive()
+	local canBuy = active and product ~= nil
+
+	if product then
+		self.casePrice = product.price_sale
+		self.caseBalanceType = product.balance_type
+		self.caseIsIrlMoney = product.isIrlMoney
+		self.caseIrlCurrency = product.irlMoneyCurrency
+		self.casePaymentOptions = buildPaymentOptions(product)
+		self.caseDiscountText = resolveDiscountText(product)
+	else
+		self.casePaymentOptions = nil
+		self.caseDiscountText = nil
+	end
+
+	local hasCases = amount > 0
+	local splitButtons = hasCases and canBuy
+	self.openButton:SetVisible(active and (hasCases or not canBuy))
+	self.openHeader:SetVisible(active and hasCases)
+	self.buyButton:SetVisible(canBuy)
+	self.buyHeader:SetVisible(canBuy)
+	self.caseAmount = amount
+
+	if splitButtons then
+		self.openButton:SetText(LT('droHub.capsuleCases.openWithCount', { count = 1 }))
+	else
+		self.openButton:SetText(LT('droHub.capsuleCases.open'))
+	end
+
+	self:InvalidateLayout(true)
+
+end
+
+function PANEL:OpenOwnedCases()
+
+	if IsValid(droShopUI.modal) then return end
+	if droCapsuleCases.IsRewardFlowActive() then return end
+
+	local amount = self:GetOpenCount()
+	if amount <= 0 then return end
+	if amount == 1 then
+		return droCapsuleCases.RequestRoll(self.capsuleSlug, 1)
+	end
+
+	local item = droCapsuleCases.GetKeyItem(self.event)
+	local maxCount = math.min(amount, MAX_ROLL_COUNT)
+	local icon = ''
+	local title = ''
+	local desc = ''
+	if item then
+		icon = droShopUI.GetProductIconPath(item) or item.ingameInventoryPath or ''
+		title = item.name or item.slug or ''
+		desc = item.inGameDescription or item.description or ''
+	end
+
+	local modalData = {
+		productId = item and item.id,
+		icon = icon,
+		title = title,
+		desc = desc,
+		maxCount = maxCount,
+		price = 0,
+		isIrlMoney = false,
+		isBundle = false,
+		balance_type = 'Monocoin',
+		modalTitle = LT('droHub.capsuleCases.openCapsule'),
+		availableCount = amount,
+		countHint = LT('droHub.capsuleCases.openLimit'),
+		countHintAmount = MAX_ROLL_COUNT,
+		confirmText = LT('droHub.capsuleCases.open'),
+		actionCallback = function(count)
+			droCapsuleCases.RequestRoll(self.capsuleSlug, count)
+		end
+	}
+
+	droShopUI.modal = vgui.Create('dro_hub.ui.shop.BuyItemModal')
+	droShopUI.modal:SetData(modalData)
+
+end
+
+function PANEL:ShowKeyPurchaseModal(product)
+
+	if product.isIrlMoney then
+		droShopUI.ShowItemBundlePurchaseModal(product)
+		return
+	end
+
+	local capsuleSlug = self.capsuleSlug
+	local event = self.event
+	local modalData = droShopUI.BuildBuyItemModalData(product)
+	local maxCount = modalData.maxCount or 1
+
+	if maxCount < 1 then
+		maxCount = 1
+	end
+
+	local perBundle = droCapsuleCases.GetKeysGranted(event, 1)
+	local keyCount = droCapsuleCases.GetKeyCount(event)
+	local maxBundles = math.floor(MAX_ROLL_COUNT * keyCount / perBundle)
+
+	if maxBundles < 1 then
+		maxBundles = 1
+	end
+
+	modalData.maxCount = math.min(maxCount, maxBundles)
+
+	modalData.beforePurchase = function()
+		droCapsuleCases.BeginRewardFlow()
+	end
+
+	modalData.purchaseCallback = function(success, _itemId, amount, giveToUserId)
+		if not success or giveToUserId then
+			droCapsuleCases.EndRewardFlow()
+			return
+		end
+
+		local rolls = droCapsuleCases.GetAffordableRolls(event, droCapsuleCases.GetKeysGranted(event, amount))
+		if rolls < 1 then
+			droCapsuleCases.EndRewardFlow()
+			return
+		end
+
+		timer.Simple(0.25, function()
+			droCapsuleCases.RequestRoll(capsuleSlug, math.min(rolls, MAX_ROLL_COUNT))
+		end)
+	end
+
+	droShopUI.modal = vgui.Create('dro_hub.ui.shop.BuyItemModal')
+	droShopUI.modal:SetData(modalData)
+
+end
+
+function PANEL:OpenPurchaseModal()
+
+	if IsValid(droShopUI.modal) then return end
+	if droCapsuleCases.IsRewardFlowActive() then return end
+	if not self:IsEventActive() then return end
+
+	local product = droCapsuleCases.GetKeyProduct(self.event)
+	if product then
+		self:ShowKeyPurchaseModal(product)
+		return
+	end
+
+	if self.keyPurchaseFetch then return end
+	self.keyPurchaseFetch = true
+
+	droCapsuleCases.Fetch(self.capsuleSlug, function()
+		if not IsValid(self) then return end
+		self.keyPurchaseFetch = nil
+		self:UpdateActions()
+
+		if IsValid(droShopUI.modal) then return end
+		local resolved = droCapsuleCases.GetKeyProduct(self.event)
+		if not resolved then return end
+		self:ShowKeyPurchaseModal(resolved)
+	end)
+
+end
+
+function droCapsuleCases.ShowRollResults(rewards)
+
+	if #rewards == 0 then
+		droCapsuleCases.EndRewardFlow()
+		return
+	end
+
+	if IsValid(droShopUI.modal) then
+		droShopUI.modal:Remove()
+	end
+
+
+
+
+	local overlay = vgui.Create('EditablePanel')
+	if IsValid(droCapsuleCases.rewardOverlay) then
+		local previous = droCapsuleCases.rewardOverlay
+		droCapsuleCases.rewardOverlay = nil
+		previous:Remove()
+	end
+
+	droCapsuleCases.rewardOverlay = overlay
+	overlay:SetPos(0, 0)
+	overlay:SetSize(ScrW(), ScrH())
+	overlay:SetZPos(32767)
+	overlay:MakePopup()
+
+	function overlay:OnRemove()
+		if droCapsuleCases.rewardOverlay ~= self then
+			return
+		end
+
+		droCapsuleCases.rewardOverlay = nil
+		droCapsuleCases.EndRewardFlow()
+	end
+
+	local rewardPanel = overlay:Add('dro_hub.ui.monogames.MonogamesRewardOne')
+	overlay.rewardPanel = rewardPanel
+	rewardPanel:SetPos(0, 0)
+	rewardPanel:SetSize(overlay:GetSize())
+	rewardPanel:SetVisible(false)
+	rewardPanel.closeButton:SetVisible(false)
+
+
+
+
+	rewardPanel.overButton.skipCooldown = rewardPanel.introDur
+
+	local fade = overlay:Add('dro.systemUI.Fade')
+	fade:SetPos(0, 0)
+	fade:SetSize(overlay:GetSize())
+	fade:SetZPos(1)
+	fade:SetDrawOnTop(true)
+
+	coroutine.wrap(function()
+		fade:FadeAsync(true, 0.3)
+		fade:Fade(false, 0.3)
+
+		local resultItems = {}
+		for _, reward in ipairs(rewards) do
+			local item = buildRewardItem(reward)
+			if item then
+				item.compensationAmount = reward.compensationAmount
+				resultItems[#resultItems + 1] = item
+			end
+		end
+
+		for index, item in ipairs(resultItems) do
+			local hasNextReward = index < #resultItems
+			rewardPanel:SetResult({
+				type = 'item',
+				image = item.previewPath,
+				imageType = item.type,
+				rarity = item.rarity,
+				title = item.name,
+				subtitle = droShopUI.GetRarityName(item.rarity),
+				doubleReward = item.compensationAmount,
+			}, hasNextReward)
+			rewardPanel.closeButton:SetVisible(false)
+			rewardPanel:PlayAnimation(index > 1)
+		end
+
+		if not IsValid(fade) then
+			overlay:Remove()
+			return
+		end
+		fade:FadeAsync(true, 0.3)
+		rewardPanel:Remove()
+		fade:Fade(false, 0.3)
+
+
+
+
+		timer.Simple(0.3, function()
+			if IsValid(overlay) then overlay:Remove() end
+		end)
+	end)()
+
+end
+
+
+function PANEL:SetSelectedReward(item)
+
+	self.selectedReward = item
+	local isModel = item.type == 'model'
+	self.model:SetVisible(isModel)
+	self.imagePreview:SetVisible(not isModel)
+	self.zoomButton:SetVisible(isModel)
+	self.rotateButton:SetVisible(isModel)
+
+	if isModel then
+		self.selectedPreview = {}
+		self.model.model_type = nil
+		self.model:SetModel(item.path)
+		self.model:RestartAnimation()
+		self.model:UpdateCamera()
+		self.model:DrawModel()
+	else
+		item.previewMaterial = item.previewMaterial or Material(item.previewPath, 'smooth')
+		self.imagePreview.item = item
+	end
+
+	self.previewControls:InvalidateLayout(true)
+	self:InvalidateLayout(true)
+
+end
+
+function PANEL:PlayOpenAnimation()
+
+	self.enterStartedAt = SysTime()
+
+end
+
+function PANEL:BindBackground(event)
+
+	local path = event.background
+	if self.backgroundPath == path then return end
+
+	self.backgroundPath = path
+	self.background = isstring(path) and path ~= '' and Material(path, 'smooth mips') or nil
+
+end
+
+function PANEL:ApplyOverlay(enable)
+
+	if not IsValid(DroHudShopPanel) then return end
+
+	if enable then
+		DroHudShopPanel:SetOverlayPaint(function(w, h)
+			self:PaintBackground(w, h)
+		end, self)
+	else
+		DroHudShopPanel:ClearOverlayPaint(self)
+	end
+
+end
+
+function PANEL:PaintBackground(w, h)
+
+	local background = self.background
+	if not background then return end
+
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	droSystemUI.DrawTexturedRectFit(background, 0, 0, w, h, 'out')
+
+end
+
+function PANEL:OnTabSelected(selected)
+
+	self:ApplyOverlay(selected)
+
+	if selected then
+		self:PlayOpenAnimation()
+		self:RequestFocus()
+		self:ShowResolvedEvent()
+
+
+		droShopUI.FetchData(function()
+			if self.event then self:SetEvent(self.event) end
+			self:UpdateActions()
+		end, function() end)
+	else
+		self.displayingPreview = false
+		self.previewProgress = 0
+		self.previewButton:SetVisible(true)
+		if IsValid(DroHudShopPanel) and IsValid(DroHudShopPanel.menu) then
+			DroHudShopPanel.menu.interfaceAlpha = 1
+			DroHudShopPanel.menu.visualOffsetX = 0
+			DroHudShopPanel.menu:SetMouseInputEnabled(true)
+		end
+	end
+
+end
+
+function PANEL:SetDisplayingPreview(visible)
+
+	self.displayingPreview = visible
+
+
+	self.previewButton:SetVisible(true)
+	self.previewControls:InvalidateLayout(true)
+	self:RequestFocus()
+
+end
+
+function PANEL:OnRemove()
+
+	self:ApplyOverlay(false)
+
+end
+
+function PANEL:OnKeyCodePressed(key)
+
+	if not IsValid(DroHudShopPanel) then return end
+	if not DroHudShopPanel:IsVisible() then return end
+	if not self:IsVisible() then return end
+
+	if key == KEY_SPACE and self.selectedReward then
+		self:SetDisplayingPreview(not self.displayingPreview)
+	end
+
+end
+
+function PANEL:OnMouseWheeled(delta)
+
+	if not self.model:IsVisible() then return end
+	self.model.zoom = math.Clamp(self.model.zoom + delta / 10, 0, 1)
+	return true
+
+end
+
+function PANEL:OnMousePressed(mouseCode)
+
+	if not self.model:IsVisible() then return end
+	self:MouseCapture(true)
+	self.model.capturing = mouseCode
+
+end
+
+function PANEL:OnMouseReleased()
+
+	self:MouseCapture(false)
+	self.model.capturing = false
+
+end
+
+function PANEL:Think()
+
+	local target = self.displayingPreview and 1 or 0
+	local previousProgress = self.previewProgress
+	self.previewProgress = math.Approach(previousProgress, target, FrameTime() / self.previewAnimTime)
+
+	local progress = math.ease.InOutSine(self.previewProgress)
+	local interfaceAlpha = 1 - progress
+	local contentProgress = getEnterProgress(self.enterStartedAt, 0.12, 0.3)
+	local rewardsProgress = getEnterProgress(self.enterStartedAt, 0.2, 0.32)
+	local buttonsProgress = getEnterProgress(self.enterStartedAt, 0.28, 0.28)
+	self.rewards:SetAlpha(interfaceAlpha * rewardsProgress * 255)
+	self.openButton:SetAlpha(interfaceAlpha * buttonsProgress * 255)
+	self.buyButton:SetAlpha(interfaceAlpha * buttonsProgress * 255)
+	self.model:SetAlpha(255)
+	self.imagePreview:SetAlpha(contentProgress * 255)
+	self.previewControls:SetAlpha(contentProgress * 255)
+	self.previewButton:SetAlpha((1 - progress) * 255)
+	if progress >= 1 and self.previewButton:IsVisible() then
+		self.previewButton:SetVisible(false)
+		self.previewControls:InvalidateLayout(true)
+	elseif progress < 1 and not self.previewButton:IsVisible() then
+		self.previewButton:SetVisible(true)
+		self.previewControls:InvalidateLayout(true)
+	end
+	self.backButtonCont:SetAlpha(progress * 255)
+	self.backButtonCont:SetMouseInputEnabled(self.previewProgress > 0.5)
+	self.rewards:SetMouseInputEnabled(self.previewProgress < 0.5)
+	self.openButton:SetMouseInputEnabled(self.previewProgress < 0.5)
+	self.buyButton:SetMouseInputEnabled(self.previewProgress < 0.5)
+
+	local menu = IsValid(DroHudShopPanel) and DroHudShopPanel.menu
+	if IsValid(menu) then
+		menu.interfaceAlpha = interfaceAlpha
+		menu.visualOffsetX = droShopUI.Scale(-64 * progress)
+		menu:SetMouseInputEnabled(self.previewProgress < 0.5)
+	end
+
+	for i, card in ipairs(self.rewardCards) do
+		local cardProgress = getEnterProgress(self.enterStartedAt, 0.18 + (i - 1) * 0.025, 0.3)
+		card:SetAlpha(cardProgress * 255)
+	end
+
+	local entering = self.enterStartedAt and SysTime() - self.enterStartedAt < 1
+	if previousProgress ~= self.previewProgress or entering then
+		self:InvalidateLayout()
+	end
+
+end
+
+function PANEL:PerformLayout(w, h)
+
+	local scale = droShopUI.Scale
+
+	local previewProgress = math.ease.InOutSine(self.previewProgress or 0)
+	self.model:SetPos(Lerp(previewProgress, 0, w / 2 - scale(779)), 0)
+	self.model:SetSize(scale(1558), h)
+	self.model:MoveToBack()
+	self.imagePreview:SetPos(Lerp(previewProgress, scale(344), w / 2 - scale(435)), scale(218))
+	self.imagePreview:SetSize(scale(870), scale(666))
+
+	local rewardsX = Lerp(previewProgress, scale(1342), w + scale(32))
+	local rewardsY = scale(120)
+	local rewardsWidth = scale(546)
+	local rewardsHeight = scale(784)
+	self.rewards:SetPos(rewardsX, rewardsY)
+	self.rewards:SetSize(rewardsWidth, rewardsHeight)
+
+	local contentPadding = scale(20)
+	local contentTop = scale(68)
+	local scrollBarRightMargin = scale(4)
+	self.rewardsScroll:SetPos(contentPadding, contentTop)
+	self.rewardsScroll:SetSize(rewardsWidth - contentPadding - scrollBarRightMargin, rewardsHeight - contentTop - scale(18))
+
+	local cardWidth = scale(160)
+	local cardHeight = scale(160)
+	local gap = scale(12)
+	local visibleCount = 0
+	for _, card in ipairs(self.rewardCards) do
+		if card:IsVisible() then visibleCount = visibleCount + 1 end
+	end
+	local rowCount = math.ceil(visibleCount / 3)
+	self.rewardsCanvas:SetTall(rowCount * cardHeight + math.max(0, rowCount - 1) * gap)
+	local visibleIndex = 0
+	for _, card in ipairs(self.rewardCards) do
+		if card:IsVisible() then
+			local col = visibleIndex % 3
+			local row = math.floor(visibleIndex / 3)
+			local cardProgress = getEnterProgress(self.enterStartedAt, 0.18 + visibleIndex * 0.025, 0.3)
+			card:SetPos(col * (cardWidth + gap) - scale(64) * (1 - cardProgress), row * (cardHeight + gap))
+			card:SetSize(cardWidth, cardHeight)
+			visibleIndex = visibleIndex + 1
+		end
+	end
+
+	local buttonY = scale(928)
+	local hasOpen = self.openButton:IsVisible()
+	local hasBuy = self.buyButton:IsVisible()
+	local splitButtons = hasOpen and hasBuy
+	local openWidth = splitButtons and scale(266) or rewardsWidth
+	local buyWidth = splitButtons and scale(268) or rewardsWidth
+	local buyX = splitButtons and rewardsX + scale(278) or rewardsX
+	self.openHeader:SetPos(rewardsX, scale(912))
+	self.openHeader:SetSize(openWidth, scale(64))
+	self.buyHeader:SetPos(buyX, scale(912))
+	self.buyHeader:SetSize(buyWidth, scale(64))
+	self.openButton:SetPos(rewardsX, buttonY + scale(48))
+	self.openButton:SetSize(openWidth, scale(72))
+	self.buyButton:SetPos(buyX, buttonY + scale(48))
+	self.buyButton:SetSize(buyWidth, scale(72))
+
+	self.backButtonCont:SetPos(scale(32), scale(120))
+	self.backButtonCont:SetSize(scale(200), scale(48))
+
+	self.exitControls:SetPos(scale(32), scale(1016))
+	self.exitControls:SetSize(scale(160), scale(32))
+	local controlsProgress = getEnterProgress(self.enterStartedAt, 0.32, 0.25)
+	self.exitControls:SetAlpha(controlsProgress * 255)
+
+	self.detailsButton:SetPos(scale(344), getCapsuleDetailsButtonY(self.event))
+	local detailsProgress = getEnterProgress(self.enterStartedAt, 0.08, 0.3)
+	self.detailsButton:SetAlpha((1 - previewProgress) * detailsProgress * 255)
+	self.detailsButton:SetMouseInputEnabled(previewProgress == 0)
+
+	self.previewControls:SizeToChildren(true, false)
+	self.previewControls:SetTall(scale(32))
+	local previewCenterX = Lerp(previewProgress, scale(779), w / 2)
+	self.previewControls:SetPos(previewCenterX - self.previewControls:GetWide() / 2, scale(1016))
+
+end
+
+function PANEL:Paint(w, h)
+
+	local item = self.selectedReward
+	if not item then return end
+
+	local scale = droShopUI.Scale
+	local previewProgress = math.ease.InOutSine(self.previewProgress or 0)
+	local rarityColor = droShopUI.rarity[item.rarity].color
+	local size = scale(448)
+	local centerX = Lerp(previewProgress, scale(779), w / 2)
+	local centerY = scale(562)
+	local contentProgress = getEnterProgress(self.enterStartedAt, 0.1, 0.35)
+
+	surface.SetDrawColor(rarityColor.r, rarityColor.g, rarityColor.b, 100 * contentProgress)
+	surface.SetMaterial(materials.rarityBrush)
+	surface.DrawTexturedRect(centerX - size / 2, centerY - size / 2, size, size)
+
+end
+
+function PANEL:PaintOver(w, h)
+
+	local scale = droShopUI.Scale
+	local previewProgress = math.ease.InOutSine(self.previewProgress or 0)
+	local interfaceAlpha = 1 - previewProgress
+	local titleProgress = getEnterProgress(self.enterStartedAt, 0.08, 0.3)
+	surface.SetAlphaMultiplier(interfaceAlpha * titleProgress)
+
+	drawEventTitle(self:GetEventName(), scale(344), scale(120))
+
+	local now = droDate():ToUnix()
+	if self.event and self.event.endDate then
+		local timerAlpha = interfaceAlpha * titleProgress
+		timerGradient[1].color.a = 180 * timerAlpha
+		timerGradient[2].color.a = 90 * timerAlpha
+		local timerX, timerY = self:LocalToScreen(scale(344), scale(178))
+		draw.LinearGradient(timerX, timerY, scale(330), scale(40), timerGradient, true)
+		surface.SetDrawColor(colors.yellow)
+		surface.SetMaterial(materials.timer)
+		surface.DrawTexturedRect(scale(354), scale(186), scale(24), scale(24))
+		local labelX = scale(386)
+		local labelW = draw.SimpleText(LT('droHub.capsuleCases.timeRemaining'), 'Montserrat Medium 16 Shop', labelX, scale(198), colors.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		local secondsLeft = math.max(0, self.event.endDate - now)
+		local days = math.floor(secondsLeft / 86400)
+		local hours = math.floor(secondsLeft / 3600) % 24
+		local minutes = math.floor(secondsLeft / 60) % 60
+		local timeX = math.max(scale(550), labelX + labelW + scale(8))
+		draw.SimpleText(('%dD %dH %dM'):format(days, hours, minutes), 'Montserrat Bold 16 Shop', timeX, scale(198), colors.yellow, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+
+
+	local itemInfoProgress = getEnterProgress(self.enterStartedAt, 0.18, 0.3)
+	surface.SetAlphaMultiplier(itemInfoProgress)
+	local itemCenterX = Lerp(previewProgress, scale(779), w / 2)
+	local rarityGlowWidth = scale(580)
+	local rarityGlowHeight = scale(93)
+	local rarityContentY = scale(890)
+	local rarityBlockY = rarityContentY - scale(18)
+	local item = self.selectedReward
+	if not item then
+		surface.SetAlphaMultiplier(1)
+		return
+	end
+	local rarityColor = droShopUI.rarity[item.rarity].color
+	surface.SetDrawColor(rarityColor)
+	surface.SetMaterial(materials.rarityGlow)
+	surface.DrawTexturedRect(itemCenterX - rarityGlowWidth / 2, rarityBlockY - scale(24), rarityGlowWidth, rarityGlowHeight)
+
+	local typeFont = 'Montserrat Bold 16 Shop'
+	local rarityText = octolib.upper(droShopUI.GetRarityName(item.rarity))
+	surface.SetFont(typeFont)
+	local rarityWidth = surface.GetTextSize(rarityText) + scale(8)
+	local rarityHeight = scale(28)
+	local typeGap = scale(12)
+	local typeWidth = surface.GetTextSize(item.typeName)
+	local categoryLabel = item.categoryLabel
+	local categoryWidth = categoryLabel and (surface.GetTextSize(categoryLabel) + scale(12)) or 0
+	local categorySpace = categoryLabel and (categoryWidth + typeGap) or 0
+	local rowWidth = rarityWidth + typeGap + categorySpace + typeWidth
+	local rowX = itemCenterX - rowWidth / 2
+	local typeY = rarityContentY
+	local textY = typeY + rarityHeight / 2
+
+	surface.SetDrawColor(rarityColor)
+	surface.DrawRect(rowX, typeY, rarityWidth, rarityHeight)
+	draw.SimpleText(rarityText, typeFont, rowX + rarityWidth / 2, textY, color_black, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+	local typeX = rowX + rarityWidth + typeGap
+	if categoryLabel then
+		surface.SetDrawColor(dro.colors.FFD075)
+		surface.DrawOutlinedRect(typeX, typeY, categoryWidth, rarityHeight)
+		draw.SimpleText(categoryLabel, typeFont, typeX + categoryWidth / 2, textY, dro.colors.FFD075, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		typeX = typeX + categorySpace
+	end
+	draw.SimpleText(item.typeName, typeFont, typeX, textY, colors.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(item.name, 'Montserrat ExtraBold Italic 40', itemCenterX, scale(930), color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+
+
+	local buttonsProgress = getEnterProgress(self.enterStartedAt, 0.28, 0.28)
+	surface.SetAlphaMultiplier(interfaceAlpha * buttonsProgress)
+	local rewardsX = Lerp(previewProgress, scale(1342), w + scale(32))
+	local hasOpen = self.openButton:IsVisible()
+	local hasBuy = self.buyButton:IsVisible()
+	local splitButtons = hasOpen and hasBuy
+	local openWidth = splitButtons and scale(266) or scale(546)
+	local buyWidth = splitButtons and scale(268) or scale(546)
+	local buyX = splitButtons and rewardsX + scale(278) or rewardsX
+	if hasOpen then
+		local openGradientX, gradientY = self:LocalToScreen(rewardsX, scale(912))
+		droNewUI.drawVerticalGradientRect(openGradientX, gradientY, openWidth, scale(64), openHeaderGradient)
+		draw.SimpleText(LT('droHub.capsuleCases.owned', { count = self.caseAmount or 0 }), 'Montserrat Bold 16 Shop', rewardsX + openWidth / 2, scale(952), colors.muted, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+	if hasBuy then
+		local buyGradientX, gradientY = self:LocalToScreen(buyX, scale(912))
+		droNewUI.drawVerticalGradientRect(buyGradientX, gradientY, buyWidth, scale(64), buyHeaderGradient)
+
+		local title = LT('droHub.capsuleCases.buyCase')
+		local titleFont = 'Montserrat Bold 16 Shop'
+		surface.SetFont(titleFont)
+		local titleW = surface.GetTextSize(title)
+
+		local discountText = self.caseDiscountText
+		local badgeW = 0
+		local badgeH = 0
+		local badgeGap = scale(8)
+
+		if discountText then
+			surface.SetFont(fonts.discount)
+			local tw, th = surface.GetTextSize(discountText)
+			badgeW = tw + scale(16)
+			badgeH = th + scale(8)
+		end
+
+		local groupW = titleW + (discountText and badgeGap + badgeW or 0)
+		local groupX = buyX + buyWidth * 0.5 - groupW * 0.5
+		local headerY = scale(952)
+
+		draw.SimpleText(title, titleFont, groupX + titleW * 0.5, headerY, colors.yellow, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+		if discountText then
+			local badgeX = groupX + titleW + badgeGap
+			local badgeY = headerY - badgeH * 0.5
+			paintDiscountBadge(self, badgeX, badgeY, badgeW, badgeH, discountText)
+		end
+	end
+
+	surface.SetAlphaMultiplier(1)
+
+end
+
+vgui.Register('dro_hub.ui.shop.tab.Capsules', PANEL, 'EditablePanel')
+ 

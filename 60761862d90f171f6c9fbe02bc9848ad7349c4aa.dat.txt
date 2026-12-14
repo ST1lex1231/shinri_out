@@ -1,0 +1,1168 @@
+AddCSLuaFile()
+AddCSLuaFile('sh_roulette.lua')
+AddCSLuaFile('cl_main.lua')
+AddCSLuaFile('cl_ui.lua')
+AddCSLuaFile('sh_tutorial.lua')
+AddCSLuaFile('shinri_trial/gamemode/statuses/class_trial/cross_debate/ui/cl_emotion_selector.lua')
+
+droGameEvents.events.roulette = droGameEvents.events.roulette or {}
+
+include('sh_tutorial.lua')
+include('sh_roulette.lua')
+
+
+local EVENT = droGameEvents.events.roulette
+
+EVENT.name = 'gameEvents.events.roulette.name'
+EVENT.musicState = 'roulette'
+EVENT.showTimer = false
+EVENT.startReplicaPaths = {
+	peaceful = 'droVoice.events.roulette.starting.startPeaceful',
+	repaired = 'droVoice.events.roulette.starting.startRepaired',
+}
+EVENT.replicaPath = EVENT.startReplicaPaths.peaceful
+EVENT.startsCount = 0
+EVENT.duration = nil
+EVENT.defaultChoiceDuration = 60
+EVENT.choiceDuration = EVENT.choiceDuration or EVENT.defaultChoiceDuration
+EVENT.soundPaths = {
+	cylinderRoll = 'dro/roulette/sound_roulette_cylinder_roll.ogg',
+	dryShot = 'dro/roulette/sound_roulette_dry_shot.ogg',
+	interface = 'dro/roulette/sound_roulette_interface.ogg',
+	shot = 'dro/roulette/sound_roulette_shot_start.mp3',
+	hit = 'dro/roulette/sound_roulette_shot_end.mp3',
+	targetLoop = 'dro/roulette/sound_roulette_target_loop.ogg',
+}
+
+
+EVENT.Stage = {
+	Begin = 0,
+	Teleport = 1,
+	Tutorial = 2,
+	TargetSelect = 3,
+	TargetReveal = 4,
+	TargetDead = 5,
+	TargetAlive = 6,
+	End = 7,
+}
+
+EVENT.targetRevealDuration = 1.5
+EVENT.emptyShotResultDuration = 3
+EVENT.cycleTransitionFadeDuration = 0.25
+EVENT.bulletDelay = 0.12
+EVENT.bulletDuration = 0.35
+EVENT.bulletStage1T = 1 / 3
+EVENT.bulletStage2T = 2 / 3
+EVENT.bulletStage1D = 0.15
+EVENT.bulletStage2D = 0.40
+EVENT.bulletSpriteW = 92
+EVENT.bulletBaseScale = 0.5
+EVENT.bullet3d2dScale = 0.1
+EVENT.bulletStartOffset = 50
+EVENT.bulletHitInset = 4
+EVENT.bulletHitStopDuration = 0.14
+EVENT.bulletImpactFxDuration = 0.7
+EVENT.bulletGlitchDuration = 1.15
+
+EVENT.spriteModR = 1
+EVENT.spriteModG = 1
+EVENT.spriteModB = 1
+EVENT.spriteBrightness = -0.05
+EVENT.spriteContrast = 0.95
+EVENT.spriteSaturation = 1
+EVENT.spriteAddR = 0
+EVENT.spriteAddG = 0
+EVENT.spriteAddB = 0
+
+EVENT.stage = EVENT.Stage.Begin
+
+local REPLICA_BLOCK_ID = 'droGameEvents.roulette'
+local SOUNDS_PATH = 'dro/voice/roulette/'
+
+function EVENT:BulletEaseFlight(t)
+	if t <= 0 then
+		return 0
+	end
+
+	if t >= 1 then
+		return 1
+	end
+
+	local t1 = self.bulletStage1T
+	local t2 = self.bulletStage2T
+	local d1 = self.bulletStage1D
+	local d2 = self.bulletStage2D
+
+	if t < t1 then
+		local u = t / t1
+		return d1 * math.ease.InQuad(u)
+	end
+
+	if t < t2 then
+		local u = (t - t1) / (t2 - t1)
+		return Lerp(math.ease.InQuad(u), d1, d2)
+	end
+
+	local u = (t - t2) / (1 - t2)
+	return Lerp(math.ease.InQuad(u), d2, 1)
+end
+
+function EVENT:GetBulletHitProgress()
+	local contactX = 1
+	local unitsPerWorld = (self.bulletStartOffset - self.bulletHitInset) / self.bullet3d2dScale
+	local travelX = contactX + (self.bulletSpriteW * self.bulletBaseScale) / unitsPerWorld
+	local targetEase = contactX / math.max(travelX, 0.0001)
+
+	local lo, hi = 0, 1
+	for _ = 1, 20 do
+		local mid = (lo + hi) * 0.5
+		if self:BulletEaseFlight(mid) < targetEase then
+			lo = mid
+		else
+			hi = mid
+		end
+	end
+
+	return hi
+end
+
+function EVENT:GetBulletHitDelay()
+	return self.bulletDelay + self.bulletDuration * self:GetBulletHitProgress()
+end
+
+function EVENT:GetBulletFlightEndDelay()
+	return self.bulletDelay + self.bulletDuration
+end
+
+function EVENT:GetBulletImpactEndDelay()
+	return self:GetBulletFlightEndDelay() + math.max(self.bulletImpactFxDuration, self.bulletGlitchDuration)
+end
+
+function EVENT:GetBulletTotalDelay()
+	return math.max(self:GetBulletFlightEndDelay(), self:GetBulletImpactEndDelay())
+end
+
+
+
+local function playRouletteReplica(replicaLocaleKey, recipient)
+
+	local replica = LS(replicaLocaleKey)
+	droBroadcast.PlayMonokumaReplicaAsync(replica, nil, true, false, recipient)
+
+end
+
+
+
+local function queueRouletteReplica(replicaLocaleKey, recipient)
+
+	coroutine.wrap(function()
+		playRouletteReplica(replicaLocaleKey, recipient)
+	end)()
+
+end
+
+local function waitBulletImpact()
+	local hitDelay = EVENT:GetBulletHitDelay()
+	local totalDelay = EVENT:GetBulletTotalDelay()
+	local soundDelay = math.max(hitDelay - 0.25, 0)
+
+	if soundDelay > 0 then
+		cosleep(soundDelay)
+	end
+
+	if not EVENT.active then
+		return false
+	end
+
+	ui.SoundPlaySingleAll(EVENT.soundPaths.hit, nil, 100)
+
+	local remain = totalDelay - soundDelay
+	if remain > 0 then
+		cosleep(remain)
+	end
+
+	return EVENT.active
+end
+
+function EVENT:GetWeight()
+
+	return 0
+
+end
+
+if SERVER then
+	function EVENT:CanStart()
+		local airPurifierQuest = droQuests.Quest('air_purifier')
+
+		return not airPurifierQuest.IsRepaired()
+	end
+end
+
+function EVENT:IsActive()
+	return self.active and self.stage ~= self.Stage.Begin and self.stage ~= self.Stage.Teleport
+end
+
+local blockedCustomBinds = {
+	closelook = true,
+	fast_actions = true,
+	dro_thirdperson_toggle = true,
+}
+
+hook.Add('custombinds.canActuate', 'droGameEvents.events.roulette', function(_, command, down)
+	if down and EVENT:IsActive() and blockedCustomBinds[command] then
+		return false
+	end
+end)
+
+hook.Add('octolib.canUse', 'droGameEvents.events.roulette', function()
+	if EVENT:IsActive() then
+		return false
+	end
+end)
+
+if SERVER then
+	hook.Add('droEntRepair.canRepair', 'droGameEvents.events.roulette', function()
+		local isStarting = droGameEvents.scheduler.startingEvent == 'roulette'
+		if isStarting or EVENT.active then
+			return false
+		end
+	end)
+end
+
+if CLIENT then
+	include('cl_main.lua')
+	include('cl_ui.lua')
+
+	local weaponSelectorHud = {
+		['CHudWeaponSelection'] = true,
+		['DRO.WepSel'] = true,
+	}
+
+	hook.Add('HUDShouldDraw', 'droGameEvents.events.roulette.weaponSelector', function(name)
+		if EVENT:IsActive() and weaponSelectorHud[name] then
+			return false
+		end
+	end)
+
+	hook.Add('PlayerBindPress', 'droGameEvents.events.roulette.weaponSelector', function(_, bind, pressed)
+		if not EVENT:IsActive() or not pressed then return end
+
+		bind = string.lower(bind)
+		if string.find(bind, 'invprev', 1, true) then return true end
+		if string.find(bind, 'invnext', 1, true) then return true end
+		if string.match(bind, 'slot%d+') then return true end
+	end, HOOK_HIGH)
+
+	hook.Add('DRO.View.Override', 'droGameEvents.events.roulette', function()
+		if droGameEvents.IsActive('roulette') then
+			return false
+		end
+	end)
+
+	hook.Add('DRO.ThirdPerson.CanUse', 'droGameEvents.events.roulette', function()
+		if EVENT:IsActive() then
+			return false
+		end
+	end)
+
+	local function hide()
+		if droGameEvents.IsActive('roulette') then
+			return true
+		end
+	end
+
+	hook.Add('PrePlayerDraw', 'droGameEvents.events.roulette', hide)
+	hook.Add('PreDrawViewModel', 'droGameEvents.events.roulette', hide)
+	hook.Add('PreDrawPlayerHands', 'droGameEvents.events.roulette', hide)
+	hook.Add('EnhancedCameraTwo.Hide', 'droGameEvents.events.roulette', hide)
+	hook.Add('DRO.Legs.Hide', 'droGameEvents.events.roulette', hide)
+	hook.Add('dro.shouldDrawPlayerScreenEffects', 'droGameEvents.events.roulette', function()
+		if EVENT:IsActive() then
+			return false
+		end
+	end)
+
+	hook.Add('ShouldDrawLocalPlayer', 'droGameEvents.events.roulette', function()
+		if hide() then return false end
+	end)
+
+	local function rouletteRunning()
+		return EVENT:IsActive()
+	end
+
+	local function disablePlayerUtilities()
+		if IsValid(octolib.usePnl) then
+			octolib.usePnl.close()
+		end
+
+		if closelook and closelook.isLooking then
+			custombinds._bindActuate(LocalPlayer(), 'closelook', false)
+		end
+
+		if droFastActions and droFastActions.cancelWheel then
+			droFastActions.cancelWheel()
+		end
+
+		if droThirdPerson and droThirdPerson.IsRequested and droThirdPerson.IsRequested() then
+			droThirdPerson.SetEnabled(false)
+		end
+	end
+
+	hook.Add('droGameEvents.roulette.StageChanged', 'droGameEvents.events.roulette', function()
+		if EVENT:IsActive() then
+			hud.RemovePanels()
+			disablePlayerUtilities()
+		end
+
+		hook.Run('droGameEvents.roulette.blockContextWorld')
+	end)
+
+	local function setContextMenuWorldInteraction(enabled)
+		if not IsValid(g_ContextMenu) then
+			return
+		end
+
+		g_ContextMenu:SetWorldClicker(enabled)
+		g_ContextMenu:SetMouseInputEnabled(enabled)
+
+		local widgetCanvas = g_ContextMenu.widgetCanvas
+		if IsValid(widgetCanvas) then
+			widgetCanvas:SetWorldClicker(enabled)
+		end
+
+		local widgetsList = g_ContextMenu.widgetsList
+		if IsValid(widgetsList) then
+			widgetsList:SetWorldClicker(enabled)
+		end
+	end
+
+	local function blockContextMenuWorldClicks()
+		if not rouletteRunning() or not IsValid(g_ContextMenu) or not g_ContextMenu:IsVisible() then
+			return
+		end
+
+		setContextMenuWorldInteraction(false)
+
+		if not g_ContextMenu._rouletteOrigOnMousePressed then
+			g_ContextMenu._rouletteOrigOnMousePressed = g_ContextMenu.OnMousePressed
+			g_ContextMenu._rouletteOrigOnMouseReleased = g_ContextMenu.OnMouseReleased
+		end
+
+		g_ContextMenu.OnMousePressed = function() end
+		g_ContextMenu.OnMouseReleased = function() end
+	end
+
+	local function restoreContextMenuWorldClicks()
+		if not IsValid(g_ContextMenu) then
+			return
+		end
+
+		setContextMenuWorldInteraction(true)
+
+		if g_ContextMenu._rouletteOrigOnMousePressed then
+			g_ContextMenu.OnMousePressed = g_ContextMenu._rouletteOrigOnMousePressed
+			g_ContextMenu.OnMouseReleased = g_ContextMenu._rouletteOrigOnMouseReleased
+			g_ContextMenu._rouletteOrigOnMousePressed = nil
+			g_ContextMenu._rouletteOrigOnMouseReleased = nil
+		end
+	end
+
+	hook.Add('ContextMenuOpened', 'droGameEvents.events.roulette', function()
+		if rouletteRunning() then
+			blockContextMenuWorldClicks()
+		end
+	end)
+
+	hook.Add('ContextMenuClosed', 'droGameEvents.events.roulette', restoreContextMenuWorldClicks)
+
+	hook.Add('droGameEvents.roulette.blockContextWorld', 'droGameEvents.events.roulette', function()
+		if EVENT:IsActive() then
+			disablePlayerUtilities()
+		end
+
+		if rouletteRunning() then
+			blockContextMenuWorldClicks()
+		else
+			restoreContextMenuWorldClicks()
+		end
+	end)
+
+	return
+end
+
+local TRIAL_LIGHT_HEIGHT = 75 + 50
+EVENT.lightOffset = 0
+
+
+function EVENT:SetStage(newStage)
+	local oldStage = self.stage
+	self.stage = newStage
+	hook.Run('droGameEvents.roulette.StageChanged', oldStage, newStage)
+
+	if newStage ~= self.Stage.TargetSelect then
+		self.hoverChoice = nil
+		self.hoverLocked = false
+	end
+
+	nethook.Start('droGameEvents.roulette.Stage')
+	net.WriteUInt(newStage, 4)
+	nethook.Broadcast()
+end
+
+
+function EVENT:SetTarget(char)
+	self.currentTarget = char
+
+	nethook.Start('droGameEvents.roulette.Target')
+	net.WriteString(char)
+	net.WriteUInt(self.choice == nil and 3 or self.choice, 2)
+	net.Broadcast()
+end
+
+function EVENT:StartCycleTransition()
+	nethook.Start('droGameEvents.roulette.CycleTransition')
+	net.Broadcast()
+end
+
+function EVENT:KillChar(char)
+    drp.DropFromGame(char, "death")
+
+	local ply = drp.systems.character.GetPlayer(char)
+	if IsValid(ply) then
+		ply:ImportInventory(octoinv.defaultInventory)
+	end
+end
+
+function EVENT:OnTutorialEnd()
+	local co = self.tutorialCoroutine
+	if not co or not self.active then
+		return
+	end
+
+	self.tutorialCoroutine = nil
+
+	timer.Remove('droGameEvents.roulette.tutorialEnd')
+	timer.Create('droGameEvents.roulette.tutorialEnd', 1, 1, function()
+		if not self.active then
+			return
+		end
+
+		droMusicPlayer.NextTrack()
+
+		local ok, err = coroutine.resume(co)
+		if not ok then
+			ErrorNoHalt('[droGameEvents.roulette] Failed to resume after tutorial: ', tostring(err), '\n')
+		end
+	end)
+end
+
+function EVENT:SetSpotsVisible(isVisible)
+	for i, s in ipairs(classTrial.GetCharacterPlaces()) do
+		s:SetShowSprite(isVisible)
+	end
+end
+
+function EVENT:ResetSpotEmotes()
+	for _, spot in ipairs(ents.FindByClass('dro_ct_place')) do
+		if spot:GetPlaceEnabled() and spot:GetCharRole() == 'player' then
+			spot:SetCharEmote(1)
+		end
+	end
+end
+
+
+function EVENT:ResetDisplaySpotEmotes(cycle)
+	local spot1, spot2 = self:GetDisplayPair(cycle)
+	if IsValid(spot1) then
+		spot1:SetCharEmote(1)
+	end
+
+	if IsValid(spot2) then
+		spot2:SetCharEmote(1)
+	end
+end
+
+function EVENT:ResetMonokumaSpot()
+	local spot = classTrial.GetMonokumaPlace()
+	if not IsValid(spot) then
+		return
+	end
+
+	spot:SetCharEmote(1)
+	spot:SetShowSprite(false)
+end
+
+
+
+function EVENT:SetTrialLightOffset(offset)
+	assert(isnumber(offset), 'Light offset must be a number')
+
+	self.lightOffset = offset
+	if IsValid(self.lightEnt) then
+		self.lightEnt:SetPos(classTrial.GetCentralPosition() + Vector(0, 0, TRIAL_LIGHT_HEIGHT + offset))
+	end
+end
+
+local function registerCommands()
+	if not sam or not sam.command then
+		return
+	end
+
+	sam.command.set_category('DRO')
+	sam.command.new('roulettelightoffset')
+		:SetPermission('Manage Game State', 'admin')
+		:AddArg('number', { hint = 'offset' })
+		:Help('Изменить вертикальное смещение света рулетки')
+		:OnExecute(function(_, offset)
+			EVENT:SetTrialLightOffset(offset)
+		end)
+		:End()
+end
+
+hook.Add('PostGamemodeLoaded', 'droGameEvents.roulette.registerCommands', registerCommands)
+
+if sam and FrameNumber() ~= 0 then
+	timer.Simple(0, registerCommands)
+end
+
+function EVENT:CreateTrialLight()
+	if IsValid(self.lightEnt) then
+		self.lightEnt:Remove()
+	end
+
+	local light = ents.Create('gmod_light')
+	if not IsValid(light) then
+		return
+	end
+
+	light:SetOn(true)
+	light:SetPos(classTrial.GetCentralPosition() + Vector(0, 0, TRIAL_LIGHT_HEIGHT + self.lightOffset))
+	light:SetNoDraw(true)
+	light:Spawn()
+	light:SetColor(classTrial.GetLightColor())
+	light:SetBrightness(classTrial.GetLightBrightness() * 1.75)
+	light:SetLightSize(classTrial.GetLightRadius() * 1.25)
+	light:SetMoveType(MOVETYPE_NONE)
+	light:SetSolid(SOLID_BBOX)
+	light:SetCollisionGroup(COLLISION_GROUP_WORLD)
+
+	self.lightEnt = light
+end
+
+function EVENT:RemoveTrialLight()
+	if IsValid(self.lightEnt) then
+		self.lightEnt:Remove()
+	end
+
+	self.lightEnt = nil
+end
+
+function EVENT:DispelPlayerDebuffs()
+	for _, p in player.Iterator() do
+		if p:Character() then
+			droEffects.dispelEventDebuffs(p)
+		end
+	end
+end
+
+function EVENT:PausePlayerBuffs()
+	self.pausedBuffs = {}
+
+	for _, p in player.Iterator() do
+		local char = p:Character()
+		if char then
+			self.pausedBuffs[char] = droEffects.dumpPlayerEffectsForRestore(p, 'buff')
+		end
+	end
+end
+
+function EVENT:RestorePlayerBuffs()
+	if not self.pausedBuffs then
+		return
+	end
+
+	for char, dumpedEffects in pairs(self.pausedBuffs) do
+		local ply = drp.systems.character.GetPlayer(char)
+		if IsValid(ply) and drp.InGame(ply) then
+			droEffects.restorePlayerEffects(ply, dumpedEffects)
+		end
+	end
+
+	self.pausedBuffs = nil
+end
+
+function EVENT:IsRouletteCandidate(char)
+	return char and char ~= '' and dro.IsAlive(char)
+end
+
+function EVENT:ResumeWaitCoroutine()
+	local co = self.waitCo
+	if not co then
+		return
+	end
+
+	self.waitCo = nil
+	local ok, err = coroutine.resume(co)
+	if not ok then
+		ErrorNoHalt('[droGameEvents.roulette] ' .. tostring(err) .. '\n')
+		droGameEvents.StopEvent('roulette')
+	end
+end
+
+function EVENT:SetHoverChoice(choice, force, lock)
+	if force then
+		self.hoverLocked = lock == true
+	elseif self.hoverLocked then
+		return
+	elseif self.hoverChoice == choice then
+		return
+	end
+
+	self.hoverChoice = choice
+
+	nethook.Start('droGameEvents.roulette.Hover')
+	net.WriteUInt(choice == nil and 3 or choice, 2)
+	nethook.Broadcast()
+end
+
+
+
+function EVENT:SelectChoice(choice)
+
+	if not self.active or self.stage ~= self.Stage.TargetSelect or self.choice ~= nil or choice < 0 or choice > 2 then
+		return
+	end
+
+	local targetChar = choice == 0 and self.shooter or self.currentTargets[choice]
+	if not targetChar then
+		return
+	end
+
+	self.choice = choice
+	self.hoverLocked = false
+	self:SetHoverChoice(choice, true, false)
+	self:ResumeWaitCoroutine()
+
+	return targetChar
+end
+
+function EVENT:BroadcastTargetUpdate(cycle)
+	self.target1 = self.currentTargets[1]
+	self.target2 = self.currentTargets[2]
+	self.currentTarget = nil
+	self.hoverLocked = false
+	self:SetHoverChoice(nil, true, false)
+	self:ResetDisplaySpotEmotes(cycle)
+
+	nethook.Start('droGameEvents.roulette.Update')
+	net.WriteUInt(cycle, 4)
+	net.WriteString(self.shooter)
+	net.WriteString(self.target1 or '')
+	net.WriteString(self.target2 or '')
+	nethook.Broadcast()
+end
+
+function EVENT:SetupParticipant(ply)
+	if not IsValid(ply) then
+		return
+	end
+
+	droGameEvents.PreparePlayerForEvent(ply)
+	droTie.TakeOffAll(ply, ply)
+	classTrial.setupPlayer(ply, classTrial.GetCentralPosition())
+end
+
+
+function EVENT:SyncPlayer(ply)
+	nethook.Start('droGameEvents.StartEvent')
+	net.WriteString('roulette')
+	net.WriteFloat(self.duration or 0)
+	nethook.Send(ply)
+
+	nethook.Start('droGameEvents.roulette.Update')
+	net.WriteUInt(self.currentCycle or 0, 4)
+	net.WriteString(self.shooter or '')
+	net.WriteString(self.target1 or '')
+	net.WriteString(self.target2 or '')
+	nethook.Send(ply)
+
+	if self.currentTarget then
+		nethook.Start('droGameEvents.roulette.Target')
+		net.WriteString(self.currentTarget)
+		net.WriteUInt(self.choice == nil and 3 or self.choice, 2)
+		nethook.Send(ply)
+	end
+
+	nethook.Start('droGameEvents.roulette.Stage')
+	net.WriteUInt(self.stage, 4)
+	nethook.Send(ply)
+
+	if self.stage == self.Stage.TargetSelect and self.hoverChoice ~= nil then
+		nethook.Start('droGameEvents.roulette.Hover')
+		net.WriteUInt(self.hoverChoice, 2)
+		nethook.Send(ply)
+	end
+end
+
+
+function EVENT:RestoreParticipant(ply)
+	if not self.active or not IsValid(ply) then
+		return
+	end
+
+	local char = ply:Character()
+	self.restoredParticipants = self.restoredParticipants or setmetatable({}, { __mode = 'k' })
+	if self.restoredParticipants[ply] == char then
+		return
+	end
+
+	self.restoredParticipants[ply] = char
+
+	self:SetupParticipant(ply)
+	self:SyncPlayer(ply)
+end
+
+function EVENT:ActiveAndAlive()
+	return self.active and self.shooter and dro.IsAlive(self.shooter)
+end
+
+function EVENT:Start(ply)
+	if SERVER then
+		droAutoGames.DismissPendingSuicideCorpses()
+	end
+
+	self.startsCount = self.startsCount + 1
+	self.active = true
+	droBroadcast.SetReplicasBlocked(REPLICA_BLOCK_ID, true)
+	self.usedTargets = {}
+	self.deathHappened = false
+	self.pausedBuffs = nil
+	self.currentCycle = nil
+	self.currentTargets = nil
+	self.currentTarget = nil
+	self.target1 = nil
+	self.target2 = nil
+	self.hoverChoice = nil
+	self.hoverLocked = false
+	self.restoredParticipants = setmetatable({}, { __mode = 'k' })
+	self:ClearPlaceCaches()
+
+	self:SetStage(EVENT.Stage.Begin)
+	self:ResetSpotEmotes()
+	self:SetSpotsVisible(true)
+
+	local overrideShooter
+	if IsValid(ply) then
+		overrideShooter = ply:Character()
+	end
+
+	coroutine.wrap(function()
+		local aliveChars = {}
+		for _, p in player.Iterator() do
+			local char = p:Character()
+			if char then
+				if drp.InGame(p) then table.insert(aliveChars, char) end
+			end
+		end
+
+		if #aliveChars == 0 then
+			droGameEvents.StopEvent('roulette')
+			return
+		end
+
+		self.shooter = overrideShooter or table.Random(aliveChars)
+
+		local bulletsCount = math.random(0, 2)
+		local bulletsIndexes = {1, 2, 3, 4, 5, 6}
+		self.bullets = {}
+		for _ = 1, bulletsCount do
+			local index = table.remove(bulletsIndexes, math.random(1, #bulletsIndexes))
+			self.bullets[index] = true
+		end
+
+		if not self:ActiveAndAlive() then
+			droGameEvents.StopEvent('roulette')
+			return
+		end
+
+
+		hook.Run('droGameEvents.roulette.Started', aliveChars, self.shooter)
+
+		self:SetStage(EVENT.Stage.Teleport)
+
+		drp.PlayTeleportAnimation(1, 1.5, 1)
+		cosleep(1.1)
+		if not self:ActiveAndAlive() then
+			droGameEvents.StopEvent('roulette')
+			return
+		end
+
+		for _, p in player.Iterator() do
+			droGameEvents.PreparePlayerForEvent(p)
+			droTie.TakeOffAll(p, p)
+		end
+
+		cosleep(0.2)
+		if not self:ActiveAndAlive() then
+			droGameEvents.StopEvent('roulette')
+			return
+		end
+
+		for _, p in player.Iterator() do
+			droGameEvents.PreparePlayerForEvent(p)
+			droTie.TakeOffAll(p, p)
+		end
+
+		self:PausePlayerBuffs()
+		self:DispelPlayerDebuffs()
+		if not self:ActiveAndAlive() then
+			droGameEvents.StopEvent('roulette')
+			return
+		end
+
+		for _, p in player.Iterator() do
+			if drp.InGame(p) then
+				droAutoGames.TeleportToRoom(p)
+			end
+		end
+
+		drp.systems.life.ReestablishAll()
+
+		local centralPos = classTrial.GetCentralPosition()
+		for _, p in player.Iterator() do
+			classTrial.setupPlayer(p, centralPos)
+		end
+
+		self:CreateTrialLight()
+
+		self:SetStage(EVENT.Stage.Tutorial)
+		droMusicPlayer.NextTrack()
+
+		self:StartTutorial()
+
+		local co = coroutine.running()
+		self.tutorialCoroutine = co
+		coroutine.yield()
+
+		if not self:ActiveAndAlive() then
+			droGameEvents.StopEvent('roulette')
+			return
+		end
+
+		local charToKill
+		local noMoreTargets = false
+
+		for i = 1, 6 do
+			if not self:ActiveAndAlive() then break end
+
+			local candidates = {}
+			for char, _ in pairs(drp.charactersInGame) do
+				if self:IsRouletteCandidate(char) then
+					table.insert(candidates, char)
+				end
+			end
+
+			local avail = {}
+			for _, char in ipairs(candidates) do
+				if not self.usedTargets[char] and char ~= self.shooter then
+					table.insert(avail, char)
+				end
+			end
+			if #avail < 2 then
+				avail = {}
+				for _, char in ipairs(candidates) do
+					if char ~= self.shooter then
+						table.insert(avail, char)
+					end
+				end
+			end
+
+			local t1, t2
+			if #avail >= 2 then
+				t1 = table.remove(avail, math.random(#avail))
+				t2 = table.remove(avail, math.random(#avail))
+			else
+				noMoreTargets = true
+				break
+			end
+
+			if t1 then self.usedTargets[t1] = true end
+			if t2 then self.usedTargets[t2] = true end
+
+			if i > 1 then
+				self:StartCycleTransition()
+				cosleep(self.cycleTransitionFadeDuration)
+				if not self:ActiveAndAlive() then break end
+			end
+
+			self.currentTargets = {t1, t2}
+			self.currentCycle = i
+
+
+			hook.Run('droGameEvents.roulette.TargetsSelected', t1, t2, i)
+
+			self:BroadcastTargetUpdate(i)
+
+			self:SetStage(EVENT.Stage.TargetSelect)
+			if i == 1 then
+				local shooterPly = drp.systems.character.GetPlayer(self.shooter)
+				if IsValid(shooterPly) then
+					queueRouletteReplica('dro_monokuma_roulette_shooter', shooterPly)
+				end
+			end
+
+			local duration = self.choiceDuration
+
+			local timerObj = CreateNetworkedTimer('DRO.roulette.voteTimer', duration)
+			timerObj:Start()
+
+			self.choice = nil
+			local co = coroutine.running()
+			self.waitCo = co
+
+			local timeout = false
+			timer.Create('dro_roulette_timeout', duration, 1, function()
+				if not self.choice then
+					timeout = true
+					self:ResumeWaitCoroutine()
+				end
+			end)
+
+			coroutine.yield()
+			timer.Remove('dro_roulette_timeout')
+			timerObj:Stop()
+
+			if timeout then
+				self:SetTarget(self.shooter)
+				self:SetStage(EVENT.Stage.TargetDead)
+				charToKill = self.shooter
+				self.deathHappened = true
+				if not waitBulletImpact() then
+					return
+				end
+
+				hook.Run('droGameEvents.roulette.timeout', charToKill)
+
+				playRouletteReplica('droVoice.events.roulette.timeFail')
+				break
+			end
+
+			local isBullet = self.bullets[i]
+			local targetChar = self.choice == 0 and self.shooter or self.currentTargets[self.choice]
+
+			if not targetChar or targetChar == '' then
+				targetChar = self.shooter
+			end
+
+			self:SetTarget(targetChar)
+			self:SetStage(EVENT.Stage.TargetReveal)
+			cosleep(self.targetRevealDuration)
+			if not self.active then
+				return
+			end
+
+			if isBullet then
+				self:SetStage(EVENT.Stage.TargetDead)
+
+
+				hook.Run('droGameEvents.roulette.ShotResolved', self.shooter, targetChar, true, self.choice)
+
+				charToKill = targetChar
+				self.deathHappened = true
+
+				if not waitBulletImpact() then
+					return
+				end
+
+				if targetChar == self.shooter then
+					playRouletteReplica('droVoice.events.roulette.shoot.shootSelf')
+					break
+				else
+					playRouletteReplica('droVoice.events.roulette.shoot.shootSuccess')
+				end
+			else
+				self:SetStage(EVENT.Stage.TargetAlive)
+				hook.Run('droGameEvents.roulette.ShotResolved', self.shooter, targetChar, false, self.choice)
+				cosleep(self.emptyShotResultDuration)
+			end
+
+			if charToKill then
+				self:KillChar(charToKill)
+				charToKill = nil
+			end
+		end
+
+		if charToKill then
+			self:KillChar(charToKill)
+			charToKill = nil
+		end
+
+		if noMoreTargets then
+			droGameEvents.StopEvent('roulette')
+			return
+		end
+
+		if self.active then
+			if self.deathHappened then
+				playRouletteReplica('droVoice.events.roulette.ending.endSuccess')
+			else
+				playRouletteReplica('droVoice.events.roulette.ending.endFail')
+			end
+		end
+
+		drp.PlayTeleportAnimation(1, 1, 1)
+		cosleep(1.1)
+
+		droGameEvents.StopEvent('roulette')
+	end)()
+end
+
+function EVENT:Stop()
+	timer.Remove('dro_roulette_timeout')
+	timer.Remove('droGameEvents.roulette.tutorialEnd')
+	droBroadcast.SetReplicasBlocked(REPLICA_BLOCK_ID, false)
+	self.waitCo = nil
+	self.tutorialCoroutine = nil
+	self:StopTutorial()
+	self:ResetMonokumaSpot()
+	self:RemoveTrialLight()
+
+	coroutine.wrap(function()
+		self.active = false
+		self:ClearPlaceCaches()
+		droMusicPlayer.NextTrack()
+		self:SetStage(EVENT.Stage.End)
+		self:ResetSpotEmotes()
+		self:SetSpotsVisible(false)
+		self:DispelPlayerDebuffs()
+		self:RestorePlayerBuffs()
+
+		for _, ply in player.Iterator() do
+			if not IsValid(ply) then
+				continue
+			end
+
+			ply:SetSharedBool('Freeze', 'classTrial', false)
+			ply:SetNoCollideWithTeammates(false)
+			ply:CollisionRulesChanged()
+
+			if drp.InGame(ply) then
+				continue
+			end
+
+			ply:Spawn()
+		end
+
+		if droAutoGames.IsAutoGame() then
+			droAutoGames.TeleportInGameToRooms(8)
+		else
+			for _, ply in player.Iterator() do
+				if drp.InGame(ply) then
+					dro_zones.PlayerGameTeleport(ply)
+				end
+			end
+		end
+	end)()
+end
+
+nethook.Hook('droGameEvents.roulette.Shot', function(_, ply)
+	local choice = net.ReadUInt(2)
+	if ply:Character() ~= EVENT.shooter then return end
+
+	EVENT:SelectChoice(choice)
+end)
+
+nethook.Hook('droGameEvents.roulette.Hover', function(_, ply)
+	if not EVENT.active or EVENT.stage ~= EVENT.Stage.TargetSelect or EVENT.choice ~= nil then
+		return
+	end
+
+	if ply:Character() ~= EVENT.shooter then
+		return
+	end
+
+	local choice = net.ReadUInt(2)
+	if choice > 3 then
+		return
+	end
+
+	local force = net.ReadBool()
+	local lock = net.ReadBool()
+	EVENT:SetHoverChoice(choice ~= 3 and choice or nil, force, lock)
+end)
+
+hook.Add('drp.addedToGame', 'droGameEvents.events.roulette', function(char)
+	if not EVENT.active then
+		return
+	end
+
+	local ply = drp.systems.character.GetPlayer(char)
+	EVENT:RestoreParticipant(ply)
+end)
+
+hook.Add('PlayerFinishedLoading', 'droGameEvents.events.roulette', function(ply)
+	timer.Simple(1, function()
+		EVENT:RestoreParticipant(ply)
+	end)
+end)
+
+hook.Add('drp.gameStatusChanged', 'droGameEvents.events.roulette', function(old, new)
+	if old == 'preparation' or new == 'preparation' then
+		EVENT.startsCount = 0
+	end
+end)
+
+hook.Add('dro.musicPlayer.overrideGameState', 'droGameEvents.events.roulette', function()
+	if EVENT:IsActive() then
+		return EVENT.musicState
+	end
+end)
+
+local function shouldEnableVoice(listener, talker)
+	if not EVENT:IsActive() then
+		return
+	end
+
+	return EVENT:CanPlayerVoice(talker) or false
+end
+
+hook.Add('chat.checkVoice', 'droGameEvents.events.roulette', shouldEnableVoice)
+hook.Add('chat.checkVoice3D', 'droGameEvents.events.roulette', shouldEnableVoice)
+
+hook.Add('chat.checkText', 'droGameEvents.events.roulette', function(_, talker)
+	if not EVENT.active or EVENT:CanPlayerChat(talker) then
+		return
+	end
+
+	return false
+end)
+
+local function canOctoinv(ply)
+	if EVENT:IsActive() then
+		return false, LT('gameEvents.events.roulette.cannotUseInventory')
+	end
+end
+hook.Add('octoinv.canMove', 'droGameEvents.events.roulette', canOctoinv)
+hook.Add('octoinv.canDrop', 'droGameEvents.events.roulette', canOctoinv)
+hook.Add('octoinv.canUse', 'droGameEvents.events.roulette', canOctoinv)
+hook.Add('octoinv.canCraft', 'droGameEvents.events.roulette', canOctoinv)
+hook.Add('octoinv.canToggle', 'droGameEvents.events.roulette', canOctoinv)
+
+hook.Add('droEffects.canStartEffect', 'droGameEvents.events.roulette', function(ply, effectId, duration, data)
+	if EVENT.active then
+		return false
+	end
+end)
+
+hook.Add('octogui.cmenu.canRollDice', 'droGameEvents.events.roulette', function()
+	if EVENT:IsActive() then
+		return false
+	end
+end)
+
+hook.Add('PostPlayerDeath', 'droGameEvents.events.roulette', function(ply)
+	if droGameEvents.GetActiveEvent() == 'roulette' and ply:Character() == EVENT.shooter then
+		droGameEvents.StopEvent('roulette')
+	end
+end)
+ 

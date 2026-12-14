@@ -1,0 +1,682 @@
+local function canParticipate(ply)
+    return ply:Alive() and drp.InGame(ply)
+end
+
+local function getVotersCount()
+    local count = 0
+    for _, ply in player.Iterator() do
+        if canParticipate(ply) then
+            count = count + 1
+        end
+    end
+
+    return count
+end
+do
+    local PANEL = {}
+
+    dfont.Create('dro.vote.timer', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(70),
+        weight = 800,
+        antialias = true,
+    })
+
+    AccessorFunc(PANEL, 'endTime', 'EndTime')
+
+    function PANEL:Init()
+        self:SetEndTime(CurTime())
+    end
+
+    function PANEL:GetTimeLeft()
+        return math.max(self:GetEndTime() - CurTime(), 0)
+    end
+
+    function PANEL:GetTimeLeftFormat()
+        local timeLeftMsec = self:GetTimeLeft() * 1000
+
+        local min = math.floor(timeLeftMsec / 60000)
+        local remainingMsec = timeLeftMsec % 60000
+        local sec = math.floor(remainingMsec / 1000)
+        local msec = remainingMsec % 1000
+
+        return ('%02i:%02i:%03i'):format(min, sec, msec)
+    end
+
+    function PANEL:GetIsAlert()
+        return self:GetTimeLeft() < 10
+    end
+
+    local timerBg = Material('dro/sprites/class_trial_vote/timer_bg.png', 'smooth alpthatest')
+    local timerBgShadow = Material('dro/sprites/class_trial_vote/timer_bg_shadow.png', 'smooth alpthatest')
+
+    function PANEL:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+
+        surface.SetMaterial(timerBgShadow)
+        surface.DrawTexturedRect(0, 0, w, h)
+
+        surface.SetMaterial(timerBg)
+        surface.DrawTexturedRect(0, 0, w, h)
+
+        local timeLeft = self:GetTimeLeftFormat()
+        surface.SetFont('dro.vote.timer')
+        local baseTimeW, baseTimeH = surface.GetTextSize('99:99:999')
+        droNewUI.drawShadowText(timeLeft, 'dro.vote.timer', w * 0.58 - baseTimeW/2, h * 0.46 - baseTimeH/2, color_white)
+    end
+
+    vgui.Register('dro.vote.timer', PANEL, 'EditablePanel')
+end
+
+do
+    dfont.Create('dro.vote.voteHeader', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(43),
+        weight = 800,
+        antialias = true,
+    })
+
+    dfont.Create('dro.vote.voteProgress', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(60),
+        weight = 800,
+        antialias = true,
+    })
+
+    dfont.Create('dro.vote.voteTotal', {
+        font = 'Montserrat Regular',
+        extended = true,
+        size = droSystemUI.scaleHGetter(43),
+        weight = 500,
+        antialias = true,
+    })
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        self.header = vgui.Create('DLabel', self)
+        self.header:SetFont('dro.vote.voteHeader')
+        self.header:SetText(LT('classTrial.vote.votes'))
+        self.header:SetContentAlignment(5)
+
+        self.voteProgress = vgui.Create('DLabel', self)
+        self.voteProgress:SetFont('dro.vote.voteProgress')
+        self.voteProgress:SetText('0')
+        self.voteProgress:SetContentAlignment(6)
+        self.voteProgress:SetTextColor(Color(255, 208, 117))
+
+        self.voteTotal = vgui.Create('DLabel', self)
+        self.voteTotal:SetFont('dro.vote.voteTotal')
+        self.voteTotal:SetText('/0')
+        self.voteTotal:SetContentAlignment(4)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self.header:SizeToContents()
+        local headerHeight = self.header:GetTall()
+        local restH = h - headerHeight
+        self.voteProgress:SetSize(w/2, restH)
+        self.voteTotal:SetSize(w/2, restH)
+
+        self.voteProgress:SetPos(0, headerHeight)
+        self.voteTotal:SetPos(w/2, headerHeight)
+    end
+
+    function PANEL:UpdateVoteProgress(votedCount)
+        local totalCount = getVotersCount()
+        self.voteProgress:SetText(tostring(votedCount))
+        self.voteTotal:SetText(' /' .. tostring(totalCount))
+    end
+
+    function PANEL:SizeToContents()
+        local width = self.header:GetWide()
+        self.voteProgress:SizeToContents()
+        self.voteTotal:SizeToContents()
+        local height = self.header:GetTall() + math.max(self.voteProgress:GetTall(), self.voteTotal:GetTall())
+
+        self:SetSize(width, height)
+    end
+
+    vgui.Register('dro.vote.voteProgress', PANEL, 'EditablePanel')
+end
+
+do
+    local bgColor = Color(0, 0, 0, 255 * 0.8)
+    local borderColor = Color(255, 208, 117)
+
+    dfont.Create('dro.vote.voteSkippedText', {
+        font = 'Montserrat SemiBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(32),
+        weight = 600,
+        antialias = true,
+    })
+
+    dfont.Create('dro.vote.voteSkippedHeader', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(52),
+        weight = 800,
+        antialias = true,
+    })
+
+    dfont.Create('dro.vote.voteSkippedHeader.blur', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(52),
+        weight = 800,
+        blursize = 10,
+        antialias = true,
+    })
+
+    local PANEL = {}
+
+    function PANEL:Init()
+    end
+
+    local blurColor = Color(255, 255, 255, 5)
+    function PANEL:Paint(w, h)
+        surface.SetDrawColor(bgColor)
+        surface.DrawRect(0, 0, w, h)
+        draw.OutlineBox(0, 0, w, h, 1, borderColor)
+
+        droNewUI.drawBlurredTextExpensive(LT('classTrial.vote.voteSkippedHeader'), 'dro.vote.voteSkippedHeader', w/2, droSystemUI.scaleH(32), color_white, TEXT_ALIGN_CENTER, nil, blurColor)
+        draw.SimpleText(LT('classTrial.vote.voteNotCounted'), 'dro.vote.voteSkippedText', w/2, h - droSystemUI.scaleH(32), color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
+    end
+
+    vgui.Register('dro.vote.skipModal', PANEL, 'EditablePanel')
+end
+
+do
+    local bgColor = Color(0, 0, 0, 255 * 0.8)
+    local borderColor = Color(255, 208, 117)
+
+    local PANEL = {}
+
+    function PANEL:Init()
+    end
+
+    function PANEL:Paint(w, h)
+        surface.SetDrawColor(bgColor)
+        surface.DrawRect(0, 0, w, h)
+        draw.OutlineBox(0, 0, w, h, 1, borderColor)
+
+        surface.SetFont('dro.vote.voteSkippedText')
+        local _, lineH = surface.GetTextSize('W')
+
+        draw.SimpleText(LT('classTrial.vote.youVoted'), 'dro.vote.voteSkippedText', w/2, (h - lineH*2) / 2, color_white, TEXT_ALIGN_CENTER)
+
+        local voteForPrefix = LT('classTrial.vote.voteForPrefix')
+        local line2W, line2H = surface.GetTextSize(voteForPrefix .. self.currentCharacterName)
+
+        surface.SetTextColor(255, 255, 255, 255)
+        surface.SetTextPos((w - line2W) / 2, h / 2)
+        surface.DrawText(voteForPrefix)
+
+        surface.SetTextColor(255, 208, 117, 255)
+        surface.DrawText(self.currentCharacterName)
+    end
+
+    function PANEL:SetCharacter(charId)
+        self.currentCharacterName = utf8.upper(drp.systems.character.GetRPNameForChar(charId))
+    end
+
+    vgui.Register('dro.vote.votedModal', PANEL, 'EditablePanel')
+end
+
+local PANEL = {
+    materials = {
+        keySpace = Material('dro/sprites/keys/space.png', 'smooth'),
+        keyEnter = Material('dro/sprites/keys/enter.png', 'smooth'),
+        keyShift = Material('dro/sprites/keys/shift.png', 'smooth'),
+        nameBg = Material('dro/sprites/class_trial_vote/name_bg.png', 'smooth'),
+    }
+}
+
+AccessorFunc(PANEL, 'isScrumLayout', 'IsScrumLayout')
+
+local function addHelpButton(parent, name, mat)
+    local help = vgui.Create('dro.newUI.controlsRow', parent)
+    help:SetControlsMaterial(mat)
+    help:SetText(name)
+    help:SetPaintedManually(true)
+
+    return help
+end
+
+function PANEL:Init()
+    self.spaceButtonHelp = addHelpButton(self, LT('classTrial.vote.skip'), self.materials.keySpace)
+    self.enterButtonHelp = addHelpButton(self, LT('classTrial.vote.vote'), self.materials.keyEnter)
+    self.shiftButtonHelp = addHelpButton(self, LT('classTrial.vote.quickSelect'), self.materials.keyShift)
+
+    self.skipButton = vgui.Create('dro.newUI.tileCheckButton', self)
+    self.skipButton:SetText(utf8.upper(LT('classTrial.vote.skip')))
+    self.skipButton.DoClick = function()
+        self:OnSkipPressed()
+        ui.SoundPlaySingle('dro/other/dro_sounds_vote_button.ogg', nil, escmenu.volume:get('effects'))
+    end
+    self.skipButton:SetPaintedManually(true)
+
+    self.voteButton = vgui.Create('dro.newUI.tileCheckButton', self)
+    self.voteButton:SetText(utf8.upper(LT('classTrial.vote.vote')))
+    self.voteButton:SetBackgroundMaterial(self.voteButton.BG_RED)
+    self.voteButton.DoClick = function()
+        if self.currentCharacter then
+            self:OnVotePressed(self.currentCharacter)
+        end
+        ui.SoundPlaySingle('dro/other/dro_sounds_vote_button.ogg', nil, escmenu.volume:get('effects'))
+    end
+    self.voteButton:SetPaintedManually(true)
+
+    self.charListScroll = vgui.Create('dro.newUI.scrollPanel', self)
+    self.charListScroll:SetPaintedManually(true)
+    self.charListScroll.VBar:DockMargin(0, 0, 0, droSystemUI.scaleH(220))
+    self.charListIconLayout = vgui.Create('DIconLayout', self.charListScroll)
+    self.charListIconLayout:Dock(TOP)
+
+    self.timer = vgui.Create('dro.vote.timer', self)
+    self.timer:SetEndTime(CurTime() + 30)
+    self.timer:SetPaintedManually(true)
+
+    self.timer:SetVisible(false)
+
+    self.voteProgress = vgui.Create('dro.vote.voteProgress', self)
+    self.voteProgress:UpdateVoteProgress(0)
+    self.voteProgress:SetPaintedManually(true)
+
+    self.skipModal = vgui.Create('dro.vote.skipModal', self)
+    self.skipModal:SetVisible(false)
+
+    self.votedModal = vgui.Create('dro.vote.votedModal', self)
+    self.votedModal:SetVisible(false)
+
+    local me = LocalPlayer()
+    local clickDebounce = 0
+    hook.Add('PlayerButtonUp', self, function(_, ply, keyCode)
+        if ply ~= me then
+            return
+        end
+
+        if not self:IsEnabled() or not self:IsVisible() then
+            return
+        end
+
+        local now = SysTime()
+        if clickDebounce > now then
+            return
+        end
+
+        if keyCode == KEY_ENTER or keyCode == KEY_PAD_ENTER then
+            clickDebounce = now + 0.5
+            if self.voteButton:IsEnabled() then
+                self.voteButton:DoClick()
+            end
+        elseif keyCode == KEY_SPACE then
+            clickDebounce = now + 0.5
+            if self.skipButton:IsEnabled() then
+                self.skipButton:DoClick()
+            end
+        end
+    end)
+end
+
+function PANEL:SelectCharacter(charId, skinId, ignoreSound)
+    self.currentCharacter = charId
+    self.voteCharSprite = drp.systems.character.MaterialsEx(charId, skinId, 'Vote_Sprite')
+
+    self.currentCharacterName = utf8.upper(drp.systems.character.GetRPName(charId, skinId))
+
+    for _, charButton in ipairs(self.charListIconLayout.charButtons) do
+        charButton:SetActive(charButton:GetCharacterId() == charId)
+    end
+
+    if not ignoreSound then
+        ui.SoundPlaySingle('lobby/voting_active.mp3', nil, escmenu.volume:get('effects'))
+    end
+end
+
+do
+    local function noFav()
+        return false
+    end
+
+    local charDeadCrossMat = Material('dro/sprites/class_trial_vote/char_dead.png', 'smooth')
+    local function customDrawSprite(self, x, y, w, h)
+        local alive = self.alive
+
+        surface.GMOD_SetDrawColor(255, 255, 255, alive and 255 or 100)
+        surface.SetMaterial(self.sprite)
+        surface.DrawTexturedRect(x, y, w, h)
+
+        if not self.alive then
+            surface.GMOD_SetDrawColor(0, 0, 0, 200)
+            surface.DrawRect(x, y, w, h)
+
+            surface.GMOD_SetDrawColor(255, 255, 255, 100)
+            surface.SetMaterial(charDeadCrossMat)
+            surface.DrawTexturedRect(x, y, w, h)
+        end
+    end
+
+    local function doSelectChar(spriteButton)
+        local isFastSelect = input.IsKeyDown(KEY_RSHIFT) or input.IsKeyDown(KEY_LSHIFT)
+
+        spriteButton.selectOverlay:SelectCharacter(spriteButton:GetCharacterId(), spriteButton:GetCharSkin(), isFastSelect)
+
+        if isFastSelect then
+            spriteButton.selectOverlay.voteButton:DoClick()
+        end
+    end
+
+    function PANEL:InitVoteCharacters()
+        local charactersInGame = drp.GetCharactersInGame()
+        self.charListIconLayout:Clear()
+
+        local charButtons = {}
+
+        for charId, charData in pairs(charactersInGame) do
+            local button = self.charListIconLayout:Add('dro.newUI.characterSpriteButton')
+            button.GetFavorite = noFav
+            button.alive = charData.alive
+            button.DrawSprite = customDrawSprite
+            button:SetSize(droSystemUI.scaleH(160), droSystemUI.scaleH(160))
+            button:SetCharacterId(charId)
+            button:SetCharSkin(charData.skinId)
+            button:SetCustomSprite('Vote_Ico')
+            button:SetSittingSprite(false)
+            button:SetPaintedManually(true)
+
+            button.selectOverlay = self
+            button.DoClick = doSelectChar
+
+            charButtons[#charButtons + 1] = button
+        end
+
+        local filler = self.charListIconLayout:Add('EditablePanel')
+        filler.OwnLine = true
+        self.charListIconLayout.filler = filler
+
+        self.charListIconLayout.charButtons = charButtons
+    end
+
+    function PANEL:InitScrumVoteCharacters(characters)
+        self.charListIconLayout:Clear()
+        local charButtons = {}
+
+        for _, charId in pairs(characters) do
+            local charData = drp.GetCharactersInGame()[charId] or {}
+
+            local button = self.charListIconLayout:Add('dro.newUI.characterSpriteButton')
+            button.GetFavorite = noFav
+            button.alive = charData.alive
+            button.DrawSprite = customDrawSprite
+            button:SetSize(droSystemUI.scaleH(160, true), droSystemUI.scaleH(160, true))
+            button:SetCharacterId(charId)
+            button:SetCharSkin(charData.skinId)
+            button:SetCustomSprite('Vote_Ico')
+            button:SetSittingSprite(false)
+            button:SetPaintedManually(true)
+
+            button.selectOverlay = self
+            button.DoClick = doSelectChar
+
+            charButtons[#charButtons + 1] = button
+        end
+
+        self.charListIconLayout.charButtons = charButtons
+    end
+
+    function PANEL:CanVoteForCharacter(charId)
+        for _, button in ipairs(self.charListIconLayout.charButtons) do
+            if button.charId == charId then
+                return true
+            end
+        end
+
+        return false
+    end
+end
+
+do
+    dfont.Create('dro.vote.currentCharName', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(56),
+        weight = 800,
+        antialias = true,
+    })
+
+    dfont.Create('dro.vote.currentCharName.blur', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(56),
+        weight = 800,
+        blursize = 10,
+        antialias = true,
+    })
+
+    local nameMx = Matrix()
+    nameMx:SetAngles(Angle(0, -2.18, 0))
+
+    local timerMx = Matrix()
+
+    local blurColor = Color(255, 255, 255, 5)
+    function PANEL:PaintUnderlying(w, h)
+        local animProgress = self:GetParent().animProgress
+        self.charListScroll:PaintManual()
+
+        local charListIconLayout = self.charListIconLayout
+        if charListIconLayout and charListIconLayout.charButtons then
+            local buttonsCount = #charListIconLayout.charButtons
+            local alphaStep = 1/buttonsCount
+            for i, button in ipairs(charListIconLayout.charButtons) do
+                surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, alphaStep * (i - 1), alphaStep * i))
+                button:PaintManual()
+            end
+        end
+
+        local voteCharSprite = self.voteCharSprite
+        local matH = droSystemUI.scaleH(887)
+        local matW = matH
+
+        local matOffX, matOffY = droSystemUI.scaleH(72), droSystemUI.scaleH(25)
+
+        local matX = w - matW - matOffX
+        local matY = h - matH - matOffY
+
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+        if voteCharSprite then
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(voteCharSprite)
+            surface.DrawTexturedRect(matX, matY, matW, matH)
+
+            local nameW, nameH = droSystemUI.scaleH(697), droSystemUI.scaleH(107)
+            nameMx:SetTranslation(Vector(
+                matX + (matW - nameW) / 2,
+                matY + matH * 0.75 - nameH,
+                0))
+
+            cam.PushModelMatrix(nameMx)
+            surface.SetMaterial(self.materials.nameBg)
+            surface.DrawTexturedRect(0, 0, nameW, nameH)
+
+            surface.SetFont('dro.vote.currentCharName')
+            local _, nameTextH = surface.GetTextSize(self.currentCharacterName)
+
+            droNewUI.drawBlurredTextExpensive(self.currentCharacterName, 'dro.vote.currentCharName', nameW/2, (nameH - nameTextH)/2, color_white, 1, droSystemUI.scaleH(4), blurColor)
+            cam.PopModelMatrix()
+        end
+
+        local timerW, timerH = self.timer:GetSize()
+        local scale = 1
+        if self.timer:GetIsAlert() then
+            local timeLeft = self.timer:GetTimeLeft() - 10
+            scale = 1 + math.abs(math.sin(timeLeft * 3)) * 0.1
+        end
+
+        timerMx:SetScale(Vector(scale, scale, 1))
+        timerMx:SetTranslation(Vector(matX + matW/2, matY, 0))
+
+        cam.Start2D()
+        cam.PushModelMatrix(timerMx, true)
+        local old = DisableClipping(true)
+        self.timer:PaintAt(-timerW/2, -timerH/2)
+        DisableClipping(old)
+        cam.PopModelMatrix()
+        cam.End2D()
+
+        render.PopFilterMin()
+        render.PopFilterMag()
+    end
+end
+
+function PANEL:Paint()
+    local animProgress = self:GetParent().animProgress
+
+    surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, 0.2, 0.7))
+    self.spaceButtonHelp:PaintManual()
+    surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, 0.3, 0.8))
+    self.enterButtonHelp:PaintManual()
+    surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, 0.4, 0.9))
+    self.shiftButtonHelp:PaintManual()
+    self.skipButton:PaintManual()
+    self.voteProgress:PaintManual()
+    surface.SetAlphaMultiplier(droNewUI.getPartialProgress(animProgress, 0.5, 1))
+    self.voteButton:PaintManual()
+end
+
+function PANEL:PerformLayout(w, h)
+    local spaceButtonOffX, spaceButtonOffY = droSystemUI.scaleH(72), droSystemUI.scaleH(48)
+    local helpH = droSystemUI.scaleH(32)
+    self.spaceButtonHelp:SetTall(helpH)
+    self.spaceButtonHelp:SizeToContentsX(0)
+    self.spaceButtonHelp:SetPos(spaceButtonOffX, h - helpH - spaceButtonOffY)
+
+    local helpOffX = droSystemUI.scaleH(24)
+    self.enterButtonHelp:SetTall(helpH)
+    self.enterButtonHelp:SizeToContentsX(0)
+    self.enterButtonHelp:SetPos(
+        spaceButtonOffX + self.spaceButtonHelp:GetWide() + helpOffX,
+        h - helpH - spaceButtonOffY)
+
+    self.shiftButtonHelp:SetTall(helpH)
+    self.shiftButtonHelp:SizeToContentsX(0)
+    self.shiftButtonHelp:SetPos(
+        self.enterButtonHelp.x + self.enterButtonHelp:GetWide() + helpOffX,
+        self.enterButtonHelp.y)
+
+    local buttonW, buttonH = droSystemUI.scaleH(300), droSystemUI.scaleH(104)
+    local voteButtonOffX, buttonOffY = droSystemUI.scaleH(72), droSystemUI.scaleH(28)
+    local skipButtonOffX = droSystemUI.scaleH(32)
+
+    self.voteButton:SetSize(buttonW, buttonH)
+    self.voteButton:SetPos(w - buttonW - voteButtonOffX, h - buttonH - buttonOffY)
+    self.skipButton:SetSize(buttonW, buttonH)
+    self.skipButton:SetPos(w - buttonW*2 - voteButtonOffX - skipButtonOffX, h - buttonH - buttonOffY)
+
+    local charListOff = droSystemUI.scaleH(72)
+    if self:GetIsScrumLayout() then
+        local charListIconLayout = self.charListIconLayout
+        local charButtons = charListIconLayout.charButtons
+        local rowsCount = math.ceil(#charButtons / 4)
+
+
+        local neededHeight = rowsCount * droSystemUI.scaleH(176)
+
+
+        local center = (droSystemUI.scaleH(900) - neededHeight) / 2
+        self.charListScroll:SetPos(charListOff, center)
+    else
+        self.charListScroll:SetPos(charListOff, charListOff)
+    end
+    self.charListScroll:SetSize(droSystemUI.scaleH(710), h)
+
+    self.timer:SetSize(droSystemUI.scaleH(479), droSystemUI.scaleH(304))
+
+    local voteProgressOffX = droSystemUI.scaleH(40)
+    self.voteProgress:SizeToContents()
+    self.voteProgress:InvalidateLayout(true)
+    self.voteProgress:SetPos(
+        self.skipButton.x - self.voteProgress:GetWide() - voteProgressOffX,
+        self.skipButton.y - (self.skipButton:GetTall() - self.voteProgress:GetTall())/2)
+
+    self.skipModal:SetSize(droSystemUI.scaleH(447), droSystemUI.scaleH(207))
+    self.skipModal:SetPos(droSystemUI.scaleH(193), droSystemUI.scaleH(368))
+
+    self.votedModal:CopyBounds(self.skipModal)
+
+    if not self:GetIsScrumLayout() then
+        local charListIconLayout = self.charListIconLayout
+        local charButtons = charListIconLayout.charButtons
+        local lastButton = charButtons[#charButtons]
+        if IsValid(lastButton) then
+            local fillerH = droSystemUI.scaleH(240)
+            local lastButtonY = charListIconLayout:LocalToScreen(lastButton.y)
+            if lastButtonY > self.charListScroll:GetTall() - fillerH then
+                charListIconLayout.filler:SetTall(fillerH)
+            else
+                charListIconLayout.filler:SetTall(0)
+            end
+        end
+    end
+end
+
+function PANEL:SetCharSpriteButtonsEnabled(enabled)
+    for _, button in ipairs(self.charListIconLayout.charButtons) do
+        button:SetEnabled(enabled)
+    end
+end
+
+function PANEL:SetVoteSkipped(skipped)
+    self:SetCharSpriteButtonsEnabled(not skipped)
+    self.skipModal:SetVisible(skipped)
+    self.voteButton:SetEnabled(not skipped)
+
+    if skipped then
+        ui.SoundPlaySingle('dro/class_trial/sfx_vote_skip.ogg', nil, escmenu.volume:get('effects'))
+        self.skipButton:SetBackgroundMaterial(self.skipButton.BG_YELLOW)
+        self.voteButton:SetBackgroundMaterial(self.voteButton.BG_GRAY)
+    else
+        ui.SoundPlaySingle('dro/class_trial/sfx_unvote_skip.ogg', nil, escmenu.volume:get('effects'))
+        self.skipButton:SetBackgroundMaterial(self.skipButton.BG_NONE)
+        self.voteButton:SetBackgroundMaterial(self.voteButton.BG_RED)
+    end
+end
+
+function PANEL:SetVotedFor(charId)
+    self.charVotedFor = charId
+
+    if charId then
+        self:SetCharSpriteButtonsEnabled(false)
+        self.votedModal:SetCharacter(charId)
+        self.votedModal:SetVisible(true)
+
+        self.skipButton:SetBackgroundMaterial(self.skipButton.BG_GRAY)
+        self.skipButton:SetEnabled(false)
+        self.voteButton:SetBackgroundMaterial(self.voteButton.BG_YELLOW)
+    else
+        self:SetCharSpriteButtonsEnabled(true)
+        self.votedModal:SetVisible(false)
+
+        self.skipButton:SetBackgroundMaterial(self.skipButton.BG_NONE)
+        self.skipButton:SetEnabled(true)
+        self.voteButton:SetBackgroundMaterial(self.voteButton.BG_RED)
+    end
+end
+
+function PANEL:OnSkipPressed()
+
+end
+
+function PANEL:OnVotePressed(selectedCharId)
+
+end
+
+
+vgui.Register('dro.vote.selectOverlay', PANEL, 'EditablePanel')
+ 

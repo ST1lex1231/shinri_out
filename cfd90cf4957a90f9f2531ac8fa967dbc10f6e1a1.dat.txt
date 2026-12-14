@@ -1,0 +1,418 @@
+local CVAR_ENABLED = CreateClientConVar('dro_antisink_enabled', '1', true, false, 'Lift knockdown bodies that sink into the floor', 0, 1)
+local CVAR_MAX_LIFT = CreateClientConVar('dro_antisink_max', '32', true, false, 'Maximum body lift in units', 0, 64)
+local CVAR_MAX_DROP = CreateClientConVar('dro_antisink_drop', '24', true, false, 'Maximum body lowering in units for models floating above the floor', 0, 64)
+local CVAR_THRESHOLD = CreateClientConVar('dro_antisink_threshold', '3.5', true, false, 'Minimum sink depth before lifting, units', 0, 8)
+local CVAR_CLEARANCE = CreateClientConVar('dro_antisink_clearance', '0', true, false, 'Extra clearance above the floor, units', -8, 8)
+
+local FOOT_BONES = {
+	'ValveBiped.Bip01_L_Foot',
+	'ValveBiped.Bip01_R_Foot',
+	'ValveBiped.Bip01_L_Toe0',
+	'ValveBiped.Bip01_R_Toe0'
+}
+
+local ENTITY_CLASS = 'prop_animatable'
+local KD_FLAG = 'playerStun.isKD'
+local HOOK_ID = 'droAntiSink'
+
+local CHECK_FAST = 0.1
+local CHECK_SLOW = 0.5
+local CHECK_WAKE = 0.1
+local STABLE_CHECKS = 3
+local CANDIDATE_TIMEOUT = 5
+
+local TRACE_UP = 24
+local TRACE_DOWN = 96
+local EASE_SPEED = 10
+local SNAP_DISTANCE = 0.05
+local HITBOX_REACH_FACTOR = 0.5
+
+local VEC_ORIGIN = Vector(0, 0, 0)
+local VEC_UP = Vector(0, 0, 1)
+local ANG_ZERO = Angle(0, 0, 0)
+
+local restCache = {}
+local candidates = {}
+local states = {}
+local stateCount = 0
+local thinkActive = false
+
+local traceData = {
+	start = Vector(),
+	endpos = Vector(),
+	mask = MASK_SOLID_BRUSHONLY
+}
+
+local function hitboxExtent(matrix, box)
+	local center = box.center
+	local half = box.half
+	local a, b, c = matrix:GetField(3, 1), matrix:GetField(3, 2), matrix:GetField(3, 3)
+	local centerZ = a * center.x + b * center.y + c * center.z + matrix:GetField(3, 4)
+	local reach = math.abs(a) * half.x + math.abs(b) * half.y + math.abs(c) * half.z
+
+	return centerZ, reach
+end
+
+local function measureRest(mdl)
+	local cached = restCache[mdl]
+	if cached ~= nil then
+		return cached or nil
+	end
+
+	local ent = ClientsideModel(mdl, RENDERGROUP_OPAQUE)
+	if not IsValid(ent) then
+		return nil
+	end
+
+	ent:SetNoDraw(true)
+	ent:SetPos(VEC_ORIGIN)
+	ent:SetAngles(ANG_ZERO)
+
+	local sequence = ent:LookupSequence('idle_all_01')
+	if sequence < 0 then
+		sequence = ent:SelectWeightedSequence(ACT_HL2MP_IDLE)
+	end
+
+	ent:ResetSequence(sequence)
+	ent:SetCycle(0)
+	ent:SetupBones()
+
+	local rest = {
+		feet = {},
+		boxes = {}
+	}
+
+	for _, name in ipairs(FOOT_BONES) do
+		local id = ent:LookupBone(name)
+		local matrix = id and ent:GetBoneMatrix(id)
+
+		if matrix then
+			rest.feet[#rest.feet + 1] = {
+				name = name,
+				height = matrix:GetTranslation().z
+			}
+		end
+	end
+
+	local set = ent:GetHitboxSet() or 0
+	for index = 0, (ent:GetHitBoxCount(set) or 0) - 1 do
+		local bone = ent:GetHitBoxBone(index, set)
+		local mins, maxs = ent:GetHitBoxBounds(index, set)
+		local matrix = bone and ent:GetBoneMatrix(bone)
+
+		if matrix and mins and maxs then
+			local half = (maxs - mins) * 0.5
+			local box = {
+				bone = bone,
+				center = (mins + maxs) * 0.5,
+				half = Vector(math.abs(half.x), math.abs(half.y), math.abs(half.z))
+			}
+
+			local centerZ, reach = hitboxExtent(matrix, box)
+			box.allowed = math.min(0, centerZ - reach * HITBOX_REACH_FACTOR)
+			rest.boxes[#rest.boxes + 1] = box
+		end
+	end
+
+	ent:Remove()
+
+	if #rest.feet == 0 and #rest.boxes == 0 then
+		restCache[mdl] = false
+		return nil
+	end
+
+	restCache[mdl] = rest
+	return rest
+end
+
+local function findFloor(ent, state)
+	local pos = ent:GetPos()
+	if state.floorPos and state.floorPos:DistToSqr(pos) < 1 then
+		return state.floorZ
+	end
+
+	traceData.start:SetUnpacked(pos.x, pos.y, pos.z + TRACE_UP)
+	traceData.endpos:SetUnpacked(pos.x, pos.y, pos.z - TRACE_DOWN)
+
+	local result = util.TraceLine(traceData)
+	state.floorPos = Vector(pos)
+	state.floorFound = result.Hit and not result.StartSolid
+	state.floorZ = state.floorFound and result.HitPos.z or pos.z
+
+	return state.floorZ
+end
+
+local function measureDeficit(ent, rest, state)
+	ent:SetupBones()
+
+	local floorZ = findFloor(ent, state) + CVAR_CLEARANCE:GetFloat()
+	local worst = -math.huge
+
+	for _, foot in ipairs(rest.feet) do
+		local id = ent:LookupBone(foot.name)
+		local matrix = id and ent:GetBoneMatrix(id)
+
+		if matrix then
+			local deficit = floorZ + foot.height - matrix:GetTranslation().z
+			if deficit > worst then
+				worst = deficit
+			end
+		end
+	end
+
+	for _, box in ipairs(rest.boxes) do
+		local matrix = ent:GetBoneMatrix(box.bone)
+
+		if matrix and not ent:GetManipulateBoneScale(box.bone):IsZero() then
+			local centerZ, reach = hitboxExtent(matrix, box)
+			local deficit = floorZ + box.allowed - (centerZ - reach)
+			if deficit > worst then
+				worst = deficit
+			end
+		end
+	end
+
+	return worst == -math.huge and 0 or worst
+end
+
+local function detectReset(ent, state)
+	if not state.lastSet then
+		return
+	end
+
+	local current = ent:GetManipulateBonePosition(state.pelvis)
+	if current ~= state.lastSet then
+		state.base = current
+		state.applied = 0
+		state.shown = 0
+		state.target = 0
+		state.lastSet = nil
+	end
+end
+
+local function applyLift(ent, state)
+	state.shown = state.applied
+	state.lastSet = state.base + VEC_UP * state.applied
+	ent:ManipulateBonePosition(state.pelvis, state.lastSet)
+end
+
+local function untrack(ent, state)
+	if IsValid(ent) and state.lastSet and ent:GetManipulateBonePosition(state.pelvis) == state.lastSet then
+		ent:ManipulateBonePosition(state.pelvis, state.base)
+	end
+
+	states[ent] = nil
+	stateCount = stateCount - 1
+end
+
+local function track(ent)
+	if states[ent] then
+		return
+	end
+
+	local pelvis = ent:LookupBone('ValveBiped.Bip01_Pelvis')
+	if not pelvis then return end
+
+	states[ent] = {
+		pelvis = pelvis,
+		base = ent:GetManipulateBonePosition(pelvis),
+		applied = 0,
+		shown = 0,
+		target = 0,
+		nextCheck = 0,
+		stable = 0,
+		sequence = -1,
+		peak = 0,
+		peakFloor = 0
+	}
+
+	stateCount = stateCount + 1
+end
+
+local function wake(ent, state, now)
+	state.dormant = false
+	state.floorPos = nil
+	state.sequence = -1
+	state.stable = 0
+	state.nextCheck = now + CHECK_WAKE
+
+	local current = ent:GetManipulateBonePosition(state.pelvis)
+	if current ~= state.lastSet then
+		state.base = current
+		state.lastSet = nil
+
+		if state.applied ~= 0 then
+			applyLift(ent, state)
+		end
+	end
+end
+
+local function check(ent, state, now)
+	local rest = measureRest(ent:GetModel())
+	if not rest then
+		untrack(ent, state)
+		return
+	end
+
+	detectReset(ent, state)
+
+	local threshold = CVAR_THRESHOLD:GetFloat()
+	local needed = measureDeficit(ent, rest, state) + state.applied
+	local sequence = ent:GetSequence()
+	local changed = false
+
+	if sequence ~= state.sequence or math.abs(state.floorZ - state.peakFloor) > threshold then
+		state.peak = needed
+		state.peakFloor = state.floorZ
+		changed = true
+	elseif needed > state.peak then
+		changed = needed - state.peak > threshold
+		state.peak = needed
+	end
+
+	if math.abs(state.peak - state.applied) > threshold then
+		local minLift = state.floorFound and -CVAR_MAX_DROP:GetFloat() or 0
+		state.target = math.Clamp(state.peak, minLift, CVAR_MAX_LIFT:GetFloat())
+	else
+		state.target = state.applied
+	end
+
+	state.stable = changed and 0 or state.stable + 1
+	state.sequence = sequence
+	state.nextCheck = now + (state.stable >= STABLE_CHECKS and CHECK_SLOW or CHECK_FAST)
+end
+
+local function processCandidates(now)
+	for index = #candidates, 1, -1 do
+		local candidate = candidates[index]
+		local ent = candidate.ent
+
+		if not IsValid(ent) or now >= candidate.expire then
+			table.remove(candidates, index)
+		elseif ent:GetNWBool(KD_FLAG) then
+			table.remove(candidates, index)
+			track(ent)
+		end
+	end
+end
+
+local function stopThink()
+	if thinkActive then
+		thinkActive = false
+		hook.Remove('Think', HOOK_ID)
+	end
+end
+
+local function onThink()
+	local now = CurTime()
+	if #candidates > 0 then
+		processCandidates(now)
+	end
+
+	if stateCount == 0 then
+		if #candidates == 0 then
+			stopThink()
+		end
+		return
+	end
+
+	local step = math.min(1, FrameTime() * EASE_SPEED)
+
+	for ent, state in pairs(states) do
+		if not IsValid(ent) then
+			states[ent] = nil
+			stateCount = stateCount - 1
+			continue
+		end
+
+		if ent:IsDormant() then
+			state.dormant = true
+			continue
+		end
+
+		if state.dormant then
+			wake(ent, state, now)
+		end
+
+		if now >= state.nextCheck then
+			check(ent, state, now)
+		end
+
+		if states[ent] and state.applied ~= state.target then
+			local diff = state.target - state.applied
+			if math.abs(diff) < SNAP_DISTANCE then
+				state.applied = state.target
+			else
+				state.applied = state.applied + diff * step
+			end
+
+			applyLift(ent, state)
+		end
+	end
+end
+
+local function startThink()
+	if not thinkActive then
+		thinkActive = true
+		hook.Add('Think', HOOK_ID, onThink)
+	end
+end
+
+local function addCandidate(ent)
+	if states[ent] or not CVAR_ENABLED:GetBool() then
+		return
+	end
+
+	candidates[#candidates + 1] = {
+		ent = ent,
+		expire = CurTime() + CANDIDATE_TIMEOUT
+	}
+
+	startThink()
+end
+
+local function scanExisting()
+	for _, ent in ipairs(ents.FindByClass(ENTITY_CLASS)) do
+		addCandidate(ent)
+	end
+end
+
+local function releaseAll()
+	candidates = {}
+
+	for ent, state in pairs(states) do
+		untrack(ent, state)
+	end
+
+	stopThink()
+end
+
+cvars.AddChangeCallback('dro_antisink_enabled', function(_, _, value)
+	if tobool(value) then
+		scanExisting()
+	else
+		releaseAll()
+	end
+end, HOOK_ID)
+
+concommand.Add('dro_antisink_recalibrate', function()
+	restCache = {}
+	releaseAll()
+	scanExisting()
+end)
+
+concommand.Add('dro_antisink_info', function()
+	for ent, state in pairs(states) do
+		if IsValid(ent) then
+			print(ent, ent:GetModel(), 'applied', state.applied, 'target', state.target, 'peak', state.peak, 'floor', state.floorZ, 'origin', ent:GetPos().z, 'stable', state.stable)
+		end
+	end
+end)
+
+hook.Add('OnEntityCreated', HOOK_ID, function(ent)
+	if ent:GetClass() == ENTITY_CLASS then
+		addCandidate(ent)
+	end
+end)
+
+hook.Add('InitPostEntity', HOOK_ID, scanExisting) 

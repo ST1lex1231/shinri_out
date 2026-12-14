@@ -1,0 +1,276 @@
+local color_39_17_19 = Color(39, 17, 19)
+local play_mat = Material('dro/sprites/music_player/play.png')
+
+local function OpenTrackContextMenu(track, data, albumId, playlistId, playlistData)
+	local menu = DermaMenu()
+
+	local sub = menu:AddSubMenu(LT('music_player.addToAlbum'))
+	for alb,albData in SortedPairs(playlistData.tracks) do
+		if albumId == alb then continue end
+		if table.HasValue(albData, track) then continue end
+
+		sub:AddOption(droMusicPlayer.GetAlbumName(alb), function()
+			if table.HasValue(albData, track) then return end
+
+			albData[#albData + 1] = track
+			netstream.Heavy('droMusicPlayer.SavePlaylist', playlistId, playlistData)
+		end )
+	end
+	for alb,albData in SortedPairs(playlistData.custom_albums) do
+		if albumId == alb then continue end
+		if table.HasValue(albData.tracks, track) then continue end
+
+		sub:AddOption( albData.name, function()
+			if table.HasValue(albData.tracks, track) then return end
+
+			albData.tracks[#albData.tracks + 1] = track
+			netstream.Heavy('droMusicPlayer.SavePlaylist', playlistId, playlistData)
+		end )
+	end
+
+	if webUrl.IsWebUrl(track) then
+		menu:AddOption(LT('music_player.copyUrl'), function()
+			SetClipboardText(track)
+			octolib.notify('hint', LT('music_player.urlCopied'))
+		end )
+	end
+
+	menu:AddOption(LT('music_player.remove'), function()
+		Derma_Query(
+			LT('music_player.deleteTrackConfirm'),
+			LT('music_player.confirm'),
+			LT('music_player.ok'),
+			function()
+				if playlistData.custom_albums[albumId] then
+					table.remove(playlistData.custom_albums[albumId].tracks, data.id)
+				else
+					table.remove(playlistData.tracks[albumId], data.id)
+				end
+				netstream.Heavy('droMusicPlayer.SavePlaylist', playlistId, playlistData)
+			end,
+			LT('music_player.cancel')
+		)
+	end )
+
+	menu:Open()
+end
+
+local function AddTrackPnl(scroll, track, data, albumId, albData, playlistId, playlistData)
+	local track_pnl = scroll:Add('DButton')
+	track_pnl.m_bBackground = false
+	track_pnl:SetHeight(56)
+	track_pnl:Dock(TOP)
+	track_pnl:DockMargin(24, 5, 2, 0)
+	track_pnl:SetCursor('hand')
+	function track_pnl:Paint(w, h)
+		if self:IsHovered() then
+			draw.RoundedBox(8, 0, 0, w, h, color_39_17_19)
+		end
+
+		self.davatar.showOverlay = self:IsHovered()
+
+		return true
+	end
+	function track_pnl:DoClick()
+		netstream.Start('droMusicPlayer.trackSet', data.id, albumId, playlistId)
+	end
+
+	local track_img = track_pnl:Add('DRO.URLImage')
+	track_img:SetWide(56)
+	track_img:Dock(LEFT)
+	track_img:DockMargin(8, 0, 0, 0)
+	track_img:SetImage(albData.icon)
+	track_img:SetMouseInputEnabled(false)
+	track_pnl.davatar = track_img
+	function track_img:PaintAdd(w, h)
+		surface.SetMaterial(play_mat)
+		surface.DrawTexturedRect(16, 14, 24, 28)
+	end
+
+	local track_edit = track_pnl:Add('DButton')
+	track_edit.m_bBackground = false
+	track_edit:SetText('')
+	track_edit:SetWide(16)
+	track_edit:Dock(RIGHT)
+	track_edit:DockMargin(2, 18, 24, 18)
+	local track_edit_icon = track_edit:Add('DImage')
+	track_edit_icon:SetMouseInputEnabled(false)
+	track_edit_icon:SetImage('dro/sprites/music_player/track_edit.png')
+	track_edit_icon:Dock(FILL)
+	track_edit_icon:DockMargin(6, 2, 6, 2)
+
+	local track_name = track_pnl:Add('DLabel')
+	track_name:Dock(TOP)
+	track_name:DockMargin(6, 8, 0, 0)
+	track_name:SetFont('droMusicPlayer.Text18')
+	track_name:SetText(data.name)
+
+	local track_duration = track_pnl:Add('DLabel')
+	track_duration:Dock(TOP)
+	track_duration:DockMargin(6, 1, 0, 0)
+	track_duration:SetFont('droMusicPlayer.Text16')
+	track_duration:SetText(data.duration or '0:00')
+
+	function track_edit:DoClick()
+		OpenTrackContextMenu(track, data, albumId, playlistId, playlistData)
+	end
+end
+
+function droMusicPlayer.OpenAlbumUI(plId, albumId)
+	local fr = vgui.Create('DFrame')
+	fr:SetSize(375, 555)
+	fr:Center()
+
+	fr.curPlaylist = plId
+	fr.isCurPlaylist = droMusicPlayer.GetPlaylistID() == plId
+
+	if IsValid(droMusicPlayer.Frame) then
+		fr:SetPos(droMusicPlayer.Frame:GetPos())
+		droMusicPlayer.Frame:Remove()
+	end
+	droMusicPlayer.Frame = fr
+	function fr:OnClose() hook.Run("droMusicPlayer.closed") end
+
+	local playlistData = droMusicPlayer.playlists[plId]
+	if not playlistData or not playlistData.name then
+		droMusicPlayer.OpenAdminUI()
+		return
+	end
+	fr.playlistData = playlistData
+
+	if fr.isCurPlaylist then
+		droMusicPlayer.playlistData = playlistData
+	end
+
+	local albData
+	if playlistData.custom_albums[albumId] then
+		albData = playlistData.custom_albums[albumId]
+	else
+		albData = {
+			name = droMusicPlayer.GetAlbumName(albumId),
+			icon = droMusicPlayer.getAlbumIconPath(albumId),
+			tracks = playlistData.tracks[albumId],
+		}
+	end
+
+	fr:SetTitle(LT('music_player.titleWithPlaylist', { name = playlistData.name }))
+
+
+
+
+	local back_panel = fr:Add('DPanel')
+	back_panel.m_bBackground = false
+	back_panel:SetHeight(150)
+	back_panel:Dock(TOP)
+	back_panel:DockMargin(24, 24, 0, 0)
+
+	local back_btn = back_panel:Add('DImageButton')
+	back_btn:SetWide(22)
+	back_btn:Dock(LEFT)
+	back_btn:DockMargin(0, 10, 0, 118)
+	back_btn:SetImage('dro/sprites/music_player/back.png')
+	back_btn:SetTooltip(LT('music_player.back'))
+	function back_btn:DoClick()
+		droMusicPlayer.OpenPlaylistInternal(plId)
+	end
+
+	local album_icon = back_panel:Add('DRO.URLImage')
+	album_icon:SetWide(150)
+	album_icon:SetImage(albData.icon)
+	album_icon:Dock(LEFT)
+	album_icon:DockMargin(62, 0, 0, 0)
+	album_icon:SetImageBorder(8)
+
+
+
+
+	local title_panel = fr:Add('DPanel')
+	title_panel.m_bBackground = false
+	title_panel:SetHeight(42)
+	title_panel:Dock(TOP)
+	title_panel:DockMargin(24, 12, 24, 0)
+
+	local title = title_panel:Add('DLabel')
+	title:Dock(FILL)
+	title:DockMargin(0, 0, 6, 0)
+	title:SetText(albData.name)
+	title:SetFont('droMusicPlayer.SubTitle')
+
+	local play_btn = title_panel:Add('DImageButton')
+	play_btn:Dock(RIGHT)
+	play_btn:DockMargin(0, 1, 0, 1)
+	play_btn:SetWide(40)
+	play_btn:SetEnabled(#albData.tracks > 0)
+	function play_btn:DoClick()
+		if netvars.GetNetVar('droMusicPlayer.currentAlbum') ~= albumId then
+			netstream.Start('droMusicPlayer.trackSet', 1, albumId, plId)
+			return
+		end
+
+		netstream.Start('droMusicPlayer.trackPlayPause')
+	end
+
+
+	do
+		hook.Add( 'octolib.netVarUpdate', 'droMusicPlayer.AlbumPlayBtn', function(_, name, value)
+			if not IsValid(play_btn) then return end
+			if name ~= 'droMusicPlayer.currentAlbum' and name ~= 'droMusicPlayer.paused' then return end
+
+			local paused = name == 'droMusicPlayer.paused' and value or netvars.GetNetVar('droMusicPlayer.paused')
+			local album = name == 'droMusicPlayer.currentAlbum' and value or netvars.GetNetVar('droMusicPlayer.currentAlbum')
+
+			local isPause = not paused and album == albumId
+			play_btn:SetImage(isPause and 'dro/sprites/music_player/pause_2.png' or 'dro/sprites/music_player/play_2.png')
+		end )
+
+		local isPause = not netvars.GetNetVar('droMusicPlayer.paused') and netvars.GetNetVar('droMusicPlayer.currentAlbum') == albumId
+		play_btn:SetImage(isPause and 'dro/sprites/music_player/pause_2.png' or 'dro/sprites/music_player/play_2.png')
+	end
+
+	local repeat_btn = title_panel:Add('DImageButton')
+	repeat_btn:Dock(RIGHT)
+	repeat_btn:DockMargin(0, 8, 19, 8)
+	repeat_btn:SetWide(24)
+
+	function repeat_btn:DoClick()
+		netstream.Start('droMusicPlayer.trackRepeat')
+	end
+
+
+	do
+		local repeatMode = netvars.GetNetVar('droMusicPlayer.repeat')
+		repeat_btn:SetImage('dro/sprites/music_player/repeat_' .. repeatMode .. '.png')
+
+		hook.Add( 'octolib.netVarUpdate', 'droMusicPlayer.AlbumRepeatBtn', function(_, name, value)
+			if name ~= 'droMusicPlayer.repeat' then return end
+			if not IsValid(repeat_btn) then return end
+
+			repeat_btn:SetImage('dro/sprites/music_player/repeat_' .. value .. '.png')
+		end )
+	end
+
+
+
+
+	local scroll = fr:Add('DScrollPanel')
+	scroll:Dock(FILL)
+	scroll:DockMargin(0, 12, 7, 77)
+
+	do
+		local tracks = {}
+		for id, track in pairs(albData.tracks) do
+			tracks[track] = {
+				id = id,
+				name = droMusicPlayer.PrettyFileName(track, playlistData),
+				duration = playlistData.durations[track] and time.GetFormatTime(playlistData.durations[track], 'm:s'),
+			}
+		end
+
+		for track, data in SortedPairsByMemberValue(tracks, 'name') do
+			AddTrackPnl(scroll, track, data, albumId, albData, plId, playlistData)
+		end
+	end
+
+	droMusicPlayer.AddMiniPlayer(fr)
+end
+ 

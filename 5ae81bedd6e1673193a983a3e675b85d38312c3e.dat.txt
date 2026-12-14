@@ -1,0 +1,1346 @@
+local icons = {}
+local iconsFav = octolib.getVar('droIconSelector.favorites') or {}
+local iconsTags = {}
+local tagPriority = 1
+
+local function IconCategoryLabel(categoryId)
+	if categoryId == 'all' then
+		return LT('iconSelector.all')
+	end
+
+	return LT('iconSelector.categories.' .. categoryId)
+end
+
+local function IconCategoryLabels(categoryIds)
+	if not categoryIds or #categoryIds == 0 then
+		return LT('iconSelector.noTags')
+	end
+
+	local labels = {}
+	for i, categoryId in ipairs(categoryIds) do
+		labels[i] = IconCategoryLabel(categoryId)
+	end
+
+	return table.concat(labels, ', ')
+end
+
+local function IconSearchText(iconName)
+	return utf8.lower(Format('%s&%s', iconName, IconCategoryLabels(iconsTags[iconName])))
+end
+
+local function IconsFavToggle(iconName)
+
+	iconsFav[iconName] = not iconsFav[iconName]
+
+	if not iconsFav[iconName] then
+		iconsFav[iconName] = nil
+	end
+
+	octolib.setVar('droIconSelector.favorites', iconsFav, true)
+
+end
+
+local function IconPath(iconName)
+
+	return octolib.ResolveUIIconPath('dro/icons/' .. iconName .. '.png')
+
+end
+
+local function ApplySelectorIcon(panel, iconName)
+
+	local path = IconPath(iconName)
+	panel:SetImage(path)
+
+	if string.GetExtensionFromFilename(path) ~= 'vtf' then
+		return
+	end
+
+	local image = panel.webImg or panel
+	image:SetMaterial(octolib.GetUIIconMaterial(path))
+
+end
+
+function DROIconSelectorAdd(iconName, tags, priority)
+
+	iconsTags[iconName] = table.Copy(tags)
+	tags[#tags + 1] = 'all'
+
+	for _, tag in pairs(tags) do
+		if not icons[tag] then
+			icons[tag] = {
+				priority = priority or tagPriority,
+				icons = {},
+			}
+
+			tagPriority = tagPriority + 1
+		end
+
+		icons[tag].icons[iconName] = true
+	end
+
+end
+
+local color_grey = Color(149, 149, 149)
+local MakeBtn do
+	local color_bg = Color(203, 35, 39)
+	local color_bg_hovered = Color(185, 31, 33)
+
+	function MakeBtn(frame, pnlLeftScroll)
+
+		local btn = pnlLeftScroll:Add('DRO.Button')
+		btn:Dock(TOP)
+		btn:DockMargin(0, 0, 0, 5)
+		btn:SetFont('droMatSelector.regular')
+		btn:SetHeight(26)
+
+		function btn:Paint(w, h)
+
+			if self.id == frame.selected then
+				if self.Hovered then
+					draw.RoundedBox(8, 0, 0, w, h, color_bg_hovered)
+				else
+					draw.RoundedBox(8, 0, 0, w, h, color_bg)
+				end
+			end
+
+			draw.SimpleText(
+				self:GetText(), self:GetFont(),
+				self:GetWide() * .5, self:GetTall() * .5,
+				color_white,
+				TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER
+			)
+			return true
+
+		end
+
+		return btn
+
+	end
+end
+
+local currentIconSelector
+
+function DROIconSelector(callback)
+
+	if IsValid(currentIconSelector) then
+		currentIconSelector:Remove()
+	end
+
+	local frame = vgui.Create('DFrame')
+	currentIconSelector = frame
+	frame:SetTitle(LT('iconSelector.title'))
+	frame:SetSize(535, 620)
+	frame:Center()
+	frame:MakePopup()
+
+	frame.selected = 0
+	frame.selectedCategory = 'all'
+	frame.cur = ''
+
+	local pnlDesc = frame:Add('DPanel')
+	pnlDesc:Dock(BOTTOM)
+	pnlDesc:SetHeight(104)
+	pnlDesc:SetPaintBackground(false)
+	pnlDesc:SetAlpha(0)
+
+	local imgDesc = pnlDesc:Add('DRO.URLImage')
+	imgDesc:Dock(LEFT)
+	imgDesc:DockMargin(24, 24, 12, 24)
+	imgDesc:SetImage('')
+	imgDesc:SetSize(56, 56)
+
+	local pnlDescBtns = pnlDesc:Add('DPanel')
+	pnlDescBtns:SetWide(96)
+	pnlDescBtns:Dock(RIGHT)
+	pnlDescBtns:DockMargin(0, 24, 24, 24)
+	pnlDescBtns:SetPaintBackground(false)
+
+	local pnlDescText = pnlDesc:Add('DPanel')
+	pnlDescText:Dock(FILL)
+	pnlDescText:DockMargin(0, 24, 0, 24)
+	pnlDescText:SetPaintBackground(false)
+
+	frame.descTexts = {}
+	for i = 1, 3 do
+		local pnlDescTextLine = pnlDescText:Add('DPanel')
+		pnlDescTextLine:Dock(TOP)
+		pnlDescTextLine:DockMargin(0, 0, 0, 10)
+		pnlDescTextLine:SetHeight(12)
+		pnlDescTextLine:SetPaintBackground(false)
+
+		local img = pnlDescTextLine:Add('DImage')
+		img:Dock(LEFT)
+		img:DockMargin(0, 0, 6, 0)
+		img:SetWide(12)
+		img:SetMaterial('dro/sprites/mat_selector/' .. i .. '.png')
+
+		local text = pnlDescTextLine:Add('DLabel')
+		text:Dock(FILL)
+		text:SetText('test')
+		text:SetFont('droMatSelector.small')
+		text:SetColor(color_grey)
+		frame.descTexts[i] = text
+	end
+
+	local pnlLeft = frame:Add('DPanel')
+	pnlLeft:SetWide(160)
+	pnlLeft:Dock(LEFT)
+	pnlLeft:DockMargin(0, 12, 0, 0)
+
+	local pnlLeftScroll = pnlLeft:Add('DScrollPanel')
+	pnlLeftScroll:Dock(FILL)
+	pnlLeftScroll:DockMargin(5, 5, 5, 5)
+
+	local pnlRight = frame:Add('DPanel')
+	pnlRight:Dock(FILL)
+	pnlRight:DockMargin(5, 0, 0, 0)
+	pnlRight:SetPaintBackground(false)
+
+	local searchbar = pnlRight:Add('DRO.TextEntry')
+	searchbar:Dock(TOP)
+	searchbar:DockMargin(0, 12, 0, 24)
+	searchbar:SetHeight(36)
+	searchbar:SetPlaceholderText(LT('iconSelector.search'))
+	searchbar:SetPlaceholderColor(color_grey)
+	searchbar:SetFont('droMatSelector.regular')
+
+	local pnlRightScroll = pnlRight:Add('DScrollPanel')
+	pnlRightScroll:Dock(FILL)
+	pnlRightScroll:DockMargin(5, 5, 5, 5)
+
+	local rightGrid = pnlRightScroll:Add('DGrid')
+	rightGrid:Dock(FILL)
+	rightGrid:SetCols(5)
+	rightGrid:SetColWide(68)
+	rightGrid:SetRowHeight(68)
+
+	function frame:Desc(iconKey)
+		if not iconKey or iconKey == '' then
+			pnlDesc:SetAlpha(0)
+			frame.cur = ''
+			return
+		end
+
+		ApplySelectorIcon(imgDesc, iconKey)
+		frame.descTexts[1]:SetText(IconCategoryLabel(frame.selectedCategory))
+		frame.descTexts[2]:SetText(iconKey)
+		frame.descTexts[3]:SetText(IconCategoryLabels(iconsTags[iconKey]))
+		pnlDesc:SetAlpha(255)
+
+		frame.cur = iconKey
+	end
+
+	function frame:RightButtons(vals)
+		frame:Desc()
+		rightGrid:Clear()
+
+		local function addBtn(tex)
+			local btnBG = vgui.Create('DPanel')
+			btnBG:SetPos(-5, -5)
+			btnBG:SetSize(64, 64)
+			btnBG:SetZPos(5)
+			btnBG:SetMouseInputEnabled(false)
+			btnBG.tex = tex
+			function btnBG:Paint(w, h)
+				if self.tex ~= frame.selectedIcon then return end
+				surface.GMOD_SetDrawColor(203, 35, 39)
+				surface.DrawRect(0, 0, w, h)
+			end
+
+			local btn = btnBG:Add('DRO.URLImageButton')
+			btnBG.search = IconSearchText(tex)
+
+			ApplySelectorIcon(btn, tex)
+			btn:SetTooltip(tex)
+			btn:SetSize(56, 56)
+			btn:SetZPos(10)
+			btn:SetPos(4, 4)
+			rightGrid:AddItem(btnBG)
+
+			local fav = btn:Add('DImageButton')
+			fav:SetPos(42, 2)
+			fav:SetSize(12, 12)
+
+			function btn:Think()
+				if not self:IsHovered() then return end
+				frame:Desc(tex)
+			end
+
+			function btn:DoClick()
+				if not callback then return end
+				callback(IconPath(tex))
+				frame:Remove()
+			end
+
+			function fav:ImgUpd()
+				if iconsFav[tex] then
+					fav:SetOnViewMaterial('dro/sprites/mat_selector/star_on.png')
+				else
+					fav:SetOnViewMaterial('dro/sprites/mat_selector/star_off.png')
+				end
+			end
+			function fav:DoClick()
+				IconsFavToggle(tex)
+				frame:RightButtons(vals)
+			end
+			fav:ImgUpd()
+		end
+
+
+		for tex in SortedPairs(vals) do
+			if not iconsFav[tex] then continue end
+			addBtn(tex)
+		end
+
+		for tex in SortedPairs(vals) do
+			if iconsFav[tex] then continue end
+			addBtn(tex)
+		end
+
+		searchbar:OnChange()
+	end
+
+	function frame:BuildLeft()
+		pnlLeftScroll:GetCanvas():Clear()
+
+		local allBtn = MakeBtn(frame, pnlLeftScroll)
+		allBtn:SetText(LT('iconSelector.all'))
+		allBtn.id = 1
+		allBtn.categoryId = 'all'
+		allBtn.vals = icons.all.icons
+
+		function allBtn:DoClick()
+			frame.selected = 1
+			frame.selectedCategory = 'all'
+			frame:RightButtons(self.vals)
+		end
+
+		local i = 1
+		for categoryId, vals in SortedPairsByMemberValue(icons, 'priority') do
+			if categoryId == 'all' then continue end
+
+			local btn = MakeBtn(frame, pnlLeftScroll)
+			btn:SetText(IconCategoryLabel(categoryId))
+			btn.id = i + 1
+			btn.categoryId = categoryId
+			btn.vals = vals.icons
+
+			function btn:DoClick()
+				frame.selected = self.id
+				frame.selectedCategory = self.categoryId
+				frame:RightButtons(self.vals)
+			end
+
+			if i == 1 then
+				btn:DoClick()
+			end
+
+			i = i + 1
+		end
+	end
+	frame:BuildLeft()
+
+	function frame:SelectCategory(categoryId)
+		if categoryId == 'all' then
+			frame.selected = 1
+			frame.selectedCategory = 'all'
+			frame:RightButtons(icons.all.icons)
+			return
+		end
+
+		local i = 1
+		for catId, vals in SortedPairsByMemberValue(icons, 'priority') do
+			if catId == 'all' then continue end
+
+			i = i + 1
+			if catId == categoryId then
+				frame.selected = i
+				frame.selectedCategory = catId
+				frame:RightButtons(vals.icons)
+				return
+			end
+		end
+	end
+
+	function searchbar:OnChange()
+		local txt = self:GetValue()
+		local btns = rightGrid:GetChildren()
+
+		for _,btn in pairs(btns) do
+			if txt == '' then
+				btn:Show()
+				continue
+			end
+
+			local pos = string.find( btn.search, utf8.lower(txt), 1, true )
+			btn:SetVisible(pos ~= nil)
+		end
+
+		rightGrid:InvalidateLayout(true)
+		pnlRightScroll:InvalidateLayout(true)
+	end
+
+	return frame
+
+end
+
+local function AddSemiRealIcons(pattern, tags)
+
+	local names = {}
+
+	for _, fname in ipairs(file.Find(pattern:gsub('%.png$', '.vtf'), 'GAME')) do
+		names[string.StripExtension(fname)] = true
+	end
+
+	for _, fname in ipairs(file.Find(pattern, 'GAME')) do
+		names[string.StripExtension(fname)] = true
+	end
+
+	for name in pairs(names) do
+		DROIconSelectorAdd('semi_real/' .. name, tags)
+	end
+
+end
+
+do
+	AddSemiRealIcons('materials/dro/icons/semi_real/*.png', { 'semi_realism' })
+end
+
+do
+	AddSemiRealIcons('materials/dro/icons/semi_real/evidence_*.png', { 'evidence' })
+end
+
+do
+	local iconList = {
+		['3d_glasses'] = { 'clothes' },
+		['accumulator'] = { 'transport', 'industry' },
+		['adg_clairvoyant'] = { 'mobile' },
+		['adg_exile'] = { 'mobile' },
+		['adg_pad'] = { 'mobile' },
+		['adg_savior'] = { 'mobile' },
+		['adg_seeker'] = { 'mobile' },
+		['alcohol_burner'] = { 'science' },
+		['angle_grinder'] = { 'weapons', 'construction', 'tools' },
+		['aniseptic'] = { 'health' },
+		['apple_pie'] = { 'food' },
+		['apple_watch'] = { 'mobile' },
+		['armor'] = { 'military', 'police' },
+		['armor_heavy'] = { 'military' },
+		['armor_light'] = { 'military', 'police' },
+		['arrow_down'] = { 'arrows', 'interface' },
+		['arrow_down2'] = { 'arrows', 'interface' },
+		['arrow_expand'] = { 'arrows', 'interface' },
+		['arrow_left'] = { 'arrows', 'interface' },
+		['arrow_left2'] = { 'arrows', 'interface' },
+		['arrow_right'] = { 'arrows', 'interface' },
+		['arrow_right2'] = { 'arrows', 'interface' },
+		['arrow_size'] = { 'arrows', 'interface' },
+		['arrow_up'] = { 'arrows', 'interface' },
+		['arrow_up2'] = { 'arrows', 'interface' },
+		['at'] = { 'interface' },
+		['atm'] = { 'office' },
+		['badage_approvement'] = { 'trade' },
+		['badage_sale'] = { 'trade' },
+		['badage_sale2'] = { 'trade' },
+		['bait_bacon'] = { 'fishing' },
+		['bait_cheese'] = { 'fishing' },
+		['bait_fish'] = { 'fishing' },
+		['bait_glowing_perch'] = { 'fishing' },
+		['bait_shrimp'] = { 'fishing' },
+		['bait_worm'] = { 'fishing' },
+		['ball_soccer'] = { 'sport' },
+		['bandage'] = { 'health' },
+		['bandana'] = { 'crime' },
+		['barcode'] = { 'trade', 'interface' },
+		['barcode_no'] = { 'trade', 'interface' },
+		['barcode_refresh'] = { 'trade', 'interface' },
+		['baseball_bat'] = { 'weapons' },
+		['baseball_cap'] = { 'clothes' },
+		['basket_ok'] = { 'trade' },
+		['bat'] = { 'nature' },
+		['battery_0'] = { 'interface','mobile' },
+		['battery_100'] = { 'interface', 'mobile' },
+		['battery_25'] = { 'interface', 'mobile' },
+		['battery_50'] = { 'interface', 'mobile' },
+		['battery_75'] = { 'interface', 'mobile' },
+		['battery_charge'] = { 'interface', 'mobile' },
+		['battery_no'] = { 'interface', 'mobile' },
+		['beaker'] = { 'science' },
+		['binoculars'] = { 'military', 'tools' },
+		['biscuit'] = { 'food' },
+		['black_tea'] = { 'drinks' },
+		['black_tea_2'] = { 'drinks' },
+		['blender'] = { 'kitchen' },
+		['blind'] = { 'interface' },
+		['blood'] = { 'health' },
+		['blood_2'] = { 'health' },
+		['blood_jar'] = { 'science', 'health' },
+		['blueprint'] = { 'industry' },
+		['body_camera'] = { 'mobile', 'electronics', 'police' },
+		['body_material'] = { 'science', 'health', 'police' },
+		['boiled_water'] = { 'drinks' },
+		['bomb'] = { 'military', 'weapons' },
+		['bomb2'] = { 'military' },
+		['boombox'] = { 'home', 'electronics' },
+		['bottle'] = { 'drinks' },
+		['bottle_broken'] = { 'weapons', 'trash' },
+		['bottle_wine'] = { 'drinks' },
+		['bottle_vodka'] = { 'drinks' },
+		['bottle_plastic'] = { 'drinks' },
+		['bottle_empty'] = { 'home' },
+		['bow_tie'] = { 'clothes' },
+		['box1'] = { 'boxes' },
+		['box2'] = { 'boxes' },
+		['box2_ok'] = { 'boxes' },
+		['box3'] = { 'boxes' },
+		['box3_drop'] = { 'boxes' },
+		['box3_open'] = { 'boxes' },
+		['box3_openfull'] = { 'boxes' },
+		['box4'] = { 'boxes' },
+		['box_go'] = { 'boxes' },
+		['battery_car'] = { 'industry', 'science' },
+		['box_tissue'] = { 'health', 'home' },
+		['brass_knuckles'] = { 'weapons', 'crime' },
+		['bubble'] = { 'science' },
+		['bubbles'] = { 'science', 'health' },
+		['bubble_info'] = { 'interface' },
+		['bucket'] = { 'construction' },
+		['building'] = { 'buildings' },
+		['buildings'] = { 'buildings' },
+		['buildings2'] = { 'buildings' },
+		['buildings3'] = { 'buildings' },
+		['bulb'] = { 'home', 'electronics' },
+		['bulb_off'] = { 'home', 'electronics' },
+		['bulb_on'] = { 'home', 'electronics' },
+		['bundle'] = { 'interface' },
+		['gun_pistol'] = { 'weapons', 'military' },
+		['gun_pistol2'] = { 'weapons', 'military' },
+		['gun_revolver'] = { 'weapons', 'military' },
+		['gun_rifle'] = { 'weapons', 'military' },
+		['gun_riflemag'] = { 'weapons', 'military' },
+		['gun_rpg'] = { 'weapons', 'military' },
+		['gun_smg'] = { 'weapons', 'military' },
+		['gun_sniper'] = { 'weapons', 'military' },
+		['gun_taser'] = { 'weapons', 'military' },
+		['hacksaw'] = { 'weapons', 'construction', 'tools' },
+		['hammer'] = { 'weapons', 'construction', 'tools' },
+		['hammer2'] = { 'weapons', 'construction', 'tools' },
+		['hand'] = { 'hands' },
+		['gun_part_trigger'] = { 'weapons', 'military' },
+		['gun_part_stopper'] = { 'weapons', 'military' },
+		['gun_part_silen'] = { 'weapons', 'military' },
+		['gun_part_sight'] = { 'weapons', 'military' },
+		['gun_part_shutter'] = { 'weapons', 'military' },
+		['gun_part_handle'] = { 'weapons', 'military' },
+		['gun_part_drummer'] = { 'weapons', 'military' },
+		['gun_part_barrel'] = { 'weapons', 'military' },
+		['gun_part_aim'] = { 'weapons', 'military' },
+		['gun_granade2'] = { 'weapons', 'military' },
+		['gun_granade'] = { 'weapons', 'military' },
+		['gun_cosh_weapon'] = { 'weapons', 'military' },
+		['gun_bullet4'] = { 'weapons', 'military' },
+		['gun_bullet3'] = { 'weapons', 'military' },
+		['gun_bullet2'] = { 'weapons', 'military' },
+		['gun_bullet'] = { 'weapons', 'military' },
+		['gun_axe'] = { 'weapons', 'military' },
+		['group3'] = { 'people' },
+		['group2'] = { 'people' },
+		['gold_chest'] = { 'money' },
+		['gold_pot'] = { 'money' },
+		['gift'] = { 'gifts' },
+		['gift_black'] = { 'gifts' },
+		['gift_blue'] = { 'gifts' },
+		['gift_coin'] = { 'gifts' },
+		['gift_dark'] = { 'gifts' },
+		['gift_gold'] = { 'gifts' },
+		['gift_green'] = { 'gifts' },
+		['gift_money'] = { 'gifts' },
+		['gift_monokuma'] = { 'gifts' },
+		['gift_purple'] = { 'gifts' },
+		['gift_question'] = { 'gifts' },
+		['gift_wedding'] = { 'gifts' },
+		['gift_xmas'] = { 'gifts' },
+		['coin'] = { 'money' },
+		['coin2'] = { 'money' },
+		['coin3'] = { 'money' },
+		['diamond'] = { 'jewelry' },
+		['diamond_1'] = { 'jewelry' },
+		['diamond_ring'] = { 'jewelry' },
+		['cup3'] = { 'drinks' },
+		['cup2'] = { 'drinks' },
+		['cup'] = { 'drinks' },
+		['crowbar'] = { 'weapons', 'tools' },
+		['compote'] = { 'drinks' },
+		['clothes_coat'] = { 'clothes' },
+		['clothes_jacket'] = { 'clothes' },
+		['clothes_cap'] = { 'clothes' },
+		['clothes_beanie'] = { 'clothes' },
+		['clothes_shirt'] = { 'clothes' },
+		['clothes_shorts'] = { 'clothes' },
+		['clothes_sock'] = { 'clothes' },
+		['clothes_tie'] = { 'clothes' },
+		['clothes_tshirt'] = { 'clothes' },
+		['clothes_ushanka'] = { 'clothes' },
+		['clothes_jeans'] = { 'clothes' },
+		['clothes_jumper'] = { 'clothes' },
+		['clothes_scarf'] = { 'clothes' },
+		['clothes_warm'] = { 'clothes' },
+		['coffee'] = { 'drinks' },
+		['coffee_2'] = { 'drinks' },
+		['cocktail_shake'] = { 'drinks' },
+		['drafting_compass'] = { 'tools' },
+		['drawing_compass'] = { 'tools' },
+		['detective_hat'] = { 'clothes' },
+		['detective'] = { 'people' },
+		['food_beer'] = { 'drinks' },
+		['food_beer2'] = { 'drinks' },
+		['food_beer3'] = { 'drinks' },
+		['food_bar9'] = { 'drinks' },
+		['food_bar8'] = { 'drinks' },
+		['food_bar7'] = { 'drinks' },
+		['food_bar5'] = { 'drinks' },
+		['food_bar'] = { 'drinks' },
+		['food_bar10'] = { 'drinks' },
+		['food_bar11'] = { 'drinks' },
+		['food_bar12'] = { 'drinks' },
+		['food_bar13'] = { 'drinks' },
+		['food_bar2'] = { 'drinks' },
+		['food_bar3'] = { 'drinks' },
+		['food_bar4'] = { 'drinks' },
+		['flask5'] = { 'science' },
+		['flask6'] = { 'science' },
+		['flask4'] = { 'science' },
+		['flask2'] = { 'science' },
+		['flask1'] = { 'science' },
+		['food_beet'] = { 'food' },
+		['food_bento'] = { 'food' },
+		['food_berzel'] = { 'food' },
+		['food_bigmack'] = { 'food' },
+		['food_borsh'] = { 'food' },
+		['food_bouillon'] = { 'food' },
+		['food_bread'] = { 'food' },
+		['food_broccoli'] = { 'food' },
+		['food_cabbage'] = { 'food' },
+		['food_cake'] = { 'food' },
+		['food_candy'] = { 'food' },
+		['food_carrot'] = { 'food' },
+		['food_ceasar_salad'] = { 'food' },
+		['food_celery'] = { 'food' },
+		['food_cerry'] = { 'food' },
+		['food_ceviar_salad'] = { 'food' },
+		['food_cheese'] = { 'food' },
+		['food_cheeseburger'] = { 'food' },
+		['food_chili'] = { 'food' },
+		['food_chips'] = { 'food' },
+		['food_choco'] = { 'food' },
+		['food_cinamoroll'] = { 'food' },
+		['food_cocktail'] = { 'drinks' },
+		['food_cocoa'] = { 'food' },
+		['food_coconutl'] = { 'food' },
+		['food_coconut_milk'] = { 'food' },
+		['food_coffee'] = { 'food' },
+		['food_cookies'] = { 'food' },
+		['food_corn'] = { 'food' },
+		['food_crab'] = { 'food' },
+		['food_croissant'] = { 'food' },
+		['food_cucumber'] = { 'food' },
+		['food_cupcake'] = { 'food' },
+		['food_cutlet'] = { 'food' },
+		['food_desert'] = { 'food' },
+		['food_doughnut'] = { 'food' },
+		['food_dought'] = { 'food' },
+		['food_dragon_fruit'] = { 'food' },
+		['food_egg'] = { 'food' },
+		['food_eggplant'] = { 'food' },
+		['food_eggs'] = { 'food' },
+		['food_egg_cart'] = { 'food' },
+		['food_energy_drink'] = { 'drinks' },
+		['food_fish'] = { 'food' },
+		['food_fish2'] = { 'food', 'fishing' },
+		['food_fish_cooked'] = { 'food' },
+		['food_fish_cooked_cream'] = { 'food' },
+		['food_fish_cooked_honey'] = { 'food' },
+		['food_flour'] = { 'food' },
+		['food_fries'] = { 'food' },
+		['food_gingerbread'] = { 'food' },
+		['food_gogol_mogul'] = { 'food' },
+		['food_grape'] = { 'food' },
+		['food_gyoza'] = { 'food' },
+		['food_hamburger'] = { 'food' },
+		['food_honey'] = { 'food' },
+		['food_honey_cake'] = { 'food' },
+		['food_hotdog'] = { 'food' },
+		['food_hot_choco'] = { 'drinks' },
+		['food_icecream'] = { 'food' },
+		['food_icecream2'] = { 'food' },
+		['food_ingridient'] = { 'food' },
+		['food_jam'] = { 'food' },
+		['food_jelly'] = { 'food' },
+		['food_kebab'] = { 'food' },
+		['food_kvas'] = { 'drinks' },
+		['food_lasagna'] = { 'food' },
+		['food_lemon'] = { 'food' },
+		['food_lemonade'] = { 'drinks' },
+		['food_lettuce'] = { 'food' },
+		['food_lime'] = { 'food' },
+		['food_macaron'] = { 'food' },
+		['food_mango'] = { 'food' },
+		['food_maple_syrup'] = { 'food' },
+		['food_mashed_potato_with_cutlet'] = { 'food' },
+		['food_meat1'] = { 'food' },
+		['food_meat2'] = { 'food' },
+		['food_meat3'] = { 'food' },
+		['food_meat4'] = { 'food' },
+		['food_meat5'] = { 'food' },
+		['food_meat_pie'] = { 'food' },
+		['food_meal'] = { 'food' },
+		['food_meal2'] = { 'food' },
+		['food_melon'] = { 'food' },
+		['food_milk'] = { 'drinks' },
+		['food_milk2'] = { 'drinks' },
+		['food_milkshake'] = { 'drinks' },
+		['food_mushroom'] = { 'food' },
+		['food_mushroom_soup'] = { 'food' },
+		['food_nut'] = { 'food' },
+		['food_oil'] = { 'food' },
+		['food_olive'] = { 'food' },
+		['food_omlet'] = { 'food' },
+		['food_onion'] = { 'food' },
+		['food_orange'] = { 'food' },
+		['food_orange_juice'] = { 'drinks' },
+		['food_pancake'] = { 'food' },
+		['food_paprika'] = { 'food' },
+		['food_pasta'] = { 'food' },
+		['food_pastel'] = { 'food' },
+		['food_peanut'] = { 'food' },
+		['food_peanuts_pack'] = { 'food' },
+		['food_peanut_butter'] = { 'food' },
+		['food_pear'] = { 'food' },
+		['food_peas'] = { 'food' },
+		['food_pie'] = { 'food' },
+		['food_pineapple'] = { 'food' },
+		['food_pint'] = { 'drinks' },
+		['food_pita'] = { 'food' },
+		['food_pizza'] = { 'food' },
+		['food_pizza_margherita'] = { 'food' },
+		['food_pizza_base'] = { 'food' },
+		['food_pizza_pepperoni'] = { 'food' },
+		['food_pizza_volcano'] = { 'food' },
+		['food_popcorn'] = { 'food' },
+		['food_porrige'] = { 'food' },
+		['food_potato'] = { 'food' },
+		['food_potato_boiled'] = { 'food' },
+		['food_prawn'] = { 'food' },
+		['food_pumpkin'] = { 'food' },
+		['food_raspberry'] = { 'food' },
+		['food_redish'] = { 'food' },
+		['food_rice'] = { 'food' },
+		['food_rice_cooked'] = { 'food' },
+		['food_roll'] = { 'food' },
+		['food_salad'] = { 'food' },
+		['food_salad2'] = { 'food' },
+		['food_salad3'] = { 'food' },
+		['food_salami'] = { 'food' },
+		['food_salt'] = { 'food' },
+		['food_sandwich'] = { 'food' },
+		['food_sandwich_simple'] = { 'food' },
+		['food_saucage'] = { 'food' },
+		['food_sauce'] = { 'food' },
+		['food_sauce_bottle'] = { 'food' },
+		['food_sausage2'] = { 'food' },
+		['food_smoked_paprika'] = { 'food' },
+		['food_soda'] = { 'drinks' },
+		['food_soda2'] = { 'drinks' },
+		['food_soup'] = { 'food' },
+		['food_soup_plate'] = { 'food' },
+		['food_sourcop'] = { 'food' },
+		['food_soursop'] = { 'food' },
+		['food_souvla'] = { 'food' },
+		['food_soy'] = { 'food' },
+		['food_spagetti'] = { 'food' },
+		['food_spice'] = { 'food' },
+		['food_squash'] = { 'food' },
+		['food_squash2'] = { 'food' },
+		['food_strawberry'] = { 'food' },
+		['food_sugar'] = { 'food' },
+		['food_sunflower_butter'] = { 'food' },
+		['food_sushi'] = { 'food' },
+		['food_sweet_potato'] = { 'food' },
+		['food_taco'] = { 'food' },
+		['food_tapas'] = { 'food' },
+		['food_tomato'] = { 'food' },
+		['food_tin'] = { 'food' },
+		['food_tumeric'] = { 'food' },
+		['food_watermelon'] = { 'food' },
+		['food_wrap'] = { 'food' },
+		['food_yogurt'] = { 'food' },
+		['food_bacon'] = { 'food' },
+		['food_avocado'] = { 'food' },
+		['food_almond_butter'] = { 'food' },
+		['food_apple'] = { 'food' },
+		['food_apricot'] = { 'food' },
+		['food_asparagus'] = { 'food' },
+		['food_bagel'] = { 'food' },
+		['food_banana'] = { 'food' },
+		['graduated_cylinder'] = { 'science' },
+		['green_tea'] = { 'food' },
+		['group'] = { 'people' },
+		['guitar'] = { 'music' },
+		['guitar2'] = { 'music' },
+		['handshake'] = { 'hands' },
+		['hand_fist'] = { 'hands' },
+		['hand_fist2'] = { 'hands' },
+		['hand_middle'] = { 'hands' },
+		['hand_peace'] = { 'hands' },
+		['hand_point'] = { 'hands' },
+		['herbal_tea_2'] = { 'drinks' },
+		['herbal_tea'] = { 'drinks' },
+		['knife'] = { 'weapons', 'kitchen' },
+		['katana'] = { 'weapons' },
+		['knife_2'] = { 'weapons', 'kitchen' },
+		['knife_stanley'] = { 'weapons', 'office' },
+		['lockpick'] = { 'crime' },
+		['lockpick_broken'] = { 'crime' },
+		['makisushi_salmon'] = { 'food' },
+		['makisushi_cucumber'] = { 'food' },
+		['machete'] = { 'weapons', 'military' },
+		['leather_gloves'] = { 'clothes' },
+		['kimono'] = { 'clothes' },
+		['leaves'] = { 'nature' },
+		['key'] = { 'home' },
+		['key_2'] = { 'home' },
+		['key_fancy'] = { 'home' },
+		['kettle'] = { 'kitchen' },
+		['keg'] = { 'food' },
+		['kerosene'] = { 'food' },
+		['hand_watches_classic'] = { 'clothes' },
+		['hand_watches_fancy'] = { 'clothes' },
+		['hatchet'] = { 'weapons', 'tools' },
+		['hatchet_2'] = { 'weapons', 'kitchen' },
+		['handcuffs'] = { 'police' },
+		['id_fbi'] = { 'police', 'documents' },
+		['heart'] = { 'health', 'interface' },
+		['health_book'] = { 'health' },
+		['man_f'] = { 'people' },
+		['man_fadd'] = { 'people' },
+		['man_fbusiness'] = { 'people' },
+		['man_fdel'] = { 'people' },
+		['man_fdoc'] = { 'people' },
+		['man_fedit'] = { 'people' },
+		['man_fhead'] = { 'people' },
+		['man_fnurse'] = { 'people' },
+		['man_fpolice'] = { 'people' },
+		['man_m'] = { 'people' },
+		['man_madd'] = { 'people' },
+		['man_mbusiness'] = { 'people' },
+		['man_mdel'] = { 'people' },
+		['man_mdoc'] = { 'people' },
+		['man_medit'] = { 'people' },
+		['man_mhead'] = { 'people' },
+		['man_mnurse'] = { 'people' },
+		['man_mpolice'] = { 'people' },
+		['military_uniform'] = { 'clothes', 'military' },
+		['money_pack2'] = { 'money' },
+		['monocoin'] = { 'money' },
+		['money_pack'] = { 'money' },
+		['money_hand2'] = { 'money' },
+		['money_hand'] = { 'money' },
+		['money_case'] = { 'money' },
+		['medkit'] = { 'health' },
+		['ore_bronze'] = { 'ores' },
+		['ore_copper'] = { 'ores' },
+		['ore_gold'] = { 'ores' },
+		['ore_iron'] = { 'ores' },
+		['ore_silver'] = { 'ores' },
+		['ore_steel'] = { 'ores' },
+		['organ_transplantation '] = { 'health' },
+		['potion'] = { 'science' },
+		['potion2'] = { 'science' },
+		['potion3'] = { 'science' },
+		['potion4'] = { 'science' },
+		['pot_coffee'] = { 'kitchen' },
+		['pot_tea'] = { 'kitchen' },
+		['glasses'] = { 'clothes' },
+		['glasses_aviator'] = { 'clothes' },
+		['glasses_classic'] = { 'clothes' },
+		['gradcap'] = { 'clothes' },
+		['grinding_machine'] = { 'weapons' },
+		['car_trunk'] = { 'transport' },
+		['car_taxi'] = { 'transport' },
+		['car_suv'] = { 'transport' },
+		['car_sedan'] = { 'transport' },
+		['car_public'] = { 'transport' },
+		['car_pickup'] = { 'transport' },
+		['car_garbage'] = { 'transport' },
+		['car_front'] = { 'transport' },
+		['car_bus_front'] = { 'transport' },
+		['car_bus'] = { 'transport' },
+		['car'] = { 'transport' },
+		['car2'] = { 'transport' },
+		['button'] = { 'interface' },
+		['button_power'] = { 'interface' },
+		['cacao'] = { 'drinks' },
+		['card2'] = { 'trade' },
+		['cards'] = { 'trade' },
+		['card_mastercard'] = { 'trade' },
+		['card_insert'] = { 'trade' },
+		['card_visa'] = { 'trade' },
+		['car_badge'] = { 'documents' },
+		['car_insurance'] = { 'documents' },
+		['caliper'] = { 'weapons', 'tools' },
+		['xmas_tree'] = { 'new_year' },
+		['xmas_star'] = { 'new_year' },
+		['xmas_mitten'] = { 'new_year' },
+		['xmas_ball'] = { 'new_year' },
+		['xmas_bell'] = { 'new_year' },
+		['xmas_candle'] = { 'new_year' },
+		['xmas_hat'] = { 'new_year' },
+		['wheel'] = { 'transport' },
+		['wheel_flat'] = { 'transport' },
+		['wallet'] = { 'money' },
+		['womens_watch'] = { 'clothes' },
+		['wrench'] = { 'weapons', 'tools' },
+		['zip_evidence'] = { 'police' },
+		['zip_file'] = { 'police', 'documents' },
+		['trash_pile'] = { 'trash' },
+		['trash2'] = { 'trash' },
+		['trash'] = { 'trash' },
+		['tracksuit'] = { 'clothes' },
+		['tool_suspension'] = { 'transport' },
+		['target1'] = { 'interface' },
+		['target2'] = { 'interface' },
+		['target3'] = { 'interface' },
+		['tea'] = { 'drinks' },
+		['tea_tin'] = { 'food' },
+		['temperature'] = { 'interface' },
+		['test_passed'] = { 'documents' },
+		['test_tube_rack'] = { 'science' },
+		['ticket'] = { 'documents' },
+		['tips'] = { 'documents' },
+		['train_ticket'] = { 'documents' },
+		['toxic'] = { 'science' },
+		['truck'] = { 'transport' },
+		['truck_ok'] = { 'transport' },
+		['truck_wait'] = { 'transport' },
+		['udon'] = { 'food' },
+		['urine'] = { 'science', 'health', 'police' },
+		['warm'] = { 'science', 'health' },
+		['star_sheriff'] = { 'police' },
+		['star'] = { 'police' },
+		['star_empty'] = { 'police' },
+		['star_halp'] = { 'police' },
+		['syringe'] = { 'science', 'health' },
+		['spy'] = { 'crime' },
+		['smart_watch'] = { 'clothes' },
+		['scorecard'] = { 'documents' },
+		['search'] = { 'police' },
+		['scythe'] = { 'weapons' },
+		['sickle'] = { 'weapons' },
+		['shovel'] = { 'weapons' },
+		['scalpel'] = { 'science', 'health', 'weapons' },
+		['round_add'] = { 'interface' },
+		['round_cancel'] = { 'interface' },
+		['round_chek'] = { 'interface' },
+		['round_help'] = { 'interface' },
+		['round_info'] = { 'interface' },
+		['round_minus'] = { 'interface' },
+		['round_ok'] = { 'interface' },
+		['round_warning'] = { 'interface' },
+		['restaurant_menu'] = { 'kitchen' },
+		['resume'] = { 'documents' },
+		['rhomb_warning'] = { 'interface' },
+		['process'] = { 'interface' },
+		['qrcode'] = { 'interface' },
+		['privaci_policy'] = { 'documents' },
+		['printer'] = { 'office' },
+		['refresh'] = { 'interface' },
+		['resize'] = { 'interface' },
+		['reset'] = { 'interface' },
+		['shield_ok'] = { 'interface' },
+		['police_badge'] = { 'police' },
+		['pice_badge'] = { 'police' },
+		['police_station'] = { 'police' },
+		['police_uniform'] = { 'police' },
+		['percent25'] = { 'interface' },
+		['percent50'] = { 'interface' },
+		['percent75'] = { 'interface' },
+		['percent_inactive'] = { 'interface' },
+		['percent_inactive_white'] = { 'interface' },
+		['percent0'] = { 'interface' },
+		['percent100'] = { 'interface' },
+		['medical_report'] = { 'documents' },
+		['shop'] = { 'buildings' },
+		['shop2'] = { 'buildings' },
+		['page'] = { 'documents' },
+		['pages'] = { 'documents' },
+		['pages_text'] = { 'documents' },
+		['page_add'] = { 'documents' },
+		['note'] = { 'documents' },
+		['notebook'] = { 'documents' },
+		['newspaper'] = { 'documents' },
+		['muscle'] = { 'hands' },
+		['page_text'] = { 'documents' },
+		['page_image'] = { 'documents' },
+		['page_delete'] = { 'documents' },
+		['page_find'] = { 'documents' },
+		['paper'] = { 'documents' },
+		['pass_fail'] = { 'documents' },
+		['pickaxe'] = { 'weapons' },
+		['pills'] = { 'science', 'health' },
+		['pills2'] = { 'science', 'health' },
+		['pills_2'] = { 'science', 'health' },
+		['pipe'] = { 'weapons' },
+		['piston'] = { 'transport' },
+		['pichfork'] = { 'kitchen' },
+		['physics'] = { 'science' },
+		['user_manual'] = { 'documents' },
+		['swatch'] = { 'interface' },
+		['sun_glasses'] = { 'clothes' },
+		['vintage_glasses'] = { 'clothes' },
+		['rc_glasses'] = { 'clothes' },
+		['paycheque'] = { 'documents' },
+		['parts_fridge'] = { 'boxes' },
+		['parts_machine'] = { 'boxes' },
+		['parts_refineri'] = { 'boxes' },
+		['parts_stove'] = { 'boxes' },
+		['parts_vending'] = { 'boxes' },
+		['parts_workbench'] = { 'boxes' },
+		['octothorp'] = { 'interface' },
+		['formal_outfit'] = { 'clothes' },
+		['fridge'] = { 'kitchen' },
+		['fish_carp'] = { 'fishing' },
+		['fishing_rod'] = { 'fishing' },
+		['fishing_tackle'] = { 'fishing' },
+		['fish_perch'] = { 'fishing' },
+		['fish_pike'] = { 'fishing' },
+		['fish_trout'] = { 'fishing' },
+		['fireman_coat'] = { 'clothes' },
+		['epilepsy_smart'] = { 'electronics' },
+		['engine'] = { 'transport' },
+		['emote_question'] = { 'interface' },
+		['id_detective'] = { 'police', 'documents' },
+		['id'] = { 'documents' },
+		['list_view'] = { 'documents' },
+		['lamp_on'] = { 'home' },
+		['lantern'] = { 'home' },
+		['leafs'] = { 'nature' },
+		['lock'] = { 'home' },
+		['lock_open'] = { 'home' },
+		['lock_password'] = { 'home' },
+		['mail'] = { 'interface', 'office' },
+		['mailbox'] = { 'home' },
+		['machine'] = { 'industry' },
+		['machine_cnc'] = { 'industry' },
+		['machine_mine'] = { 'industry' },
+		['keypad_cracker'] = { 'industry' },
+		['home'] = { 'buildings' },
+		['hospital'] = { 'buildings' },
+		['door'] = { 'home' },
+		['door_handle'] = { 'home' },
+		['door_open'] = { 'home' },
+		['dna'] = { 'science' },
+		['driver_license'] = { 'documents', 'transport' },
+		['drug'] = { 'science', 'health' },
+		['drug2'] = { 'science', 'health' },
+		['drugs_marijuana'] = { 'science', 'health' },
+		['drugs_metamphitamine'] = { 'science', 'health' },
+		['cut_area'] = { 'interface' },
+		['cv'] = { 'documents' },
+		['corpse'] = { 'police', 'crime' },
+		['chainsaw'] = { 'weapons', 'tools' },
+		['certification'] = { 'documents' },
+		['catheter'] = { 'science', 'health' },
+		['cigarette'] = { 'food' },
+		['city'] = { 'buildings' },
+		['city2'] = { 'buildings' },
+		['clipboard'] = { 'documents' },
+		['clock'] = { 'interface' },
+		['clothes_backpack'] = { 'clothes' },
+		['clothes_backpack2'] = { 'clothes' },
+		['circle'] = { 'interface' },
+		['circle_thin'] = { 'interface' },
+		['corkscrew'] = { 'kitchen' },
+		['cog'] = { 'industry' },
+		['cogs'] = { 'industry' },
+		['cogs2'] = { 'industry' },
+		['cookbook'] = { 'kitchen' },
+		['earthquake'] = { 'buildings' },
+		['medicine_adrenaline_pen'] = { 'science', 'health' },
+		['medicine_antidote'] = { 'science', 'health' },
+		['medicine_morphine'] = { 'science', 'health' },
+		['medical_bag'] = { 'health' },
+		['microwave'] = { 'kitchen' },
+		['mixer'] = { 'kitchen' },
+		['mre'] = { 'food' },
+		['necklace'] = { 'jewelry' },
+		['one_ring'] = { 'jewelry' },
+		['night_vision'] = { 'military' },
+		['night_vision_2'] = { 'military' },
+		['mortar'] = { 'military' },
+		['microscope'] = { 'science' },
+		['metal_spring'] = { 'transport', 'industry' },
+		['metal_sheet'] = { 'industry' },
+		['metal'] = { 'industry' },
+		['paint_bucket'] = { 'construction' },
+		['paint_brush'] = { 'construction' },
+		['pallet'] = { 'construction' },
+		['pan'] = { 'kitchen' },
+		['oventray'] = { 'kitchen' },
+		['paper_stack'] = { 'documents' },
+		['paper_waste'] = { 'documents', 'trash' },
+		['pastry_bag'] = { 'kitchen' },
+		['peaky_hat'] = { 'clothes' },
+		['perfume'] = { 'home' },
+		['phone_office'] = { 'mobile' },
+		['phone_old'] = { 'mobile' },
+		['phone_rc_z1'] = { 'mobile' },
+		['phone_rc_z2'] = { 'mobile' },
+		['phone_cell'] = { 'mobile' },
+		['phone_jammer'] = { 'mobile' },
+		['portrait'] = { 'home' },
+		['pot'] = { 'kitchen' },
+		['pot2'] = { 'kitchen' },
+		['pulley'] = { 'transport' },
+		['pump_hand'] = { 'transport' },
+		['radio'] = { 'electronics' },
+		['radio_player'] = { 'electronics' },
+		['radio_player2'] = { 'electronics' },
+		['radio_player3'] = { 'electronics' },
+		['receipt'] = { 'electronics' },
+		['relay'] = { 'electronics' },
+		['ring_ruby'] = { 'jewelry' },
+		['ring_sapphire'] = { 'jewelry' },
+		['robber'] = { 'crime', 'clothes' },
+		['silver_ring'] = { 'jewelry' },
+		['resistor'] = { 'electronics' },
+		['robot_arm'] = { 'industry' },
+		['rolling_pin'] = { 'kitchen' },
+		['purifier'] = { 'industry' },
+		['prison'] = { 'interface' },
+		['policebatton'] = { 'weapons' },
+		['pocket_watch'] = { 'clothes' },
+		['pnr_code'] = { 'documents' },
+		['plug'] = { 'electronics' },
+		['pliers'] = { 'tools' },
+		['plant'] = { 'nature' },
+		['piece_of_evidence'] = { 'police' },
+		['pencil'] = { 'office' },
+		['pen'] = { 'office' },
+		['nail'] = { 'industry' },
+		['monopad'] = { 'mobile' },
+		['screw'] = { 'industry' },
+		['scotch'] = { 'industry' },
+		['scoop'] = { 'kitchen' },
+		['screw2'] = { 'industry' },
+		['screwdriver'] = { 'industry' },
+		['screwnut'] = { 'industry' },
+		['socket'] = { 'electronics' },
+		['solar_panel'] = { 'electronics' },
+		['solder'] = { 'electronics' },
+		['sparkler'] = { 'electronics' },
+		['spider'] = { 'nature' },
+		['spider_web'] = { 'nature' },
+		['sign_closed'] = { 'trade' },
+		['sign_open'] = { 'trade' },
+		['infrared'] = { 'electronics' },
+		['jewel'] = { 'jewelry' },
+		['marine_radio'] = { 'electronics' },
+		['microsd'] = { 'electronics' },
+		['molecule'] = { 'science' },
+		['mop'] = { 'home' },
+		['repair'] = { 'industry', 'transport' },
+		['rainbow'] = { 'nature' },
+		['ruler'] = { 'office', 'home' },
+		['safe'] = { 'trade' },
+		['saw'] = { 'tools' },
+		['silence'] = { 'interface' },
+		['workbench'] = { 'industry' },
+		['wood'] = { 'industry' },
+		['washing'] = { 'home' },
+		['weber'] = { 'kitchen' },
+		['weapon_locker'] = { 'weapons' },
+		['weight'] = { 'kitchen' },
+		['waffle_cup'] = { 'food' },
+		['vampire'] = { 'nature' },
+		['umbrella_2'] = { 'home' },
+		['umbrella'] = { 'home' },
+		['transistor'] = { 'electronics' },
+		['tool_repair'] = { 'industry' },
+		['tool_craft'] = { 'industry' },
+		['tonkatsu'] = { 'food' },
+		['toaster'] = { 'kitchen' },
+		['toilet'] = { 'home' },
+		['toilet_bowl'] = { 'home' },
+		['table'] = { 'home' },
+		['stove'] = { 'kitchen' },
+		['stick'] = { 'home' },
+		['spike_strips'] = { 'transport', 'industry' },
+		['speed'] = { 'industry', 'transport' },
+		['slot_machine'] = { 'trade' },
+		['snorkel'] = { 'clothes' },
+		['sim'] = { 'electronics' },
+		['skull'] = { 'people' },
+		['size'] = { 'interface' },
+		['sewing_machine'] = { 'home', 'industry' },
+		['scuba_mask'] = { 'clothes' },
+		['sashimi'] = { 'food' },
+		['save'] = { 'office', 'interface' },
+		['sandwatch'] = { 'office', 'home', 'interface' },
+		['search2'] = { 'interface' },
+		['rope'] = { 'industry' },
+		['radioactive'] = { 'industry' },
+		['picture'] = { 'interface' },
+		['photo_gallery'] = { 'home', 'interface', 'office' },
+		['mens_belt'] = { 'clothes' },
+		['machine_vend'] = { 'trade' },
+		['machine_wash'] = { 'home' },
+		['level_tool'] = { 'industry', 'home' },
+		['license_plate'] = { 'transport'},
+		['jar'] = { 'kitchen' },
+		['glue'] = { 'industry', 'home', 'office' },
+		['glass'] = { 'industry', 'office', 'science' },
+		['gps'] = { 'interface', 'office' },
+		['grill'] = { 'kitchen' },
+		['gas_station'] = { 'transport' },
+		['gas_can'] = { 'transport' },
+		['gasmask'] = { 'clothes' },
+		['footsteps'] = { 'police' },
+		['gauge_base'] = { 'interface' },
+		['fuel_barrel'] = { 'industry' },
+		['gamepad'] = { 'home' },
+		['garden_shears'] = { 'tools' },
+		['flashlight'] = { 'tools', 'home', 'office' },
+		['flooder_open'] = { 'office' },
+		['folder'] = { 'office' },
+		['filed_bow_tie'] = { 'clothes' },
+		['fire_extinguish'] = { 'home', 'industry', 'office', 'tools' },
+		['error'] = { 'interface' },
+		['electronics'] = { 'electronics', 'mobile' },
+		['evidence'] = { 'police', 'interface' },
+		['fingerprint'] = { 'police', 'interface' },
+		['escape_mask'] = { 'clothes' },
+		['dynamite'] = { 'weapons' },
+		['dumbbell'] = { 'sport' },
+		['drill'] = { 'tools', 'industry' },
+		['cutting_board'] = { 'kitchen' },
+		['danger_tape'] = { 'police' },
+		['course'] = { 'home', 'office' },
+		['cross'] = { 'interface' },
+		['cookie_jar'] = { 'kitchen' },
+		['comedy'] = { 'clothes' },
+		['coal'] = { 'ores' },
+		['chip2'] = { 'electronics' },
+		['chip1'] = { 'electronics' },
+		['chem_plant'] = { 'electronics', 'industry' },
+		['cinnamon'] = { 'food' },
+		['check'] = { 'interface' },
+		['cashew'] = { 'food' },
+		['case'] = { 'office', 'home' },
+		['case_brief'] = { 'office', 'home' },
+		['case_travel'] = { 'office', 'home' },
+		['car_glovebox'] = { 'transport', 'office' },
+		['cart'] = { 'trade' },
+		['cart_full'] = { 'trade' },
+		['card'] = { 'trade' },
+		['camera'] = { 'tools' },
+		['cable'] = { 'electronics', 'office', 'industry' },
+		['bust'] = { 'office', 'home' },
+		['burner'] = { 'science', 'industry' },
+		['compass'] = { 'tools' },
+		['explosion'] = { 'military' },
+		['explosion2'] = { 'military' },
+		['filter'] = { 'interface' },
+		['inbox'] = { 'boxes' },
+		['ink'] = { 'office' },
+		['image'] = { 'office', 'home', 'interface' },
+		['hdd'] = { 'electronics' },
+		['storage_box_1'] = { 'military', 'weapons' },
+		['toast'] = { 'food' },
+		['video_card'] = { 'electronics' },
+		['yoga_mat'] = { 'sport' },
+		['yakiniku_with_rice'] = { 'food' },
+		['water'] = { 'drinks' },
+		['omlet'] = { 'food' },
+		['marker_pen'] = { 'office' },
+		['hot_glue_gun'] = { 'industry', 'tools' },
+		['fuel_tank'] = { 'sport' },
+		['map'] = { 'interface' },
+		['map_pin'] = { 'interface' },
+		['tad_usd'] = { 'labels' },
+		['tag'] = { 'labels' },
+		['tags'] = { 'labels' },
+		['tag_add'] = { 'labels' },
+		['tag_delete'] = { 'labels' },
+		['tag_euro'] = { 'labels' },
+		['tag_sale'] = { 'trade' },
+		['tape_measure2'] = { 'industry' },
+		['stone'] = { 'ores' },
+		['cupon_blue'] = { 'labels' },
+		['cupon_green'] = { 'labels' },
+		['cupon_red'] = { 'labels' },
+		['electric_stovetop'] = { 'kitchen' },
+		['megaphone2'] = { 'trade' },
+		['megaphone_'] = { 'trade' },
+		['hex_wrench'] = { 'industry' },
+		['denture'] = { 'health' },
+		['crown'] = { 'clothes' },
+	}
+
+	for icon, tags in pairs(iconList) do
+		DROIconSelectorAdd(icon, tags)
+	end
+end
+
+do
+	local invIconList = {
+		'inventory_book_shelf',
+		'inventory_box',
+		'inventory_box_2',
+		'inventory_briefcase',
+		'inventory_buffet',
+
+		'inventory_bureau',
+		'inventory_cardboard',
+		'inventory_case',
+		'inventory_case_organ',
+		'inventory_closet',
+
+		'inventory_coffee',
+		'inventory_cupboard',
+		'inventory_cutting',
+		'inventory_desk',
+		'inventory_drawer',
+
+		'inventory_e_stovetop',
+		'inventory_e_teapot',
+		'inventory_fridge',
+		'inventory_gift',
+		'inventory_gold',
+
+		'inventory_hand',
+		'inventory_ice_maker',
+		'inventory_luggage',
+		'inventory_microwave',
+		'inventory_mirror',
+
+		'inventory_mixer',
+		'inventory_open_box',
+		'inventory_pants',
+		'inventory_product',
+		'inventory_rash',
+
+		'inventory_safe',
+		'inventory_school_locker',
+		'inventory_shirt',
+		'inventory_stove',
+		'inventory_table',
+
+		'inventory_teapot',
+		'inventory_vending',
+		'inventory_wardrobe',
+	}
+
+	for _, icon in ipairs(invIconList) do
+		DROIconSelectorAdd(icon, { 'inventory' })
+	end
+end 

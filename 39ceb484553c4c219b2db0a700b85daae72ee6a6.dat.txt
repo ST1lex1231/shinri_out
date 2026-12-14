@@ -1,0 +1,278 @@
+local function fitText(text, font, maxW)
+	local ui = droMonopad.userMessages and droMonopad.userMessages.ui
+	if ui and ui.fitText then
+		return ui.fitText(text, font, maxW)
+	end
+
+	return tostring(text or '')
+end
+
+local function fitTextLines(text, font, maxW, maxLines)
+	text = tostring(text or ''):gsub('%s+', ' '):Trim()
+	if text == '' then return {} end
+
+	surface.SetFont(font)
+
+	local words = {}
+	for word in string.gmatch(text, '%S+') do
+		words[#words + 1] = word
+	end
+
+	local lines = {}
+	local wordIndex = 1
+	while wordIndex <= #words and #lines < maxLines do
+		local line = words[wordIndex]
+		local nextIndex = wordIndex + 1
+
+		while nextIndex <= #words do
+			local candidate = line .. ' ' .. words[nextIndex]
+			if surface.GetTextSize(candidate) > maxW then break end
+
+			line = candidate
+			nextIndex = nextIndex + 1
+		end
+
+		if #lines == maxLines - 1 and nextIndex <= #words then
+			local remaining = {line}
+			for i = nextIndex, #words do
+				remaining[#remaining + 1] = words[i]
+			end
+
+			lines[#lines + 1] = fitText(table.concat(remaining, ' '), font, maxW)
+			return lines
+		end
+
+		lines[#lines + 1] = fitText(line, font, maxW)
+		wordIndex = nextIndex
+	end
+
+	return lines
+end
+
+local function matchesSearch(note, query)
+	if query == '' then return true end
+
+	local title = utf8.lower(droMonopad.userNotes.getDisplayTitle(note))
+	if utf8.find(title, query, 1, true) then return true end
+
+	if utf8.find(utf8.lower(tostring(note.content or '')), query, 1, true) then
+		return true
+	end
+
+	return false
+end
+
+local uiDraw = droMonopad.uiDraw
+local drawRoundedPanel = uiDraw.roundedPanel
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetMouseInputEnabled(true)
+		self:SetKeyboardInputEnabled(false)
+
+		self:SetTall(droSystemUI.scaleH(114))
+		self.noteId = nil
+		self.selected = false
+		self.title = LT('monopad.notes.titlePlaceholder')
+		self.preview = LT('monopad.notes.descriptionPlaceholder')
+		self.modifiedTime = ''
+
+		local overButton = self:Add('DRO.Monopad.Button')
+		self.overButton = overButton
+		overButton:SetText('')
+		overButton:SetPaintBackground(false)
+		function overButton:DoClick()
+			local item = self:GetParent()
+			if not item then return end
+
+			if item.HandleClick then
+				return item:HandleClick()
+			end
+		end
+		function overButton:DoRightClick()
+			local item = self:GetParent()
+			if not item then return end
+
+			if item.HandleRightClick then
+				return item:HandleRightClick()
+			end
+		end
+		function overButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+	end
+
+	function PANEL:SetData(note, selected)
+		self.noteId = note and note.id or nil
+		self.selected = selected or false
+		self.title = note and droMonopad.userNotes.getDisplayTitle(note) or LT('monopad.notes.titlePlaceholder')
+		self.preview = note and tostring(note.content or ''):Trim() or ''
+		self.modifiedTime = droMonopad.userNotes.getModifiedTime(note)
+		if self.preview == '' then
+			self.preview = LT('monopad.notes.descriptionPlaceholder')
+		end
+	end
+
+	function PANEL:IsSelected()
+		return self.selected
+	end
+
+	function PANEL:HandleClick()
+		if self.noteId then
+			local parent = self:GetParent()
+			while IsValid(parent) do
+				if parent.SelectNote then
+					return parent:SelectNote(self.noteId)
+				end
+				parent = parent:GetParent()
+			end
+		end
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+	function PANEL:HandleRightClick()
+		if not self.noteId then return end
+
+		local parent = self:GetParent()
+		while IsValid(parent) do
+			if parent.OpenDeleteMenuForItem then
+				return parent:OpenDeleteMenuForItem(self)
+			end
+			parent = parent:GetParent()
+		end
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.overButton:SetSize(w, h)
+	end
+
+	function PANEL:Paint(w, h)
+		local skin = monoui.GetSkin()
+		local colors = skin.colors.notes
+		local radius = droSystemUI.scaleH(12)
+
+		if self:IsSelected() then
+			uiDraw.roundedGradientPanel(self, radius, 0, 0, w, h, colors.rowSelectedStart, colors.rowSelectedEnd, colors.rowSelectedBorder)
+		else
+			local bg = self.overButton:IsHovered() and colors.rowHover or colors.row
+			drawRoundedPanel(self, radius, 0, 0, w, h, bg, colors.rowBorder or colors.divider)
+		end
+
+		local iconBgSize = droSystemUI.scaleH(48)
+		local iconBgX = droSystemUI.scaleH(11)
+		local iconBgY = droSystemUI.scaleH(11)
+		draw.RoundedBox(radius, iconBgX, iconBgY, iconBgSize, iconBgSize, colors.rowIconBg or colors.panel)
+
+		local iconX = droSystemUI.scaleH(23)
+		local iconY = droSystemUI.scaleH(23)
+		local iconColor = colors.title
+
+		if skin.materials.notes.note then
+			surface.SetMaterial(skin.materials.notes.note)
+			surface.SetDrawColor(iconColor)
+			surface.DrawTexturedRect(iconX, iconY, droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+		else
+			surface.SetDrawColor(iconColor)
+			surface.DrawOutlinedRect(iconX + droSystemUI.scaleH(6), iconY + droSystemUI.scaleH(3), droSystemUI.scaleH(15), droSystemUI.scaleH(21))
+			surface.DrawLine(iconX + droSystemUI.scaleH(10), iconY + droSystemUI.scaleH(8), iconX + droSystemUI.scaleH(17), iconY + droSystemUI.scaleH(8))
+			surface.DrawLine(iconX + droSystemUI.scaleH(10), iconY + droSystemUI.scaleH(13), iconX + droSystemUI.scaleH(17), iconY + droSystemUI.scaleH(13))
+		end
+
+		local titleX = droSystemUI.scaleH(71)
+		local rightPad = droSystemUI.scaleH(42)
+		local titleW = math.max(0, w - titleX - rightPad)
+		local title = fitText(self.title, 'Roboto SemiBold 24', titleW)
+		local previewLines = fitTextLines(self.preview, 'Roboto Medium 18', droSystemUI.scaleH(246), 2)
+		local titleColor = self.title == LT('monopad.notes.titlePlaceholder') and colors.textMuted or colors.title or colors.text
+		local previewColor = self.preview == LT('monopad.notes.descriptionPlaceholder') and colors.textDimMuted or colors.textDim
+
+		draw.SimpleText(title, 'Roboto SemiBold 24', titleX, droSystemUI.scaleH(11), titleColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		for i = 1, #previewLines do
+			draw.SimpleText(previewLines[i], 'Roboto Medium 18', titleX, droSystemUI.scaleH(47 + (i - 1) * 22), previewColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		end
+		draw.SimpleText(self.modifiedTime, 'Roboto Bold 12', w - droSystemUI.scaleH(7), droSystemUI.scaleH(11), colors.text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.NotesListItem', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetBarWide(droSystemUI.scaleH(4))
+		self:SetIsSquare(false)
+		self:SetBarColor(monoui.GetSkin().colors.notes.accent)
+		self:SetRailColor(monoui.GetSkin().colors.notes.activeSoft or Color(243, 182, 77, 30))
+		self:SetScrollBarVisible(false)
+	end
+
+	function PANEL:Rebuild()
+		self:Clear()
+		self.itemsByNoteId = {}
+		local controller = self.controller
+		local query = controller and controller.GetSearchQuery and controller:GetSearchQuery() or ''
+		local activeFilter = controller and controller.activeFilter or 'all'
+		local notes = droMonopad.userNotes.getNotes()
+		local selectedNote = droMonopad.userNotes.getSelectedNote()
+
+		for i = 1, #notes do
+			local note = notes[i]
+			local visible = note
+				and (activeFilter ~= 'favorite' or note.favorite)
+				and matchesSearch(note, query)
+
+			if visible then
+				local item = self:Add('DRO.Monopad.Tabs.NotesListItem')
+				self.item = item
+				item:Dock(TOP)
+				item:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+				item:SetData(note, selectedNote and selectedNote.id == note.id)
+				self.itemsByNoteId[note.id] = item
+			end
+		end
+	end
+
+	function PANEL:UpdateNote(noteId)
+		local controller = self.controller
+		local query = controller and controller.GetSearchQuery and controller:GetSearchQuery() or ''
+		if query ~= '' then
+			self:Rebuild()
+			return
+		end
+
+		local note = droMonopad.userNotes.getNoteById(noteId)
+		local item = self.itemsByNoteId and self.itemsByNoteId[noteId]
+		if not note or not IsValid(item) then return end
+
+		local selectedNote = droMonopad.userNotes.getSelectedNote()
+		item:SetData(note, selectedNote and selectedNote.id == note.id)
+	end
+
+	function PANEL:SetController(controller)
+		self.controller = controller
+		self:Rebuild()
+	end
+
+	function PANEL:SelectNote(noteId)
+		if self.controller and self.controller.SelectNote then
+			self.controller:SelectNote(noteId)
+		end
+	end
+
+	function PANEL:OpenDeleteMenuForItem(item)
+		if self.controller and self.controller.OpenDeleteMenuForItem then
+			return self.controller:OpenDeleteMenuForItem(item)
+		end
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.NotesList', PANEL, 'DRO.Monopad.ScrollPanel')
+end
+
+monoui.TestUiHotReload()
+ 

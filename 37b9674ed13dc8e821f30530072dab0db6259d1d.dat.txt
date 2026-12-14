@@ -1,0 +1,1453 @@
+do
+	local scaleHGetter = droSystemUI.scaleHGetter
+
+	dfont.Create('dro.classTrial.crossDebate.ExtraBoldItalic.39', {
+		font = 'Montserrat ExtraBold Italic',
+		extended = true,
+		size = scaleHGetter(44),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.ExtraBoldItalic.65', {
+		font = 'Montserrat ExtraBold Italic',
+		extended = true,
+		size = scaleHGetter(90),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.ExtraBoldItalic.105', {
+		font = 'Montserrat ExtraBold Italic',
+		extended = true,
+		size = scaleHGetter(118),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.Bold.24', {
+		font = 'Montserrat Bold',
+		extended = true,
+		size = scaleHGetter(33),
+		weight = 700,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.BoldItalic.16', {
+		font = 'Montserrat Bold Italic',
+		extended = true,
+
+		size = scaleHGetter(22),
+		weight = 700,
+	})
+
+
+	dfont.Create('dro.classTrial.crossDebate.voteName', {
+		font = 'Montserrat Bold Italic',
+		extended = true,
+		size = scaleHGetter(46),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.title', {
+		font = 'Montserrat ExtraBold Italic',
+		extended = true,
+		size = scaleHGetter(160),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.timer', {
+		font = 'Montserrat Bold',
+		extended = true,
+		size = scaleHGetter(135),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.timerSmall', {
+		font = 'Montserrat Bold',
+		extended = true,
+		size = scaleHGetter(75),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.timer', {
+		font = 'Montserrat Bold',
+		extended = true,
+		size = scaleHGetter(135),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.notifySmall', {
+		font = 'Montserrat Black Italic',
+		extended = true,
+		size = scaleHGetter(135),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.notify', {
+		font = 'Montserrat Black Italic',
+		extended = true,
+		size = scaleHGetter(160),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.notifyGigant', {
+		font = 'Montserrat Black Italic',
+		extended = true,
+		size = scaleHGetter(210),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.VoteCount', {
+		font = 'Montserrat Bold',
+		extended = true,
+		size = scaleHGetter(180),
+		weight = 800,
+	})
+end
+
+local function getScaledMaterial(mat)
+
+	local tex_w, tex_h = mat:Width(), mat:Height()
+
+	local mulH = ScrH() / 1080
+	tex_w = tex_w * mulH * .55
+	tex_h = tex_h * mulH * .55
+
+	return tex_w , tex_h
+
+end
+
+local buildGradientMaterial = droNewUI.buildGradientMaterial
+local drawTextGradient = droNewUI.drawTextGradient
+local scaleH = droSystemUI.scaleH
+local scaleW = droSystemUI.scaleW
+
+
+local PANEL = {}
+
+local materials = {
+	divider = Material('dro/sprites/class_trial_cd/ui_main/divider.png', 'noclamp'),
+	bottom_box = Material('dro/sprites/class_trial_cd/ui_main/bottom_box.png'),
+	center_grad = Material('gui/center_gradient'),
+	blood_start = Material('dro/sprites/class_trial_cd/blood/start.png'),
+	blood_timer_down = Material('dro/sprites/class_trial_cd/blood/timer_down.png'),
+	blood_timer_up = Material('dro/sprites/class_trial_cd/blood/timer_up.png'),
+	revDrum = Material('dro/sprites/class_trial_public/revolver_drum.png'),
+	yellow = buildGradientMaterial(Color(255, 208, 117), Color(255, 208, 117)),
+	white = buildGradientMaterial(color_white, color_white),
+	black = Material('phoenix_storms/black_chrome'),
+	vote_left = Material('dro/sprites/class_trial_cd/ui_vote/vote_left.png'),
+	vote_left_disabled = Material('dro/sprites/class_trial_cd/ui_vote/vote_left_disabled.png'),
+	vote_right = Material('dro/sprites/class_trial_cd/ui_vote/vote_right.png'),
+	vote_right_disabled = Material('dro/sprites/class_trial_cd/ui_vote/vote_right_disabled.png'),
+	voice_ico = Material('dro/sprites/class_trial_cd/vote_ico.png'),
+	vote_cross = Material('dro/sprites/class_trial_cd/ui_vote/vote_cross.png'),
+	cross_large = Material('dro/sprites/class_trial_public/cross_large.png', 'smooth'),
+}
+
+PANEL.materials = materials
+
+local text_shadow = Color(0, 0, 0, 80)
+local text_glow = Color(255, 255, 255, 30)
+
+
+local StateEnum = {
+	Base = 0,
+	DebateBase = 1,
+	Preparation = 2,
+	Vote = 3,
+	End = 4,
+	RouletteEvent = 101,
+	RouletteCharEvent = 102,
+} do
+	PANEL.StateEnum = StateEnum
+
+
+
+	local stateMachine = {}
+
+	function PANEL:SetState(state, onStateInit)
+		self.State = state
+		self.OnStateInit = onStateInit
+	end
+
+	function PANEL:StateMachineWork(w, h)
+		local machine = self.StateMachine
+		local curState = machine[self.State]
+
+		if self.State ~= self.OldState then
+			if self.OldState then
+				local oldState = machine[self.OldState]
+				if oldState.shutdown then
+					oldState:shutdown()
+				end
+				if oldState.fadeout then
+					if oldState:fadeout(w, h) then
+						self.OldState = self.State
+						curState:init(w, h)
+						if self.OnStateInit then self:OnStateInit(curState) end
+					else
+						render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+						render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+						oldState:draw(w, h)
+
+						render.PopFilterMin()
+						render.PopFilterMag()
+						return
+					end
+				else
+					self.OldState = self.State
+					curState:init(w, h)
+					if self.OnStateInit then self:OnStateInit(curState) end
+				end
+			else
+				self.OldState = self.State
+				curState:init(w, h)
+				if self.OnStateInit then self:OnStateInit(curState) end
+			end
+		end
+
+		render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+		render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+		curState:draw(w, h)
+
+		render.PopFilterMin()
+		render.PopFilterMag()
+	end
+
+	local addState do
+		local stateMeta = {}
+
+		function stateMeta:__index(key)
+			local val = rawget(self, key)
+			if val then return val end
+
+			val = stateMachine[key]
+			if val then return val end
+
+			return nil
+		end
+
+		function stateMeta:__newindex(key, value)
+			stateMachine[key] = value
+		end
+
+		function addState(key, stateTable)
+			local machineState = setmetatable(stateTable, stateMeta)
+			stateMachine[key] = machineState
+			return machineState
+		end
+	end
+
+	local stateBase = {} do
+		function stateBase:init()
+			self.NothingMul = 0
+			self.Start = CurTime() + .5
+			self.HeaderH = .12
+		end
+
+		function stateBase:fadeout()
+			self.FadeOut = true
+			self.Start = CurTime() + .5
+		end
+
+		function stateBase:draw(w, h)
+			local elapsed = CurTime() - self.Start
+			if self.FadeOut then
+				self.NothingMul = Lerp(math.ease.OutQuad(.5 - elapsed), 0, 1)
+			else
+				if elapsed < .5 then return end
+				self.NothingMul = Lerp(1 - math.ease.OutQuad((1 - elapsed) / .5), 0, 1)
+			end
+			local reverseMul = h * (1 - self.NothingMul)
+
+			local _, tex_h = getScaledMaterial(self.materials.bottom_box)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(self.materials.bottom_box)
+			surface.DrawTexturedRect(0, h - tex_h + (reverseMul * .3), w, tex_h)
+
+			surface.GMOD_SetDrawColor(0, 0, 0, 240)
+			surface.DrawRect(0, 0, w, h * self.HeaderH * self.NothingMul)
+			surface.DrawRect(0, h * .86 + (reverseMul * .15), w, h * .15)
+
+			surface.GMOD_SetDrawColor(60, 60, 60, 100)
+			surface.DrawRect(0, h * self.HeaderH * self.NothingMul, w, 4)
+			surface.DrawRect(0, (h * .86 - 4) + (reverseMul * .15), w, 4)
+		end
+
+		stateBase = addState(StateEnum.Base, stateBase)
+	end
+
+	local stateDebateBase = {} do
+		function stateDebateBase:init()
+			stateBase:init()
+		end
+
+		function stateDebateBase:draw(w, h)
+			stateBase:draw(w, h)
+
+			surface.SetMaterial(self.materials.center_grad)
+
+			local gW, gH = self.Panel:LocalToScreen(0, 0)
+			surface.GMOD_SetDrawColor(255, 0, 0, 35)
+			render.SetScissorRect(gW, gH, gW + (w * self.Panel.DividerMul), gH + (h * .12 * self.NothingMul), true)
+				surface.DrawTexturedRect(0, -15, w * self.Panel.DividerMul, h * .25)
+			render.SetScissorRect(0, 0, 0, 0, false)
+
+			local gW, gH = self.Panel:LocalToScreen(w * self.Panel.DividerMul, 0)
+			surface.GMOD_SetDrawColor(0, 0, 255, 40)
+			render.SetScissorRect(gW, gH, gW + (w - w * self.Panel.DividerMul), gH + (h * .12 * self.NothingMul), true)
+				surface.DrawTexturedRect(w * self.Panel.DividerMul, -15, w - w * self.Panel.DividerMul, h * .25)
+			render.SetScissorRect(0, 0, 0, 0, false)
+		end
+
+		stateDebateBase = addState(StateEnum.DebateBase, stateDebateBase)
+	end
+
+	local statePreparation = {} do
+		function statePreparation:init(w, h)
+			stateDebateBase:init()
+
+			self.StartTimer = CreateNetworkedTimer('DRO.crossDebate.launchTimer', 30)
+
+			do
+				local char = LocalPlayer():Character()
+				if drp.IsMonokuma(char) or drp.IsHelper(char) then
+					local stopBtn = self.Panel:Add('dro.newUI.tileCheckButton')
+					stopBtn:SetText(LT('classTrial.crossDebate.finish'))
+					stopBtn:SetFont('dro.classTrial.crossDebate.Bold.24')
+					stopBtn:SetBackgroundColor(Color(70, 0, 0))
+					stopBtn:SetSize(scaleH(226), scaleH(66))
+					stopBtn:SetXCenter(w * .5)
+					stopBtn:SetY(-stopBtn:GetTall())
+					stopBtn:MoveTo(stopBtn:GetX(), h * self.HeaderH + scaleH(40), 0.5, 1)
+					function stopBtn:DoClick()
+
+						nethook.Start('ST.Statuses.CrossDebate.Stop')
+						nethook.SendToServer()
+						ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+					end
+					self.stopBtn = stopBtn
+				end
+			end
+
+			if LocalPlayer() == crossDebate.Attacker then
+				do
+					local button = self.Panel:Add('dro.newUI.tileCheckButton')
+					button:SetTileScale(1.25)
+					button:SetText(LT('classTrial.crossDebate.startDebates'))
+					button:SetBackgroundMaterial(button.BG_RED)
+					button:SetHoverOutlineColor(Color(227, 180, 63))
+
+					button.DoClick = function(_)
+
+
+						crossDebate.StartVote()
+						ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+					end
+
+					button:SetSize(w * .2, h * .08)
+					button:SetPos(w * .65, h * 1.2)
+					button:MoveTo(w * .65, h * .89, 0.5, 1)
+
+					self.startButton = button
+				end
+
+				do
+					local button = self.Panel:Add('dro.newUI.tileCheckButton')
+					button:SetText(LT('classTrial.crossDebate.finishShort'))
+					button:SetHoverOutlineColor(Color(227, 180, 63))
+
+					button.DoClick = function(_)
+
+
+						nethook.Start('ST.Statuses.CrossDebate.Stop')
+						nethook.SendToServer()
+						ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+					end
+
+					button:SetSize(w * .2, h * .08)
+					button:SetPos(w * .15, h * 1.2)
+					button:MoveTo(w * .15, h * .89, 0.5, 1)
+
+					self.endButton = button
+				end
+			end
+
+			do
+				local leftNameTag = self.Panel:Add('dro.crossDebate.textGradientBox')
+				leftNameTag:SetSize(w * .35, h * .1)
+				leftNameTag:SetXCenter(w * .25)
+				leftNameTag:SetY(h * .7)
+				leftNameTag:SetAlpha(0)
+				leftNameTag:AlphaTo(255, 1, 2.5)
+				leftNameTag:SetRPName(crossDebate.Attacker)
+				self.leftNameTag = leftNameTag
+			end
+
+			do
+				local rightNameTag = self.Panel:Add('dro.crossDebate.textGradientBox')
+				rightNameTag:SetSize(w * .35, h * .1)
+				rightNameTag:SetXCenter(w * .75)
+				rightNameTag:SetY(h * .7)
+				rightNameTag:SetAlpha(0)
+				rightNameTag:AlphaTo(255, 1, 2.5)
+				rightNameTag:SetRPName(crossDebate.Victim)
+				self.rightNameTag = rightNameTag
+			end
+		end
+
+		function statePreparation:draw(w, h)
+			stateDebateBase:draw(w, h)
+
+			local reverseMul = h * (1 - self.NothingMul)
+
+			render.SetStencilWriteMask(0xFF)
+			render.SetStencilTestMask(0xFF)
+			render.SetStencilReferenceValue(0)
+			render.SetStencilPassOperation(STENCIL_KEEP)
+			render.SetStencilZFailOperation(STENCIL_KEEP)
+			render.ClearStencil()
+
+			render.SetStencilEnable(true)
+			render.SetStencilReferenceValue(1)
+			render.SetStencilCompareFunction(STENCIL_NEVER)
+			render.SetStencilFailOperation(STENCIL_REPLACE)
+
+			surface.DrawRect(0, (h * .86 - 4) + (reverseMul * .15), w, 4)
+
+			render.SetStencilCompareFunction(STENCIL_EQUAL)
+			render.SetStencilFailOperation(STENCIL_KEEP)
+
+			surface.GMOD_SetDrawColor(255, 0, 0, 40)
+			surface.SetMaterial(self.materials.center_grad)
+			surface.DrawTexturedRect(w * .15, h * .86 - 8 + (reverseMul * .15), w * .7, 8)
+
+			render.SetStencilEnable(false)
+
+			local gW, gH = self.Panel:LocalToScreen(w * .15, h * .86 - 4 + (reverseMul * .15))
+			render.SetScissorRect(gW, gH, gW + w * .7, gH + h * .15 + 16, true)
+				surface.DrawTexturedRect(w * .15, h * .86 - 15 + (reverseMul * .15), w * .7, h * .15 + 30)
+			render.SetScissorRect(0, 0, 0, 0, false)
+
+			local tex_w, tex_h = getScaledMaterial(self.materials.blood_start)
+			surface.GMOD_SetDrawColor(255, 0, 0)
+			surface.SetMaterial(self.materials.blood_start)
+			surface.DrawTexturedRect(w * .5 - tex_w * .5, -tex_h * (1 - self.NothingMul), tex_w, tex_h)
+
+			surface.SetFont('dro.classTrial.crossDebate.title')
+			local tw, th = surface.GetTextSize(LT('classTrial.crossDebate.debates'))
+
+			local new_x = w * .5 - tw * .5
+			local new_h = tex_h * .07 - (th + tex_h * .5) * (1 - self.NothingMul)
+			draw.SimpleText(LT('classTrial.crossDebate.debates'), 'dro.classTrial.crossDebate.title', new_x + 10, new_h + 10, text_shadow)
+			draw.SimpleText(LT('classTrial.crossDebate.debates'), 'dro.classTrial.crossDebate.title', new_x, new_h, color_white)
+
+			local tex_w, tex_h = getScaledMaterial(self.materials.blood_timer_down)
+			surface.GMOD_SetDrawColor(255, 0, 0)
+			surface.SetMaterial(self.materials.blood_timer_down)
+			surface.DrawTexturedRect(w * .5 - tex_w * .5, h - tex_h * self.NothingMul, tex_w, tex_h)
+
+			local tex_w, tex_h = getScaledMaterial(self.materials.revDrum)
+			surface.GMOD_SetDrawColor(255, 0, 0)
+			surface.SetMaterial(self.materials.revDrum)
+
+			surface.DrawTexturedRectRotated(w * .5, (h + tex_h * .5) - tex_h * .8 * self.NothingMul, tex_w, tex_h, 0)
+
+			surface.SetFont('dro.classTrial.crossDebate.timer')
+			local time = self.StartTimer:GetTime()
+			local tw, th = surface.GetTextSize(time)
+
+			new_x = w * .5 - tw * .5
+			new_h = ((h + tex_h * .5) - tex_h * .8 * self.NothingMul) - th * .55
+			drawTextGradient(time, 'dro.classTrial.crossDebate.timer', new_x - 15, new_h, text_glow, self.materials.yellow, 0, 3, 3, 1)
+			drawTextGradient(time, 'dro.classTrial.crossDebate.timer',  new_x + 6, new_h + 6, text_shadow, self.materials.black)
+			drawTextGradient(time, 'dro.classTrial.crossDebate.timer', new_x, new_h, color_white, self.materials.yellow)
+		end
+
+		local function pnlRemove(_, pnl)
+			pnl:Remove()
+		end
+
+		function statePreparation:fadeout(w, h)
+			if not self.FadeOut then
+				if IsValid(self.stopBtn) then
+					local stopBtn = self.stopBtn
+					stopBtn:MoveTo(stopBtn:GetX(), -stopBtn:GetTall(), 1, .2, -1, pnlRemove)
+				end
+				if IsValid(self.startButton) then
+					self.startButton:MoveTo(w * .65, h * 1.2, 1.5, .2, -1, pnlRemove)
+					self.endButton:MoveTo(w * .15, h * 1.2, 1.5, .2, -1, pnlRemove)
+				end
+				self.leftNameTag:AlphaTo(0, 1, .2, pnlRemove)
+				self.rightNameTag:AlphaTo(0, 1, .2, pnlRemove)
+				stateBase:fadeout()
+			end
+
+			if self.FadeOut and self.NothingMul == 0 then
+				self.FadeOut = nil
+				return true
+			end
+
+			return false
+		end
+
+		statePreparation = addState(StateEnum.Preparation, statePreparation)
+	end
+
+	local stateVote_drawPlayerName, stateVote_formatTime
+	local stateVote = {} do
+		function stateVote:addNameTag(ply, wPos, pnlName)
+
+			local characterName
+			if IsValid(ply) then
+				characterName = ply:RPName()
+			elseif pnlName == 'leftNameTag' then
+				characterName = crossDebate.AttackerName
+			else
+				characterName = crossDebate.VictimName
+			end
+			if not characterName then return end
+			characterName = characterName:Split(' ')
+			local isMultiline = #characterName > 1
+
+			if isMultiline then
+				characterName = characterName[1] .. '\n' .. characterName[2]
+			else
+				characterName = characterName[1]
+			end
+
+			characterName = utf8.upper(characterName)
+
+			local nameTag = self.Panel:Add('dro.crossDebate.extendedLabel')
+			nameTag:SetText(characterName)
+			nameTag:SetFont('dro.classTrial.crossDebate.voteName')
+			nameTag:SizeToContents()
+			nameTag:SetDrawBloom(true)
+			nameTag:SetXCenter(wPos)
+			nameTag:SetY(-nameTag:GetTall())
+			nameTag:MoveTo(nameTag:GetX(), isMultiline and scaleH(15) or scaleH(40), .5, 1.1)
+			nameTag:SetDrawShadow(true)
+			if isMultiline then
+				nameTag:SetTextAlign(1)
+			end
+			nameTag:SetPaintedManually(true)
+
+			self[pnlName] = nameTag
+
+		end
+
+		function stateVote:init(w, h)
+
+			stateDebateBase:init()
+
+			self.VoteTimer = CreateNetworkedTimer('DRO.crossDebate.voteTimer', 90)
+
+			self:addNameTag(crossDebate.Attacker, w * .25, 'leftNameTag')
+			self:addNameTag(crossDebate.Victim, w * .75, 'rightNameTag')
+
+			do
+				local ply = LocalPlayer()
+				local char = ply:Character()
+				local isAttacker = ply == crossDebate.Attacker
+				local hostHelper = drp.IsMonokuma(char) or drp.IsHelper(char)
+
+				if isAttacker or hostHelper then
+					local stopBtn = self.Panel:Add('dro.newUI.tileCheckButton')
+					stopBtn:SetText(LT('classTrial.crossDebate.finish'))
+					stopBtn:SetFont('dro.classTrial.crossDebate.Bold.24')
+					stopBtn:SetBackgroundColor(Color(70, 0, 0))
+					stopBtn:SetSize(scaleH(226), scaleH(66))
+					stopBtn:SetXCenter(w * .5)
+					stopBtn:SetY(-stopBtn:GetTall())
+					stopBtn:MoveTo(stopBtn:GetX(), h * self.HeaderH, 0.5, 1)
+					function stopBtn:DoClick()
+
+						nethook.Start('ST.Statuses.CrossDebate.Stop')
+						nethook.SendToServer()
+						ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+					end
+					self.stopBtn = stopBtn
+				end
+
+				if isAttacker or ply == crossDebate.Victim then
+					local tall = scaleH(298)
+					local wide = scaleH(1345)
+					local hOffset = (w - wide) * .5
+					local emotionSelect = vgui.Create('DRO.nonstopDebate.emotionSelector', self.Panel)
+					emotionSelect:SetPos(hOffset, h)
+					emotionSelect:SetSize(wide, tall)
+					emotionSelect:MoveTo(hOffset, h - tall - scaleH(24), 0.5, 1)
+					emotionSelect:SetCharacter(LocalPlayer():Character(), LocalPlayer():CharacterSkin())
+					self.emotionSelect = emotionSelect
+				else
+					if classTrial.canParticipate(ply) and not hostHelper then
+						local debounceVote = octolib.debounce(crossDebate.Vote, 1)
+
+						do
+							local button = self.Panel:Add('dro.newUI.tileCheckButton')
+							button:SetTileScale(1.25)
+							button:SetText(LT('classTrial.vote.vote'))
+							button:SetBackgroundMaterial(button.BG_BLUE)
+							button:SetHoverOutlineColor(Color(227, 180, 63))
+							button:SetEnabled(false)
+
+							button.DoClick = function(btn)
+
+								debounceVote(false)
+								btn:SetEnabled(false)
+								self.rightVoteButton:SetEnabled(true)
+								ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+							end
+
+							button:SetSize(w * .2, h * .08)
+							button:SetPos(w * .65, h * 1.2)
+							button:MoveTo(w * .65, h * .89, 0.5, 1)
+
+							timer.Simple(6, function()
+
+								if IsValid(button) then
+									button:SetEnabled(true)
+								end
+
+							end)
+
+							self.leftVoteButton = button
+						end
+
+						do
+							local button = self.Panel:Add('dro.newUI.tileCheckButton')
+							button:SetText(LT('classTrial.vote.vote'))
+							button:SetBackgroundMaterial(button.BG_RED)
+							button:SetHoverOutlineColor(Color(227, 180, 63))
+							button:SetEnabled(false)
+
+							button.DoClick = function(btn)
+
+								debounceVote(true)
+								btn:SetEnabled(false)
+								self.leftVoteButton:SetEnabled(true)
+								ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+							end
+
+							button:SetSize(w * .2, h * .08)
+							button:SetPos(w * .15, h * 1.2)
+							button:MoveTo(w * .15, h * .89, 0.5, 1)
+
+							timer.Simple(6, function()
+
+								if IsValid(button) then
+									button:SetEnabled(true)
+								end
+
+							end)
+
+							self.rightVoteButton = button
+						end
+					end
+				end
+			end
+
+			do
+				local voteBoxLeft = self.Panel:Add('dro.crossDebate.voteBox')
+				voteBoxLeft:SetSize(scaleH(265), scaleH(280))
+				voteBoxLeft:SetSideLeft(true)
+				voteBoxLeft:SetX(-voteBoxLeft:GetWide())
+				voteBoxLeft:MoveTo(0, 0, 0.5, 1)
+				self.voteBoxLeft = voteBoxLeft
+
+				hook.Add('drp.statuses.crossDebate.voteChange', voteBoxLeft, function(box)
+					box:SetText(crossDebate.GetAtckCount())
+				end)
+			end
+
+			do
+				local voteBoxRight = self.Panel:Add('dro.crossDebate.voteBox')
+				local voteWide = scaleH(265)
+				voteBoxRight:SetSize(voteWide, scaleH(280))
+				voteBoxRight:SetX(w)
+				voteBoxRight:MoveTo(w - voteWide, 0, 0.5, 1)
+				self.voteBoxRight = voteBoxRight
+
+				hook.Add('drp.statuses.crossDebate.voteChange', voteBoxRight, function(box)
+					box:SetText(crossDebate.GetVictCount())
+				end)
+			end
+
+		end
+
+		local function drawPlayerName(ply, namePanel, isLeft)
+			if not IsValid(namePanel) then return end
+
+
+			namePanel:PaintManual()
+
+			if IsValid(ply) and ply:IsSpeaking() and not droAdmin.IsMuted(ply) then
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(materials.voice_ico)
+
+				local textW, textH = namePanel:GetSize()
+				local textX, textY = namePanel:GetPos()
+
+				textY = textY + textH * .5 - 16
+
+				if isLeft then
+					surface.DrawTexturedRect(textX - 32 - scaleH(17), textY, 32, 32)
+				else
+					surface.DrawTexturedRect(textX + textW + scaleH(17), textY, 32, 32)
+				end
+			end
+		end
+
+		stateVote_drawPlayerName = drawPlayerName
+
+		local function formatTime(seconds)
+			local minutes = math.floor(seconds / 60)
+			local secs = math.floor(seconds % 60)
+			local ms = math.floor((seconds - math.floor(seconds)) * 100)
+
+			return string.format('%02d:%02d:%02d', minutes, secs, ms)
+		end
+
+		stateVote_formatTime = formatTime
+
+		function stateVote:draw(w, h)
+			stateDebateBase:draw(w, h)
+
+			local tex_w, tex_h = getScaledMaterial(self.materials.blood_timer_up)
+			surface.GMOD_SetDrawColor(255, 0, 0)
+			surface.SetMaterial(self.materials.blood_timer_up)
+			surface.DrawTexturedRect(w * .5 - tex_w * .5, -tex_h * (1 - self.NothingMul), tex_w, tex_h)
+
+			local tex_w, tex_h = getScaledMaterial(self.materials.revDrum)
+			surface.SetMaterial(self.materials.revDrum)
+			surface.DrawTexturedRectRotated(w * .5, tex_h * .3, tex_w, tex_h * self.NothingMul, drolib.NumberCycle(360, 20))
+
+			surface.SetFont('dro.classTrial.crossDebate.timerSmall')
+			local time = formatTime(self.VoteTimer:GetTime(true))
+			local tw = surface.GetTextSize(time)
+
+			local new_x = w * .5 - tw * .5
+			local new_h = tex_h * (.15 - (1 * (1 - self.NothingMul)))
+			drawTextGradient(time, 'dro.classTrial.crossDebate.timerSmall', new_x - 15, new_h, text_glow, self.materials.white, 0, 3, 3, 2)
+			drawTextGradient(time, 'dro.classTrial.crossDebate.timerSmall',  new_x + 6, new_h + 6, text_shadow, self.materials.black)
+			drawTextGradient(time, 'dro.classTrial.crossDebate.timerSmall', new_x, new_h, color_white, self.materials.white)
+
+			drawPlayerName(crossDebate.Attacker, self.leftNameTag, true)
+			drawPlayerName(crossDebate.Victim, self.rightNameTag, false)
+		end
+
+		local function pnlRemove(_, pnl)
+			pnl:Remove()
+		end
+
+		function stateVote:fadeout(w, h)
+			if not self.FadeOut then
+				if IsValid(self.stopBtn) then
+					local stopBtn = self.stopBtn
+					stopBtn:MoveTo(stopBtn:GetX(), -stopBtn:GetTall(), 1, .2, -1, pnlRemove)
+				end
+
+				if IsValid(self.emotionSelect) then
+					self.emotionSelect:MoveTo(w * .1, h, 0.5, 0, -1, pnlRemove)
+				elseif IsValid(self.leftVoteButton) then
+					self.leftVoteButton:MoveTo(w * .65, h * 1.2, 1.5, .2, -1, pnlRemove)
+					self.rightVoteButton:MoveTo(w * .15, h * 1.2, 1.5, .2, -1, pnlRemove)
+				end
+
+				stateBase:fadeout()
+			end
+
+			if self.FadeOut and self.NothingMul == 0 then
+				self.FadeOut = nil
+				return true
+			end
+
+			return false
+		end
+
+		stateVote = addState(StateEnum.Vote, stateVote)
+	end
+
+	local stateEnd = {} do
+		function stateEnd:init(w, h)
+			stateBase:init()
+			self.HeaderH = .2
+
+			do
+				local winnerTag = self.Panel:Add('dro.crossDebate.textGradientBox')
+				winnerTag:SetSize(scaleW(857), scaleH(146))
+				winnerTag:Center()
+				winnerTag:SetY(h - winnerTag:GetTall() - scaleH(41))
+				winnerTag:SetAlpha(0)
+				winnerTag:AlphaTo(255, 1, 1)
+				winnerTag:SetFont('dro.classTrial.crossDebate.ExtraBoldItalic.65')
+				winnerTag:SetRPName(crossDebate.Winner)
+			end
+
+			do
+				local nameTag = self.Panel:Add('dro.crossDebate.extendedLabel')
+				nameTag:SetText(LT('classTrial.votingResults.winner'))
+				nameTag:SizeToContents()
+				nameTag:SetDrawBloom(true)
+				nameTag:Center()
+				nameTag:SetY(nameTag:GetTall() * -2)
+				nameTag:MoveTo(nameTag:GetX(), scaleH(21), .5, 1)
+			end
+
+			if crossDebate.Winner == crossDebate.Attacker then
+				do
+					local energyTag = self.Panel:Add('dro.crossDebate.textGradientBox')
+					energyTag:SetSize(scaleW(626), scaleH(87))
+					energyTag:Center()
+					energyTag:SetY(h - energyTag:GetTall() - scaleH(170))
+					energyTag:SetFont('dro.classTrial.crossDebate.ExtraBoldItalic.39')
+					energyTag:SetText(LT('classTrial.nonstopDebate.energyReward', { amount = 100, energy = LT('classTrial.nonstopDebate.energyGenitive') }))
+					energyTag:SetGradientColor(Color(48, 112, 25))
+					energyTag:AddEnergyAnim()
+					energyTag:SetAlpha(0)
+					energyTag:AlphaTo(255, 1, 1, function(_, pnl)
+
+						pnl:StartEnergyAnim()
+
+					end)
+				end
+
+				if IsValid(self.voteBoxLeft) then
+					local leftBox = self.voteBoxLeft
+					local boxW, boxH = leftBox:GetSize()
+					leftBox:SizeTo(boxW * 1.3, boxH * 1.3, 1, 0)
+				end
+
+				if IsValid(self.voteBoxRight) then
+					self.voteBoxRight:Disable()
+				end
+
+				self.Panel.DividerMulTo = 1
+			else
+				if IsValid(self.voteBoxLeft) then
+					self.voteBoxLeft:Disable()
+				end
+
+				if IsValid(self.voteBoxRight) then
+					local rightBox = self.voteBoxRight
+					local boxW, boxH = rightBox:GetSize()
+					rightBox:SizeTo(boxW * 1.3, boxH * 1.3, 1, 0)
+				end
+
+				self.Panel.DividerMulTo = 0
+			end
+
+			timer.Simple(6, function()
+				if not IsValid(self.Panel) then return end
+				self.Panel:FadeOutClose()
+			end)
+		end
+
+		function stateEnd:draw(w, h)
+			stateBase:draw(w, h)
+			if self.Panel.DividerMul > .99 then
+				self.Panel.camRight:SetEnabled(false)
+			elseif self.Panel.DividerMul < .1 then
+				self.Panel.camLeft:SetEnabled(false)
+			end
+		end
+
+		stateEnd = addState(StateEnum.End, stateEnd)
+	end
+
+	local stateRouletteEvent = {} do
+		stateRouletteEvent.addNameTag = stateVote.addNameTag
+
+		function stateRouletteEvent:setVoteButtonsEnabled(enabled)
+			if not IsValid(self.centerVoteButton) then
+				return
+			end
+			self.centerVoteButton:SetEnabled(enabled)
+			self.leftVoteButton:SetEnabled(enabled)
+			self.rightVoteButton:SetEnabled(enabled)
+		end
+
+		function stateRouletteEvent:doShot(targetIdx)
+			timer.Remove('dro.roulette.voteUnlock')
+
+			nethook.Start('droGameEvents.roulette.Shot')
+			net.WriteUInt(targetIdx, 2)
+			nethook.SendToServer()
+
+			self:setVoteButtonsEnabled(false)
+		end
+
+		function stateRouletteEvent:init(w, h)
+
+			stateDebateBase:init()
+
+			self.revolverPanel = self.Panel:Add('dro.roulette.Revolver')
+			self.revolverPanel:SetSize(w, h)
+
+			self.VoteTimer = CreateNetworkedTimer('DRO.crossDebate.voteTimer', (2 * 60) + 2)
+
+			self:addNameTag(crossDebate.Attacker, w * .25, 'leftNameTag')
+			self:addNameTag(crossDebate.Victim, w * .75, 'rightNameTag')
+
+			do
+				local button = self.Panel:Add('dro.roulette.VoteButton')
+				button:SetBackgroundMaterial(button.BG_PINK)
+				button:SetHoverOutlineColor(Color(227, 180, 63))
+
+				function button.DoClick(btn)
+					self:doShot(0)
+					ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+				end
+
+				button:SetSize(w * .2, h * .08)
+				button:SetPos(w * .40, h * 1.2)
+				button:MoveTo(w * .40, h * .89, 0.5, 1)
+
+				self.centerVoteButton = button
+			end
+
+			do
+				local button = self.Panel:Add('dro.roulette.VoteButton')
+				button:SetBackgroundMaterial(button.BG_BLUE)
+				button:SetHoverOutlineColor(Color(227, 180, 63))
+
+				function button.DoClick(btn)
+					self:doShot(2)
+					ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+				end
+
+				button:SetSize(w * .2, h * .08)
+				button:SetPos(w * .65, h * 1.2)
+				button:MoveTo(w * .65, h * .89, 0.5, 1)
+
+				self.rightVoteButton = button
+			end
+
+			do
+				local button = self.Panel:Add('dro.roulette.VoteButton')
+				button:SetBackgroundMaterial(button.BG_RED)
+				button:SetHoverOutlineColor(Color(227, 180, 63))
+
+				function button.DoClick(btn)
+					self:doShot(1)
+					ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+				end
+
+				button:SetSize(w * .2, h * .08)
+				button:SetPos(w * .15, h * 1.2)
+				button:MoveTo(w * .15, h * .89, 0.5, 1)
+
+				self.leftVoteButton = button
+			end
+
+			self:setVoteButtonsEnabled(false)
+		end
+
+		function stateRouletteEvent:shutdown()
+			timer.Remove('dro.roulette.voteUnlock')
+			self.revolverPanel:Remove()
+			self.leftNameTag:Remove()
+			self.rightNameTag:Remove()
+			self.centerVoteButton:Remove()
+			self.leftVoteButton:Remove()
+			self.rightVoteButton:Remove()
+		end
+
+		function stateRouletteEvent:draw(w, h)
+			stateDebateBase:draw(w, h)
+
+			surface.SetMaterial(self.materials.center_grad)
+
+			local reverseMul = h * (1 - self.NothingMul)
+			local bottomY = h * .86 + (reverseMul * .15)
+			local bottomH = h * .15
+
+			local gW, gH = self.Panel:LocalToScreen(0, bottomY)
+			surface.GMOD_SetDrawColor(255, 0, 0, 35)
+			render.SetScissorRect(gW, gH, gW + (w * self.Panel.DividerMul), gH + bottomH, true)
+				surface.DrawTexturedRect(0, bottomY - 15, w * self.Panel.DividerMul, bottomH + 30)
+			render.SetScissorRect(0, 0, 0, 0, false)
+
+			local gW, gH = self.Panel:LocalToScreen(w * self.Panel.DividerMul, bottomY)
+			surface.GMOD_SetDrawColor(0, 0, 255, 40)
+			render.SetScissorRect(gW, gH, gW + (w - w * self.Panel.DividerMul), gH + bottomH, true)
+				surface.DrawTexturedRect(w * self.Panel.DividerMul, bottomY - 15, w - w * self.Panel.DividerMul, bottomH + 30)
+			render.SetScissorRect(0, 0, 0, 0, false)
+
+			surface.SetFont('dro.classTrial.crossDebate.timerSmall')
+			local time = stateVote_formatTime(self.VoteTimer:GetTime(true))
+			local tw, th = surface.GetTextSize(time)
+
+			local new_x = w * .5 - tw * .5
+			local new_h = self.leftNameTag:GetY() + self.leftNameTag:GetTall() / 2 - th / 2
+			drawTextGradient(time, 'dro.classTrial.crossDebate.timerSmall', new_x - 15, new_h, text_glow, self.materials.white, 0, 3, 3, 2)
+			drawTextGradient(time, 'dro.classTrial.crossDebate.timerSmall',  new_x + 6, new_h + 6, text_shadow, self.materials.black)
+			drawTextGradient(time, 'dro.classTrial.crossDebate.timerSmall', new_x, new_h, color_white, self.materials.white)
+
+			stateVote_drawPlayerName(crossDebate.Attacker, self.leftNameTag, true)
+			stateVote_drawPlayerName(crossDebate.Victim, self.rightNameTag, false)
+		end
+
+		stateRouletteEvent = addState(StateEnum.RouletteEvent, stateRouletteEvent)
+	end
+
+	local stateRouletteCharEvent = {} do
+		function stateRouletteCharEvent:init(w, h)
+			stateBase:init()
+			self.HeaderH = .163
+
+			do
+				local winnerTag = self.Panel:Add('dro.crossDebate.textGradientBox')
+				winnerTag:SetSize(scaleW(857), scaleH(146))
+				winnerTag:Center()
+				winnerTag:SetY(h - winnerTag:GetTall() - scaleH(41))
+				winnerTag:SetAlpha(0)
+				winnerTag:AlphaTo(255, 1, 1)
+				winnerTag:SetFont('dro.classTrial.crossDebate.ExtraBoldItalic.65')
+				if IsValid(crossDebate.Winner) then
+					winnerTag:SetRPName(crossDebate.Winner)
+				elseif droGameEvents and droGameEvents.GetActiveEvent() == 'roulette' then
+					local targetChar = droGameEvents.events.roulette.currentTarget
+					local charData = targetChar and dro.systems.character.Get(targetChar)
+					winnerTag:SetText(utf8.upper(charData and charData.rpname or '???'))
+				else
+					winnerTag:SetText('???')
+				end
+				self.winnerTag = winnerTag
+			end
+
+			do
+				local nameTag = self.Panel:Add('dro.crossDebate.extendedLabel')
+				nameTag:SetText('ЦЕЛЬ')
+				nameTag:SizeToContents()
+				nameTag:SetDrawBloom(true)
+				nameTag:Center()
+				nameTag:SetY(nameTag:GetTall() * -2)
+				nameTag:MoveTo(nameTag:GetX(), scaleH(21), .5, 1)
+				self.nameTag = nameTag
+			end
+
+			do
+				local energyTag = self.Panel:Add('dro.crossDebate.textGradientBox')
+				energyTag:SetSize(scaleW(520), scaleH(72))
+				energyTag:Center()
+				energyTag:SetY(h - energyTag:GetTall() - scaleH(170))
+				energyTag:SetFont('dro.classTrial.crossDebate.ExtraBoldItalic.39')
+				energyTag:SetText('?')
+				energyTag:SetGradientColor(Color(48, 112, 25))
+				self.energyTag = energyTag
+			end
+
+			local winnerChar = droGameEvents and droGameEvents.GetActiveEvent() == 'roulette' and droGameEvents.events.roulette.currentTarget
+			if winnerChar then
+				local roulette = droGameEvents.events.roulette
+				if winnerChar == roulette.shooter then
+					self.Panel.DividerMul = 0
+					self.Panel.DividerMulTo = 0
+					self.Panel.camRight:SetEnabled(false)
+					self.Panel.camLeft:SetEnabled(false)
+					self.Panel.camMiddle:SetEnabled(true)
+				elseif winnerChar == roulette.target1 then
+					self.Panel.DividerMul = 1
+					self.Panel.DividerMulTo = 1
+					self.Panel.camRight:SetEnabled(false)
+				elseif winnerChar == roulette.target2 then
+					self.Panel.DividerMul = 0
+					self.Panel.DividerMulTo = 0
+					self.Panel.camLeft:SetEnabled(false)
+				else
+					self.Panel.DividerMul = 0
+					self.Panel.DividerMulTo = 0
+					self.Panel.camRight:SetEnabled(false)
+					self.Panel.camLeft:SetEnabled(false)
+					self.Panel.camMiddle:SetEnabled(true)
+				end
+			elseif crossDebate.Winner == crossDebate.Attacker then
+				self.Panel.DividerMul = 1
+				self.Panel.DividerMulTo = 1
+				self.Panel.camRight:SetEnabled(false)
+			elseif crossDebate.Winner == crossDebate.Victim then
+				self.Panel.DividerMul = 0
+				self.Panel.DividerMulTo = 0
+				self.Panel.camLeft:SetEnabled(false)
+			else
+				self.Panel.DividerMul = 0
+				self.Panel.DividerMulTo = 0
+				self.Panel.camRight:SetEnabled(false)
+				self.Panel.camLeft:SetEnabled(false)
+				self.Panel.camMiddle:SetEnabled(true)
+			end
+		end
+
+		function stateRouletteCharEvent:updateResultTag(isDead)
+			local energyTag = self.energyTag
+			if not IsValid(energyTag) then
+				return
+			end
+			if isDead then
+				energyTag:SetAlpha(0)
+				energyTag:AlphaTo(255, 0.5, 1.3, function(_, pnl) end)
+				energyTag:SetText('УБИТ')
+				energyTag:SetGradientColor(Color(128, 20, 21))
+			else
+				energyTag:SetAlpha(0)
+				energyTag:AlphaTo(255, 0.5, 1.3, function(_, pnl) end)
+				energyTag:SetText('ВЫЖИЛ')
+				energyTag:SetGradientColor(Color(48, 112, 25))
+			end
+
+			if isDead then
+				local crossPanel = self.Panel:Add('DImage')
+				crossPanel:SetSize(scaleH(432), scaleH(467))
+				crossPanel:SetMaterial(materials.cross_large)
+				crossPanel:SetImageColor(dro.colors.CF291D)
+				crossPanel:CenterHorizontal()
+				crossPanel:SetY(scaleH(278))
+				crossPanel:SetAlpha(0)
+				crossPanel:AlphaTo(255, 0.1, 1.3, function(_, pnl) end)
+				self.crossPanel = crossPanel
+			end
+		end
+
+		function stateRouletteCharEvent:shutdown()
+			self.winnerTag:Remove()
+			self.nameTag:Remove()
+			self.energyTag:Remove()
+			self.Panel.camRight:SetEnabled(true)
+			self.Panel.camLeft:SetEnabled(true)
+			self.Panel.DividerMul = 0.5
+			self.Panel.DividerMulTo = 0.5
+
+			if IsValid(self.crossPanel) then
+				self.crossPanel:Remove()
+			end
+		end
+
+		function stateRouletteCharEvent:draw(w, h)
+			droSystemUI.SetInvertedGradientRadialMaterial()
+			surface.SetDrawColor(0, 0, 0, 220 * self.NothingMul)
+			surface.DrawTexturedRect(0, 0, w, h)
+
+			stateBase:draw(w, h)
+
+			surface.SetMaterial(self.materials.center_grad)
+
+			local reverseMul = h * (1 - self.NothingMul)
+			local bottomY = h * .86 + (reverseMul * .15)
+			local bottomH = h * .15
+
+			local gW, gH = self.Panel:LocalToScreen((w - h) / 2, bottomY)
+			if crossDebate.Winner == crossDebate.Attacker then
+				surface.GMOD_SetDrawColor(255, 0, 0, 35)
+			elseif crossDebate.Winner == crossDebate.Victim then
+				surface.GMOD_SetDrawColor(0, 0, 255, 40)
+			else
+				surface.GMOD_SetDrawColor(65, 13, 76, 80)
+			end
+			render.SetScissorRect(gW, gH, gW + h, gH + bottomH, true)
+				surface.DrawTexturedRect((w - h) / 2, bottomY - 15, h, bottomH + 30)
+			render.SetScissorRect(0, 0, 0, 0, false)
+		end
+
+		stateRouletteCharEvent = addState(StateEnum.RouletteCharEvent, stateRouletteCharEvent)
+	end
+
+	PANEL.StateMachine = stateMachine
+end
+
+function PANEL:Init()
+	self:DividerMove(.5)
+
+	self.State = StateEnum.Preparation
+	self.StateMachine.Panel = self
+	self.StateMachine.materials = self.materials
+	self:FadeIn(1)
+
+	local camLeft = animator.getCopyByName('classTrialCamera')
+	camLeft:SetEnabled(false)
+	self.camLeft = camLeft
+
+	local camRight = animator.getCopyByName('classTrialCamera')
+	camRight:SetEnabled(false)
+	self.camRight = camRight
+
+	local camMiddle = animator.getCopyByName('classTrialCamera')
+	camMiddle:SetEnabled(false)
+	self.camMiddle = camMiddle
+
+	hook.Add('drp.statuses.crossDebate.voteChange', self, function(_, mul)
+		self:DividerMove(mul)
+	end)
+
+	self.notify = vgui.Create('dro.classTrial.crossDebate.notify', self)
+	self.notify:SetPaintedManually(true)
+
+	function self.notify:OnAnimEnd()
+	    if not IsValid(classTrial.uiPanel) then
+			self:Remove()
+			return
+		end
+		crossDebate.closeUI()
+	end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+end
+
+do
+	local nextView = {}
+	local lastView = {}
+
+	local function calcClockwiseView(spot, left)
+		if not spot or not spot:IsValid() then
+			return
+		end
+
+		local viewAngles = spot:GetAngles()
+
+		viewAngles.pitch = viewAngles.pitch
+		viewAngles.yaw = viewAngles.yaw
+
+		nextView.angles = (-viewAngles:Forward()):Angle()
+
+		local mat = spot:GetFrontSprite(spot:GetCharacter())
+		local upMul = (mat:Height() - droNewUI.getMaterialStartY(mat)) / mat:Height() + 0.05
+		nextView.origin = spot:GetPos() + viewAngles:Forward() * 100 + Vector(0, 0, upMul * 70)
+		nextView.fov = 50
+
+		lastView.origin, lastView.angles = LocalToWorld(Vector(25, 0, 0), Angle(0, left and 178 or -178, 0), nextView.origin, nextView.angles)
+		lastView.fov = 50
+	end
+
+	function PANEL:SetAttackerSpot(ent)
+		if not IsValid(ent) then return end
+
+		local camLeft = self.camLeft
+
+		camLeft:SetEnabled(true)
+		camLeft:SetStartTime(CurTime())
+
+		calcClockwiseView(ent, false)
+		camLeft:SetStage(camLeft.CROSS_DEBATE_CLOCKWISE_TO, nextView, lastView)
+	end
+
+	function PANEL:SetVictimSpot(ent)
+		if not IsValid(ent) then return end
+
+		local camRight = self.camRight
+
+		camRight:SetEnabled(true)
+		camRight:SetStartTime(CurTime())
+
+		calcClockwiseView(ent, true)
+		camRight:SetStage(camRight.CROSS_DEBATE_CLOCKWISE_TO, nextView, lastView)
+	end
+
+	function PANEL:SetShooterSpot(ent)
+		if not IsValid(ent) then return end
+
+		local camMiddle = self.camMiddle
+
+		camMiddle:SetEnabled(true)
+		camMiddle:SetStartTime(CurTime())
+
+		calcClockwiseView(ent)
+		local view = nextView
+		camMiddle:SetStage(camMiddle.CROSS_DEBATE_CLOCKWISE_TO, view, view)
+	end
+end
+
+function PANEL:VoteCamAnim(ply, fromView, nextView)
+	local cam
+
+	if ply == crossDebate.Attacker then
+		cam = self.camLeft
+	elseif ply == crossDebate.Victim then
+		cam = self.camRight
+	elseif ply == crossDebate.Shooter then
+		cam = self.camMiddle
+	end
+
+	if not cam then return end
+
+	cam:SetStage(cam.NONSTOP_DEBATE_CURRENT_SPEAKER_VIEW, fromView, nextView)
+end
+
+function PANEL:PerformLayout(w, h)
+	self.notify:SetSize(w, h)
+end
+
+function PANEL:DrawCameraView(cam, x, y, w, h)
+	if not cam:GetEnabled() then return end
+
+	local screenAspectRatio = ScrW() / ScrH()
+	local renderAspectRatio = w / h
+
+	local rdata = render.GetViewSetup()
+
+	local t = table.Merge({
+		x = x, y = y, w = w, h = h,
+		aspect = renderAspectRatio,
+		drawviewmodel = false,
+		znear = rdata.znear,
+		zfar = rdata.zfar,
+		drawviewer = false,
+	}, cam:Process(cam.autoData))
+
+
+	t.fov = math.deg(
+		2 * math.atan(
+			math.tan(
+				math.rad(t.fov) / 2
+			) * (
+				renderAspectRatio / screenAspectRatio
+			)
+		)
+	)
+
+	local old = DisableClipping(true)
+		render.RenderView(t)
+	DisableClipping(old)
+end
+
+function PANEL:FadeIn()
+	self.fadeIn = CurTime()
+end
+
+function PANEL:FadeOutClose()
+	self.fadeOut = CurTime()
+end
+
+function PANEL:PaintOver(w, h)
+	classTrial.drawEphemeralMessages()
+	if self.fadeIn then
+		local elapsed = CurTime() - self.fadeIn
+		local f = math.Clamp(1 - math.ease.InQuad((elapsed > .5 and elapsed - .5 or 0) * 2), 0, 1)
+		surface.GMOD_SetDrawColor(0, 0, 0, 255 * f)
+		surface.DrawRect(0, 0, w , h)
+		if f == 0 then self.fadeIn = nil end
+	elseif self.fadeOut then
+		local elapsed = CurTime() - self.fadeOut
+		local f = math.Clamp(math.ease.InQuad((elapsed > .5 and elapsed - .5 or 0) * 2), 0, 1)
+		surface.GMOD_SetDrawColor(0, 0, 0, 255 * f)
+		surface.DrawRect(0, 0, w , h)
+		if f == 1 then
+			if not IsValid(classTrial.uiPanel) then
+				self:Remove()
+				return
+			end
+			crossDebate.closeUI()
+		end
+	end
+end
+
+do
+
+
+
+
+	function PANEL:DividerMove(newMul)
+		if not self.DividerMul then
+			self.DividerMul = newMul
+		end
+
+		self.DividerMulTo = newMul
+		self.DividerChangeTime = CurTime()
+	end
+
+	local ppLeft = {
+		['$pp_colour_addr'] = .2,
+		['$pp_colour_addg'] = 0,
+		['$pp_colour_addb'] = .01,
+	}
+
+	local ppRight = {
+		['$pp_colour_addr'] = 0,
+		['$pp_colour_addg'] = .01,
+		['$pp_colour_addb'] = .2,
+	}
+
+	local ppMiddle = {
+		['$pp_colour_addr'] = 0x5E / 255 * 0.5,
+		['$pp_colour_addg'] = .01,
+		['$pp_colour_addb'] = 0x71 / 255 * 0.5,
+	}
+
+	function PANEL:Paint(w, h)
+		self.DividerMul = Lerp(
+			math.ease.OutCirc(math.Clamp(
+				(CurTime() - self.DividerChangeTime) / 3,
+				0, 1
+			)) / 30,
+			self.DividerMul,
+			self.DividerMulTo
+		)
+
+		local leftWide = w * self.DividerMul
+
+		if self.camMiddle:GetEnabled() then
+			self:DrawCameraView(self.camMiddle, 0, 0, w, h)
+
+			render.SetScissorRect(0, 0, w, h, true)
+			DrawColorModify(ppMiddle)
+			render.SetScissorRect(0, 0, 0, 0, false)
+		else
+			self:DrawCameraView(self.camLeft, 0, 0, leftWide, h)
+
+			render.SetScissorRect(0, 0, leftWide, h, true)
+			DrawColorModify(ppLeft)
+			render.SetScissorRect(0, 0, 0, 0, false)
+
+			self:DrawCameraView(self.camRight, w * self.DividerMul, 0, w - leftWide, h)
+
+			render.SetScissorRect(leftWide, 0, leftWide + (w - leftWide), h, true)
+			DrawColorModify(ppRight)
+			render.SetScissorRect(0, 0, 0, 0, false)
+		end
+
+		if self.DividerMul > .01 and self.DividerMul < .99 then
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(self.materials.divider)
+			local uvMoveH = CurTime() / 24
+			surface.DrawTexturedRectUV(w * self.DividerMul - 35, 0, 35, h, 0, uvMoveH, 0.5, uvMoveH - 1)
+			surface.DrawTexturedRectUV(w * self.DividerMul, 0, 35, h, 0.5, uvMoveH, 1, 1 + uvMoveH)
+		end
+
+		self:StateMachineWork(w, h)
+		self.notify:PaintManual()
+	end
+end
+
+vgui.Register('dro.crossDebate.debateMain', PANEL, 'EditablePanel')
+
+hook.Add('HUDPaint', '123123', function()
+
+
+
+
+
+
+
+
+
+
+
+end) 

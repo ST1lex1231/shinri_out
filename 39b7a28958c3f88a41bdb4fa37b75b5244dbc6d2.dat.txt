@@ -1,0 +1,1095 @@
+local basicParams
+
+local sleepAnimation = danimation.Create(0, 0.25)
+
+local wasWakeupBindDown = false
+
+local startTimeExplore = 0
+local corpseExplored = false
+local corpseDurationExplore = 1
+local corpseMaxDistance = 100
+
+local toSleeping = true
+
+local textAnim1 = danimation.Create()
+local textAnim2 = danimation.Create()
+
+local bodyFoundAnimation = danimation.Create()
+bodyFoundAnimation:On("end", function(value)
+    bodyFoundAnimation.value = 0
+end)
+
+local killerSenseAnimation = danimation.Create()
+killerSenseAnimation:On("stop", function(value)
+    killerSenseAnimation.value = 0
+    killerSenseAnimation.mul = 0
+    killerSenseAnimation.defaultfov = nil
+    killerSenseAnimation.cannotOverride = false
+    droMusicPlayer.gameVolume = 1
+    LocalPlayer():SetDSP(0)
+    timer.Simple(0.1, function()
+        LocalPlayer():SetFOV(0, 0.5)
+    end)
+    LocalPlayer():EmitSound("hud/low_hp.mp3", 0, 80, escmenu.volume:get('effects') * 0.4, nil, 0, 0)
+end)
+
+local baseColorEffect = {
+    ["$pp_colour_addr"] = 0,
+    ["$pp_colour_addg"] = 0,
+    ["$pp_colour_addb"] = 0,
+    ["$pp_colour_brightness"] = 0,
+    ["$pp_colour_contrast"] = 1,
+    ["$pp_colour_colour"] = 1,
+    ["$pp_colour_mulr"] = 0,
+    ["$pp_colour_mulg"] = 0,
+    ["$pp_colour_mulb"] = 0
+}
+
+local bodyFoundAnimationColorEffect = {
+    ["$pp_colour_addr"] = 0,
+    ["$pp_colour_addg"] = 0,
+    ["$pp_colour_addb"] = 0,
+    ["$pp_colour_brightness"] = 0,
+    ["$pp_colour_contrast"] = 1,
+    ["$pp_colour_colour"] = 1,
+    ["$pp_colour_mulr"] = 0,
+    ["$pp_colour_mulg"] = 0,
+    ["$pp_colour_mulb"] = 0
+}
+
+local killerSenseColorEffect = {
+    ["$pp_colour_addr"] = 0,
+    ["$pp_colour_addg"] = 0,
+    ["$pp_colour_addb"] = 0,
+    ["$pp_colour_brightness"] = 0,
+    ["$pp_colour_contrast"] = 1,
+    ["$pp_colour_colour"] = 1,
+    ["$pp_colour_mulr"] = 0,
+    ["$pp_colour_mulg"] = 0,
+    ["$pp_colour_mulb"] = 0
+}
+
+local killerSenseColorEffectTarget = {
+    ["$pp_colour_addr"] = 0.2,
+    ["$pp_colour_addg"] = 0,
+    ["$pp_colour_addb"] = 0,
+    ["$pp_colour_brightness"] = -0.15,
+    ["$pp_colour_contrast"] = 1.3,
+    ["$pp_colour_colour"] = 0,
+    ["$pp_colour_mulr"] = 0.2,
+    ["$pp_colour_mulg"] = 0,
+    ["$pp_colour_mulb"] = 0
+}
+
+local function CreateInfoFrame(rpname, deathDate, killType, corpse)
+    local w, h = ScrW(), ScrH()
+    local frame = vgui.Create("DFrame")
+    chat.EnableVoiceChatForPanel(frame)
+
+    local textFont = "drp.systems.life.BasicTextFont"
+
+    local texts = {
+        LT('life.victimName') .. rpname,
+        LT('life.deathTime') .. deathDate,
+        LT('life.deathCause') .. killType,
+    }
+
+    local frameWidth, frameHeight = 0, 0
+
+    for _, text in ipairs(texts) do
+        local textSizeWidth, textSizeHeight = ui.GetTextSize(text, textFont)
+
+        frameWidth = math.max(frameWidth, textSizeWidth)
+        frameHeight = frameHeight + textSizeHeight
+    end
+
+    frameWidth = math.min(frameWidth + 30, ScrW())
+    frameHeight = frameHeight + 40
+
+    frame:SetPos(w / 2, h / 2 - 60)
+
+    frame:SetSize(0, frameHeight)
+    frame:SetTitle(LT("life.corpseTitle"))
+    frame.lblTitle:SetFont(textFont)
+    frame.btnMinim:SetVisible(false)
+    frame.btnMaxim:SetVisible(false)
+
+    local mainPanel = vgui.Create("DPanel", frame)
+    mainPanel:Dock(FILL)
+    mainPanel:SetPaintBackground(false)
+
+        local namePanel = vgui.Create("DPanel", mainPanel)
+        namePanel:Dock(TOP)
+        namePanel:SetPaintBackground(false)
+        namePanel:SetSize(ui.GetTextSize(LT('life.victimName') .. ' ' .. rpname, textFont))
+
+            local nameLabel = vgui.Create("DLabel", namePanel)
+            nameLabel:Dock(LEFT)
+            nameLabel:SetText(LT("life.victimName"))
+            nameLabel:SetFont(textFont)
+            nameLabel:SetColor(Color(255, 255, 255))
+            nameLabel:SetWidth(ui.GetTextSize(LT('life.victimName'), textFont))
+
+            local nameEntry = vgui.Create("DTextEntry", namePanel)
+            nameEntry:Dock(LEFT)
+            nameEntry:SetFont(textFont)
+            nameEntry:SetTextColor(Color(255, 255, 255))
+            nameEntry:SetText(rpname)
+            nameEntry:SetWidth(frameWidth - nameLabel:GetWide())
+            nameEntry:SetPaintBackground(false)
+            nameEntry:SetDisabled(true)
+            nameEntry:SetMaximumCharCount(150)
+
+        local deathDatePanel = vgui.Create("DPanel", mainPanel)
+        deathDatePanel:Dock(TOP)
+        deathDatePanel:SetPaintBackground(false)
+        deathDatePanel:SetSize(ui.GetTextSize(LT('life.deathTime') .. ' ' .. deathDate, textFont))
+
+            local deathDateLabel = vgui.Create("DLabel", deathDatePanel)
+            deathDateLabel:Dock(LEFT)
+            deathDateLabel:SetText(LT("life.deathTime"))
+            deathDateLabel:SetFont(textFont)
+            deathDateLabel:SetColor(Color(255, 255, 255))
+            deathDateLabel:SetWidth(ui.GetTextSize(LT('life.deathTime'), textFont))
+
+
+            local deathDateEntry = vgui.Create("DTextEntry", deathDatePanel)
+            deathDateEntry:Dock(LEFT)
+            deathDateEntry:SetFont(textFont)
+            deathDateEntry:SetTextColor(Color(255, 255, 255))
+            deathDateEntry:SetText(deathDate)
+            deathDateEntry:SetWidth(frameWidth - deathDateLabel:GetWide())
+            deathDateEntry:SetPaintBackground(false)
+            deathDateEntry:SetDisabled(true)
+            deathDateEntry:SetMaximumCharCount(150)
+
+        local killTypePanel = vgui.Create("DPanel", mainPanel)
+        killTypePanel:Dock(TOP)
+        killTypePanel:SetPaintBackground(false)
+        killTypePanel:SetSize(ui.GetTextSize(LT('life.deathCause') .. ' ' .. killType, textFont))
+
+            local killTypeLabel = vgui.Create("DLabel", killTypePanel)
+            killTypeLabel:Dock(LEFT)
+            killTypeLabel:SetText(LT("life.deathCause"))
+            killTypeLabel:SetFont(textFont)
+            killTypeLabel:SetColor(Color(255, 255, 255))
+            killTypeLabel:SetWidth(ui.GetTextSize(LT('life.deathCause'), textFont))
+
+            local killTypeEntry = vgui.Create("DTextEntry", killTypePanel)
+            killTypeEntry:Dock(LEFT)
+            killTypeEntry:SetFont(textFont)
+            killTypeEntry:SetTextColor(Color(255, 255, 255))
+            killTypeEntry:SetText(killType)
+            killTypeEntry:SetWidth(frameWidth - killTypeLabel:GetWide())
+            killTypeEntry:SetPaintBackground(false)
+            killTypeEntry:SetDisabled(true)
+            killTypeEntry:SetMaximumCharCount(150)
+
+    if droAdmin.CL_HasPermission('Edit Corpses') then
+        nameEntry:SetDisabled(false)
+        deathDateEntry:SetDisabled(false)
+        killTypeEntry:SetDisabled(false)
+
+        local saveButton = vgui.Create("DImageButton", frame)
+        saveButton:SetPos(frameWidth - 60, 3)
+        saveButton:SetSize(20, 20)
+        saveButton:SetText('')
+        saveButton:SetIcon('icon16/disk.png')
+        saveButton:SetPaintBackground(false)
+        saveButton:SetStretchToFit(false)
+
+        function saveButton:DoClick()
+            nethook.Start("drp.systems.life.editcorpse")
+                net.WriteEntity(corpse)
+                net.WriteString(nameEntry:GetValue())
+                net.WriteString(deathDateEntry:GetValue())
+                net.WriteString(killTypeEntry:GetValue())
+            nethook.SendToServer()
+        end
+
+    end
+
+    local animationFrame = danimation.Create():SetSpeed(frameWidth * 4):Play(frameWidth)
+
+    animationFrame:On("changeValue", function(value)
+        frame:SetSize(value, frameHeight)
+
+        local sizex, sizey = frame:GetSize()
+
+        frame:SetPos((ScrW() - sizex) / 2, (ScrH() - sizey) / 2)
+    end)
+
+    function frame.btnClose:DoClick(button)
+        animationFrame:Play(0)
+
+        animationFrame:On("end", function()
+            corpseExplored = false
+
+            frame:Close()
+        end)
+    end
+
+    function frame.btnClose:Paint(w, h)
+        w, h = w - 10, h - 5
+
+        if self.Hovered then
+            draw.RoundedBox( 0, 0, 2, w, w, Color(240, 71, 71) )
+            surface.GMOD_SetDrawColor(254, 232, 232)
+        else
+            surface.GMOD_SetDrawColor(149, 150, 151)
+        end
+
+        surface.DrawLine( 5, 7, w - 4, w - 2 )
+        surface.DrawLine( 5, w - 3, w - 4, 6 )
+    end
+
+    function frame:Paint(w, h)
+        draw.RoundedBox(0, 0, 0, w, 25, Color(255, 100, 50))
+        draw.RoundedBox(0, 0, 0, w, h, Color(50, 50, 50, 230))
+    end
+
+    return frame
+end
+
+dfont.Create("drp.systems.life.BasicTextFont", {
+    font = "Arial",
+    size =  function() return ScreenScale(6.5) end,
+    weight = 551,
+    blursize = 0,
+    scanlines = 0,
+    antialias = true,
+})
+
+dfont.Create("drp.systems.life.BindTextFont", {
+    font = "Arial",
+    size =  function() return ScreenScale(7) end,
+    weight = 551,
+    blursize = 0,
+    scanlines = 0,
+    antialias = true,
+})
+
+dfont.Create("drp.systems.life.DiedFont", {
+    font = "Arial",
+    size =  function() return ScreenScale(16) end,
+    weight = 1000,
+    blursize = 0,
+    scanlines = 0,
+    antialias = true,
+})
+
+dfont.Create("drp.systems.life.HintFont", {
+    font = "Arial",
+    size =  function() return ScreenScale(10) end,
+    weight = 600,
+    blursize = 0,
+    scanlines = 0,
+    antialias = true,
+})
+
+
+local life = drp.systems.life
+
+local ownerParams = {}
+
+local retentionDebugConvar = CreateClientConVar('dro_life_retention_debug', '0', true, false)
+local retentionLogger = droLog.Logger('Life.Retention')
+retentionLogger:SetLevel(droLog.levels.DEBUG)
+local function formatClientLifeState()
+	local ply = LocalPlayer()
+	local hp = '-'
+	local armor = '-'
+	local status = tostring(ownerParams.status or '')
+
+	if IsValid(ply) then
+		hp = tostring(ply:Health())
+		armor = tostring(ply:Armor())
+		status = tostring(life.GetStatus(ply, ''))
+	end
+
+	return string.format(
+		'hunger=%s sleepiness=%s temp=%s stamina=%s kills=%s status=%q hp=%s armor=%s',
+		tostring(ownerParams.hunger),
+		tostring(ownerParams.sleepiness),
+		tostring(ownerParams.temperature),
+		tostring(ownerParams.stamina),
+		tostring(ownerParams.kills),
+		status,
+		hp,
+		armor
+	)
+end
+
+local function debugRetentionClient(stage, detail)
+	if not retentionDebugConvar:GetBool() then
+		return
+	end
+
+	retentionLogger:Debug(string.format('%s | %s | %s', stage, detail or '', formatClientLifeState()))
+end
+
+local function applyOwnerParam(param, value)
+	ownerParams[param] = value
+
+	local ply = LocalPlayer()
+	if IsValid(ply) then
+		hook.Run('drp.systems.life.ownerParamChanged', ply, param, value)
+	end
+
+	debugRetentionClient('owner.apply', param .. '=' .. tostring(value))
+end
+
+function life.GetParam(param, fallback)
+	if param == 'status' then
+		return life.GetStatus(LocalPlayer(), fallback or '')
+	end
+
+	local value = ownerParams[param]
+	if value ~= nil then
+		return value
+	end
+
+	local basic = life.GetBasicParam(param, { })
+	return basic.value or fallback
+end
+
+
+
+
+function life.GetAdminCachedParam(ply, param, fallback)
+	if param == 'status' then
+		return life.GetStatus(ply, fallback or '')
+	end
+
+	if ply == LocalPlayer() then
+		return life.GetParam(param, fallback)
+	end
+
+	local cache = ply._drpLifeAdmin
+	if cache and cache[param] ~= nil then
+		return cache[param]
+	end
+
+	return fallback
+end
+
+nethook.Hook('ST.Life.OwnerParams', function()
+	local count = net.ReadUInt(4)
+
+	debugRetentionClient('owner.snapshot', 'count=' .. count)
+
+	for _ = 1, count do
+		applyOwnerParam(net.ReadString(), net.ReadFloat())
+	end
+
+	debugRetentionClient('owner.snapshot.done', 'after apply')
+end)
+
+function life.GetBasicParam(param, fallback)
+    return basicParams and basicParams[param] or fallback
+end
+
+function life.GetBasicParams()
+    return basicParams
+end
+
+do
+    local snwVarPattern = 'drp.systems.life.basicParam[%s.%s]'
+
+    function life.GetPlayerBasicParamField(ply, param, field, fallback)
+        local snwValue = GetSNWVar(snwVarPattern:format(param, field))
+        if snwValue then
+            return snwValue
+        end
+
+        return basicParams[param] and basicParams[param][field] or fallback
+    end
+end
+
+function life.HaveStamina(ply, type, points)
+    if not drp.InGame(ply) then return true end
+
+    local stamina = life.GetParam('stamina', 100)
+    local staminaExhaustion = 1
+    local character = drp.systems.character.GetCharacter(ply)
+    if character then
+        local data = drp.systems.character.Get(character)
+        if data then
+            staminaExhaustion = data[type] or 1
+        end
+    end
+    local totalExhaustion = points * staminaExhaustion
+    return stamina >= totalExhaustion
+end
+
+life.TakeStamina = life.HaveStamina
+
+function life.IsBed(entity)
+    return TypeID(entity) == TYPE_ENTITY and entity:GetClass() == "bed"
+end
+
+function life.IsBusyBed(entity)
+    return life.IsBed(entity) and entity:GetNWEntity("drp.systems.life.pod"):IsValid()
+end
+
+function life.IsFreeBed(entity)
+    return life.IsBed(entity) and not entity:GetNWEntity("drp.systems.life.pod"):IsValid()
+end
+
+function life.IsSleeping(player)
+    if  not player or
+        TypeID(player) ~= TYPE_ENTITY or
+        not player:IsPlayer()
+    then
+        return LocalPlayer():GetNWBool("drp.systems.life.sleeping")
+    end
+
+    return player:GetNWBool("drp.systems.life.sleeping")
+end
+
+function life.ClosedEyes(player)
+    if  not player or
+        TypeID(player) ~= TYPE_ENTITY or
+        not player:IsPlayer()
+    then
+        return LocalPlayer():GetNWBool("drp.systems.life.closedEyes")
+    end
+
+    return player:GetNWBool("drp.systems.life.closedEyes")
+end
+
+do
+    local wasSleeping = false
+
+    local boneAng = Angle(0, 0, 0)
+    local bonePos = Vector(7, 0, 10)
+    hook.Add('CalcMainActivity', 'drp.systems.life.sleepAnim', function(ply, vel)
+        local sleepPod = ply:GetNWEntity("drp.systems.life.pod")
+
+        if not IsValid(sleepPod) then
+            if wasSleeping then
+                wasSleeping = false
+                ply:ManipulateBoneAngles(0, Angle(0))
+                ply:ManipulateBonePosition(0, Vector(0, 0, 0))
+            end
+            return
+        end
+
+        wasSleeping = true
+
+        ply:ManipulateBoneAngles(0, boneAng)
+        ply:ManipulateBonePosition(0, bonePos)
+
+        local seqID = ply:LookupSequence('dro_sleeping')
+
+        return ACT_HL2MP_WALK, seqID
+    end)
+
+    hook.Add('EnhancedCameraTwo.Hide', 'drp.systems.life.sleepAnim', function()
+
+        if IsValid(LocalPlayer():GetNWEntity('drp.systems.life.pod')) then
+            return true
+        end
+
+    end)
+
+    hook.Add('DRO.Legs.Hide', 'drp.systems.life.sleepAnim', function()
+
+        if IsValid(LocalPlayer():GetNWEntity('drp.systems.life.pod')) then
+            return true
+        end
+
+    end)
+end
+
+function life.IsCorpse(entity)
+    return IsValid(entity) and entity:GetNWBool("drp.systems.life.corpse")
+end
+
+local noise_id = surface.GetTextureID("dro/sprites/hud/noise.vmt")
+local color_transparent = Color(0, 0, 0, 0)
+hook.Add("PostDrawHUD", "drp.systems.life.hud", function()
+    if drp.IsClassTrialStatus() then
+        return
+    end
+
+    local wscr, hscr = ScrW(), ScrH()
+    local localPlayer = LocalPlayer()
+    local ClosedEyes = life.ClosedEyes()
+
+
+    if bodyFoundAnimation.value > 0 and bodyFoundAnimation.value < 12 then
+        surface.SetTexture(noise_id)
+
+        local alpha
+        if bodyFoundAnimation.value < 9 then
+            alpha = math.Clamp(bodyFoundAnimation.value, 0, 9) / 9 * 128 / 2
+        else
+            alpha = (128 - math.Clamp(bodyFoundAnimation.value - 9, 0, 3) / 3 * 128) / 2
+        end
+
+        surface.GMOD_SetDrawColor(100, 100, 100, alpha)
+        surface.DrawTexturedRect(-1, -1, wscr + 2, hscr + 2)
+    end
+
+    local vignetteValue
+    if killerSenseAnimation.value > 0 then
+        vignetteValue = killerSenseAnimation.value * 15
+    elseif bodyFoundAnimation.value > 0 then
+        vignetteValue = bodyFoundAnimation.value
+    end
+
+    if vignetteValue and vignetteValue > 0 then
+        local animationValue = math.sin(vignetteValue) ^ 2
+        local drawAlphaColor = Color(0, 0, 0, animationValue * 255)
+
+        draw.LinearGradient(-1, -1, wscr + 1, hscr + 1, {
+            {
+                offset = 0,
+                color = drawAlphaColor
+            },
+            {
+                offset = 0.5,
+                color = color_transparent
+            },
+            {
+                offset = 1,
+                color = drawAlphaColor
+            }
+        })
+
+        draw.LinearGradient(-1, -1, wscr + 1, hscr + 1, {
+            {
+                offset = 0,
+                color = drawAlphaColor
+            },
+            {
+                offset = 0.5,
+                color = color_transparent
+            },
+            {
+                offset = 1,
+                color = drawAlphaColor
+            }
+        }, true)
+    end
+
+    local sleepiness = life.GetParam("sleepiness", 100)
+
+    if not ClosedEyes then
+        if sleepiness == 0 and not sleepAnimation:IsPlaying() then
+            if sleepAnimation.value == 0 then
+                sleepAnimation:Play(1)
+            elseif sleepAnimation.value == 1 then
+                sleepAnimation:Play(0)
+            end
+        elseif sleepiness > 0 and sleepAnimation.value > 0 then
+            sleepAnimation:Play(0)
+        end
+    else
+        if sleepAnimation.value == 0 then
+            sleepAnimation:Play(1)
+        end
+    end
+
+    if sleepAnimation.value ~= 0 and sleepAnimation.value ~= 1 then
+        draw.DrawBlur(sleepAnimation.value * 3)
+        draw.LinearGradient(-1, -1, wscr + 1, hscr + 1, {
+            {
+                offset = 0,
+                color = Color(0, 0, 0, 255 * sleepAnimation.value * 2)
+            },
+            {
+                offset = 0.5,
+                color = Color(0, 0, 0, 255 * sleepAnimation.value)
+            },
+            {
+                offset = 1,
+                color = Color(0, 0, 0, 255 * sleepAnimation.value * 2)
+            }
+        })
+    elseif sleepAnimation.value == 1 then
+        surface.GMOD_SetDrawColor(0, 0, 0)
+        surface.DrawRect(-1, -1, wscr + 1, hscr + 1)
+    end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    local eyeTrace = localPlayer:GetEyeTrace()
+    local eyeTraceEntity = eyeTrace.Entity
+
+    if not (life.IsCorpse(eyeTraceEntity) and localPlayer:Alive() and eyeTraceEntity:GetPos():DistToSqr(localPlayer:GetPos()) < corpseMaxDistance * corpseMaxDistance and not corpseExplored and not localPlayer:GetNWBool("isDragCorpse")) then
+        startTimeExplore = 0
+    end
+
+    local time = CurTime()
+    local alive = LocalPlayer():Alive()
+    local nextSpawnTime = LocalPlayer():GetNWFloat("drp.nextSpawnTime", 0)
+    local deathTime = LocalPlayer():GetNWFloat("drp.deathTime", 0)
+
+    local amountBlur
+    if not alive then
+        amountBlur = ((time - deathTime) * 0.1)^0.5
+    else
+        amountBlur = 1 - (time - nextSpawnTime) * 0.25
+    end
+
+    amountBlur = math.min(math.max(amountBlur, 0), 1)
+
+    if draw.DrawBlur and amountBlur ~= 0 then
+        draw.DrawBlur(amountBlur * 3)
+        surface.GMOD_SetDrawColor(0, 0, 0, amountBlur * 255)
+        surface.DrawRect(-1, -1, wscr + 1, hscr + 1)
+    end
+end)
+
+nethook.Hook("investigation.evidence.exploreCorpse", function()
+
+    local corpse = net.ReadEntity()
+    local corpseInfo = net.ReadTable()
+
+    if not net.ReadBool() then
+        CreateInfoFrame(corpseInfo.victimRPName,
+            corpseInfo.deathDate,
+            corpseInfo.killType,
+            corpse
+        ):MakePopup()
+    end
+
+end)
+
+hook.Add("RenderScreenspaceEffects", "drp.systems.life.bodyFoundEffect", function()
+    if drp.IsClassTrialStatus() then
+        return
+    end
+
+    if (killerSenseAnimation.mul or 0) > 0.05 then return end
+    if bodyFoundAnimation.value > 0 then
+        if bodyFoundAnimation.value <= 3 then
+            bodyFoundAnimationColorEffect["$pp_colour_colour"] = 1 - math.Clamp(bodyFoundAnimation.value, 0, 3) / 3
+        end
+
+        if bodyFoundAnimation.value >= 13 then
+            bodyFoundAnimationColorEffect["$pp_colour_colour"] = (math.Clamp(bodyFoundAnimation.value, 13, 18) - 13) / 5
+        end
+
+        DrawColorModify(bodyFoundAnimationColorEffect)
+    end
+end)
+
+hook.Add("RenderScreenspaceEffects", "drp.systems.life.killerSense", function()
+    if drp.IsClassTrialStatus() then
+        return
+    end
+
+    local mul = killerSenseAnimation.mul or 0
+    if mul <= 0 then return end
+    mul = math.min(math.pow(mul, 1/2) * 1.2, 1)
+    for k, target in pairs(killerSenseColorEffectTarget) do
+        if (killerSenseAnimation.killcount or 1) > 1 and k == "$pp_colour_brightness" then
+            target = -0.2 * (killerSenseAnimation.killcount or 1)
+            mul = killerSenseAnimation.mul or 0
+        end
+        killerSenseColorEffect[k] = baseColorEffect[k] * (1-mul) + target * mul
+    end
+
+    DrawColorModify(killerSenseColorEffect)
+end)
+
+local function lifeShouldDrawLocalWhileClosedEyes(ply)
+    ply = ply or LocalPlayer()
+    if droThirdPerson and droThirdPerson.IsEnabled and droThirdPerson.IsEnabled() then
+        return true
+    end
+    return ply:ShouldDrawLocalPlayer()
+end
+
+hook.Add("CalcView", "drp.systems.life.viewBlack", function(player, origin, angles, fov, znear, zfar)
+    if drp.IsClassTrialStatus() then
+        return
+    end
+
+    if sleepAnimation.value == 1 and life.ClosedEyes() then
+        if lifeShouldDrawLocalWhileClosedEyes(player) then
+            return
+        end
+
+        return {
+            origin = Vector(0, 0, 5000),
+            angles = Angle(-90, 0, 0),
+            fov = fov,
+            drawviewer = true
+        }
+    end
+end)
+
+hook.Add("PrePlayerDraw", "drp.systems.life.hideSleepPlayer", function(ply)
+    if ply == LocalPlayer() and life.ClosedEyes() and not lifeShouldDrawLocalWhileClosedEyes(ply) then
+        return true
+    end
+end)
+
+hook.Add("DRO.View.Override", "drp.systems.life.offDroView", function()
+    if sleepAnimation.value == 1 and life.ClosedEyes() and not lifeShouldDrawLocalWhileClosedEyes() then
+        return false
+    end
+end)
+
+hook.Add("Think", "drp.systems.life.checkPress", function()
+    if drp.IsClassTrialStatus() then
+        return
+    end
+
+    local wakeupBindDown = false
+    local jumpKey = input.LookupBinding("+jump")
+    if jumpKey then
+        local jumpKeyCode = input.GetKeyCode(jumpKey)
+        if jumpKeyCode then
+            wakeupBindDown = input.IsKeyDown(jumpKeyCode)
+        end
+    end
+    local chatIsOpen = chat.IsOpen()
+
+    if chatIsOpen then
+        return
+    end
+
+    if wakeupBindDown and not wasWakeupBindDown then
+        wasWakeupBindDown = true
+        nethook.Start("ST.Life.Wakeup")
+        nethook.SendToServer()
+    elseif not wakeupBindDown and wasWakeupBindDown then
+        wasWakeupBindDown = false
+    end
+end)
+
+hook.Add("OnContextMenuOpen", "drp.systems.life.sleepingPlayerClose", function()
+    if life.ClosedEyes() then
+        hook.Run("OnContextMenuClose")
+
+        return false
+    end
+end)
+
+nethook.Hook("drp.systems.life.receiveBasicParams", function()
+
+    basicParams = net.ReadTable()
+
+end)
+
+nethook.Hook("ST.Life.Sleep", function()
+
+    toSleeping = net.ReadBool()
+
+end)
+
+nethook.Hook("drp.systems.life.closeEyes", function()
+
+    if net.ReadBool() then
+        sleepAnimation:Play(1)
+    else
+        sleepAnimation:Play(0)
+    end
+
+end)
+
+nethook.Hook("drp.systems.life.bodyFound", function()
+
+    if settings.GetParameter('corpseDiscoverSound', true) then
+        ui.SoundPlaySingle("body_announcement/found.mp3", nil, escmenu.volume:get('effects'))
+    end
+
+    if settings.GetParameter('corpseDetectNoise', true) then
+        bodyFoundAnimation:Play(19)
+    end
+
+end)
+
+nethook.Hook("drp.systems.life.suiciderequest", function(_, ply)
+
+    if not drp.InGame(ply) then
+        octolib.notify("warning", LT("life.cannotDo"))
+        return
+    end
+
+    local wep = net.ReadString()
+    Derma_Query(LT('life.confirmQuestion'), LT('life.confirmAction'), LT('common.yes'), function()
+        nethook.Start("ST.Life.SuicideResponse")
+            net.WriteString(wep)
+        nethook.SendToServer()
+    end, LT("common.no"))
+
+end)
+
+local function setDeathRagdoll(ragdoll)
+    playerStun.RagdollHideHead(ragdoll)
+    LocalPlayer().deathRagdoll = ragdoll
+end
+
+net.Receive("drp.systems.life.sendRagdoll", function()
+    local entindex = net.ReadUInt(16)
+    local ragdoll = Entity(entindex)
+    if IsValid(ragdoll) then
+        setDeathRagdoll(ragdoll)
+        return
+    end
+
+    hook.Add("OnEntityCreated", "drp.systems.life.sendRagdoll", function(ent)
+        if ent:EntIndex() ~= entindex then return end
+        setDeathRagdoll(ent)
+        hook.Remove("OnEntityCreated", "drp.systems.life.sendRagdoll")
+    end)
+end)
+
+hook.Add("player_spawn", "drp.systems.life.deathRagdoll", function(data)
+
+    local ply = LocalPlayer()
+    if not IsValid(ply) then return end
+
+    if ply:UserID() ~= data.userid then return end
+
+    local ragdoll = ply.deathRagdoll
+    if IsValid(ragdoll) then
+        playerStun.RagdollShowHead(ragdoll)
+    end
+    ply.deathRagdoll = nil
+
+end)
+
+hook.Add("CalcView", "drp.systems.life.deathRagdollCamera", function()
+    if drp.IsClassTrialStatus() then
+        return
+    end
+
+    if LocalPlayer():Alive() then return end
+    local ragdoll = LocalPlayer().deathRagdoll
+    if not IsValid(ragdoll) then return end
+
+    local att = ragdoll:GetAttachment(ragdoll:LookupAttachment("eyes"))
+    if not att then return end
+
+    local view = {
+        origin = att.Pos,
+        angles = att.Ang,
+        fov = 90,
+        znear = 1
+    }
+
+    return view
+end, HOOK_HIGH)
+
+nethook.Hook("drp.systems.life.killerSense", function()
+
+    local killcount = net.ReadUInt(8)
+    local length = 20 * killcount
+    killerSenseAnimation:Stop()
+
+    killerSenseAnimation.defaultfov = killerSenseAnimation.defaultfov or LocalPlayer():GetFOV()
+    if killcount > 0 then
+        timer.Simple(0.1, function() LocalPlayer():SetDSP(16) end)
+        killerSenseAnimation.killcount = killcount
+        killerSenseAnimation.cannotOverride = true
+        killerSenseAnimation:SetValue(0)
+        killerSenseAnimation:SetSpeed(1 / length)
+        killerSenseAnimation:Play(1)
+    end
+
+end)
+
+nethook.Hook("drp.systems.life.killerSenseNoKills", function()
+
+    if killerSenseAnimation.cannotOverride then
+        return
+    end
+
+    local length = net.ReadUInt(8)
+    killerSenseAnimation:Stop()
+
+    killerSenseAnimation.defaultfov = killerSenseAnimation.defaultfov or LocalPlayer():GetFOV()
+    timer.Simple(0.1, function() LocalPlayer():SetDSP(16) end)
+    killerSenseAnimation.killcount = 1
+    killerSenseAnimation:SetValue(0)
+    killerSenseAnimation:SetSpeed(1 / length)
+    killerSenseAnimation:Play(1)
+
+end)
+
+local lastHeartBeat = 0
+hook.Add("Think", "drp.systems.life.killerSense", function()
+    if drp.IsClassTrialStatus() then
+        return
+    end
+
+    local killcount = killerSenseAnimation.killcount or 1
+    killcount = math.min(killcount, 3)
+    local mul
+    if killcount < 3 then
+        mul = killerSenseAnimation.value < 0.1 and (killerSenseAnimation.value * 10) or (1 - (killerSenseAnimation.value - 0.1) / 0.9)
+    else
+        mul = killerSenseAnimation.value * 4
+        if mul > 1.05 then
+            killerSenseAnimation:Stop()
+        end
+    end
+    if killerSenseAnimation.value > 0 then
+        droMusicPlayer.gameVolume = math.max(1 - mul, 0) ^ 2
+    end
+    mul = math.sqrt(mul) * (1 + (killcount - 1) * 0.25)
+    killerSenseAnimation.mul = mul
+    if killerSenseAnimation.value <= 0 then return end
+    local delay = 1.4 - mul * 0.9
+    if lastHeartBeat + delay > SysTime() then return end
+    lastHeartBeat = SysTime()
+    local volume = 0.33 + mul * 0.66
+    local pitch = 80 + mul * 100
+    LocalPlayer():EmitSound("hud/low_hp.mp3", 0, pitch, escmenu.volume:get('effects') * volume, nil, 0, 0)
+
+    local fov = (killerSenseAnimation.defaultfov or 90) + 8 * mul * mul
+    local add = 1
+    LocalPlayer():SetFOV(fov + add)
+    timer.Simple(0.05, function()
+        LocalPlayer():SetFOV(fov, delay * 0.7)
+    end)
+end)
+
+local lowOldVars = {}
+local lowMessages = {
+    health = {
+        LT('life.warningNearDeath'),
+        LT('life.warningLowHealth'),
+    },
+    hunger = {
+        LT('life.warningStarving'),
+        LT('life.warningHungry'),
+    },
+    sleepiness = {
+        LT('life.warningSleepy'),
+        LT('life.warningTired'),
+    },
+    stamina = {
+        LT('life.warningExhausted'),
+        LT('life.warningBreathing'),
+    },
+}
+local function notifyOnLow(id)
+    local var = id == "health" and LocalPlayer():Health() or life.GetParam(id, 100)
+    lowOldVars[id] = lowOldVars[id] or 100
+
+
+    if id == "health" and var <= 0 then return end
+
+    if var <= 15 and lowOldVars[id] > 15 then
+        octolib.notify("warning", lowMessages[id][1])
+    elseif var <= 30 and lowOldVars[id] > 30 then
+        octolib.notify("warning", lowMessages[id][2])
+    end
+
+    lowOldVars[id] = var
+end
+
+hook.Add("Think", "drp.systems.life.notifications", function()
+    notifyOnLow("health")
+    notifyOnLow("hunger")
+    notifyOnLow("sleepiness")
+    notifyOnLow("stamina")
+end)
+
+
+local function killerSenseTargetFilter(ply)
+    if drp.HasImmunity(ply) then return false end
+    if ply:InAdminMode() then return false end
+    if not drp.InGame(ply) then return false end
+    if drp.IsMonokuma(ply) then return false end
+    return true
+end
+
+local bg_mat = Material("scope/csgo_dot")
+local blood_mat = Material("particle/bm_whispysmoke_001")
+
+local col1 = Color(30, 30, 30)
+local col2 = Color(250, 80, 80)
+local col3 = Color(110, 30, 30)
+
+hook.Add("PostDrawHUD", "drp.systems.life.killerSense", function()
+    if drp.IsClassTrialStatus() then
+        return
+    end
+
+    if killerSenseAnimation.value <= 0 then return end
+
+    local lp = LocalPlayer()
+    local lppos = lp:GetPos()
+
+    local mul = killerSenseAnimation.mul
+    local killcount = killerSenseAnimation.killcount or 1
+    local basealpha = mul * 100
+
+    if killcount > 2 then
+        basealpha = math.max(mul < 0.9 and mul * 1.111111 or (10 - 10 * mul), 0) * 160
+    end
+
+    cam.Start3D()
+        for _, ply in player.Iterator() do
+            if ply ~= lp and killerSenseTargetFilter(ply) then
+                local pos = ply:WorldSpaceCenter()
+                pos.z = pos.z + 15
+                local dist = ply:GetPos():Distance(lppos)
+
+                local distalpha = math.sqrt(1 - math.min(dist / 2000, 1))
+                local alpha = basealpha * distalpha
+
+                render.SetMaterial(bg_mat)
+                render.DrawSprite(pos, 400, 400, ColorAlpha(col1, alpha * 0.7))
+                render.SetMaterial(blood_mat)
+                render.DrawSprite(pos, 40, 40, ColorAlpha(col2, alpha * 1.8))
+                render.DrawSprite(pos, 140, 140, ColorAlpha(col3, alpha * 1.2))
+            end
+        end
+    cam.End3D()
+end)
+
+gameevent.Listen( "player_spawn" )
+hook.Add("player_spawn", "drp.systems.life.killerSense", function(data)
+
+    local ply = LocalPlayer()
+    if not IsValid(ply) then return end
+
+    if ply:UserID() ~= data.userid then return end
+    killerSenseAnimation:Stop()
+
+end)
+
+
+nethook.Start("ST.Life.GetBasicParams")
+nethook.SendToServer() 

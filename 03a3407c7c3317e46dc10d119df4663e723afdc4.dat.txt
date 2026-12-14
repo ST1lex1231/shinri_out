@@ -1,0 +1,525 @@
+droHub.banners = droHub.banners or {}
+droHub.bannerSyncers = droHub.bannerSyncers or {}
+droHub.bannerGroupPriority = droHub.bannerGroupPriority or {}
+
+
+
+local BANNER = {}
+BANNER.__index = BANNER
+
+
+
+function droHub:CreateBanner(id)
+
+	local data = setmetatable({
+		id = id,
+		titleUpper = false,
+		isNew = false,
+		isEvent = false,
+		standalone = false,
+		requiresServices = false,
+		hideOutside = false,
+		condition = function()
+			return true
+		end
+	}, BANNER)
+
+	self.banners[id] = data
+	return data
+
+end
+
+
+
+function droHub.RebuildBannerGroup(group, build)
+
+	local seen = {}
+
+	local function add(id, setup)
+		seen[id] = true
+
+		local banner = droHub.banners[id]
+		if not banner then
+			banner = droHub:CreateBanner(id)
+		end
+
+		banner:Reset()
+		banner.group = group
+		setup(banner)
+	end
+
+	build(add)
+
+	for id, banner in pairs(droHub.banners) do
+		if banner.group == group and not seen[id] then
+			droHub.banners[id] = nil
+		end
+	end
+
+end
+
+
+function BANNER:Reset()
+
+	self.material = nil
+	self.title = nil
+	self.titleKey = nil
+	self.titleUpper = false
+	self.discount = nil
+	self.discountDuration = nil
+	self.discountEndTime = nil
+	self.pendingSaleStart = nil
+	self.isNew = false
+	self.isEvent = false
+	self.startTime = nil
+	self.startDate = nil
+	self.endTime = nil
+	self.bannerDuration = nil
+	self.standalone = false
+	self.panel = nil
+	self.callback = nil
+	self.requiresServices = false
+	self.hideOutside = false
+	self.refresh = nil
+	self.condition = function() return true end
+
+	return self
+
+end
+
+
+
+function BANNER:SetMaterial(path)
+
+	self.material = path
+	return self
+
+end
+
+
+
+function BANNER:SetTitle(title)
+
+	self.title = title
+	self.titleKey = nil
+	return self
+
+end
+
+
+
+
+function BANNER:SetTitleKey(key, upper)
+
+	self.titleKey = key
+	self.titleUpper = upper == true
+	self.title = nil
+	return self
+
+end
+
+
+
+function BANNER:SetDiscount(discount)
+
+	self.discount = discount
+	return self
+
+end
+
+
+
+function BANNER:SetDiscountDuration(seconds)
+
+	self.discountDuration = seconds
+	return self
+
+end
+
+
+
+function BANNER:SetDiscountEndTime(unix)
+
+	self.discountEndTime = unix
+	return self
+
+end
+
+
+
+function BANNER:SetNew(isNew)
+
+	self.isNew = isNew == true
+	return self
+
+end
+
+
+
+function BANNER:SetEvent(isEvent)
+
+	self.isEvent = isEvent == true
+	return self
+
+end
+
+
+
+function BANNER:SetStartDate(date)
+
+	self.startDate = date
+	self.startTime = nil
+	return self
+
+end
+
+
+
+function BANNER:SetStartTime(unix)
+
+	self.startTime = unix
+	self.startDate = nil
+	return self
+
+end
+
+
+
+function BANNER:SetEndTime(unix)
+
+	self.endTime = unix
+	return self
+
+end
+
+
+
+function BANNER:SetBannerDuration(seconds)
+
+	self.bannerDuration = seconds
+	return self
+
+end
+
+
+
+function BANNER:SetStandalone(standalone)
+
+	self.standalone = standalone == true
+	return self
+
+end
+
+
+
+function BANNER:SetPanel(className)
+
+	self.panel = className
+	return self
+
+end
+
+
+
+function BANNER:SetRequiresServices(requires)
+
+	self.requiresServices = requires ~= false
+	return self
+
+end
+
+
+
+function BANNER:SetHideOutside(hide)
+
+	self.hideOutside = hide ~= false
+	return self
+
+end
+
+
+
+function BANNER:SetCondition(condition)
+
+	self.condition = condition
+	return self
+
+end
+
+
+
+function BANNER:SetCallback(callback)
+
+	self.callback = callback
+	return self
+
+end
+
+
+
+function BANNER:SetRefresh(refresh)
+
+	self.refresh = refresh
+	return self
+
+end
+
+
+
+function BANNER:ItemBundleQuote(bundle)
+
+	local prices = bundle.prices
+	if not istable(prices) then return end
+	if prices.irl then return prices.irl end
+
+	local ingame = prices.ingame
+	if not istable(ingame) then return end
+
+	return ingame.Monocoin or select(2, next(ingame))
+
+end
+
+
+
+function BANNER:ItemBundleSaleWindow(bundle)
+
+	local quote = self:ItemBundleQuote(bundle)
+	if not quote then return end
+	if not isnumber(quote.amount) or quote.amount <= 0 then return end
+	if not isnumber(quote.discountAmount) or quote.discountAmount >= quote.amount then return end
+
+	local percent = math.Round((quote.amount - quote.discountAmount) / quote.amount * 100)
+	if percent <= 0 then return end
+
+	local endsAt = quote.discountEndsAtUnix
+	if endsAt and droDate():ToUnix() >= endsAt then return end
+
+	return {
+		percent = percent,
+		startTime = quote.discountStartsAtUnix,
+		endTime = endsAt
+	}
+
+end
+
+
+
+function BANNER:SetKeyBundleSale(getBundle)
+
+	local function apply(banner)
+		local bundle = getBundle()
+		local sale = istable(bundle) and banner:ItemBundleSaleWindow(bundle)
+		local pendingStart
+
+		if sale and sale.startTime and droDate():ToUnix() < sale.startTime then
+			pendingStart = sale.startTime
+			sale = nil
+		end
+
+		banner:SetDiscount(sale and sale.percent)
+		banner:SetDiscountEndTime(sale and sale.endTime)
+		banner.pendingSaleStart = pendingStart
+	end
+
+	self:SetRefresh(apply)
+	apply(self)
+
+	return self
+
+end
+
+
+
+function BANNER:SkinBundleSale(shopItemSlug)
+
+	if droServices.cl.isTransportLost() then return end
+	if not droShopUI.fetched then return end
+
+	local bundle
+	for _, itemBundle in ipairs(droShopUI.skinBundles or {}) do
+		local shopItem = droShopUI.GetSkinBundleShopItem(itemBundle)
+		if shopItem and (shopItem.slug == shopItemSlug or shopItem.payload == shopItemSlug) then
+			bundle = itemBundle
+			break
+		end
+	end
+
+	if not bundle then return end
+	if not droShopUI.IsSkinBundleOfferVisible(bundle) then return end
+
+	return self:ItemBundleSaleWindow(bundle)
+
+end
+
+
+
+function BANNER:SetSkinBundle(shopItemSlug)
+
+	self.requiresServices = true
+
+	self:SetRefresh(function(banner)
+		local sale = self:SkinBundleSale(shopItemSlug)
+		banner:SetDiscount(sale and sale.percent)
+		banner:SetStartTime(sale and sale.startTime)
+		banner:SetEndTime(sale and sale.endTime)
+		banner:SetDiscountEndTime(sale and sale.endTime)
+		banner:SetHideOutside(sale ~= nil and (sale.startTime ~= nil or sale.endTime ~= nil))
+	end)
+
+	self:SetCondition(function()
+		return self:SkinBundleSale(shopItemSlug) ~= nil
+	end)
+
+	return self
+
+end
+
+
+
+function BANNER:ItemBundleSale(slug)
+
+	if droServices.cl.isTransportLost() then return end
+	if not droShopUI.fetched then return end
+
+	local bundle = droShopUI.servicesItemBundlesBySlug[slug]
+	if not bundle then return end
+	if not droShopUI.IsItemBundlePurchasable(bundle) then return end
+
+	return self:ItemBundleSaleWindow(bundle)
+
+end
+
+
+
+function BANNER:SetItemBundle(slug)
+
+	self.requiresServices = true
+
+	self:SetRefresh(function(banner)
+		local sale = self:ItemBundleSale(slug)
+		banner:SetDiscount(sale and sale.percent)
+		banner:SetStartTime(sale and sale.startTime)
+		banner:SetEndTime(sale and sale.endTime)
+		banner:SetDiscountEndTime(sale and sale.endTime)
+		banner:SetHideOutside(sale ~= nil and (sale.startTime ~= nil or sale.endTime ~= nil))
+	end)
+
+	self:SetCondition(function()
+		return self:ItemBundleSale(slug) ~= nil
+	end)
+
+	return self
+
+end
+
+
+function BANNER:GetID()
+
+	return self.id
+
+end
+
+
+function BANNER:GetPanel()
+
+	return self.panel or 'DRO.Hub.BundleBanner'
+
+end
+
+
+function BANNER:IsStandalone()
+
+	return self.standalone == true
+
+end
+
+
+function BANNER:GetStartUnix()
+
+	if self.startTime ~= nil then
+		return self.startTime
+	end
+
+	if self.startDate then
+		return droDate(self.startDate):ToUnix()
+	end
+
+end
+
+
+function BANNER:GetEndUnix()
+
+	if self.endTime ~= nil then
+		return self.endTime
+	end
+
+	local startTime = self:GetStartUnix()
+	if startTime ~= nil and self.bannerDuration then
+		return startTime + self.bannerDuration
+	end
+
+end
+
+
+function BANNER:GetSortPriority()
+
+	return self.group and droHub.bannerGroupPriority[self.group] or 0
+
+end
+
+
+function BANNER:GetSortTime()
+
+	return self:GetStartUnix() or 0
+
+end
+
+
+function BANNER:GetTitleText()
+
+	if self.titleKey then
+		local text = LT(self.titleKey)
+		if self.titleUpper then
+			return octolib.upper(text)
+		end
+
+		return text
+	end
+
+	if isfunction(self.title) then
+		return self.title()
+	end
+
+	return self.title
+
+end
+
+
+
+function BANNER:IsActive(now)
+
+	if self.requiresServices and (not droServices.AllowsClientApi() or droServices.cl.isTransportLost()) then
+		return false
+	end
+
+	if not self.condition() then
+		return false
+	end
+
+	if not self.hideOutside then
+		return true
+	end
+
+	local startTime = self:GetStartUnix()
+	if startTime ~= nil and now < startTime then
+		return false
+	end
+
+	local endTime = self:GetEndUnix()
+	if endTime ~= nil and now >= endTime then
+		return false
+	end
+
+	return true
+
+end 

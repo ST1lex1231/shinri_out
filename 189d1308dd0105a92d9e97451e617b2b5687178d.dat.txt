@@ -1,0 +1,492 @@
+local materials = {
+	glow = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth')
+}
+
+local spritePathScales = {
+	{ 'ct_objection', 0.6 },
+	{ 'pixel_sprite', 0.5 },
+	{ 'vote_sprite', 1.15 },
+	{ 'avatar', 0.5 }
+}
+
+local spriteGroupScales = {
+	skin = 1.15,
+	avatar = 0.5,
+	frame = 0.5,
+	banner = 2,
+	graffiti = 0.5
+}
+
+local playerZoomMin = 0.2
+local playerSceneLift = 4
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetZPos(1)
+		self:NoClipping(true)
+
+		self.stageImage = self:Add('DRO.Hub.Page.CapsuleEvent.Capsule.Preview.Image')
+		self.slider = self:Add('DRO.Hub.Page.CapsuleEvent.Capsule.Preview.Slider')
+		self.pity = self:Add('DRO.Hub.Page.CapsuleEvent.Capsule.Preview.Pity')
+
+		local model = self:Add('dro_hub.ui.shop.tab.Images.Items.ModelPreview')
+		self.stageModel = model
+		model:SetZPos(-100)
+		model:SetVisible(false)
+		model:NoClipping(true)
+
+		local updateCamera = model.UpdateCamera
+		local layoutEntity = model.LayoutEntity
+		local referenceAspect = 1920 / 1080
+
+		function model:LockPreviewOffset()
+			if self.model_type or self.zoom > playerZoomMin then
+				return false
+			end
+
+			self.offset = 0
+			return true
+		end
+
+		function model:LayoutEntity(ent)
+			self:LockPreviewOffset()
+
+			if not self.model_type then
+				ent:SetPos(Vector(0, 0, playerSceneLift))
+			else
+				ent:SetPos(vector_origin)
+			end
+
+			layoutEntity(self, ent)
+
+			if self:LockPreviewOffset() then
+				self:UpdateCamera()
+			end
+
+			if not self.model_type then
+				local look = self:GetLookAt()
+				local camPos = self:GetCamPos()
+				self:SetLookAt(Vector(look.x, look.y, look.z - playerSceneLift))
+				self:SetCamPos(Vector(camPos.x, camPos.y, camPos.z - playerSceneLift))
+			end
+		end
+
+		function model:UpdateCamera()
+			updateCamera(self)
+
+			local w, h = self:GetSize()
+			if w < 1 then return end
+			if h < 1 then return end
+
+			local factor = referenceAspect / (w / h)
+			if factor > 1 then
+				local look = self:GetLookAt()
+				local camPos = self:GetCamPos()
+				self:SetCamPos(look + (camPos - look) / factor)
+			end
+
+			if self.model_type == 'death_portait' then
+				local look = self:GetLookAt()
+				local camPos = self:GetCamPos()
+				self:SetCamPos(look + (camPos - look) * 1.2)
+				return
+			end
+
+			if self.model_type == 'monopad' then
+				local ent = self:GetEntity()
+				if not IsValid(ent) then return end
+
+				local look = self:GetLookAt()
+				local camPos = self:GetCamPos()
+				local offset = camPos - look
+				local dist = offset:Length()
+				if dist < 1 then return end
+
+				local mins, maxs = ent:GetModelBounds()
+				local radius = (maxs - mins):Length() * 0.5
+				local minDist = radius + 6
+				if dist < minDist then
+					self:SetCamPos(look + offset * (minDist / dist))
+				end
+			end
+		end
+
+		function model:Think()
+			self:LockPreviewOffset()
+		end
+
+		function model:OnMouseWheeled(delta)
+			local minZoom = self.model_type and 0 or playerZoomMin
+			self.zoom = math.Clamp(self.zoom + delta / 10, minZoom, 0.9)
+			self:LockPreviewOffset()
+		end
+
+		function model:Paint(w, h)
+			if w < 1 then return end
+			if h < 1 then return end
+
+			local ent = self.Entity
+			if not IsValid(ent) then return end
+
+			self:LayoutEntity(ent)
+
+			local x, y = self:LocalToScreen(0, 0)
+			local centerX = x + w * 0.5
+			local centerY = y + h * 0.5
+			local scrW, scrH = ScrW(), ScrH()
+			local halfW = math.min(centerX, scrW - centerX)
+			local halfH = math.min(centerY, scrH - centerY)
+			local viewW = halfW * 2
+			local viewH = halfH * 2
+			local tanHalf = math.tan(math.rad(self.fFOV) * 0.5)
+			local fov = math.deg(math.atan(tanHalf * viewW / w) * 2)
+			local ang = self.aLookAngle
+
+			if not ang then
+				ang = (self.vLookatPos - self.vCamPos):Angle()
+			end
+
+			local clipping = DisableClipping(true)
+				render.SetScissorRect(0, 0, 0, 0, false)
+
+				cam.Start3D(self.vCamPos, ang, fov, centerX - halfW, centerY - halfH, viewW, viewH, 5, self.FarZ)
+					render.SuppressEngineLighting(true)
+					render.SetLightingOrigin(ent:GetPos())
+					render.ResetModelLighting(self.colAmbientLight.r / 255, self.colAmbientLight.g / 255, self.colAmbientLight.b / 255)
+					render.SetColorModulation(self.colColor.r / 255, self.colColor.g / 255, self.colColor.b / 255)
+					render.SetBlend((self:GetAlpha() / 255) * (self.colColor.a / 255))
+
+					for i = 0, 5 do
+						local col = self.DirectionalLight[i]
+						if col then
+							render.SetModelLighting(i, col.r / 255, col.g / 255, col.b / 255)
+						end
+					end
+
+					render.ClearDepth()
+
+					local drawModel = self:PreDrawModel(ent)
+					if drawModel ~= false then
+						ent:DrawModel()
+						self:PostDrawModel(ent)
+					end
+
+					render.SuppressEngineLighting(false)
+				cam.End3D()
+			DisableClipping(clipping)
+			self.LastPaint = RealTime()
+		end
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local rarityData = self.rarity and droShopUI.rarity[self.rarity]
+		if not rarityData then return end
+
+		local size = droSystemUI.scaleH(448)
+		local color = rarityData.color
+		local contentH = math.max(h, 0)
+
+		surface.SetDrawColor(color.r, color.g, color.b, 100)
+		surface.SetMaterial(materials.glow)
+		surface.DrawTexturedRect((w - size) * 0.5, (contentH - size) * 0.5, size, size)
+
+	end
+
+	function PANEL:LoadMaterial(path)
+
+		if not path or path == '' then
+			return
+		end
+
+		path = octolib.ResolveUIIconPath(path)
+
+		local mat
+		if path:find('%.png$') or path:find('%.jpg$') then
+			mat = Material(path, 'smooth')
+		else
+			mat = octolib.GetAdvancedMaterial(path, 'UnlitGeneric', {
+				['$translucent'] = 1,
+				['$vertexcolor'] = 1,
+				['$vertexalpha'] = 1
+			}, 'droShopUI', 'smooth')
+		end
+
+		if mat and not mat:IsError() then
+			return mat
+		end
+
+	end
+
+	function PANEL:SamePreview(current, preview)
+
+		if not current and not preview then
+			return true
+		end
+
+		if not current or not preview then
+			return false
+		end
+
+		return current.type == preview.type
+			and (current.path or current.data) == (preview.path or preview.data)
+			and current.anim_name == preview.anim_name
+			and current.flexes == preview.flexes
+			and current.model_type == preview.model_type
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		local padY = droSystemUI.scaleH(80)
+		local sliderW = droSystemUI.scaleH(296)
+		local sliderH = droSystemUI.scaleH(70)
+		local pityH = droSystemUI.scaleH(221)
+
+		local image = self.stageImage
+		image:SetSize(w, h)
+		image:SetPos(0, 0)
+
+		local model = self.stageModel
+		model:SetPos(0, 0)
+		model:SetSize(w, h)
+		model:MoveToBack()
+
+		local slider = self.slider
+		slider:SetSize(sliderW, sliderH)
+		slider:SetPos((w - sliderW) * 0.5, h - sliderH - padY)
+
+		local pity = self.pity
+		pity:SetSize(w, pityH)
+		pity:SetPos(0, h - pityH - padY)
+
+	end
+
+	function PANEL:SourcePreview(source)
+
+		if not source then
+			return
+		end
+
+		local preview = source.preview
+		if istable(preview) and preview.type then return preview end
+		if istable(preview) then return preview[1] end
+
+		local path = source.iconPath or source.showcase_image or source.image_url
+		if not path or path == '' then return end
+
+		return {
+			type = 'material',
+			path = path,
+			scale = source.scale
+		}
+
+	end
+
+	function PANEL:ApplyPreview(preview, source, quiet)
+
+		local model = self.stageModel
+		local image = self.stageImage
+		if self:SamePreview(self.selectedPreview, preview) then return end
+
+		if not preview then
+			self.selectedPreview = nil
+			model:SetVisible(false)
+			image:SetVisible(false)
+			image.outline = false
+			return
+		end
+
+		self.selectedPreview = preview
+
+		local path = preview.path or preview.data
+		if preview.type == 'model' and path then
+			image:SetVisible(false)
+			model:SetVisible(true)
+			model.model_type = preview.model_type
+			model:SetModel(path)
+			model:RestartAnimation()
+
+			if not preview.model_type then
+				model.zoom = playerZoomMin
+				model.offset = 0
+			end
+
+			local ent = model:GetEntity()
+			if IsValid(ent) then
+				droCasebox.playModelAnim(ent, preview.anim_name)
+			end
+
+			model.LastPaint = RealTime()
+			model:UpdateCamera()
+			model:DrawModel()
+
+			return
+		end
+
+		local mat = self:LoadMaterial(path)
+		if not mat and source then
+			mat = self:LoadMaterial(source.iconPath or source.showcase_image or source.image_url)
+		end
+
+		model:SetVisible(false)
+		image:SetVisible(mat ~= nil)
+
+		local group = source and source.group or (self.display and self.display.group)
+		local scale = preview.scale or (source and source.scale)
+		local charSprite = group ~= 'avatar' and group ~= 'banner' and group ~= 'frame' and droCasebox.isCharacterSpritePath(path)
+		local pathMatched = false
+
+		for i = 1, #spritePathScales do
+			local rule = spritePathScales[i]
+			if path and path:find(rule[1], 1, true) then
+				scale = rule[2]
+				pathMatched = true
+				break
+			end
+		end
+
+		if not pathMatched and group then
+			local groupScale = spriteGroupScales[group]
+			if groupScale then
+				scale = groupScale
+			end
+		end
+
+		local outline = preview.outline == true or (source and source.outline == true)
+		if path and path:find('avatar', 1, true) then
+			outline = true
+		end
+
+		image.group = group
+		image.path = path
+		image.scale = scale
+		image.outline = outline
+		image.charSprite = charSprite
+		image.mat = mat
+		image.spriteLayout = nil
+
+		if charSprite and mat then
+			image:RefreshSpriteLayout()
+		end
+
+		if mat and not quiet then
+			image:RestartAnimation()
+		end
+
+	end
+
+	function PANEL:GetViewCapabilities()
+
+		local model = self.stageModel
+		if not IsValid(model) or not model:IsVisible() then
+			return false, false
+		end
+
+		local modelType = model.model_type
+		local ent = model:GetEntity()
+		local canZoom = modelType ~= 'monopad' and modelType ~= 'death_portait'
+
+		if canZoom then
+			canZoom = IsValid(ent) and ent:LookupBone('ValveBiped.Bip01_Head1') ~= nil
+		end
+
+		return canZoom, true
+
+	end
+
+	function PANEL:PreviewList(source)
+
+		local preview = source and source.preview
+		if not istable(preview) then return end
+		if preview.type then return end
+		if #preview < 2 then return end
+
+		return preview
+
+	end
+
+	function PANEL:ShowSource(source)
+
+		local data = source == self.subItem and self:PreviewList(source)
+		local page = data and data[self.previewIndex or 1]
+		self:ApplyPreview(page or self:SourcePreview(source), source)
+
+	end
+
+	function PANEL:ShowPage(index)
+
+		local data = self:PreviewList(self.subItem)
+		local page = data and data[index]
+		if not page then return end
+
+		self.previewIndex = index
+		self:ApplyPreview(page, self.subItem, true)
+
+	end
+
+	function PANEL:SyncSlider()
+
+		local tbl = self:PreviewList(self.subItem)
+		self.slider:SetPage(self.previewIndex or 1, tbl and #tbl or 0)
+
+	end
+
+	function PANEL:OnMouseWheeled(delta)
+
+		if not self.slider.wantVisible then
+			return
+		end
+
+		return self.slider:OnMouseWheeled(delta)
+
+	end
+
+	function PANEL:SetEvent(event)
+
+		self.event = event
+		self.pity:SetEvent(event)
+
+	end
+
+	function PANEL:SetEntry(entry, rarity, display)
+
+		local changed = self.entry ~= entry
+		self.entry = entry
+		self.rarity = rarity
+		self.display = display
+
+		if not entry then
+			self.subItem = nil
+			self.previewIndex = 1
+			self:ApplyPreview(nil)
+			self:SyncSlider()
+			return
+		end
+
+		if changed then
+			self.subItem = nil
+			self.previewIndex = 1
+		end
+
+		self:ShowSource(self.subItem or display)
+		self:SyncSlider()
+
+	end
+
+	function PANEL:SetSubItem(item)
+
+		self.subItem = item
+		self.previewIndex = 1
+		self:ShowSource(item or self.display)
+		self:SyncSlider()
+
+	end
+
+	vgui.Register('DRO.Hub.Page.CapsuleEvent.Capsule.Preview', PANEL, 'EditablePanel')
+end 

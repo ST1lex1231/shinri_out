@@ -1,0 +1,344 @@
+local function drawMaterialIcon(material, x, y, size, color)
+	if not material then return false end
+
+	surface.SetMaterial(material)
+	surface.SetDrawColor(color)
+	surface.DrawTexturedRect(x, y, size, size)
+	return true
+end
+
+local function getColors()
+	local skin = monoui.GetSkin()
+	return skin.colors.dataLoading or skin.colors.notes
+end
+
+local function drawTopRightRoundedRect(x, y, w, h, radius, color)
+	surface.SetDrawColor(color)
+	radius = math.floor(math.min(radius, w, h))
+	if radius <= 1 then
+		surface.DrawRect(x, y, w, h)
+		return
+	end
+
+	surface.DrawRect(x, y, w - radius, h)
+
+	local radiusSq = radius * radius
+	for column = 0, radius - 1 do
+		local dx = column + 0.5
+		local topInset = math.ceil(radius - math.sqrt(math.max(radiusSq - dx * dx, 0)))
+		surface.DrawRect(x + w - radius + column, y + topInset, 1, h - topInset)
+	end
+end
+
+local function splitLongWord(word, maxW)
+	local chunks = {}
+	local length = utf8.len(word) or #word
+	local start = 1
+
+	while start <= length do
+		local low = start
+		local high = length
+		local lastFit = start
+
+		while low <= high do
+			local middle = math.floor((low + high) * 0.5)
+			local candidate = utf8.sub(word, start, middle)
+			if surface.GetTextSize(candidate) <= maxW then
+				lastFit = middle
+				low = middle + 1
+			else
+				high = middle - 1
+			end
+		end
+
+		chunks[#chunks + 1] = utf8.sub(word, start, lastFit)
+		start = lastFit + 1
+	end
+
+	return chunks
+end
+
+local function wrapLine(text, font, maxW)
+	text = tostring(text or '')
+	if text == '' then return { '' } end
+
+	surface.SetFont(font)
+	if surface.GetTextSize(text) <= maxW then
+		return { text }
+	end
+
+	local parts = {}
+	for word in string.gmatch(text, '%S+') do
+		parts[#parts + 1] = word
+	end
+
+	if #parts == 0 then return { text } end
+
+	local lines = {}
+	local current = ''
+	for _, word in ipairs(parts) do
+		if surface.GetTextSize(word) > maxW then
+			if current ~= '' then
+				lines[#lines + 1] = current
+				current = ''
+			end
+
+			local chunks = splitLongWord(word, maxW)
+			for i, chunk in ipairs(chunks) do
+				if i < #chunks then
+					lines[#lines + 1] = chunk
+				else
+					current = chunk
+				end
+			end
+
+			continue
+		end
+
+		local candidate = current == '' and word or current .. ' ' .. word
+		if current ~= '' and surface.GetTextSize(candidate) > maxW then
+			lines[#lines + 1] = current
+			current = word
+		else
+			current = candidate
+		end
+	end
+
+	if current ~= '' then
+		lines[#lines + 1] = current
+	end
+
+	return lines
+end
+
+local function buildTextLines(text, font, maxW)
+	local lines = {}
+	text = tostring(text or '')
+
+	for rawLine in string.gmatch(text .. '\n', '(.-)\n') do
+		local wrapped = wrapLine(rawLine, font, maxW)
+		for _, line in ipairs(wrapped) do
+			lines[#lines + 1] = line
+		end
+	end
+
+	return lines
+end
+
+do
+
+	local BUTTON = {}
+
+	function BUTTON:Init()
+		self:SetText('')
+		self:SetPaintBackground(false)
+	end
+
+	function BUTTON:DoClick()
+		droMonopad.dataLoading.CreateSelectedFileEvidence()
+	end
+
+	function BUTTON:OnCursorEntered()
+		inventory.PlayHoverSound()
+	end
+
+	function BUTTON:Paint(w, h)
+		local skin = monoui.GetSkin()
+		local colors = getColors()
+		local color = colors.accent
+		local icon = skin.materials.notes and skin.materials.notes.evidence or skin.materials.menu.iconStorage
+		local iconSize = droSystemUI.scaleH(44)
+
+		drawMaterialIcon(icon, math.floor((w - iconSize) * 0.5), math.floor((h - iconSize) * 0.5), iconSize, color)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingEvidenceButton', BUTTON, 'DRO.Monopad.Button')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetTall(droSystemUI.scaleH(30))
+		self.text = ''
+	end
+
+	function PANEL:SetText(text)
+		self.text = tostring(text or '')
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = getColors()
+		local font = string.match(self.text, '^[A-Z][A-Z%s_]+$') and 'Hack Bold 24' or 'Hack Regular 24'
+		draw.SimpleText(self.text, font, 0, 0, colors.textDim, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingTextLine', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetText('')
+	end
+
+	function PANEL:DoClick()
+		droMonopad.dataLoading.SaveSelectedFileToNotes()
+	end
+
+	function PANEL:OnCursorEntered()
+		inventory.PlayHoverSound()
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = getColors()
+		local enabled = self:IsEnabled()
+		local accent = colors.accent or colors.createButton
+		local color = enabled and accent or colors.buttonTextDisabled
+		local fill = enabled and colors.buttonFill or Color(255, 255, 255, 2)
+
+		draw.RoundedBox(droSystemUI.scaleH(10), 0, 0, w, h, fill)
+		surface.SetDrawColor(color)
+		surface.DrawOutlinedRect(0, 0, w, h)
+
+		draw.SimpleText(LT('monopad.dataLoading.saveToNotes'), 'Roboto SemiBold 17', w / 2, h / 2, color, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingSaveButton', PANEL, 'DRO.Monopad.Button')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:DockPadding(0, 0, 0, 0)
+
+		local header = self:Add('EditablePanel')
+		self.header = header
+		header:Dock(TOP)
+		header:SetTall(droSystemUI.scaleH(80))
+		function header:Paint(w, h)
+			local skin = monoui.GetSkin()
+			local colors = skin.colors.notes
+			local icon = skin.materials.dataLoading.file
+			drawTopRightRoundedRect(0, 0, w, h, droSystemUI.scaleH(12), colors.panel)
+			surface.SetDrawColor(colors.divider)
+			surface.DrawRect(0, h - 1, w, 1)
+
+			local iconX = droSystemUI.scaleH(24)
+			local iconY = droSystemUI.scaleH(16)
+			local iconSize = droSystemUI.scaleH(44)
+			draw.RoundedBox(droSystemUI.scaleH(8), iconX, iconY, iconSize, iconSize, colors.headerIconBg)
+			drawMaterialIcon(icon, iconX + droSystemUI.scaleH(6), iconY + droSystemUI.scaleH(6), droSystemUI.scaleH(32), colors.title)
+
+			local owner = self:GetParent()
+			local title = owner and owner.GetHeaderTitle and owner:GetHeaderTitle() or LT('monopad.dataLoading.file')
+			draw.SimpleText(
+				title,
+				'Roboto Bold 26',
+				iconX + iconSize + droSystemUI.scaleH(13),
+				iconY + iconSize / 2,
+				colors.title,
+				TEXT_ALIGN_LEFT,
+				TEXT_ALIGN_CENTER
+			)
+		end
+
+		local evidenceButton = header:Add('DRO.Monopad.Tabs.DataLoadingEvidenceButton')
+		self.evidenceButton = evidenceButton
+		evidenceButton:SetSize(droSystemUI.scaleH(44), droSystemUI.scaleH(44))
+		function header:PerformLayout(w, h)
+			if IsValid(evidenceButton) then
+				evidenceButton:SetPos(w - droSystemUI.scaleH(68), droSystemUI.scaleH(18))
+			end
+		end
+
+		local content = self:Add('EditablePanel')
+		self.content = content
+		content:Dock(FILL)
+		content:DockPadding(droSystemUI.scaleH(30), droSystemUI.scaleH(22), droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+
+		local scroll = content:Add('DRO.Monopad.ScrollPanel')
+		self.scroll = scroll
+		scroll:Dock(FILL)
+		scroll:SetBarWide(droSystemUI.scaleH(4))
+		local colors = getColors()
+		scroll:SetBarColor(colors.accent)
+		scroll:SetRailColor(colors.progressRail or colors.scrollRail)
+	end
+
+	function PANEL:GetSelectedSectionKey()
+		local carrier = droMonopad.dataLoading.GetSelectedCarrier()
+		if carrier and carrier.type == 'flash' then return 'chats' end
+
+		local fileData = droMonopad.dataLoading.GetSelectedFile()
+		local path = fileData and fileData.path
+		local section = istable(path) and path[1] or nil
+		if section == 'Chats' or section == 'Чаты' then return 'chats' end
+		if section == 'Notes' or section == 'Заметки' then return 'notes' end
+
+		return 'files'
+	end
+
+	function PANEL:GetHeaderTitle()
+		local sectionKey = self:GetSelectedSectionKey()
+		if sectionKey == 'chats' then return 'Chats' end
+		if sectionKey == 'notes' then return 'Notes' end
+
+		local fileData = droMonopad.dataLoading.GetSelectedFile()
+		return fileData and tostring(fileData.title or '') or LT('monopad.dataLoading.file')
+	end
+
+	function PANEL:SetController(controller)
+		self.controller = controller
+	end
+
+	function PANEL:Refresh()
+		if not IsValid(self.scroll) then return end
+
+		self.scroll:Clear()
+
+		local state = droMonopad.dataLoading.GetState()
+		local fileData = droMonopad.dataLoading.GetSelectedFile()
+		local text
+		if IsValid(self.evidenceButton) then
+			self.evidenceButton:SetVisible(fileData ~= nil and not state.loadingFiles and not state.loadingCarriers)
+		end
+
+		if state.loadingCarriers or state.loadingFiles then
+			text = LT('monopad.dataLoading.scanning')
+		elseif #droMonopad.dataLoading.GetCarriers() == 0 then
+			text = LT('monopad.dataLoading.noData')
+		elseif not droMonopad.dataLoading.GetSelectedCarrier() then
+			text = LT('monopad.dataLoading.selectCarrier')
+		elseif not fileData then
+			text = LT('monopad.dataLoading.selectFile')
+		else
+			text = tostring(fileData.content or '')
+			if text == '' then
+				text = LT('monopad.dataLoading.emptyFile')
+			end
+		end
+
+		local maxW = droSystemUI.scaleH(850)
+		for _, lineText in ipairs(buildTextLines(text, 'Hack Regular 24', maxW)) do
+			local line = self.scroll:Add('DRO.Monopad.Tabs.DataLoadingTextLine')
+			line:Dock(TOP)
+			line:SetText(lineText)
+		end
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = getColors()
+		draw.RoundedBoxEx(droSystemUI.scaleH(12), 0, 0, w, h, colors.panel, false, true, false, true)
+	end
+
+	vgui.Register('DRO.Monopad.Tabs.DataLoadingPage', PANEL, 'EditablePanel')
+end
+
+monoui.TestUiHotReload()
+ 

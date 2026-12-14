@@ -1,0 +1,450 @@
+AddCSLuaFile()
+
+TOOL.Category = "ST"
+TOOL.Name = LT('investigation.tools.secrets.name')
+TOOL.Information = {
+	{ name = "left", stage = 0 },
+}
+TOOL.ClientConVar["title"] = ""
+TOOL.ClientConVar["model"] = 1
+
+local models = {
+    "models/props_lab/clipboard.mdl",
+    "models/props_lab/binderbluelabel.mdl",
+    "models/props_lab/bindergreenlabel.mdl",
+    "models/props_lab/binderredlabel.mdl",
+    "models/props_junk/garbage_newspaper001a.mdl",
+    "models/props_junk/Shoe001a.mdl"
+}
+
+if CLIENT then
+    language.Add("tool.secrets.name", LT('investigation.tools.secrets.name'))
+    language.Add("tool.secrets.desc", LT('investigation.tools.secrets.desc'))
+    language.Add("tool.secrets.left", LT('investigation.tools.secrets.left'))
+end
+
+if SERVER then
+
+    function TOOL:NotifyOwner(ply, key, notifyType, duration)
+        local msg = LT(key):gsub('\\', '\\\\'):gsub("'", "\\'")
+        ply:SendLua(("surface.PlaySound('buttons/button10.wav'); notification.AddLegacy('%s', %s, %d)"):format(msg, notifyType, duration or 4))
+    end
+
+    investigation.secretsBuffer = investigation.secretsBuffer or {}
+
+    util.AddNetworkString("secrets.variable.text")
+
+    net.Receive("secrets.variable.text", function( len, sender )
+        investigation.secretsBuffer[sender:SteamID64()] = net.ReadString()
+    end)
+
+end
+
+function TOOL:LeftClick( trace )
+    if CLIENT then return true end
+
+    if IsValid(trace.Entity) and trace.Entity:GetClass() == "secret" then
+        self:NotifyOwner(self:GetOwner(), 'investigation.tools.secrets.errorOnSecret', 'NOTIFY_ERROR')
+        return
+    elseif trace.Entity:IsPlayer() then
+        self:NotifyOwner(self:GetOwner(), 'investigation.tools.secrets.errorOnPlayer', 'NOTIFY_ERROR')
+        return
+    elseif trace.Entity:IsNPC() then
+        self:NotifyOwner(self:GetOwner(), 'investigation.tools.secrets.errorOnNpc', 'NOTIFY_ERROR')
+        return
+    end
+
+    local ang = trace.HitNormal:Angle()
+    ang:RotateAroundAxis( ang:Right(), -90 )
+
+    local secret = ents.Create("secret")
+    if not IsValid(secret) then return end
+
+    secret:SetPos( trace.HitPos )
+    secret:SetAngles( ang )
+    secret:Spawn()
+    secret:GetPhysicsObject():EnableMotion( true )
+    secret:SetTitle( self:GetClientInfo("title") )
+
+    local selected = self:GetClientNumber( "model" )
+    local model = models[selected]
+    secret:SetModel( model )
+    secret:PhysicsInit( SOLID_VPHYSICS )
+    secret:SetMoveType( MOVETYPE_VPHYSICS )
+    secret:SetSolid( SOLID_VPHYSICS )
+
+    local stemID64 = self:GetOwner():SteamID64()
+    secret.SecretText = investigation.secretsBuffer[stemID64] or ""
+
+    undo.Create("secret")
+    undo.AddEntity( secret )
+    undo.SetPlayer( self:GetOwner() )
+    undo.SetCustomUndoText(LT('investigation.tools.secrets.undoRemoved'))
+    undo.Finish()
+
+    self:GetOwner():AddCount("secret", secret)
+    self:GetOwner():AddCleanup("secret", secret)
+    self:NotifyOwner(self:GetOwner(), 'investigation.tools.secrets.created', 'NOTIFY_GENERIC', 2)
+
+    return true
+end
+
+function TOOL.BuildCPanel( self )
+    self:SetName(LT('investigation.tools.secrets.name'))
+
+    local toolpanel = self
+
+    local function SaveToData( time, title, text )
+
+        local str = file.Read( "danganronparp/investigation_secrets_data.json", "DATA" )
+        local data = str ~= nil and util.JSONToTable( str ) or {}
+
+        data = data or {}
+
+        local id = util.CRC( RealTime() )
+        data[id] = { time = time, title = title, text = text }
+
+        str = util.TableToJSON( data )
+
+        file.CreateDir( "danganronparp" )
+        file.Write( "danganronparp/investigation_secrets_data.json", str )
+
+
+        return id
+    end
+
+    local function RemoveFromData( id )
+
+        local str = file.Read( "danganronparp/investigation_secrets_data.json", "DATA" )
+        local data = util.JSONToTable( str )
+
+        data = data or {}
+
+        data[id] = nil
+
+        str = util.TableToJSON( data )
+
+        file.CreateDir( "danganronparp" )
+        file.Write( "danganronparp/investigation_secrets_data.json", str )
+    end
+
+    local function LoadFromData()
+        local str = file.Read( "danganronparp/investigation_secrets_data.json", "DATA" )
+
+        if str == nil then return false end
+
+        local table = util.JSONToTable( str )
+
+        return table ~= nil and table or false
+    end
+
+    local function ListRefresh( list )
+        local data = LoadFromData()
+
+        if data then
+
+            list:Clear()
+
+            for id, v in pairs( data ) do
+                list:AddLine( id, v.time, v.title )
+            end
+
+        end
+    end
+
+
+    local list = vgui.Create( "DListView" )
+    list:SetSize( 0, 150 )
+    list:SetMultiSelect( true )
+    list:AddColumn( "ID" )
+    list:AddColumn(LT('investigation.shared.columnCreatedAt'))
+    list:AddColumn(LT('investigation.shared.columnTitle'))
+    function list:DoDoubleClick( _, line )
+        local id = line:GetColumnText( 1 )
+
+        local data = LoadFromData()
+        if not data then return end
+
+        data = data[id]
+
+		if self.titlePanelTextEntry then
+            self.titlePanelTextEntry:SetValue( data.title or "" )
+            self.titlePanelTextEntry:UpdateConvarValue()
+        end
+
+        local text = data.text or ""
+		if self.descriptionTextEntry then
+            self.descriptionTextEntry:SetValue( text )
+        end
+
+        net.Start("secrets.variable.text")
+        net.WriteString( text )
+        net.SendToServer()
+    end
+
+    ListRefresh( list )
+
+
+    local titlePanel = vgui.Create( "DTextEntry" )
+    titlePanel:SetConVar( "secrets_title" )
+    titlePanel:SetSize( 0, 20 )
+    list.titlePanelTextEntry = titlePanel
+
+
+    local description = vgui.Create( "DTextEntry" )
+    description:SetSize( 0, 200 )
+    description:SetMultiline( true )
+    description.MaxChars = 2500
+    description.OldText = ""
+    list.descriptionTextEntry = description
+
+    local counter = vgui.Create("DLabel", description )
+    counter:SetColor(Color(0, 150, 0))
+    counter:SetText( description.MaxChars .. "\\" .. 0 )
+    counter:SetPos( 3, 180 )
+
+    description.OnTextChanged = function( self )
+        net.Start("secrets.variable.text")
+        net.WriteString( self:GetValue() )
+        net.SendToServer()
+
+        local text = self:GetValue()
+	    local length = string.len(text)
+        counter:SetText( description.MaxChars .. "\\" .. length or 0 )
+
+        if length > self.MaxChars - 1 then
+            counter:SetColor(Color(255, 50, 50))
+            self:SetText(self.OldText)
+            self:SetValue(self.OldText)
+        else
+            counter:SetColor(Color(0, 150, 0))
+            self.OldText = text
+        end
+    end
+
+
+    local buttonSave = vgui.Create( "DButton" )
+    buttonSave:SetSize( 0, 20 )
+    buttonSave:SetText(LT('octolib.common.save'))
+    buttonSave.DoClick = function( self )
+        local time = os.date( "%H:%M:%S %d.%m.%Y" , os.time() )
+        local id = SaveToData( time, titlePanel:GetValue(), description:GetValue() )
+
+		list:AddLine( tonumber(id), time, titlePanel:GetValue() )
+    end
+
+    local function CreateConfirm( onRemoving )
+
+        local confirm = vgui.Create("DFrame")
+
+        confirm:SetSize(240, 130)
+        confirm:Center()
+        confirm:SetTitle(onRemoving and
+            LT('investigation.tools.shared.deleteSavedTitle') or
+            LT('investigation.tools.secrets.attachTitle'))
+
+        confirm:SetPaintShadow( true )
+        confirm:SetVisible( true )
+        confirm:MoveToFront()
+        confirm:MakePopup()
+
+        confirm.btnMaxim:SetVisible(false)
+        confirm.btnClose:SetVisible(false)
+        confirm.btnMinim:SetVisible()
+
+        function confirm:Paint(w, h)
+            draw.RoundedBox(0, 0, 0, w, 25, Color(100, 100, 100))
+            draw.RoundedBox(0, 0, 25, w, h - 25, Color(50, 50, 50))
+
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.DrawOutlinedRect( 0, 0, w, h )
+        end
+
+        local butClose = vgui.Create( "DButton", confirm )
+        butClose:SetText("")
+        butClose:SetSize(30, 30)
+        butClose:SetPos(210, 0)
+        butClose.DoClick = function()
+            confirm:SetVisible( false )
+        end
+
+        function butClose:Paint(w, h)
+            w, h = w - 10, h - 5
+
+            if self.Hovered then
+                draw.RoundedBox( 0, 0, 2, w, w, Color(240, 71, 71) )
+                surface.GMOD_SetDrawColor(254, 232, 232)
+            else
+                surface.GMOD_SetDrawColor(149, 150, 151)
+            end
+
+            surface.DrawLine( 5, 7, w - 4, w - 2 )
+            surface.DrawLine( 5, w - 3, w - 4, 6 )
+        end
+
+        local confText = vgui.Create( "DLabel", confirm )
+        confText:SetPos( 10, 10 )
+        confText:SetSize( 220, 100 )
+        confText:SetFont( "evid.Time" )
+        confText:SetColor( Color( 255, 100, 100, 255 ) )
+
+        if onRemoving then
+            confText:SetText(LT('investigation.tools.shared.deleteSavedConfirm'))
+        else
+            confText:SetText(LT('investigation.tools.secrets.attachWarning'))
+        end
+
+        local yes = vgui.Create( "DButton", confirm )
+        yes:SetText(LT('investigation.shared.yes'))
+        yes:SetPos( 15, 100 )
+        yes:SetSize( 70, 20 )
+
+        function yes:Paint(w, h)
+            if self.Hovered then
+                draw.RoundedBox( 0, 0, 2, w, w, Color( 150, 150, 150 ) )
+            else
+                draw.RoundedBox( 0, 0, 2, w, w, Color( 200, 200, 200 ) )
+            end
+        end
+
+        yes.DoClick = function()
+            confirm:Remove()
+
+            local ply = LocalPlayer()
+            local character = drp.systems.character.GetCharacter( ply )
+
+            local data = {
+                title = GetConVar("secrets_title"):GetString(),
+                text = description:GetValue(),
+                time = os.date("%H:%M:%S" , os.time()),
+                gtime = time.GetFormatTime(),
+                character = character
+            }
+
+            notification.AddLegacy(LT('investigation.tools.secrets.attached'), NOTIFY_GENERIC, 7)
+
+            net.Start( "investigation.secret.attach" )
+            net.WriteTable( data )
+            net.SendToServer()
+        end
+
+        if onRemoving then
+            yes.DoClick = function()
+                local lines = list:GetSelected()
+
+                for _, v in pairs( lines ) do
+
+                    local id = v:GetColumnText( 1 )
+
+                    RemoveFromData( id )
+                end
+
+                ListRefresh( list )
+
+                confirm:Remove()
+            end
+        end
+
+        local no = vgui.Create( "DButton", confirm )
+        no:SetText(LT('investigation.shared.no'))
+        no:SetPos( 155, 100 )
+        no:SetSize( 70, 20 )
+
+        function no:Paint(w, h)
+            if self.Hovered then
+                draw.RoundedBox( 0, 0, 2, w, w, Color( 150, 150, 150 ) )
+            else
+                draw.RoundedBox( 0, 0, 2, w, w, Color( 200, 200, 200 ) )
+            end
+        end
+
+        no.DoClick = function()
+            confirm:Remove()
+        end
+    end
+
+
+    local buttonDelete = vgui.Create( "DButton" )
+    buttonDelete:SetSize( 0, 20 )
+    buttonDelete:SetText(LT('octolib.common.delete'))
+    function buttonDelete:DoClick()
+		local lines = list:GetSelected()
+		if #lines == 0 then return end
+
+		CreateConfirm( true )
+	end
+
+    local buttonAttach = vgui.Create( "DButton" )
+    buttonAttach:SetSize( 0, 20 )
+    buttonAttach:SetText(LT('investigation.tools.secrets.attachButton'))
+    function buttonAttach:DoClick()
+		local lines = list:GetSelected()
+		if #lines == 0 then return end
+
+        g_SpawnMenu:SetVisible( false )
+
+        CreateConfirm()
+    end
+
+
+    local modelsPanel = vgui.Create( "DPanel" )
+    modelsPanel:SetSize( 0, 130 )
+
+    local scroll = vgui.Create( "DScrollPanel", modelsPanel )
+    scroll:Dock( FILL )
+
+    local iconLayout = vgui.Create( "DIconLayout", scroll )
+    iconLayout:Dock( FILL )
+    iconLayout:SetSpaceX( 5 )
+    iconLayout:SetSpaceY( 5 )
+
+    local listItems = {}
+    local selected = GetConVar( "secrets_model" ):GetInt() or 1
+
+    for k, v in pairs( models ) do
+
+        local panel = iconLayout:Add( "DPanel" )
+        panel:SetSize( 60, 60 )
+        panel.Index = k
+        panel.Paint = function( self, w, h )
+            local color = Color( 255, 255, 255 )
+
+            if self.Index == selected then
+                color = Color( 200, 120, 0 )
+            end
+
+            draw.RoundedBox( 3, 0, 0, w, h, color )
+            draw.RoundedBox( 3, 3, 3, w - 6, h - 6, Color( 255, 255, 255 ) )
+        end
+
+        local w, h = panel:GetSize()
+        listItems[k] = vgui.Create( "SpawnIcon", panel )
+        listItems[k]:SetModel( v )
+        listItems[k]:SetPos( 3, 3 )
+        listItems[k]:SetSize( w - 6, h - 6 )
+        listItems[k].Index = k
+        listItems[k].DoClick = function( self )
+            selected = self.Index
+            GetConVar( "secrets_model" ):SetInt( self.Index )
+        end
+    end
+
+    self:AddItem( checkBox )
+
+    self:Help(LT('investigation.tools.shared.savedRecords'))
+    self:AddItem( list )
+
+    self:AddItem( buttonSave )
+    self:AddItem( buttonDelete )
+    self:AddItem( buttonLoad )
+    self:AddItem( buttonAttach )
+
+    self:Help(LT('investigation.tools.secrets.title'))
+    self:AddItem( titlePanel )
+
+    self:Help(LT('investigation.tools.secrets.embeddedInfo'))
+    self:AddItem( description )
+
+    self:Help(LT('investigation.tools.secrets.model'))
+    self:AddItem( modelsPanel )
+end 

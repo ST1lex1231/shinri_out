@@ -1,0 +1,386 @@
+
+local materials = {
+	bg = Material('dro/sprites/hub/shop/bg.jpg', 'smooth mips'),
+	alert = Material('dro/sprites/hub/icons/alert.png', 'smooth'),
+    circle = Material('dro/sprites/newui/dot24.png', 'smooth'),
+	recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+	checkbox_filled = Material('dro/sprites/newui/checkbox_filled.png', 'smooth'),
+}
+
+do
+
+	local PANEL = {}
+
+	function PANEL:PaintOver(w, h)
+		if not self:IsEnabled() then
+			return
+		end
+
+		local pad, size = 2, droSystemUI.scaleH(20, true)
+		surface.SetDrawColor(dro.colors.red)
+		surface.SetMaterial(materials.circle)
+		DisableClipping(true)
+		surface.DrawTexturedRect(w - pad - size / 2, pad - size / 2, size, size)
+		DisableClipping(false)
+	end
+
+	vgui.Register('DRO.Hub.Page.LevelRewards.TakeAllButton', PANEL, 'dro.inv.button')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetSize(droSystemUI.scaleH(80), droSystemUI.scaleH(108))
+	end
+
+
+
+
+
+	function PANEL:SetData(icon, rarity, count, got)
+		if icon then
+			self.material = octolib.GetUIIconMaterial(icon, 'smooth mips')
+		end
+
+		self.count = count
+		self.rarity = rarity
+		self.got = got
+	end
+
+	function PANEL:Paint(w, h)
+		surface.SetDrawColor(dro.colors._0B0B0B)
+		surface.DrawRect(0, 0, w, h)
+
+		if self.material then
+			surface.SetMaterial(self.material)
+			surface.GMOD_SetDrawColor(255, 255, 255, self.got and 80 or 255)
+			surface.DrawTexturedRect(0, 0, w, w)
+		else
+			surface.SetDrawColor(dro.colors._3D3332)
+			surface.DrawLine(0, 0, w, w)
+			surface.DrawLine(w, 0, 0, w)
+		end
+
+		if self.rarity then
+			surface.SetDrawColor(droShopUI.rarity[self.rarity].color)
+			local th = math.ceil(droSystemUI.scaleH(4))
+			surface.DrawRect(0, w - th, w, th)
+		end
+
+		if self.count then
+			draw.SimpleText(tostring(self.count), 'Montserrat Bold 16', w / 2, w + (h - w) / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		if self.got then
+			surface.SetDrawColor(dro.colors.yellow)
+			surface.SetMaterial(materials.checkbox_filled)
+			local size = math.floor(droSystemUI.scaleH(16))
+			surface.DrawTexturedRect(w - size - 1, 1, size, size)
+		end
+
+		surface.SetDrawColor(dro.colors._3D3332)
+		surface.DrawOutlinedRect(0, 0, w, h, 1)
+
+		surface.DrawLine(0, w, w, w)
+	end
+
+	vgui.Register('DRO.Hub.Page.LevelRewards.RewardCard', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetTall(droSystemUI.scaleH(128))
+
+		local levelLabel = self:Add('DLabel')
+		self.levelLabel = levelLabel
+		levelLabel:Dock(LEFT)
+		levelLabel:SetWide(droSystemUI.scaleH(128))
+		levelLabel:SetText('01')
+		levelLabel:SetFont('Montserrat ExtraBold 48')
+		levelLabel:SetContentAlignment(5)
+
+		local separator = self:Add('dro.newUI.separator')
+		separator:Dock(LEFT)
+		separator:SetWide(2)
+		separator:SetColor(dro.colors._3D3333)
+
+		local getButtonCont = self:Add('EditablePanel')
+		self.getButtonCont = getButtonCont
+		getButtonCont:Dock(RIGHT)
+		getButtonCont:DockMargin(0, 0, droSystemUI.scaleH(32), 0)
+		getButtonCont:SetWide(droSystemUI.scaleH(238))
+
+		local getButton = getButtonCont:Add('dro.inv.button')
+		self.getButton = getButton
+		getButton:SetSize(droSystemUI.scaleH(238), droSystemUI.scaleH(48))
+		getButton:SetFont('Montserrat Bold 20')
+		getButton:SetText(octolib.upper(LT('droHub.levelRewards.take')))
+		getButton:SetSelected(true)
+
+		function getButton.DoClick()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			self:RequestReward()
+		end
+
+		local rewardsCont = self:Add('EditablePanel')
+		self.rewardsCont = rewardsCont
+		rewardsCont:Dock(FILL)
+		rewardsCont:DockMargin(droSystemUI.scaleH(32), 0, 0, 0)
+
+		local rewardsInner = rewardsCont:Add('EditablePanel')
+		self.rewardsInner = rewardsInner
+
+		self.rewardItems = {}
+		for i = 1, 5 do
+			local item = rewardsInner:Add('DRO.Hub.Page.LevelRewards.RewardCard')
+			self.rewardItems[i] = item
+			item:Dock(LEFT)
+			item:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+		end
+
+		local notAvailCont = self:Add('EditablePanel')
+		self.notAvailCont = notAvailCont
+		notAvailCont:Dock(FILL)
+		notAvailCont:SetVisible(false)
+
+		local notAvailGroup = notAvailCont:Add('EditablePanel')
+		self.notAvailGroup = notAvailGroup
+		notAvailGroup:SetTall(droSystemUI.scaleH(24))
+
+		local notAvailIcon = notAvailGroup:Add('DImage')
+		self.notAvailIcon = notAvailIcon
+		notAvailIcon:Dock(LEFT)
+		notAvailIcon:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+		notAvailIcon:SetWide(droSystemUI.scaleH(24))
+		notAvailIcon:SetMaterial(materials.alert)
+		notAvailIcon:SetImageColor(dro.colors.FFFFFF0F)
+
+		local notAvailLabel = notAvailGroup:Add("DLabel")
+		self.notAvailLabel = notAvailLabel
+		notAvailLabel:Dock(LEFT)
+		notAvailLabel:SetText(LT('droHub.levelRewards.locked'))
+		notAvailLabel:SetFont('Montserrat Bold 20')
+		notAvailLabel:SetTextColor(dro.colors.FFFFFF0F)
+		notAvailLabel:SizeToContentsX()
+	end
+
+	function PANEL:RequestReward()
+		if not self.levelReward then
+			return
+		end
+
+		local success = droLevelRewardsUI.RequestReward(self.levelReward.level)
+		if success then
+			self:SetIsGot(true)
+		end
+	end
+
+
+	function PANEL:SetLevelReward(levelReward)
+		self.levelReward = levelReward
+
+		self.levelLabel:SetText(("%02d"):format(levelReward.level))
+
+		local got = droLevelRewardsUI.IsLevelRewardsGot(levelReward.level)
+		self:SetIsGot(got)
+
+		for i, p in ipairs(self.rewardItems) do
+			local item = levelReward.items[i]
+			if item then
+				p:SetData(item.icon, item.rarity, item.count, got)
+			else
+				p:SetData()
+			end
+		end
+	end
+
+	function PANEL:SetLevelVisible(visible)
+		self.getButtonCont:SetVisible(visible)
+		self.rewardsCont:SetVisible(visible)
+		self.levelLabel:SetTextColor(visible and color_white or dro.colors.FFFFFF0F)
+		self.notAvailCont:SetVisible(not visible)
+	end
+
+	function PANEL:SetIsGot(isGot)
+		local getButton = self.getButton
+		getButton.mainColor = isGot and dro.colors._464646 or dro.colors.yellow
+		getButton.mainDarkColor = isGot and dro.colors._464646 or dro.colors.dark_yellow
+		getButton.secondColor = isGot and dro.colors.white or dro.colors.black
+		getButton:SetText(octolib.upper(isGot and LT('droHub.levelRewards.received') or LT('droHub.levelRewards.take')))
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.getButton:CenterVertical()
+		self.rewardsInner:SizeToChildren(true, true)
+		self.rewardsInner:Center()
+
+		self.notAvailGroup:SizeToChildren(true, false)
+		self.notAvailGroup:Center()
+	end
+
+	function PANEL:Paint(w, h)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.recipe_bg_gradient)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawRect(0, h - 2, w, 2)
+	end
+
+	vgui.Register('DRO.Hub.Page.LevelRewards.LevelReward', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+	droLevelRewardsUI.panel = self
+
+	local innerCont = self:Add('EditablePanel')
+	self.innerCont = innerCont
+	innerCont:SetSize(droSystemUI.scaleH(1207), droSystemUI.scaleH(56 + 16 + 872))
+
+	local headerCont = innerCont:Add('EditablePanel')
+	self.headerCont = headerCont
+	headerCont:Dock(TOP)
+	headerCont:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+	headerCont:SetTall(droSystemUI.scaleH(40))
+
+	local titleLabel = headerCont:Add('DLabel')
+	self.titleLabel = titleLabel
+	titleLabel:Dock(LEFT)
+	titleLabel:SetText(LT('droHub.levelRewards.title'))
+	titleLabel:SetFont('Montserrat Bold 24')
+	titleLabel:SizeToContentsX()
+
+	local takeAllButton = headerCont:Add('DRO.Hub.Page.LevelRewards.TakeAllButton')
+	self.takeAllButton = takeAllButton
+	takeAllButton:Dock(RIGHT)
+	takeAllButton:DockMargin(droSystemUI.scaleH(24), 0, 0, 0)
+	takeAllButton:SetWide(droSystemUI.scaleH(151))
+	takeAllButton:SetFont('Montserrat Bold 16')
+	takeAllButton:SetText(octolib.upper(LT('droHub.dailyRewards.takeAll')))
+
+	function takeAllButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:TakeAll()
+	end
+
+	local currentLevel, maxLevel = droLevelRewardsUI.GetLevelProgress()
+
+	local levelGroup = headerCont:Add('EditablePanel')
+	self.levelGroup = levelGroup
+	levelGroup:Dock(RIGHT)
+	function levelGroup:PerformLayout(w, h)
+		self:SizeToChildren(true, false)
+	end
+
+	local currentLevelLabel = levelGroup:Add('DLabel')
+	self.currentLevelLabel = currentLevelLabel
+	currentLevelLabel:Dock(LEFT)
+	currentLevelLabel:DockMargin(0, 0, 2, 0)
+	currentLevelLabel:SetFont('Montserrat Bold 24')
+	currentLevelLabel:SetText(tostring(currentLevel))
+	currentLevelLabel:SizeToContentsX()
+
+	local slashLevelLabel = levelGroup:Add('DLabel')
+	self.slashLevelLabel = slashLevelLabel
+	slashLevelLabel:Dock(LEFT)
+	slashLevelLabel:DockMargin(0, 0, 2, 0)
+	slashLevelLabel:SetFont('Montserrat Bold 24')
+	slashLevelLabel:SetText('/')
+	slashLevelLabel:SetTextColor(Color(255, 255, 255, 40))
+	slashLevelLabel:SizeToContentsX()
+
+	local maxLevelLabel = levelGroup:Add('DLabel')
+	self.maxLevelLabel = maxLevelLabel
+	maxLevelLabel:Dock(LEFT)
+	maxLevelLabel:DockMargin(0, 0, 2, 0)
+	maxLevelLabel:SetFont('Montserrat Bold 24')
+	maxLevelLabel:SetText(tostring(maxLevel))
+	maxLevelLabel:SetTextColor(Color(255, 255, 255, 40))
+	maxLevelLabel:SizeToContentsX()
+
+	local separator = innerCont:Add('dro.newUI.separator')
+	separator:Dock(TOP)
+	separator:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+	separator:SetColor(Color(90, 90, 90, 255))
+
+    local scroll = innerCont:Add('dro.systemUI.scrollPanelThin')
+    self.scroll = scroll
+    scroll:Dock(FILL)
+    scroll:SetIsSquare(true)
+    scroll:SetBarColor(dro.colors.yellow)
+    scroll:SetRailColor(dro.colors.FFFFFF04)
+    scroll:SetBarWide(droSystemUI.scaleH(4))
+
+	local scrollInnter = scroll:Add('EditablePanel')
+	self.scrollInnter = scrollInnter
+	scrollInnter:Dock(TOP)
+	scrollInnter:DockMargin(0, 0, droSystemUI.scaleH(20), 0)
+	function scrollInnter:PerformLayout(w, h)
+		self:SizeToChildren(false, true)
+	end
+
+	local levelRewards = droLevelRewardsUI.GetLevelRewards()
+
+	self.levelRewards = {}
+	for i = 1, #levelRewards do
+		local item = scrollInnter:Add('DRO.Hub.Page.LevelRewards.LevelReward')
+		self.levelRewards[i] = item
+		item:Dock(TOP)
+		item:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+	end
+
+	self:UpdateData()
+end
+
+function PANEL:TakeAll()
+	droLevelRewardsUI.TakeAll()
+	self.takeAllButton:SetEnabled(false)
+
+	for _, rewardPanel in ipairs(self.levelRewards) do
+		rewardPanel:SetIsGot(true)
+	end
+end
+
+function PANEL:UpdateData()
+	local levelRewards = droLevelRewardsUI.GetLevelRewards()
+
+	for i = 1, #levelRewards - 1 do
+		local p = self.levelRewards[i]
+		local levelReward = levelRewards[i]
+
+		if p and levelReward then
+			p:SetLevelReward(levelReward)
+		end
+	end
+
+
+
+	local lastReward = self.levelRewards[#self.levelRewards]
+	lastReward:SetLevelReward(levelRewards[#levelRewards])
+	lastReward:SetLevelVisible(false)
+
+	if not droLevelRewardsUI.GetAllClaimableRewardItems() then
+		self.takeAllButton:SetEnabled(false)
+	end
+end
+
+function PANEL:PerformLayout(w, h)
+	self.innerCont:CenterHorizontal()
+	self.innerCont:SetY(droSystemUI.scaleH(104))
+end
+
+function PANEL:Paint(w, h)
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	droSystemUI.DrawTexturedRectFit(materials.bg, 0, 0, w, h, 'out')
+end
+
+vgui.Register('DRO.Hub.Page.LevelRewards', PANEL, 'EditablePanel')
+ 

@@ -1,0 +1,389 @@
+
+local materials = {
+	back_button = Material('dro/sprites/inventory/back_button.png', 'smooth mips'),
+	recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+}
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self.count = 10
+		self.index = 1
+
+		local baseHeight = droSystemUI.scaleH(24)
+		self:SetTall(baseHeight)
+
+		local innerCont = self:Add('EditablePanel')
+		self.innerCont = innerCont
+		innerCont:SetTall(baseHeight)
+
+		local leftArrowButton = innerCont:Add('dro_hub.ui.shop.tab.ScrollBar.ArrowButton')
+		self.leftArrowButton = leftArrowButton
+		leftArrowButton:Dock(LEFT)
+		leftArrowButton:DockMargin(0, 0, baseHeight, 0)
+		leftArrowButton:SetWide(baseHeight)
+		function leftArrowButton.OnClick()
+			self:Scroll(-1)
+		end
+
+		local numbersGroup = innerCont:Add('EditablePanel')
+		self.numbersGroup = numbersGroup
+		numbersGroup:Dock(LEFT)
+		function numbersGroup:PerformLayout(w, h)
+			surface.SetFont('Montserrat Bold 20')
+			self:SetWide(surface.GetTextSize('99') * 2 + surface.GetTextSize('/') + droSystemUI.scaleH(8))
+		end
+
+		local numbersInnerCont = numbersGroup:Add('EditablePanel')
+		self.numbersInnerCont = numbersInnerCont
+		function numbersInnerCont:PerformLayout(w, h)
+			self:SizeToChildren(true, false)
+			self:Center()
+		end
+
+		local leftNumber = numbersInnerCont:Add('DLabel')
+		self.leftNumber = leftNumber
+		leftNumber:Dock(LEFT)
+		leftNumber:DockMargin(0, 0, droSystemUI.scaleH(4), 0)
+		leftNumber:SetFont('Montserrat Bold 20')
+		leftNumber:SetText('17')
+		leftNumber:SizeToContentsX()
+
+		local middleNumber = numbersInnerCont:Add('DLabel')
+		self.middleNumber = middleNumber
+		middleNumber:Dock(LEFT)
+		middleNumber:DockMargin(0, 0, droSystemUI.scaleH(4), 0)
+		middleNumber:SetFont('Montserrat Bold 20')
+		middleNumber:SetText('/')
+		middleNumber:SetTextColor(dro.colors.gray)
+		middleNumber:SizeToContentsX()
+
+		local rightNumber = numbersInnerCont:Add('DLabel')
+		self.rightNumber = rightNumber
+		rightNumber:Dock(LEFT)
+		rightNumber:SetFont('Montserrat Bold 20')
+		rightNumber:SetText('99')
+		rightNumber:SetTextColor(dro.colors.gray)
+		rightNumber:SizeToContentsX()
+
+		local rightArrowButton = innerCont:Add('dro_hub.ui.shop.tab.ScrollBar.ArrowButton')
+		self.rightArrowButton = rightArrowButton
+		rightArrowButton:Dock(LEFT)
+		rightArrowButton:DockMargin(baseHeight, 0, 0, 0)
+		rightArrowButton:SetWide(baseHeight)
+		rightArrowButton.right = true
+
+		function rightArrowButton.OnClick()
+			self:Scroll(1)
+		end
+
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+	end
+
+	function PANEL:Think()
+		self.leftNumber:SetText(tostring(self.index))
+		self.leftNumber:SizeToContentsX()
+		self.rightNumber:SetText(tostring(self.count))
+		self.rightNumber:SizeToContentsX()
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+	end
+
+
+	function PANEL:OnScroll(page) end
+
+
+	function PANEL:Scroll(delta)
+		local oldIndex = self.index
+		local newIndex = math.Clamp(self.index + delta, 1, self.count)
+		if newIndex == oldIndex or self:OnScroll(newIndex) then
+			return
+		end
+		self.index = newIndex
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.innerCont:SizeToChildren(true, false)
+		self.innerCont:Center()
+	end
+
+	function PANEL:OnMouseWheeled(delta)
+		self:Scroll(delta)
+		inventory.PlayHoverSound()
+	end
+
+	vgui.Register('dro_hub.ui.monogames.InfoModal.ScrollBar', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	local windowPanel = self
+
+	self:SetText('')
+	self:SetCursor('arrow')
+
+	local innerCont = self:Add('EditablePanel')
+	self.innerCont = innerCont
+	innerCont:SetSize(droSystemUI.scaleH(880), droSystemUI.scaleH(512))
+
+	function innerCont:Paint(w, h)
+		surface.GMOD_SetDrawColor(0, 0, 0)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(dro.colors.yellow)
+		surface.DrawOutlinedRect(0, 0, w, h, 1)
+	end
+
+	innerCont:DockPadding(droSystemUI.scaleH(24), droSystemUI.scaleH(24), droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+
+
+
+	local titleLabel = innerCont:Add('DLabel')
+	self.titleLabel = titleLabel
+	titleLabel:Dock(TOP)
+	titleLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+	titleLabel:SetText('')
+	titleLabel:SetFont('Montserrat Bold 24')
+	titleLabel:SetTall(droSystemUI.scaleH(32))
+
+	local tabsContainer = innerCont:Add('EditablePanel')
+	self.tabsContainer = tabsContainer
+	tabsContainer:Dock(TOP)
+	tabsContainer:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+	tabsContainer:SetTall(droSystemUI.scaleH(48))
+	function tabsContainer:Paint(w, h)
+		surface.GMOD_SetDrawColor(0, 0, 0, 127)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, math.max(droSystemUI.scaleH(2), 2))
+	end
+
+	local tabsButtons = tabsContainer:Add('EditablePanel')
+	self.tabsButtons = tabsButtons
+	tabsButtons:SetTall(droSystemUI.scaleH(48))
+	function tabsButtons:PerformLayout(w, h)
+		self:SizeToChildren(true, false)
+		self:Center()
+	end
+
+	local button_1 = tabsButtons:Add('DRO.Hub.PageButton')
+	self.button_1 = button_1
+	button_1:Dock(LEFT)
+	button_1:DockMargin(0, 0, 0, 0)
+	button_1:SetText(LT('droHub.monogames.details'))
+	button_1.font = 'Montserrat Bold 16'
+	button_1:SetWide(droSystemUI.scaleH(272))
+	button_1:SetSelected(true)
+	function button_1.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetTab('details')
+	end
+	function button_1:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local button_2 = tabsButtons:Add('DRO.Hub.PageButton')
+	self.button_2 = button_2
+	button_2:Dock(LEFT)
+	button_2:DockMargin(0, 0, 0, 0)
+	button_2:SetText(LT('droHub.monogames.searchHistory'))
+	button_2.font = 'Montserrat Bold 16'
+	button_2:SetWide(droSystemUI.scaleH(272))
+	function button_2.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetTab('history')
+	end
+	function button_2:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local contentCont = innerCont:Add('EditablePanel')
+	self.contentCont = contentCont
+	contentCont:Dock(FILL)
+
+	local detailsCont = contentCont:Add('dro.systemUI.scrollPanelThin')
+	self.detailsCont = detailsCont
+	detailsCont:Dock(FILL)
+	detailsCont:SetIsSquare(true)
+	detailsCont:SetBarColor(dro.colors.yellow)
+	detailsCont:SetRailColor(Color(255, 255, 255, 10))
+	detailsCont:SetBarWide(droSystemUI.scaleH(4))
+
+	local detailsContent = detailsCont:Add('DRO.Hub.InfoContent')
+	self.detailsContent = detailsContent
+	detailsContent:Dock(TOP)
+	detailsContent:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+
+	local pullHistoryCont = contentCont:Add('EditablePanel')
+	self.pullHistoryCont = pullHistoryCont
+	pullHistoryCont:Dock(FILL)
+
+	local pullHistoryScroll = pullHistoryCont:Add('dro.systemUI.scrollPanelThin')
+	self.pullHistoryScroll = pullHistoryScroll
+	pullHistoryScroll:Dock(FILL)
+	pullHistoryScroll:SetIsSquare(true)
+	pullHistoryScroll:SetBarColor(dro.colors.yellow)
+	pullHistoryScroll:SetRailColor(Color(255, 255, 255, 10))
+	pullHistoryScroll:SetBarWide(droSystemUI.scaleH(4))
+
+	local pullHistoryContent = pullHistoryScroll:Add('DRO.Hub.InfoContent')
+	self.pullHistoryContent = pullHistoryContent
+	pullHistoryContent:Dock(TOP)
+	pullHistoryContent:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+
+	local paginationCont = pullHistoryCont:Add('EditablePanel')
+	self.paginationCont = paginationCont
+	paginationCont:Dock(BOTTOM)
+	paginationCont:DockMargin(0, droSystemUI.scaleH(12), 0, 0)
+	paginationCont:SetTall(droSystemUI.scaleH(40))
+	function paginationCont.PerformLayout(w, h)
+		self.scrollBar:Center()
+	end
+
+	local scrollBar = paginationCont:Add('dro_hub.ui.monogames.InfoModal.ScrollBar')
+	self.scrollBar = scrollBar
+	scrollBar:SetSize(droSystemUI.scaleH(175), droSystemUI.scaleH(40))
+	scrollBar.count = droMonogamesUI.GetGachaHistoryPages()
+	function scrollBar.OnScroll(_, page)
+		if self.requesting then
+			return true
+		end
+		self:RequestGachaHistory(page)
+	end
+
+
+
+	local closeButton = self:Add('DButton')
+	self.closeButton = closeButton
+	closeButton:SetText('')
+
+	function closeButton:DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		windowPanel:Remove()
+	end
+
+	function closeButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	function closeButton:Paint(w, h)
+		if self:IsHovered() then
+			surface.SetDrawColor(dro.colors.dark_yellow)
+		else
+			surface.SetDrawColor(dro.colors.yellow)
+		end
+
+		surface.SetMaterial(materials.back_button)
+		surface.DrawTexturedRect(0, 0, w, h)
+	end
+
+	self:SetTab('details')
+
+	self:InvalidateChildren(true)
+	self:InvalidateLayout(true)
+
+	self:MakePopup()
+	self:MoveToFront()
+	self:RequestFocus()
+
+	timer.Simple(0, function()
+		if IsValid(self) and not self.detailsOnly then
+			self:RequestGachaHistory(1)
+		end
+	end)
+end
+
+function PANEL:RequestGachaHistory(page)
+	self.targetPage = page
+
+	if self.requesting then
+		return
+	end
+	self.requesting = true
+
+	droMonogamesUI.RequestGachaHistory(page, function(history)
+		if not IsValid(self) then
+			return
+		end
+
+		self.pullHistoryContent:Clear()
+		self.pullHistoryContent:AddData(droMonogamesUI.ForamtGachaHistory(history))
+		self.pullHistoryCont:InvalidateChildren(true)
+		self.pullHistoryCont:InvalidateChildren(true)
+		self.pullHistoryCont:InvalidateLayout(true)
+		self.requesting = false
+
+		self.scrollBar.count = droMonogamesUI.GetGachaHistoryPages()
+
+		if self.targetPage ~= page then
+			self:RequestGachaHistory(self.targetPage)
+		end
+	end, function()
+		if IsValid(self) then
+			self.requesting = false
+		end
+	end)
+end
+
+
+function PANEL:SetTab(tab)
+	self.button_1:SetSelected(tab == 'details')
+	self.button_2:SetSelected(tab == 'history')
+	self.detailsCont:SetVisible(tab == 'details')
+	self.pullHistoryCont:SetVisible(tab == 'history')
+end
+
+function PANEL:PerformLayout(w, h)
+	self:SetPos(0, 0)
+	self:SetSize(ScrW(), ScrH())
+
+	self.innerCont:Center()
+
+	self.closeButton:SetSize(droSystemUI.scaleH(40), droSystemUI.scaleH(28))
+	self.closeButton:SetPos(
+		self.innerCont:GetX() + self.innerCont:GetWide() - droSystemUI.scaleH(20),
+		self.innerCont:GetY() - droSystemUI.scaleH(14)
+	)
+end
+
+
+function PANEL:SetTitle(name)
+	self.titleLabel:SetText(name)
+end
+
+
+function PANEL:SetDetailsOnly(detailsOnly)
+	self.detailsOnly = detailsOnly
+	self.tabsContainer:SetVisible(not detailsOnly)
+	self.button_2:SetVisible(not detailsOnly)
+	self.tabsButtons:InvalidateLayout(true)
+	self:SetTab('details')
+end
+
+function PANEL:SetInfo(data)
+	self.detailsContent:AddData(data)
+end
+
+function PANEL:OnRemove()
+	if droMonogamesUI.modal == self then
+		droMonogamesUI.modal = nil
+	end
+end
+
+function PANEL:OnMouseReleased()
+	ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	self:Remove()
+end
+
+function PANEL:Paint(w, h)
+	surface.GMOD_SetDrawColor(0, 0, 0, 130)
+	surface.DrawRect(0, 0, w, h)
+end
+
+vgui.Register('dro_hub.ui.monogames.InfoModal', PANEL, 'EditablePanel')
+ 

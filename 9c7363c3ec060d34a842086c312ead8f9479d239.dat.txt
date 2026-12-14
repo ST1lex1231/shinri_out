@@ -1,0 +1,290 @@
+
+local materials = {
+	back = Material('dro/sprites/hub/shop/back.png', 'smooth'),
+	recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+	leg_choice = Material('materials/dro/sprites/hub/shop/item_sealing_wax.png', 'smooth mips'),
+	checkbox_filled = Material('dro/sprites/newui/checkbox_filled.png', 'smooth'),
+}
+
+do
+
+    local PANEL = {}
+
+	droUI.InstallClickFunctions(PANEL)
+
+	PANEL.selected = false
+
+    function PANEL:Init()
+        self:SetSize(droSystemUI.scaleH(240), droSystemUI.scaleH(296))
+		self:SetCursor('hand')
+    end
+
+	function PANEL:DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self.mainPanel:SelectItem(self)
+	end
+
+	function PANEL:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+
+	function PANEL:SetMainPanel(p)
+		self.mainPanel = p
+	end
+
+	function PANEL:SetData(data, bannerId)
+		self.data = data
+		self.bannerId = bannerId
+
+		if data.image_url then
+			self.mat = octolib.GetAdvancedMaterial(octolib.ResolveUIIconPath(data.image_url), 'UnlitGeneric', {
+				["$translucent"] = 1,
+			}, 'droShopUI2', 'smooth mips')
+		elseif data.image then
+			self.mat = octolib.GetUIIconMaterial(data.image, 'smooth mips')
+		end
+
+		self.rarity = data.rarity
+
+		self.titleMarkup = markup.Parse(('<font=Montserrat Bold 16>%s</font>'):format(data.cardname or data.name), self:GetWide())
+	end
+
+    function PANEL:IsChoseItem()
+		return droMonogamesUI.IsChoseLegendaryItem(self.bannerId, self.data.payload, self.data.group)
+	end
+
+    function PANEL:Paint(w, h)
+        local titleHeight = droSystemUI.scaleH(56, true)
+        surface.SetDrawColor(color_white)
+        surface.SetMaterial(materials.recipe_bg_gradient)
+        surface.DrawTexturedRect(0, 0, w, h - titleHeight)
+        surface.SetMaterial(materials.recipe_bg_gradient)
+        surface.DrawTexturedRect(0, h - titleHeight, w, titleHeight)
+
+		if self.mat then
+			surface.SetMaterial(self.mat)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+
+            local pad = 0
+
+            droSystemUI.DrawTexturedRectFit(self.mat, pad, pad, w - pad * 2, w - pad * 2, 'in')
+		end
+    end
+
+    function PANEL:PaintOver(w, h)
+        local titleHeight = droSystemUI.scaleH(56, true)
+
+		if self:IsChoseItem() then
+			surface.SetDrawColor(dro.colors.yellow)
+			surface.SetMaterial(materials.checkbox_filled)
+			local size = droShopUI.Scale(24)
+			surface.DrawTexturedRect(w - size, 0, size, size)
+		end
+
+        if self.rarity then
+            local color = droShopUI.rarity[self.rarity].color
+            surface.SetDrawColor(color)
+            surface.DrawRect(0, h - titleHeight - 6, w, 6)
+        end
+
+        if self.titleMarkup then
+			self.titleMarkup:Draw(w / 2, h - titleHeight / 2, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, nil, TEXT_ALIGN_CENTER)
+        end
+
+        surface.SetDrawColor(dro.colors._3E3522)
+        surface.DrawOutlinedRect(0, h - titleHeight, w, titleHeight, 1)
+        surface.DrawRect(0, h - titleHeight - 1, w, 2)
+
+        if self.selected or self:IsChoseItem() or self:IsHovered() or self:IsChildHovered() then
+            surface.SetDrawColor(dro.colors.yellow)
+            surface.DrawOutlinedRect(0, 0, w, h, 2)
+        else
+            surface.SetDrawColor(dro.colors._3E3522)
+            surface.DrawOutlinedRect(0, 0, w, h, 1)
+        end
+    end
+
+    vgui.Register('dro_hub.ui.monogames.RewardSelectItem', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+    local titleGroup = self:Add('EditablePanel')
+	self.titleGroup = titleGroup
+	titleGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(32))
+	titleGroup:SetTall(droSystemUI.scaleH(52))
+	titleGroup:SetWide(droSystemUI.scaleH(496))
+
+	local backButton = titleGroup:Add('DButton')
+	self.backButton = backButton
+	backButton:Dock(LEFT)
+	backButton:DockMargin(0, 0, droSystemUI.scaleH(24), 0)
+	backButton:SetWide(droSystemUI.scaleH(52))
+	backButton:SetText('')
+
+	function backButton:Paint(w, h)
+		local color = self:IsHovered() and dro.colors.yellow or color_white
+		surface.SetDrawColor(color)
+
+		local th = math.max(droSystemUI.scaleH(2), 2)
+		surface.DrawOutlinedRect(0, 0, w, h, th)
+
+		surface.SetMaterial(materials.back)
+		surface.DrawTexturedRect(th, th, w - th * 2, h - th * 2)
+	end
+
+	function backButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	function backButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:GoToMain()
+	end
+
+	local itemsTitleLabel = titleGroup:Add('DLabel')
+	self.itemsTitleLabel = itemsTitleLabel
+	itemsTitleLabel:Dock(FILL)
+	itemsTitleLabel:SetText(octolib.upper(LT('droHub.dailyRewards.back')))
+	itemsTitleLabel:SetFont('Montserrat Bold 32')
+
+
+
+	local scrollPanel = self:Add('dro.systemUI.scrollPanelThin')
+	scrollPanel:SetWide(droSystemUI.scaleH(768))
+	scrollPanel:SetTall(droSystemUI.scaleH(920))
+	scrollPanel:SetIsSquare(true)
+	scrollPanel:SetBarColor(dro.colors.yellow)
+	scrollPanel:SetRailColor(Color(255, 255, 255, 5))
+	scrollPanel:SetBarWide(droShopUI.Scale(4))
+	self.scrollPanel = scrollPanel
+
+    local grid = scrollPanel:Add('DGrid')
+    self.grid = grid
+	grid:Dock(TOP)
+	grid:SetCols(3)
+	grid:SetColWide(droSystemUI.scaleH(240 + 16))
+	grid:SetRowHeight(droSystemUI.scaleH(296 + 16))
+
+
+
+    local rightCont = self:Add('EditablePanel')
+    self.rightCont = rightCont
+    rightCont:SetSize(droSystemUI.scaleH(496), droSystemUI.scaleH(900))
+
+    local titleMarkup = rightCont:Add('DMarkup')
+    self.titleMarkup = titleMarkup
+    titleMarkup:Dock(TOP)
+    titleMarkup:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    titleMarkup:SetText('<font=Montserrat Bold 32>' .. LT('droHub.monogames.rewardSelect.guaranteedTitle') .. '</font>')
+    titleMarkup:SetLineHeightScale(0.73)
+
+    local descMarkup = rightCont:Add('DMarkup')
+    self.descMarkup = descMarkup
+    descMarkup:Dock(TOP)
+    function descMarkup:SetMarkupText(text)
+		self:SetText(('<font=Montserrat Medium 20><color=255,255,255,100>%s</color></font>'):format(text))
+    end
+    descMarkup:SetMarkupText('')
+
+	local selectButton = rightCont:Add('dro_hub.ui.monogames.PullButton')
+	self.selectButton = selectButton
+	selectButton:Dock(BOTTOM)
+	selectButton:DockMargin(0, droSystemUI.scaleH(20), 0, 0)
+	selectButton:SetTall(droSystemUI.scaleH(48))
+	selectButton:SetData(1, LT('droHub.monogames.rewardSelect.selectReward'))
+	selectButton.mat = materials.leg_choice
+	function selectButton.DoClick()
+		local data = self.setectedItemData
+		if not data or self.waiting or droMonogamesUI.IsItemObtained(data.payload, data.group) then
+			return
+		end
+		self.waiting = true
+		droMonogamesUI.ChooseLegendaryItem(self.bannerId, data.payload, data.group, function(ok, data)
+			self.waiting = false
+			if not ok then
+				local message = data.message
+				if data.internalName == 'ShopNoItemInInventoryException' then
+					message = LT('droHub.monogames.rewardSelect.noInterventionWax')
+				end
+				return droHub.ThrowErrorModal(message)
+			end
+			self:GoToMain()
+		end)
+	end
+
+    local priceLabel = rightCont:Add('DLabel')
+    self.priceLabel = priceLabel
+    priceLabel:Dock(BOTTOM)
+	priceLabel:DockMargin(0, droSystemUI.scaleH(20), 0, 0)
+    priceLabel:SetText(LT('droHub.monogames.bundlePrice'))
+    priceLabel:SetFont('Montserrat Bold 20')
+    priceLabel:SetTall(droSystemUI.scaleH(32))
+
+    local separator = rightCont:Add('dro.newUI.separator')
+    separator:Dock(BOTTOM)
+    separator:SetColor(dro.colors.gray)
+end
+
+function PANEL:GoToMain()
+	self.waiting = false
+	self:GetParent():GoToMain()
+end
+
+function PANEL:SelectItem(item)
+	self.setectedItemData = item.data
+
+	for _, _item in ipairs(self.items) do
+		_item.selected = _item == item
+		if _item.selected then
+			self.descMarkup:SetMarkupText(_item.data.desc or '')
+		end
+	end
+
+	self.selectButton.button:SetEnabled(not droMonogamesUI.IsItemObtained(item.data.payload, item.data.group))
+end
+
+function PANEL:SetData(items, bannerId)
+	self.bannerId = bannerId
+
+	local grid = self.grid
+	grid:Clear()
+
+	local itemToSelect
+
+	self.items = {}
+    for _, itemData in ipairs(items) do
+        local item = vgui.Create('dro_hub.ui.monogames.RewardSelectItem')
+        item:SetData(itemData, bannerId)
+        item:SetMainPanel(self)
+        grid:AddItem(item)
+		table.insert(self.items, item)
+
+		if droMonogamesUI.IsChoseLegendaryItem(bannerId, itemData.payload, itemData.group) then
+			itemToSelect = item
+		end
+    end
+
+	if itemToSelect then
+		self:SelectItem(itemToSelect)
+	end
+end
+
+function PANEL:PerformLayout(w, h)
+	local ratioOffset = (w / h - 16 / 9) * h
+
+    self.titleGroup:SetPos(droSystemUI.scaleH(32), droSystemUI.scaleH(114))
+    self.scrollPanel:SetPos(droSystemUI.scaleH(576) + ratioOffset, droSystemUI.scaleH(112))
+    self.rightCont:SetPos(droSystemUI.scaleH(1392) + ratioOffset, droSystemUI.scaleH(112))
+end
+
+function PANEL:Paint(w, h)
+    surface.SetDrawColor(0, 0, 0, 245)
+    surface.DrawRect(0, 0, w, h)
+end
+
+vgui.Register('dro_hub.ui.monogames.RewardSelect', PANEL, 'EditablePanel')
+ 

@@ -1,0 +1,2167 @@
+
+drp.systems.character.AddDefaultWeapon("hands")
+
+
+local defaultCharacter = drp.systems.character.Create(
+    "spectator",
+    {
+        color = Color(200, 200, 200),
+        model = "models/dro/player/disguise.mdl",
+
+
+
+        name = "Абсолютный Наблюдатель",
+        rpname = "Наблюдатель",
+        gender = GENDER_MALE,
+        role = "spectator",
+        desc = 'Тут должно быть описание',
+
+        mindfulness = 1,
+        invVolume = 9999,
+        addedToGame = false,
+        collection = 1,
+        number = 0,
+
+
+        offenseExhaustion = 1,
+        defenseExhaustion = 1,
+        mobilityExhaustion = 1,
+
+		lockpickSkill = 1,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    }
+)
+drp.systems.character.Get("spectator").assetsFolder = "materials/dro/sprites/characters/dr_online/default"
+
+drp.systems.character.SetDefaultCharacter(defaultCharacter.index)
+
+
+drp.systems.character.Create(
+    "character1_1",
+    {
+        color = Color(191, 146, 129),
+        model = "models/dro/player/characters1/char1/char1.mdl",
+        name = "Абсолютный Счастливчик",
+        rpname = "Макото Наэги",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Обычный школьник, попавший в академию по лотерее. Его главная сила — непоколебимый оптимизм и вера в друзей.',
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 190,
+
+        mindfulness = 7,
+        invVolume = 14,
+        strength = 'weak',
+        collection = 1,
+        number = 1,
+    }
+)
+drp.systems.character.Get("character1_1").assetsFolder = "materials/dro/sprites/characters/dr_1/makoto naegi"
+
+drp.systems.character.Create(
+    "character1_2",
+    {
+        color = Color(232, 194, 164),
+        model = "models/dro/player/characters1/char2/char2.mdl",
+        bodygroups = {
+            ['glasses'] = 'Очки',
+            ['emblem'] = 'Эмблема',
+            ['chain'] = 'Цепочка',
+        },
+        name = "Абсолютный Наследник",
+        rpname = "Бьякуя Тогами",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Наследник могущественной финансовой империи Тогами, прошедший через жесточайшую семейную борьбу за право лидерства. Он рассматривает участие в убийственной игре как интеллектуальное состязание, считая остальных лишь пешками.',
+
+        decSleepinessRate = 0.9,
+        decHungerRate = 1,
+        decThirstRate = 0.90,
+
+        runSpeed = 200,
+
+        mindfulness = 9,
+        invVolume = 15,
+        strength = 'normal',
+        collection = 1,
+        number = 2,
+
+        items = {
+            {class = "money", amount = 100},
+        },
+
+
+
+
+
+
+    }
+)
+drp.systems.character.Get("character1_2").assetsFolder = "materials/dro/sprites/characters/dr_1/byakuya togami"
+
+drp.systems.character.Create(
+    "character1_3",
+    {
+        color = Color(128, 87, 115),
+        model = "models/dro/player/characters1/char3/char3.mdl",
+        skinName = 'Цвет волос',
+        name = "Абсолютный Дежурный",
+        rpname = "Киётака Ишимару",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Внук бывшего премьер-министра, посвятивший жизнь восстановлению чести своей семьи через фанатичное следование правилам. Киётака презирает лень и считает, что упорный труд важнее таланта. Он всегда в движении, поддерживая идеальную дисциплину, но его прямолинейность мешает замечать скрытые нюансы.',
+
+        decSleepinessRate = 0.80,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 205,
+
+        mindfulness = 5,
+        invVolume = 15,
+        strength = 'normal',
+        collection = 1,
+        number = 3,
+    }
+)
+drp.systems.character.Get("character1_3").assetsFolder = "materials/dro/sprites/characters/dr_1/kiyotaka ishimaru"
+
+drp.systems.character.Create(
+    "character1_4",
+    {
+        color = Color(210, 139, 109),
+        model = "models/dro/player/characters1/char4/char4.mdl",
+        name = "Абсолютный Главарь Банды",
+        rpname = "Мондо Овада",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Второй лидер крупнейшей банды байкеров Японии «Crazy Diamonds». Мондо скрывает свою уязвимость за маской грубой силы и вспыльчивости. Годы уличных сражений сделали его невероятно выносливым и способным переносить тяжелые грузы, но его диета и образ жизни далеки от идеала.',
+
+        decSleepinessRate = 1,
+        decHungerRate = 1.15,
+        decThirstRate = 1.00,
+
+        runSpeed = 205,
+
+        mindfulness = 3,
+        invVolume = 22,
+        strength = 'normal',
+        collection = 1,
+        number = 4,
+    }
+)
+drp.systems.character.Get("character1_4").assetsFolder = "materials/dro/sprites/characters/dr_1/mondo owada"
+
+drp.systems.character.Create(
+    "character1_5",
+    {
+        color = Color(231, 165, 121),
+        model = "models/dro/player/characters1/char5/char5.mdl",
+        bodygroups = {
+            ['ribbon'] = 'Бантик',
+            ['skirt'] = 'Юбка',
+        },
+        name = "Абсолютный Программист",
+        rpname = "Чихиро Фуджисаки",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Гениальный программист, создавший передовые ИИ. Хрупкий и застенчивый юноша, который отчаянно жаждет стать сильнее, чтобы преодолеть внутренние страхи.',
+
+        classTrialZOffset = 15,
+
+        decSleepinessRate = 1.10,
+        decHungerRate = 0.80,
+        decThirstRate = 0.80,
+
+        runSpeed = 180,
+
+        mindfulness = 9,
+        invVolume = 13,
+        strength = 'weak',
+        collection = 1,
+        number = 5,
+    }
+)
+drp.systems.character.Get("character1_5").assetsFolder = "materials/dro/sprites/characters/dr_1/chihiro fujisaki"
+
+drp.systems.character.Create(
+    "character1_6",
+    {
+        color = Color(192, 158, 183),
+        model = "models/dro/player/characters1/char6/char6.mdl",
+        bodygroups = {
+            ['ribbon'] = 'Заколка',
+            ['emblem'] = 'Эмблема',
+        },
+        name = "Абсолютный Детектив",
+        rpname = "Кёко Киригири",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Загадочная девушка, чье прошлое окутано тайной даже для неё самой. Она обладает феноменальными навыками наблюдения и дедукции, унаследованными от семьи потомственных детективов. Кёко привыкла подавлять свои эмоции, что дает ей колоссальное преимущество в выживании.',
+
+        decSleepinessRate = 0.80,
+        decHungerRate = 0.90,
+        decThirstRate = 0.90,
+
+        runSpeed = 200,
+
+        mindfulness = 10,
+        invVolume = 14,
+        strength = 'normal',
+        collection = 1,
+        number = 6,
+
+        items = {
+            {class = "uv_flashlight"},
+            {class = "notepad"},
+        },
+    }
+)
+drp.systems.character.Get("character1_6").assetsFolder = "materials/dro/sprites/characters/dr_1/kyoko kirigiri"
+
+drp.systems.character.Create(
+    "character1_7",
+    {
+        color = Color(103, 139, 167),
+        model = "models/dro/player/characters1/char7/char7.mdl",
+        bodygroups = {
+            ['hair accessories'] = 'Заколка',
+            ['logo'] = 'Лого',
+            ['ribbon'] = 'Бант',
+            ['skirt'] = 'Юбка',
+        },
+        name = "Абсолютная Айдол",
+        rpname = "Саяка Майзоно",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Абсолютная Айдол и лидер популярной поп-группы. За ее ослепительной сценической улыбкой скрывается невероятная целеустремленность и готовность пойти на всё ради сохранения своей мечты.',
+        decSleepinessRate = 0.95,
+        decHungerRate = 0.90,
+        decThirstRate = 1.00,
+
+        runSpeed = 205,
+
+        mindfulness = 7,
+        invVolume = 14,
+        strength = 'weak',
+        collection = 1,
+        number = 7,
+    }
+)
+drp.systems.character.Get("character1_7").assetsFolder = "materials/dro/sprites/characters/dr_1/sayaka maizono"
+
+drp.systems.character.Create(
+    "character1_8",
+    {
+        color = Color(105, 94, 102),
+        model = "models/dro/player/characters1/char8/char8.mdl",
+        bodygroups = {
+            ['hair 2'] = 'Волосы',
+            ['hair bando'] = 'Головной убор',
+            ['head ribbon'] = 'Бантики на голове',
+            ['neck ribbon'] = 'Бантик на шее',
+            ['earrings'] = 'Серьги',
+            ['tie'] = 'Галстук',
+            ['hand ribbon'] = 'Бантики на руках',
+            ['skirt'] = 'Юбка',
+            ['leg ribbon'] = 'Бантики на ногах',
+        },
+        name = "Абсолютный Азартный Игрок",
+        rpname = "Селестия Люденберг",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Королева готической лжи, сплетающая паутину иллюзий. Она отвергла собственное имя ради выдуманного аристократического идеала. Ее покерфейс безупречен, а чужие жизни для нее — лишь фишки на сукне рулетки.',
+        decSleepinessRate = 0.90,
+        decHungerRate = 0.90,
+        decThirstRate = 0.90,
+
+        runSpeed = 190,
+
+        mindfulness = 8,
+        invVolume = 14,
+        strength = 'weak',
+        collection = 1,
+        number = 8,
+    }
+)
+drp.systems.character.Get("character1_8").assetsFolder = "materials/dro/sprites/characters/dr_1/celestia ludenberg"
+
+
+drp.systems.character.Create(
+    "character1_9",
+    {
+        color = Color(228, 177, 170),
+        model = "models/dro/player/characters1/char9/char9_fake.mdl",
+        bodygroups = {
+            ['glasses'] = 'Очки',
+            ['tie'] = 'Галстук',
+            ['skirt'] = 'Юбка',
+        },
+        name = "Абсолютная Модница",
+        rpname = "Джунко Эношима",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Идеальный солдат, скрывающий прицел за объективом фотокамеры. Под маской капризной фэшн-модели прячутся безупречные рефлексы наемника, не знающего ни пощады, ни страха смерти.',
+
+        decSleepinessRate = 0.7,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 210,
+
+        mindfulness = 9,
+        invVolume = 20,
+        strength = 'normal',
+        collection = 1,
+        number = 9,
+    }
+)
+drp.systems.character.Get("character1_9").assetsFolder = "materials/dro/sprites/characters/dr_1/junko enoshima (fake)"
+
+drp.systems.character.Create(
+    "character1_10",
+    {
+        color = Color(139, 82, 98),
+        model = "models/dro/player/characters1/toko_fukawa/toko_fukawa.mdl",
+        skinName = 'Зрачки',
+        bodygroups = {
+            ['glasses'] = 'Очки',
+            ['scissors'] = 'Ножницы',
+        },
+        name = "Абсолютный Литературный Гений",
+        rpname = "Токо Фукава",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Истерзанная муза, чьи слова острее ножниц. Изгой, запертый в клетке паранойи и комплексов. Ее гениальные романы рождаются из боли, а в глубинах ее надломленного разума спит нечто гораздо более темное и неконтролируемое.',
+
+        decSleepinessRate = 0.9,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 195,
+
+        mindfulness = 6,
+        invVolume = 14,
+        strength = 'weak',
+        collection = 1,
+        number = 10,
+
+        items = {
+            {class = "toko_scissors"},
+        },
+    }
+)
+drp.systems.character.Get("character1_10").assetsFolder = "materials/dro/sprites/characters/dr_1/toko fukawa"
+
+drp.systems.character.Create(
+    "character1_11",
+    {
+        color = Color(207, 157, 137),
+        model = "models/dro/player/characters1/char11/char11.mdl",
+        bodygroups = {
+            ['hairclip'] = 'Заколка',
+            ['bandaid'] = 'Пластырь',
+        },
+        name = "Абсолютный Пловец",
+        rpname = "Аой Асахина",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Бурлящий поток искренних эмоций. Ослепительно жизнерадостная пловчиха, чья энергия бьет через край. Она не умеет скрывать свои чувства и готова броситься в бурю, чтобы защитить тех, кого называет друзьями.',
+
+        decSleepinessRate = 0.85,
+        decHungerRate = 1.30,
+        decThirstRate = 1.00,
+
+        runSpeed = 220,
+
+        mindfulness = 4,
+        invVolume = 17,
+        strength = 'normal',
+        collection = 1,
+        number = 11,
+    }
+)
+drp.systems.character.Get("character1_11").assetsFolder = "materials/dro/sprites/characters/dr_1/aoi asahina"
+
+drp.systems.character.Create(
+    "character1_12",
+    {
+        color = Color(187, 190, 188),
+        model = "models/dro/player/characters1/char12/char12.mdl",
+        bodygroups = {
+            ['shirt'] = 'Юбка',
+            ['tie'] = 'Галстук',
+        },
+        name = "Абсолютный Мастер Боевых Искусств",
+        rpname = "Сакура Огами",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Несокрушимая скала с душой благородного самурая. Сильнейший человек планеты, чья пугающая мощь служит лишь щитом для невинных. Воин, посвятивший жизнь тренировкам и постижению истинного спокойствия.',
+
+        decSleepinessRate = 0.70,
+        decHungerRate = 1.40,
+        decThirstRate = 1.10,
+
+        runSpeed = 215,
+
+        offenseExhaustion = .25,
+        defenseExhaustion = .25,
+        mobilityExhaustion = .25,
+
+        mindfulness = 6,
+        invVolume = 40,
+        strength = 'strong',
+        collection = 1,
+        number = 12,
+    }
+)
+drp.systems.character.Get("character1_12").assetsFolder = "materials/dro/sprites/characters/dr_1/sakura ogami"
+
+drp.systems.character.Create(
+    "character1_13",
+    {
+        color = Color(195, 99, 59),
+        model = "models/dro/player/characters1/char13/char13.mdl",
+        bodygroups = {
+            ['bag'] = 'Рюкзак',
+            ['glasses'] = 'Очки',
+            ['tie'] = 'Галстук',
+        },
+        name = "Абсолютный Автор Фанфиков",
+        rpname = "Хифуми Ямада",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Творец 2D-иллюзий, заблудившийся в реальности. Он отверг жестокий мир людей ради комфорта манги и аниме, став абсолютным властителем вымышленных миров и сюжетов.',
+
+        decSleepinessRate = 1.10,
+        decHungerRate = 1.20,
+        decThirstRate = 1.10,
+
+        runSpeed = 180,
+
+        mindfulness = 4,
+        invVolume = 20,
+        strength = 'weak',
+        collection = 1,
+        number = 13,
+    }
+)
+drp.systems.character.Get("character1_13").assetsFolder = "materials/dro/sprites/characters/dr_1/hifumi yamada"
+
+drp.systems.character.Create(
+    "character1_14",
+    {
+        color = Color(184, 70, 42),
+        model = "models/dro/player/characters1/char14/char14.mdl",
+        bodygroups = {
+            ['pin'] = 'Скрепка',
+            ['chain'] = 'Цепь',
+            ['earring'] = 'Пирсинг',
+            ['foorwear'] = 'Обувь',
+        },
+        name = "Абсолютный Бейсболист",
+        rpname = "Леон Кувата",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Мятежная душа, разрывающаяся между бейсбольной битой и электрогитарой. Вспыльчивый и импульсивный бунтарь, который привык добиваться успеха играючи, не задумываясь о последствиях своих поступков.',
+
+        decSleepinessRate = 0.95,
+        decHungerRate = 1.05,
+        decThirstRate = 1.05,
+
+        runSpeed = 215,
+
+        mindfulness = 4,
+        invVolume = 16,
+        strength = 'normal',
+        collection = 1,
+        number = 14,
+    }
+)
+drp.systems.character.Get("character1_14").assetsFolder = "materials/dro/sprites/characters/dr_1/leon kuwata"
+
+drp.systems.character.Create(
+    "character1_15",
+    {
+        color = Color(106, 77, 65),
+        model = "models/dro/player/characters1/char15/char15.mdl",
+        bodygroups = {
+            ['clothes'] = 'Куртка',
+            ['hand accessories'] = 'Браслет',
+            ['belt'] = 'Пояс',
+            ['sandals left'] = 'Обувь #1',
+            ['sandals right'] = 'Обувь #2',
+        },
+        name = "Абсолютный Ясновидящий",
+        rpname = "Ясухиро Хагакурэ",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Беспечный странник по линиям вероятностей. Трусоват, ленив и до нелепого наивен. Его предсказания сбываются лишь на треть, но его способность плыть по течению абсурда делает его на удивление живучим.',
+
+        decSleepinessRate = 1.0,
+        decHungerRate = 1.0,
+        decThirstRate = 1.0,
+
+        runSpeed = 195,
+
+        mindfulness = 2,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 1,
+        number = 15,
+    }
+)
+drp.systems.character.Get("character1_15").assetsFolder = "materials/dro/sprites/characters/dr_1/yasuhiro hagakure"
+
+drp.systems.character.Create(
+    "character1_16",
+    {
+        color = Color(131, 106, 85),
+        model = "models/dro/player/characters1/char16/char16.mdl",
+        bodygroups = {
+            ['tattoo'] = 'Татуировка',
+            ['skirt2'] = 'Юбка',
+            ['ribbon'] = 'Бантик',
+        },
+        name = "Абсолютный Солдат",
+        rpname = "Мукуро Икусаба",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Безымянный клинок, не знающий собственных желаний. Элитный наемник "Фенрира", чья жизнь посвящена исполнению приказов. Живое оружие, лишенное эмпатии, но слепо преданное единственному дорогому человеку.',
+
+        decSleepinessRate = 0.7,
+        decHungerRate = 0.9,
+        decThirstRate = 1.0,
+
+        runSpeed = 210,
+
+        mindfulness = 9,
+        invVolume = 20,
+        strength = 'normal',
+        collection = 1,
+        number = 16,
+    }
+)
+drp.systems.character.Get("character1_16").assetsFolder = "materials/dro/sprites/characters/dr_1/mukuro ikusaba"
+
+drp.systems.character.Create(
+    "character1_17",
+    {
+        color = Color(228, 177, 170),
+        model = "models/dro/player/characters1/char9/char9.mdl",
+        bodygroups = {
+            ['glasses'] = 'Очки',
+            ['tie'] = 'Галстук',
+            ['skirt'] = 'Юбка',
+        },
+        name = "Абсолютный Аналитик",
+        rpname = "Джунко Эношима",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Смертоносный дирижер оркестра Абсолютного Отчаяния. Гений, для которого предсказуемость мира стала невыносимой пыткой. Она жаждет разрушить всё, чтобы насладиться искренней, неподдельной болью человечества.',
+
+        decSleepinessRate = 0.80,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 195,
+
+        mindfulness = 10,
+        invVolume = 15,
+        strength = 'normal',
+        collection = 1,
+        number = 17,
+    }
+)
+drp.systems.character.Get("character1_17").assetsFolder = "materials/dro/sprites/characters/dr_1/junko enoshima"
+
+
+drp.systems.character.Create(
+    "character2_1",
+    {
+        color = Color(128, 120, 97),
+        model = "models/dro/player/characters2/char1/char1.mdl",
+        bodygroups = {
+            ['tie'] = 'Галстук',
+            ['trinket'] = 'Жетон',
+            ['shoes'] = 'Обувь',
+        },
+        name = "Студент Резервного Курса",
+        rpname = "Хаджимэ Хината",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Чистый холст среди ярких красок. Человек, чья обыденность стала его проклятием и главным оружием. Отвергнутый системой талантов, он упрямо ищет истину, отказываясь прогибаться под тяжестью чужой гениальности.',
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 200,
+
+        mindfulness = 7,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 2,
+        number = 1,
+    }
+)
+drp.systems.character.Get("character2_1").assetsFolder = "materials/dro/sprites/characters/dr_2/hajime hinata"
+
+drp.systems.character.Create(
+    "character2_2",
+    {
+        color = Color(207, 183, 174),
+        model = "models/dro/player/characters2/char2/char2.mdl",
+        bodygroups = {
+            ['tie'] = 'Шнурки',
+            ['chains'] = 'Цепи',
+            ['jacket'] = 'Пиджак',
+            ['Цепь'] = 'Цепь',
+            ['Варежка'] = 'Варежка',
+        },
+        name = "Абсолютный Счастливчик",
+        rpname = "Нагито Комаэда",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Фанатик идеи Абсолютной Надежды. Балансирует на тонкой грани между гениальностью и безумием. Из-за цикла невероятной удачи и жестоких трагедий его разум изломан, а жертвенность не знает границ.',
+
+        decSleepinessRate = 1.20,
+        decHungerRate = 0.80,
+        decThirstRate = 0.90,
+
+        runSpeed = 190,
+
+        mindfulness = 10,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 2,
+        number = 2,
+    }
+)
+drp.systems.character.Get("character2_2").assetsFolder = "materials/dro/sprites/characters/dr_2/nagito komaeda"
+
+drp.systems.character.Create(
+    "character2_3",
+    {
+        color = Color(155, 133, 132),
+        model = "models/dro/player/characters2/char3/char3.mdl",
+        bodygroups = {
+            ['earring'] = 'Серьга',
+            ['syal front'] = 'Шарф спереди',
+            ['syal back'] = 'Шарф сзади',
+            ['tie'] = 'Иглы',
+            ['ring'] = 'Перстень',
+        },
+        name = "Абсолютный Животновод",
+        rpname = "Гандам Танака",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Одинокий властелин иллюзий. За завесой театрального мистицизма и россказнях о демонах прячется чуткая душа, способная найти общий язык с любым зверем, но бесконечно далекая от понимания людей.',
+
+        decSleepinessRate = 0.90,
+        decHungerRate = 0.90,
+        decThirstRate = 0.90,
+
+        runSpeed = 200,
+
+        mindfulness = 6,
+        invVolume = 18,
+        strength = 'normal',
+        collection = 2,
+        number = 3,
+    }
+)
+drp.systems.character.Get("character2_3").assetsFolder = "materials/dro/sprites/characters/dr_2/gundham tanaka"
+
+drp.systems.character.Create(
+    "character2_4",
+    {
+        color = Color(210, 192, 156),
+        model = "models/dro/player/characters2/char4/char4.mdl",
+        skinName = 'Зрачки',
+        bodygroups = {
+            ['tie'] = 'Галстук',
+            ['shirt'] = 'Рубашка',
+            ['badge'] = 'Украшение',
+            ['shoes'] = 'Обувь',
+        },
+        name = "Абсолютный Якудза",
+        rpname = "Фуюхико Кузурю",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Наследник криминального престола, запертый в теле подростка. За его свирепым взглядом и грубостью кроется отчаянная жажда доказать свою силу без оглядки на статус и влияние своей смертоносной семьи.',
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 195,
+
+        mindfulness = 7,
+        invVolume = 15,
+        strength = 'normal',
+        collection = 2,
+        number = 4,
+    }
+)
+drp.systems.character.Get("character2_4").assetsFolder = "materials/dro/sprites/characters/dr_2/fuyuhiko kuzuryu"
+
+drp.systems.character.Create(
+    "character2_5",
+    {
+        color = Color(198, 123, 157),
+        model = "models/dro/player/characters2/char5/char5.mdl",
+        skinName = 'Зрачки',
+        bodygroups = {
+            ['hair 1'] = 'Волосы #1',
+            ['hair 2'] = 'Волосы #2',
+            ['hair 3'] = 'Волосы #3',
+            ['hair 4'] = 'Волосы #4',
+            ['hair 5'] = 'Ушки',
+            ['necklace'] = 'Браслет на шее',
+            ['ribbon'] = 'Галстуки',
+            ['bracelet left'] = 'Резинка #1',
+            ['bracelet right'] = 'Резинка #2',
+            ['skirt'] = 'Юбка',
+            ['shoes'] = 'Обувь',
+        },
+        name = "Абсолютный Музыкант",
+        rpname = "Ибуки Миода",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Разрывающий тишину аккорд. Девушка, живущая на максимальной громкости. Она превращает каждую секунду в яркий перформанс, заряжая окружающих своей первобытной, неконтролируемой рок-энергией.',
+
+        decSleepinessRate = 0.80,
+        decHungerRate = 1.10,
+        decThirstRate = 1.00,
+
+        runSpeed = 210,
+
+        mindfulness = 8,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 2,
+        number = 5,
+    }
+)
+drp.systems.character.Get("character2_5").assetsFolder = "materials/dro/sprites/characters/dr_2/ibuki mioda"
+
+drp.systems.character.Create(
+    "character2_6",
+    {
+        color = Color(220, 170, 140),
+        model = "models/dro/player/characters2/char6/char6.mdl",
+        bodygroups = {
+            ['neko ears'] = 'Ушки',
+            ['ribbon'] = 'Бант #1',
+            ['ribbon2'] = 'Бант #2',
+            ['badge'] = 'Жетон',
+            ['bracelet'] = 'Браслет',
+            ['skirt'] = 'Юбка',
+        },
+        name = "Абсолютная Принцесса",
+        rpname = "Сония Невермайнд",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Королевская грация. Безупречная принцесса, изучавшая искусство войны и лидерства. За ее сияющей улыбкой скрывается пугающий, но искренний интерес к серийным убийцам и японскому оккультизму.',
+
+        decSleepinessRate = 0.95,
+        decHungerRate = 0.90,
+        decThirstRate = 0.90,
+
+        runSpeed = 190,
+
+        mindfulness = 7,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 2,
+        number = 6,
+    }
+)
+drp.systems.character.Get("character2_6").assetsFolder = "materials/dro/sprites/characters/dr_2/sonia nevermind"
+
+drp.systems.character.Create(
+    "character2_7",
+    {
+        color = Color(216, 183, 177),
+        model = "models/dro/player/characters2/char7/char7.mdl",
+        bodygroups = {
+            ['hair accessories'] = 'Заколка',
+            ['ribbon'] = 'Бантик',
+            ['hoodie'] = 'Капюшон',
+            ['bag'] = 'Рюкзак',
+            ['skirt'] = 'Юбка',
+            ['shoes'] = 'Обувь',
+        },
+        name = "Абсолютный Геймер",
+        rpname = "Чиаки Нанами",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Спящий стратег цифровых миров. Абсолютный геймер, способный просчитать любой алгоритм и найти выход из тупика. В реальности она медлительна и сонлива, но ее логика не знает сбоев, когда игра начинается всерьез.',
+
+        decSleepinessRate = 1.50,
+        decHungerRate = 0.90,
+        decThirstRate = 0.90,
+
+        runSpeed = 185,
+
+        mindfulness = 9,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 2,
+        number = 7,
+    }
+)
+drp.systems.character.Get("character2_7").assetsFolder = "materials/dro/sprites/characters/dr_2/chiaki nanami"
+
+drp.systems.character.Create(
+    "character2_8",
+    {
+        color = Color(139, 81, 116),
+        model = "models/dro/player/characters2/char8/char8.mdl",
+        bodygroups = {
+            ['apron'] = 'Фартук',
+            ['skirt'] = 'Юбка',
+            ['ribbon'] = 'Бант',
+            ['bandage'] = 'Пластырь',
+            ['socks'] = 'Носочки',
+            ['shoes'] = 'Обувь',
+        },
+        name = "Абсолютная Медсестра",
+        rpname = "Микан Цумики",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Изломанный ангел милосердия. Девушка, чье тело и душа покрыты шрамами от чужой жестокости. Она молит о внимании, унижаясь перед каждым, но в операционной ее талант хирурга граничит с божественным вмешательством.',
+
+        decSleepinessRate = 1.10,
+        decHungerRate = 1,
+        decThirstRate = 0.90,
+
+        runSpeed = 190,
+
+        mindfulness = 9,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 2,
+        number = 8,
+
+        items = {
+            {class = "medics_first_aid_kit"},
+            {class = "antitoxin"},
+        },
+    }
+)
+drp.systems.character.Get("character2_8").assetsFolder = "materials/dro/sprites/characters/dr_2/mikan tsumiki"
+
+drp.systems.character.Create(
+    "character2_9",
+    {
+        color = Color(168, 174, 174),
+        model = "models/dro/player/characters2/char9/char9.mdl",
+        bodygroups = {
+            ['ribbon hair'] = 'Бантики',
+            ['glasses'] = 'Очки',
+            ['tie'] = 'Галстук',
+            ['logo'] = 'Эмблема',
+            ['sword bag'] = 'Чехол катаны',
+            ['skirt'] = 'Юбка',
+        },
+        name = "Абсолютная Мечница",
+        rpname = "Пеко Пекояма",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Живой клинок клана Кузурю. Девушка, добровольно уничтожившая в себе человека, чтобы стать безупречным оружием для своего господина. Ее верность абсолютна, а удары молниеносны.',
+
+        decSleepinessRate = 0.80,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 215,
+
+        mindfulness = 7,
+        invVolume = 16,
+        strength = 'normal',
+        collection = 2,
+        number = 9,
+
+        items = {
+            {class = "katana"},
+        },
+    }
+)
+drp.systems.character.Get("character2_9").assetsFolder = "materials/dro/sprites/characters/dr_2/peko pekoyama"
+
+drp.systems.character.Create(
+    "character2_10",
+    {
+        color = Color(187, 83, 76),
+        model = "models/dro/player/characters2/char10/char10.mdl",
+        bodygroups = {
+            ['tie'] = 'Галстук',
+            ['camera'] = 'Фотоаппарат',
+        },
+        name = "Абсолютный Фотограф",
+        rpname = "Махиру Коизуми",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Бескомпромиссный объектив справедливости. Фотограф, чьи снимки призваны сохранять улыбки. Обладает резким характером и не терпит безответственности, всегда ставя благополучие группы выше собственных амбиций.',
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 1,
+        decThirstRate = 1,
+
+        runSpeed = 190,
+
+        mindfulness = 8,
+        invVolume = 14,
+        strength = 'normal',
+        collection = 2,
+        number = 10,
+
+        items = {
+            {class = "photocamera"},
+        },
+    }
+)
+drp.systems.character.Get("character2_10").assetsFolder = "materials/dro/sprites/characters/dr_2/mahiru koizumi"
+
+drp.systems.character.Create(
+    "character2_11",
+    {
+        color = Color(206, 169, 148),
+        model = "models/dro/player/characters2/char11/char11.mdl",
+        bodygroups = {
+            ['skirt'] = 'Юбка',
+            ['pocket'] = 'Карман',
+            ['badge'] = 'Бейдж',
+        },
+        name = "Абсолютная Гимнастка",
+        rpname = "Аканэ Овари",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Неукротимый звериный инстинкт, закованный в человеческое тело. Дитя трущоб, привыкшее выживать с помощью кулаков и скорости. Она не задумывается о сложном, предпочитая решать проблемы в драке или за обеденным столом.',
+
+        decSleepinessRate = 0.8,
+        decHungerRate = 1.80,
+        decThirstRate = 1.10,
+
+        runSpeed = 225,
+
+        mindfulness = 3,
+        invVolume = 18,
+        strength = 'strong',
+        collection = 2,
+        number = 11,
+    }
+)
+drp.systems.character.Get("character2_11").assetsFolder = "materials/dro/sprites/characters/dr_2/akane owari"
+
+drp.systems.character.Create(
+    "character2_12",
+    {
+        color = Color(242, 215, 183),
+        model = "models/dro/player/characters2/char12/char12.mdl",
+        skinName = 'Скин одежды',
+        bodygroups = {
+            ['cloth'] = 'Курточка',
+            ['sandal l'] = 'Обувь #1',
+            ['sandal r'] = 'Обувь #2',
+            ['sock'] = 'Носки',
+        },
+        name = "Абсолютный Мастер Японского Танца",
+        rpname = "Хиёко Сайонджи",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Ядовитый цветок традиционного танца. За внешностью невинного ангела скрывается жестокая насмешница, обожающая унижать тех, кто слабее. Ее яд — лишь щит, за которым прячется напуганный, хрупкий ребенок.',
+
+        classTrialZOffset = 30,
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 0.05,
+        decThirstRate = 0.85,
+
+        runSpeed = 185,
+
+        mindfulness = 5,
+        invVolume = 12,
+        strength = 'weak',
+        collection = 2,
+        number = 12,
+    }
+)
+drp.systems.character.Get("character2_12").assetsFolder = "materials/dro/sprites/characters/dr_2/hiyoko saionji"
+
+drp.systems.character.Create(
+    "character2_13",
+    {
+        color = Color(219, 199, 170),
+        model = "models/dro/player/characters2/char13/char13.mdl",
+        bodygroups = {
+            ['badge'] = 'Бейдж',
+            ['glasses'] = 'Очки',
+            ['tie'] = 'Галстук',
+        },
+        name = "Абсолютный Самозванец",
+        rpname = "Бьякуя Тогами",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Тень без лица и имени. Идеальный хамелеон, способный примерить чужую жизнь лучше оригинала. Несмотря на обман, он обладает истинным благородством, готовый защищать тех, кто доверился его фальшивой личности.',
+
+        decSleepinessRate = 0.9,
+        decHungerRate = 1.50,
+        decThirstRate = 1.10,
+
+        runSpeed = 195,
+
+        mindfulness = 9,
+        invVolume = 22,
+        strength = 'weak',
+        collection = 2,
+        number = 13,
+    }
+)
+drp.systems.character.Get("character2_13").assetsFolder = "materials/dro/sprites/characters/dr_2/byakuya togami"
+
+drp.systems.character.Create(
+    "character2_14",
+    {
+        color = Color(48, 79, 78),
+        model = "models/dro/player/characters2/char14/char14.mdl",
+        bodygroups = {
+            ['badge'] = 'Бейдж',
+            ['chain'] = 'Цепь',
+            ['towel'] = 'Полотенце',
+            ['geta'] = 'Обувь',
+        },
+        name = "Абсолютный Тренер",
+        rpname = "Нэкомару Нидай",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Ревущее пламя командного духа. Тренер, чья кипучая энергия и пугающая физическая мощь способны воскресить даже мертвеца. Он готов пожертвовать собой, лишь бы его подопечные достигли вершины.',
+
+        decSleepinessRate = 0.75,
+        decHungerRate = 1.30,
+        decThirstRate = 1.00,
+
+        runSpeed = 210,
+
+		offenseExhaustion = .25,
+        defenseExhaustion = .25,
+        mobilityExhaustion = .25,
+
+        mindfulness = 6,
+        invVolume = 45,
+        strength = 'strong',
+        collection = 2,
+        number = 14,
+    }
+)
+drp.systems.character.Get("character2_14").assetsFolder = "materials/dro/sprites/characters/dr_2/nekomaru nidai"
+
+drp.systems.character.Create(
+    "character2_15",
+    {
+        color = Color(171, 0, 16),
+        model = "models/dro/player/characters2/char15/char15.mdl",
+        bodygroups = {
+            ['hat'] = 'Шапочка повара',
+            ['scalf'] = 'Галстук',
+            ['apron'] = 'Фартук',
+        },
+        name = "Абсолютный Повар",
+        rpname = "Тэрутэру Ханамура",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Виртуоз вкуса с греховными помыслами. Шеф-повар, скрывающий провинциальное происхождение за фасадом столичного гурмана. Невероятно похотлив, но всей душой предан своей матери и кулинарному искусству.',
+
+        classTrialZOffset = 30,
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 180,
+
+        mindfulness = 5,
+        invVolume = 16,
+        strength = 'weak',
+        collection = 2,
+        number = 15,
+    }
+)
+drp.systems.character.Get("character2_15").assetsFolder = "materials/dro/sprites/characters/dr_2/teruteru hanamura"
+
+drp.systems.character.Create(
+    "character2_16",
+    {
+        color = Color(207, 198, 48),
+        model = "models/dro/player/characters2/char16/char16.mdl",
+        bodygroups = {
+            ['hat'] = 'Шапка',
+            ['hair'] = 'Волосы',
+            ['badge'] = 'Бейдж',
+            ['tack1'] = 'Безделушка #1',
+            ['tack2'] = 'Безделушка #2',
+            ['trinket'] = 'Безделушка #3',
+            ['shoes'] = 'Обувь',
+        },
+        name = "Абсолютный Механик",
+        rpname = "Казуичи Сода",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Творец механизмов с вечно дрожащими руками. Гениальный механик, способный собрать спасательный шаттл из груды металлолома. Параноик и трус, чьи страхи постоянно берут верх над логикой.',
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 1.00,
+        decThirstRate = 1.10,
+
+        runSpeed = 205,
+
+        mindfulness = 6,
+        invVolume = 18,
+        strength = 'normal',
+        collection = 2,
+        number = 16,
+    }
+)
+drp.systems.character.Get("character2_16").assetsFolder = "materials/dro/sprites/characters/dr_2/kazuichi soda"
+
+
+drp.systems.character.Create(
+    "character3_1",
+    {
+        color = Color(107, 175, 191),
+        model = "models/dro/player/characters3/char1/char1.mdl",
+        bodygroups = {
+            ['hat'] = 'Кепка',
+        },
+        name = "Абсолютный Детектив",
+        rpname = "Шуичи Сайхара",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Детектив, прячущий взгляд от суровой истины под козырьком кепки. Обладает гениальной дедукцией, но отчаянно боится тех страданий, которые его разоблачения приносят людям. Вынужден переступать через свой страх ради выживания.',
+
+        decSleepinessRate = 0.90,
+        decHungerRate = 0.90,
+        decThirstRate = 0.90,
+
+        runSpeed = 195,
+
+        mindfulness = 10,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 3,
+        number = 1,
+
+        items = {
+            {class = "uv_flashlight"},
+            {class = "notepad"},
+        },
+    }
+)
+drp.systems.character.Get("character3_1").assetsFolder = "materials/dro/sprites/characters/dr_v3/shuichi saihara"
+
+drp.systems.character.Create(
+    "character3_2",
+    {
+        color = Color(179, 103, 222),
+        model = "models/dro/player/characters3/char2/char2.mdl",
+        skinName = 'Зрачки',
+        bodygroups = {
+            ['shoes'] = 'Обувь',
+            ['shirt'] = 'Накидка',
+            ['pants'] = 'Брюки',
+            ['leg straps'] = 'Ремешки',
+            ['scarf'] = 'Шарф',
+            ['hat'] = 'Фуражка',
+            ['cape'] = 'Плащ',
+            ['mask'] = 'Маска',
+            ['hair shadow'] = 'Тень от волос',
+            ['upper_buttons'] = 'Пуговицы под шарфом',
+        },
+        name = "Абсолютный Верховный Лидер",
+        rpname = "Кокичи Ома",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Танцующий на костях лжец. Маэстро хаоса, чьи истинные мотивы сокрыты за тысячей плачущих и смеющихся масок. Он превращает любую трагедию в фарс, всегда оставаясь на несколько шагов впереди своих жертв.',
+
+        decSleepinessRate = 0.90,
+        decHungerRate = 0.85,
+        decThirstRate = 0.90,
+
+        runSpeed = 205,
+
+        mindfulness = 9,
+        invVolume = 14,
+        strength = 'weak',
+        collection = 3,
+        number = 2,
+
+        lockpickSkill = 2,
+
+        items = {
+            {class = "lockpick", amount = 3},
+        },
+    }
+)
+drp.systems.character.Get("character3_2").assetsFolder = "materials/dro/sprites/characters/dr_v3/kokichi oma"
+
+drp.systems.character.Create(
+    "character3_3",
+    {
+        color = Color(121, 230, 187),
+        model = "models/dro/player/characters3/char3/char3.mdl",
+        skinName = 'Маска',
+        bodygroups = {
+            ['ahoge'] = 'Ахог',
+            ['jetpack'] = 'Джетпак',
+            ['gun'] = 'Орудие',
+            ['earmuffs'] = 'Наушники',
+            ['upper armor'] = 'Верхняя броня',
+            ['lower armor'] = 'Нижняя броня',
+            ['pop-up collar'] = 'Воротник',
+        },
+        name = "Абсолютный Робот",
+        rpname = "K1-B0",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Стальное тело с человеческим сердцем. Робот, обладающий сложным ИИ, который стремится понять тепло человеческой души. Болезненно реагирует на предрассудки и отчаянно пытается доказать, что он больше, чем просто машина.',
+
+        decHungerRate = 0.00,
+        decThirstRate = 0.00,
+
+        runSpeed = 200,
+
+        mindfulness = 8,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 3,
+        number = 3,
+
+        items = {
+            {
+                class = "nightvision",
+                name = 'characters.character3_3.items.nightvision.name',
+                rarity = "legendary",
+                type = "weptool",
+                nontransfer = true,
+                unequipable = true,
+                personal = true,
+                mass = 0.1,
+                volume = 0.1,
+                desc = 'characters.character3_3.items.nightvision.desc',
+                icon = "dro/icons/semi_real/equip_nvg_2.vtf",
+            },
+        },
+    }
+)
+drp.systems.character.Get("character3_3").assetsFolder = "materials/dro/sprites/characters/dr_v3/k1b0"
+
+drp.systems.character.Create(
+    "character3_4",
+    {
+        color = Color(202, 95, 230),
+        model = "models/dro/player/characters3/char4/char4.mdl",
+        bodygroups = {
+            ['sandal'] = 'Обувь',
+            ['Пальто'] = 'Пальто',
+            ['Уши'] = 'Уши',
+            ['Хвост'] = 'Хвост',
+        },
+        name = "Абсолютный Астронавт",
+        rpname = "Кайто Момота",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Пылающий метеор, пронзающий тьму логики. Астронавт, для которого эмоции и вера в друзей важнее любых доказательств. Глуповатый, но невероятно харизматичный лидер, способный зажечь надежду в самых отчаявшихся сердцах.',
+
+        decSleepinessRate = 1.10,
+        decHungerRate = 1,
+        decThirstRate = 0.90,
+
+        runSpeed = 200,
+
+        mindfulness = 5,
+        invVolume = 17,
+        strength = 'normal',
+        collection = 3,
+        number = 4,
+    }
+)
+drp.systems.character.Get("character3_4").assetsFolder = "materials/dro/sprites/characters/dr_v3/kaito momota"
+
+drp.systems.character.Create(
+    "character3_5",
+    {
+        color = Color(153, 194, 104),
+        model = "models/dro/player/characters3/char5/char5.mdl",
+        bodygroups = {
+            ['necklace'] = 'Подвеска',
+            ['bracelet left'] = 'Браслет #1',
+            ['bracelet right'] = 'Браслет #2',
+        },
+        name = "Абсолютный Авантюрист",
+        rpname = "Рантаро Амами",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Спокойная гавань в эпицентре шторма. Юноша, забывший свой талант, но не растерявший хладнокровия. Опытный выживальщик, который улыбается в лицо опасности и тайно ведет собственную игру против системы.',
+
+        decSleepinessRate = 0.85,
+        decHungerRate = 0.85,
+        decThirstRate = 0.85,
+
+        runSpeed = 200,
+
+        mindfulness = 9,
+        invVolume = 18,
+        strength = 'normal',
+        collection = 3,
+        number = 5,
+    }
+)
+drp.systems.character.Get("character3_5").assetsFolder = "materials/dro/sprites/characters/dr_v3/rantaro amami"
+
+drp.systems.character.Create(
+    "character3_6",
+    {
+        color = Color(171, 186, 121),
+        model = "models/dro/player/characters3/korekiyo_shinguji/korekiyo_shinguji.mdl",
+        bodygroups = {
+            ['hat'] = 'Головной убор',
+            ['chain'] = 'Цепь',
+            ['badge'] = 'Повязка',
+        },
+        name = "Абсолютный Антрополог",
+        rpname = "Корекиё Шингуджи",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Изысканный ценитель человеческой трагедии. Антрополог, чьи знания о культурах мира граничат с болезненной одержимостью. За его бинтами скрывается извращенный разум, очарованный красотой смерти и страдания.',
+
+        decSleepinessRate = 0.90,
+        decHungerRate = 0.90,
+        decThirstRate = 1.00,
+
+        runSpeed = 195,
+
+        mindfulness = 8,
+        invVolume = 15,
+        strength = 'normal',
+        collection = 3,
+        number = 6,
+    }
+)
+drp.systems.character.Get("character3_6").assetsFolder = "materials/dro/sprites/characters/dr_v3/korekiyo shinguji"
+
+drp.systems.character.Create(
+    "character3_7",
+    {
+        color = Color(145, 181, 81),
+        model = "models/dro/player/characters3/char7/char7.mdl",
+        bodygroups = {
+            ['glasses'] = 'Очки',
+            ['bag'] = 'Сумка',
+        },
+        name = "Абсолютный Энтомолог",
+        rpname = "Гонта Гокухара",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Невинная душа лесного гиганта. Огромный и пугающе сильный юноша, воспитанный в дикой природе. Он мечтает стать настоящим джентльменом, всегда готов прийти на помощь, но совершенно беспомощен перед хитростью и ложью.',
+
+        decSleepinessRate = 0.80,
+        decHungerRate = 1.20,
+        decThirstRate = 1.00,
+
+        runSpeed = 215,
+
+        mindfulness = 3,
+        invVolume = 45,
+        strength = 'strong',
+        collection = 3,
+        number = 7,
+    }
+)
+drp.systems.character.Get("character3_7").assetsFolder = "materials/dro/sprites/characters/dr_v3/gonta gokuhara"
+
+drp.systems.character.Create(
+    "character3_8",
+    {
+        color = Color(212, 136, 203),
+        model = "models/dro/player/characters3/kaede_akamatsu/kaede_akamatsu.mdl",
+        bodygroups = {
+            ['shoes'] = 'Обувь',
+            ['backpack'] = 'Сумка',
+            ['hairclips'] = 'Заколки',
+            ['tie'] = 'Галстук',
+        },
+        name = "Абсолютная Пианистка",
+        rpname = "Каэде Акамацу",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Мелодия сплочения, звучащая вопреки страху. Добрая и решительная пианистка, способная объединить разрозненную толпу в единый оркестр. Она готова пожертвовать всем, лишь бы ее друзья смогли услышать финальный аккорд свободы.',
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 0.90,
+        decThirstRate = 0.90,
+
+        runSpeed = 190,
+
+        mindfulness = 7,
+        invVolume = 14,
+        strength = 'weak',
+        collection = 3,
+        number = 8,
+
+        forceBones = {
+            firstPerson = {
+                ['DRO.Jiggle_R_SideHair_1'] = 0,
+                ['DRO.Jiggle_L_SideHair_1'] = 0
+            }
+        }
+    }
+)
+drp.systems.character.Get("character3_8").assetsFolder = "materials/dro/sprites/characters/dr_v3/kaede akamatsu"
+
+drp.systems.character.Create(
+    "character3_9",
+    {
+        color = Color(208, 59, 62),
+        model = "models/dro/player/characters3/char9/char9.mdl",
+        bodygroups = {
+            ['long hair'] = 'Косы',
+            ['flower'] = 'Брошь',
+            ['ribbon'] = 'Банты',
+            ['bracelet'] = 'Браслет',
+            ['boots'] = 'Обувь',
+            ['[hood]'] = 'Капюшон',
+            ['[bag]'] = 'Сумка',
+        },
+        name = "Абсолютный Наёмный Убийца",
+        rpname = "Маки Харукава",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Алый цветок, выросший на поле боя. Идеальная убийца, скрывающая свое кровавое ремесло под маской нелюдимой воспитательницы. Она выстроила вокруг себя стену изо льда, панически боясь привязаться к кому-либо.',
+
+        decSleepinessRate = 0.70,
+        decHungerRate = 0.90,
+        decThirstRate = 0.85,
+
+        runSpeed = 230,
+
+        mindfulness = 8,
+        invVolume = 15,
+        strength = 'normal',
+        collection = 3,
+        number = 9,
+    }
+)
+drp.systems.character.Get("character3_9").assetsFolder = "materials/dro/sprites/characters/dr_v3/maki harukawa"
+
+drp.systems.character.Create(
+    "character3_10",
+    {
+        color = Color(104, 217, 125),
+        model = "models/dro/player/characters3/char10/char10.mdl",
+        bodygroups = {
+            ['bando'] = 'Заколка',
+            ['shuriken'] = 'Бант на голове',
+            ['necklace'] = 'Украшение',
+            ['bow'] = 'Бантик на груди',
+            ['skirt'] = 'Юбка',
+            ['sandal'] = 'Обувь',
+            ['bando_ref'] = 'Заколка',
+            ['shuriken_ref'] = 'Бант на голове',
+            ['necklace_ref'] = 'Украшение',
+            ['bow_ref'] = 'Бантик на груди',
+            ['skirt_ref'] = 'Юбка',
+            ['sandal_ref'] = 'Обувь',
+        },
+        name = "Абсолютный Мастер Айкидо",
+        rpname = "Тенко Чабашира",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Неудержимый вихрь Нео-Айкидо. Эмоциональная, шумная и бесконечно наивная девушка. Всю свою энергию она направляет на защиту других девушек и яростную борьбу с придуманной ею угрозой «дегенеративных парней».',
+
+        decSleepinessRate = 0.85,
+        decHungerRate = 1.10,
+        decThirstRate = 1.00,
+
+        runSpeed = 220,
+
+        mindfulness = 4,
+        invVolume = 17,
+        strength = 'normal',
+        collection = 3,
+        number = 10,
+    }
+)
+drp.systems.character.Get("character3_10").assetsFolder = "materials/dro/sprites/characters/dr_v3/tenko chabashira"
+
+drp.systems.character.Create(
+    "character3_11",
+    {
+        color = Color(227, 127, 195),
+        model = "models/dro/player/characters3/char11/char11.mdl",
+        bodygroups = {
+            ['goggles'] = 'Очки',
+            ['necklace'] = 'Украшение',
+            ['bow'] = 'Бабочка',
+            ['belts'] = 'Ремни',
+        },
+        name = "Абсолютная Изобретательница",
+        rpname = "Миу Ирума",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Золотой ум, закованный в цепи собственных комплексов. Гениальная изобретательница, чье высокомерие и пошлость — лишь громкая защита. При малейшем давлении она съеживается, обнажая пугливую и неуверенную в себе натуру.',
+
+        decSleepinessRate = 1,
+        decHungerRate = 1,
+        decThirstRate = 0.90,
+
+        runSpeed = 190,
+
+        mindfulness = 8,
+        invVolume = 16,
+        strength = 'weak',
+        collection = 3,
+        number = 11,
+
+        items = {
+            {class = "screwdriver"},
+        },
+    }
+)
+drp.systems.character.Get("character3_11").assetsFolder = "materials/dro/sprites/characters/dr_v3/miu iruma"
+
+drp.systems.character.Create(
+    "character3_12",
+    {
+        color = Color(230, 50, 82),
+        model = "models/dro/player/characters3/char12/char12.mdl",
+        bodygroups = {
+            ['hat'] = 'Шляпа',
+            ['glasses'] = 'Очки',
+            ['hair pin'] = 'Заколка',
+            ['cape'] = 'Плащ',
+            ['skirt'] = 'Юбка',
+        },
+        name = "Абсолютная Фокусница",
+        rpname = "Химико Юмено",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Утомленная волшебница, прячущая слезы за фокусами. Иллюзионистка, упорно выдающая свои трюки за настоящую магию. Хронически ленивая и апатичная, она прячется от жестокой реальности в панцире вечной сонливости.',
+
+        classTrialZOffset = 12.5,
+
+        decSleepinessRate = 1.40,
+        decHungerRate = 0.85,
+        decThirstRate = 0.85,
+
+        runSpeed = 180,
+
+        mindfulness = 4,
+        invVolume = 14,
+        strength = 'weak',
+        collection = 3,
+        number = 12,
+    }
+)
+drp.systems.character.Get("character3_12").assetsFolder = "materials/dro/sprites/characters/dr_v3/himiko yumeno"
+
+drp.systems.character.Create(
+    "character3_13",
+    {
+        color = Color(182, 214, 171),
+        model = "models/dro/player/characters3/char13/char13.mdl",
+        bodygroups = {
+            ['neck'] = 'Воротник',
+            ['tie'] = 'Галстук',
+            ['hand ring'] = 'Кольцо',
+        },
+        name = "Абсолютная Горничная",
+        rpname = "Кируми Тоджо",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Идеальный механизм самопожертвования в кружевах горничной. Ее преданность долгу абсолютна, а навыки безграничны. Она рассматривает собственную жизнь лишь как инструмент для служения обществу и своему хозяину.',
+
+        decSleepinessRate = 0.75,
+        decHungerRate = 0.90,
+        decThirstRate = 0.85,
+
+        runSpeed = 205,
+
+        mindfulness = 9,
+        invVolume = 16,
+        strength = 'normal',
+        collection = 3,
+        number = 13,
+
+        items = {
+            {class = "broom"},
+        },
+    }
+)
+drp.systems.character.Get("character3_13").assetsFolder = "materials/dro/sprites/characters/dr_v3/kirumi tojo"
+
+drp.systems.character.Create(
+    "character3_14",
+    {
+        color = Color(80, 128, 212),
+        model = "models/dro/player/characters3/char14/char14.mdl",
+        bodygroups = {
+            ['glasses'] = 'Очки',
+            ['bow'] = 'Бабочка',
+        },
+        name = "Абсолютный Косплеер",
+        rpname = "Цумуги Широганэ",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Безликий зритель, примеряющий чужие судьбы. Косплеерша, называющая себя "совершенно обычной". Она растворяется в толпе, предпочитая наблюдать за разворачивающейся драмой с фанатичным блеском в глазах.',
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 0.90,
+        decThirstRate = 0.90,
+
+        runSpeed = 190,
+
+        mindfulness = 8,
+        invVolume = 16,
+        strength = 'weak',
+        collection = 3,
+        number = 14,
+    }
+)
+drp.systems.character.Get("character3_14").assetsFolder = "materials/dro/sprites/characters/dr_v3/tsumugi shirogane"
+
+drp.systems.character.Create(
+    "character3_15",
+    {
+        color = Color(227, 216, 91),
+        model = "models/dro/player/characters3/char15/char15.mdl",
+        bodygroups = {
+            ['skirt'] = 'Юбка',
+            ['neck accessories'] = 'Ожерелье',
+            ['hand accessories'] = 'Резинка на руке',
+            ['leg accessories'] = 'Резинка на ноге',
+            ['shoes'] = 'Обувь',
+        },
+        name = "Абсолютная Художница",
+        rpname = "Анджи Ёнага",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Безмятежный проводник чужой воли с кистью в руках. Экзотическая жрица бога Атуа. За ее сладким голосом и наивной улыбкой скрывается пугающая способность подчинять себе людей, превращая их в фанатичную паству.',
+
+        decSleepinessRate = 0.90,
+        decHungerRate = 0.90,
+        decThirstRate = 0.90,
+
+        runSpeed = 200,
+
+        mindfulness = 7,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 3,
+        number = 15,
+    }
+)
+drp.systems.character.Get("character3_15").assetsFolder = "materials/dro/sprites/characters/dr_v3/angie yonaga"
+
+drp.systems.character.Create(
+    "character3_16",
+    {
+        color = Color(81, 78, 103),
+        model = "models/dro/player/characters3/char16/char16.mdl",
+        bodygroups = {
+            ['hat'] = 'Шапка',
+            ['chain'] = 'Окова',
+        },
+        name = "Абсолютный Теннисист",
+        rpname = "Рёма Хоши",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Угасшая звезда, блуждающая во мраке собственного прошлого. Бывший теннисист, чьи руки по локоть в крови мафии. Он добровольно отказался от своего будущего, считая свою жизнь пустой тратой кислорода.',
+
+        classTrialZOffset = 50,
+
+        decSleepinessRate = 0.85,
+        decHungerRate = 0.80,
+        decThirstRate = 0.90,
+
+        runSpeed = 220,
+
+        mindfulness = 7,
+        invVolume = 14,
+        strength = 'normal',
+        collection = 3,
+        number = 16,
+    }
+)
+drp.systems.character.Get("character3_16").assetsFolder = "materials/dro/sprites/characters/dr_v3/ryoma hoshi"
+
+
+drp.systems.character.Create(
+    "character4_1",
+    {
+        color = Color(191, 146, 129),
+        model = "models/dro/player/characters4/char1/char1.mdl",
+        bodygroups = {
+            ['bracelet'] = 'Браслет',
+            ['skirt'] = 'Юбка',
+            ['shirt'] = 'Верхняя одежда',
+        },
+        name = "Обычная школьница",
+        rpname = "Комару Наэги",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Девушка, шагнувшая за пределы собственной обыденности. Оказавшись в эпицентре безумия без выдающихся талантов, она вынуждена сжимать кулаки, чтобы преодолеть свой страх и найти лучи надежды.',
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 1.00,
+        decThirstRate = 0.90,
+
+        runSpeed = 200,
+
+        mindfulness = 6,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 4,
+        number = 1,
+    }
+)
+drp.systems.character.Get("character4_1").assetsFolder = "materials/dro/sprites/characters/dr_ae/komaru naegi"
+
+drp.systems.character.Create(
+    "character4_2",
+    {
+        color = Color(171, 126, 85),
+        model = "models/dro/player/characters4/char2/char2.mdl",
+        bodygroups = {
+            ['backpack'] = 'Рюкзак',
+            ['tools'] = 'Фартук',
+        },
+        name = "Маленький Абсолютный Художник",
+        rpname = "Джатаро Кемури",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Запуганный творец уродливой красоты. Ребенок в маске, искренне верящий в собственную омерзительность. Свое извращенное утешение он находит в создании пугающих диорам и покорном принятии чужой ненависти.',
+
+        classTrialZOffset = 34,
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 0.85,
+        decThirstRate = 0.80,
+
+        runSpeed = 180,
+
+        mindfulness = 5,
+        invVolume = 14,
+        strength = 'weak',
+        collection = 4,
+        number = 2,
+    }
+)
+drp.systems.character.Get("character4_2").assetsFolder = "materials/dro/sprites/characters/dr_ae/jataro kemuri"
+
+drp.systems.character.Create(
+    "character4_3",
+    {
+        color = Color(198, 61, 41),
+        model = "models/dro/player/characters4/char3/char3.mdl",
+        skinName = 'Синяки',
+        bodygroups = {
+            ['headphones'] = 'Наушники',
+            ['bracelete'] = 'Браслет',
+        },
+        name = "Маленький Абсолютный Спортсмен",
+        rpname = "Масару Даймон",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Сломанный чемпион, кричащий о своем превосходстве. Мальчишка, чья показушная храбрость и гиперактивность скрывают глубокие шрамы от жестокости взрослых. Лидер Воинов Надежды, отчаянно ищущий признания.',
+
+        classTrialZOffset = 34,
+
+        decSleepinessRate = 0.90,
+        decHungerRate = 1.10,
+        decThirstRate = 0.90,
+
+        runSpeed = 200,
+
+        mindfulness = 4,
+        invVolume = 14,
+        strength = 'normal',
+        collection = 4,
+        number = 3,
+    }
+)
+drp.systems.character.Get("character4_3").assetsFolder = "materials/dro/sprites/characters/dr_ae/masaru daimon"
+
+drp.systems.character.Create(
+    "character4_4",
+    {
+        color = Color(149, 186, 201),
+        model = "models/dro/player/characters4/char4/char4.mdl",
+        bodygroups = {
+            ['scarf'] = 'Шарф',
+        },
+        name = "Маленький Абсолютный Обществовед",
+        rpname = "Нагиса Шингецу",
+        gender = GENDER_MALE,
+        role = "player",
+        desc = 'Стеклянный гений, раздавленный тяжестью чужих амбиций. Ребенок с интеллектом ученого, чья психика была уничтожена родительскими экспериментами. Он жаждет создать рай для детей, принося в жертву логике собственное детство.',
+
+        classTrialZOffset = 32,
+
+        decSleepinessRate = 0.90,
+        decHungerRate = 0.90,
+        decThirstRate = 0.85,
+
+        runSpeed = 180,
+
+        mindfulness = 9,
+        invVolume = 12,
+        strength = 'weak',
+        collection = 4,
+        number = 4,
+    }
+)
+drp.systems.character.Get("character4_4").assetsFolder = "materials/dro/sprites/characters/dr_ae/nagisa shingetsu"
+
+drp.systems.character.Create(
+    "character4_5",
+    {
+        color = Color(241, 205, 222),
+        model = "models/dro/player/characters4/char5/char5.mdl",
+        bodygroups = {
+            ['skirt'] = 'Юбка',
+        },
+        name = "Маленькая Абсолютная Актриса",
+        rpname = "Котоко Уцуги",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Фарфоровая кукла, обнажившая клыки. За одержимостью всем "милым" и звонким смехом кроется истерзанная актриса, превратившая свою боль в садистскую жестокость по отношению ко всем взрослым.',
+
+        classTrialZOffset = 34,
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 0.90,
+        decThirstRate = 0.80,
+
+        runSpeed = 185,
+
+        mindfulness = 5,
+        invVolume = 12,
+        strength = 'weak',
+        collection = 4,
+        number = 5,
+    }
+)
+drp.systems.character.Get("character4_5").assetsFolder = "materials/dro/sprites/characters/dr_ae/kotoko utsugi"
+
+drp.systems.character.Create(
+    "character4_6",
+    {
+        color = Color(199, 210, 145),
+        model = "models/dro/player/characters4/char6/char6.mdl",
+        bodygroups = {
+            ['hairbow'] = 'Бантик на голове',
+            ['bow'] = 'Бантик на воротнике',
+            ['logo'] = 'Эмблема',
+        },
+        name = "Маленькая Абсолютная Староста",
+        rpname = "Монака Това",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Смеющийся кукловод в инвалидном кресле. Гениальный социопат с ангельским лицом, искусно дергающая за ниточки чужих травм. Она упивается властью, стремясь стать истинной преемницей Абсолютного Отчаяния.',
+
+        classTrialZOffset = 22,
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 0.85,
+        decThirstRate = 0.85,
+
+        runSpeed = 180,
+
+        mindfulness = 10,
+        invVolume = 12,
+        strength = 'weak',
+        collection = 4,
+        number = 6,
+    }
+)
+drp.systems.character.Get("character4_6").assetsFolder = "materials/dro/sprites/characters/dr_ae/monaca towa"
+
+
+drp.systems.character.Create(
+    "character5_1",
+    {
+        color = Color(203, 150, 141),
+        model = "models/dro/player/characters5/char1/char1.mdl",
+        bodygroups = {
+            ['bow'] = 'Бантик',
+            ['skirt'] = 'Юбка',
+        },
+        name = "Абсолютный Аналитик",
+        rpname = "Рёко Отонаши",
+        gender = GENDER_FEMALE,
+        role = "player",
+        desc = 'Заблудившаяся в лабиринтах собственного разума. Девушка, чьи воспоминания утекают сквозь пальцы, оставляя лишь пустоту. Ее личность живет на страницах блокнота, но за пеленой амнезии скрывается пугающе острый аналитический ум.',
+
+        decSleepinessRate = 1.00,
+        decHungerRate = 1.00,
+        decThirstRate = 1.00,
+
+        runSpeed = 190,
+
+        mindfulness = 9,
+        invVolume = 15,
+        strength = 'weak',
+        collection = 5,
+        number = 1,
+
+        items = {
+            {class = "notepad"},
+        },
+    }
+)
+drp.systems.character.Get("character5_1").assetsFolder = "materials/dro/sprites/characters/dr_zero/ryoko otonashi"
+
+
+drp.systems.character.Create(
+    "character10_1",
+    {
+        color = Color(221, 66, 66),
+        model = "models/dro/player/characters10/char1/char1.mdl",
+        name = "Директор Академии",
+        rpname = "Монокума",
+        gender = GENDER_MALE,
+        role = "host",
+        desc = 'Тут должно быть описание',
+
+        classTrial16ZOffset = 50,
+
+        mindfulness = 10,
+        invVolume = 100,
+        collection = 10,
+        number = 1
+    }
+)
+drp.systems.character.Get("character10_1").assetsFolder = "materials/dro/sprites/characters/dr_monokumas/monokuma"
+
+drp.systems.character.Create(
+    "character10_2",
+    {
+        color = Color(200, 85, 67),
+        model = "models/dro/player/characters10/char7/char7.mdl",
+        bodygroups = {
+            ['tongue'] = 'Галстук',
+            ['pacifier'] = 'Пуговица',
+            ['scarf'] = 'Шарфик',
+            ['claw'] = 'Когти',
+        },
+        name = "Монокуб",
+        rpname = "Монотаро",
+        gender = GENDER_MALE,
+        role = "host",
+        desc = 'Тут должно быть описание',
+
+        classTrial16ZOffset = 50,
+
+        mindfulness = 10,
+        invVolume = 100,
+
+        collection = 10,
+        number = 2
+    }
+)
+drp.systems.character.Get("character10_2").assetsFolder = "materials/dro/sprites/characters/dr_monokumas/monotaro"
+
+drp.systems.character.Create(
+    "character10_3",
+    {
+        color = Color(220, 200, 62),
+        model = "models/dro/player/characters10/char3/char3.mdl",
+        bodygroups = {
+            ['tongue'] = 'Галстук',
+            ['pacifier'] = 'Пуговица',
+            ['glasses'] = 'Очки',
+            ['claw'] = 'Когти',
+        },
+        name = "Монокуб",
+        rpname = "Моноске",
+        gender = GENDER_MALE,
+        role = "host",
+        desc = 'Тут должно быть описание',
+
+        classTrial16ZOffset = 50,
+
+        mindfulness = 10,
+        invVolume = 100,
+        collection = 10,
+        number = 3
+    }
+)
+drp.systems.character.Get("character10_3").assetsFolder = "materials/dro/sprites/characters/dr_monokumas/monosuke"
+
+drp.systems.character.Create(
+    "character10_4",
+    {
+        color = Color(149, 208, 56),
+        model = "models/dro/player/characters10/char5/char5.mdl",
+        bodygroups = {
+            ['pacifier'] = 'Пуговица',
+        },
+        name = "Монокуб",
+        rpname = "Монодам",
+        gender = GENDER_MALE,
+        role = "host",
+        desc = 'Тут должно быть описание',
+
+        classTrial16ZOffset = 50,
+
+        mindfulness = 10,
+        invVolume = 100,
+        collection = 10,
+        number = 4
+    }
+)
+drp.systems.character.Get("character10_4").assetsFolder = "materials/dro/sprites/characters/dr_monokumas/monodam"
+
+drp.systems.character.Create(
+    "character10_5",
+    {
+        color = Color(84, 96, 255),
+        model = "models/dro/player/characters10/char6/char6.mdl",
+        bodygroups = {
+            ['tongue'] = 'Галстук',
+            ['pacifier'] = 'Пуговица',
+            ['armor'] = 'Броня',
+            ['claw'] = 'Когти',
+        },
+        name = "Монокуб",
+        rpname = "Монокид",
+        gender = GENDER_MALE,
+        role = "host",
+        desc = 'Тут должно быть описание',
+
+        classTrial16ZOffset = 50,
+
+        mindfulness = 10,
+        invVolume = 100,
+        collection = 10,
+        number = 5
+    }
+)
+drp.systems.character.Get("character10_5").assetsFolder = "materials/dro/sprites/characters/dr_monokumas/monokid"
+
+drp.systems.character.Create(
+    "character10_6",
+    {
+        color = Color(230, 110, 209),
+        model = "models/dro/player/characters10/char4/char4.mdl",
+        bodygroups = {
+            ['tongue'] = 'Галстук',
+            ['pacifier'] = 'Пуговица',
+            ['flower'] = 'Цветочек',
+            ['claw'] = 'Когти',
+        },
+        name = "Монокуб",
+        rpname = "Монофани",
+        gender = GENDER_FEMALE,
+        role = "host",
+        desc = 'Тут должно быть описание',
+
+        classTrial16ZOffset = 50,
+
+        mindfulness = 10,
+        invVolume = 100,
+        collection = 10,
+        number = 6
+    }
+)
+drp.systems.character.Get("character10_6").assetsFolder = "materials/dro/sprites/characters/dr_monokumas/monophanie"
+
+drp.systems.character.Create(
+    "character10_7",
+    {
+        color = Color(241, 98, 172),
+        model = "models/dro/player/characters10/char2/char2.mdl",
+        bodygroups = {
+            ['ears'] = 'Ушки',
+            ['omutsu'] = 'Низ',
+            ['ribbon'] = 'Бант',
+        },
+        name = "Сестра Монокумы",
+        rpname = "Мономи",
+        gender = GENDER_FEMALE,
+        role = "host",
+        desc = 'Тут должно быть описание',
+
+        classTrial16ZOffset = 50,
+
+        mindfulness = 10,
+        invVolume = 100,
+        collection = 10,
+        number = 7
+    }
+)
+drp.systems.character.Get("character10_7").assetsFolder = "materials/dro/sprites/characters/dr_monokumas/monomi"
+
+if SERVER and file.Exists("drp_characters.dat", "DATA") then
+    for name, characterData in pairs(pon.decode(file.Read("drp_characters.dat")) or {}) do
+        characterData.custom = true
+        drp.systems.character.Create(name, characterData)
+    end
+
+    timer.Simple(3, function()
+        drp.systems.character.SyncCustom()
+    end)
+end
+
+if CUSTOM_CHARACTERS_BACKUP then
+    for name, characterData in pairs(CUSTOM_CHARACTERS_BACKUP) do
+        characterData.custom = true
+        drp.systems.character.Create(name, characterData)
+    end
+end
+
+for id, char in pairs(drp.systems.character.GetAllCharacters()) do
+	if char.assetsFolder then
+		char.assets = drp.systems.character.GetAssetsFromFoulder(char.assetsFolder)
+	end
+end
+ 

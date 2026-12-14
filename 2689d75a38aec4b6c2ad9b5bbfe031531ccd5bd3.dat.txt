@@ -1,0 +1,349 @@
+local progress = droAchievements.progress
+
+droAchievements:CreateAchievement('orderly')
+	:SetName('achievements.names.orderly')
+	:SetDescription('achievements.desc.orderly')
+	:SetCategory('medicine')
+	:SetStages({ 5, 10, 50, 100 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		counts = {},
+		itemWhitelist = {
+			bandage = true,
+			splint = true,
+			basic_first_aid_kit = true,
+			medics_first_aid_kit = true,
+			antitoxin = true,
+			serum_hope = true
+		},
+		effectWhitelist = {
+			femur_break = true,
+			bleed = true,
+			poisoning = true,
+			poison_widows_kiss = true,
+			poison_despair = true,
+			poison_acid = true
+		}
+	})
+	:Hook('PlayerDisconnected', function(task, ply)
+		task.counts[ply] = nil
+	end)
+	:Hook('dro.PrePlayerHealed', function(task, ply, ent, item)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not task.itemWhitelist[item.class] then return end
+
+		for eff in pairs(droEffects.getEffects(ent)) do
+			if not task.effectWhitelist[eff] then continue end
+			task.counts[ply] = task.counts[ply] or {}
+			task.counts[ply][ent] = task.counts[ply][ent] or {}
+			task.counts[ply][ent][eff] = true
+		end
+	end)
+	:Hook('dro.PlayerHealed', function(task, ply, ent, item)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not task.itemWhitelist[item.class] then return end
+
+		local counts = task.counts[ply]
+		if not counts then return end
+		if not counts[ent] then return end
+
+		for eff in pairs(counts[ent]) do
+			if not droEffects.hasEffect(ent, eff) then
+				progress.addProgress(ply, task:GetID(), 1)
+				break
+			end
+		end
+
+		counts[ent] = nil
+	end)
+	:Hook('octoinv.preused', function(task, _, item, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not task.itemWhitelist[item.class] then return end
+
+		for eff in pairs(droEffects.getEffects(ply)) do
+			if not task.effectWhitelist[eff] then continue end
+			task.counts[ply] = task.counts[ply] or {}
+			task.counts[ply][ply] = task.counts[ply][ply] or {}
+			task.counts[ply][ply][eff] = true
+		end
+	end)
+	:Hook('octoinv.used', function(task, _, item, ply)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not task.itemWhitelist[item.class] then return end
+
+		local counts = task.counts[ply]
+		if not counts then return end
+		if not counts[ply] then return end
+
+		for eff in pairs(counts[ply]) do
+			if not droEffects.hasEffect(ply, eff) then
+				progress.addProgress(ply, task:GetID(), 1)
+				break
+			end
+		end
+
+		counts[ply] = nil
+	end)
+
+droAchievements:CreateAchievement('antidote')
+	:SetName('achievements.names.antidote')
+	:SetDescription('achievements.desc.antidote')
+	:SetCategory('medicine')
+	:SetStages({ 5, 10, 50, 100 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		counts = {},
+		itemWhitelist = {
+			antitoxin = true,
+			serum_hope = true,
+			basic_first_aid_kit = true,
+			medics_first_aid_kit = true
+		},
+		effectWhitelist = {
+			poisoning = true,
+			poison_widows_kiss = true,
+			poison_despair = true,
+			poison_acid = true
+		}
+	})
+	:Hook('PlayerDisconnected', function(task, ply)
+		task.counts[ply] = nil
+	end)
+	:Hook('dro.PrePlayerHealed', function(task, ply, ent, item)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not task.itemWhitelist[item.class] then return end
+		if ply == ent then return end
+
+		for eff in pairs(droEffects.getEffects(ent)) do
+			if not task.effectWhitelist[eff] then continue end
+			task.counts[ply] = task.counts[ply] or {}
+			task.counts[ply][ent] = task.counts[ply][ent] or {}
+			task.counts[ply][ent][eff] = true
+		end
+	end)
+	:Hook('dro.PlayerHealed', function(task, ply, ent, item)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if not task.itemWhitelist[item.class] then return end
+		if ply == ent then return end
+
+		local counts = task.counts[ply]
+		if not counts then return end
+		if not counts[ent] then return end
+
+		for eff in pairs(counts[ent]) do
+			if not droEffects.hasEffect(ent, eff) then
+				progress.addProgress(ply, task:GetID(), 1)
+				break
+			end
+		end
+
+		counts[ent] = nil
+	end)
+
+droAchievements:CreateAchievement('pharmacist')
+	:SetName('achievements.names.pharmacist')
+	:SetDescription('achievements.desc.pharmacist')
+	:SetCategory('medicine')
+	:SetStages({ 5, 20, 50, 100 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 20 }
+		},
+		{
+			{ kind = 'hopeFragments', amount = 30 }
+		}
+	})
+	:SetData({
+		whitelist = {
+			basic_first_aid_kit = true,
+			medics_first_aid_kit = true,
+			serum_hope = true
+		}
+	})
+	:Hook('octoinv.crafted', function(task, ply, ent, id, _, amount)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if ent:GetClass() ~= 'dro_station_medlab' then return end
+
+		local blueprint = octoinv.getBlueprint(id)
+		if not blueprint then return end
+
+		local whitelist = task.whitelist
+		if whitelist[blueprint.id] then
+			progress.addProgress(ply, task:GetID(), amount)
+		end
+	end)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+droAchievements:CreateAchievement('chemist_novice')
+	:SetName('achievements.names.chemist_novice')
+	:SetDescription('achievements.desc.chemist_novice')
+	:SetCategory('medicine')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('octoinv.crafted', function(task, ply, ent, id, _, amount)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if ent:GetClass() ~= 'dro_station_medlab' then return end
+
+		local blueprint = octoinv.getBlueprint(id)
+		if not blueprint then return end
+
+		local item = octoinv.items[blueprint.id]
+		if not item then return end
+
+		local rarity = item.rarity
+		if not rarity then return end
+
+		if rarity == 'uncommon' then
+			progress.addProgress(ply, task:GetID(), amount)
+		end
+	end)
+
+droAchievements:CreateAchievement('field_medic')
+	:SetName('achievements.names.field_medic')
+	:SetDescription('achievements.desc.field_medic')
+	:SetCategory('medicine')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('octoinv.crafted', function(task, ply, ent, id, _, amount)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if ent:GetClass() ~= 'dro_station_medlab' then return end
+
+		local blueprint = octoinv.getBlueprint(id)
+		if not blueprint then return end
+
+		local item = octoinv.items[blueprint.id]
+		if not item then return end
+
+		local rarity = item.rarity
+		if not rarity then return end
+
+		if rarity == 'rare' then
+			progress.addProgress(ply, task:GetID(), amount)
+		end
+	end)
+
+droAchievements:CreateAchievement('skillful_elixir')
+	:SetName('achievements.names.skillful_elixir')
+	:SetDescription('achievements.desc.skillful_elixir')
+	:SetCategory('medicine')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 5 }
+		}
+	})
+	:Hook('octoinv.crafted', function(task, ply, ent, id, _, amount)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if ent:GetClass() ~= 'dro_station_medlab' then return end
+
+		local blueprint = octoinv.getBlueprint(id)
+		if not blueprint then return end
+
+		local item = octoinv.items[blueprint.id]
+		if not item then return end
+
+		local rarity = item.rarity
+		if not rarity then return end
+
+		if rarity == 'very_rare' then
+			progress.addProgress(ply, task:GetID(), amount)
+		end
+	end)
+
+droAchievements:CreateAchievement('absolute_chemist')
+	:SetName('achievements.names.absolute_chemist')
+	:SetDescription('achievements.desc.absolute_chemist')
+	:SetCategory('medicine')
+	:SetStages({ 1 })
+	:SetRewards({
+		{
+			{ kind = 'hopeFragments', amount = 10 }
+		}
+	})
+	:Hook('octoinv.crafted', function(task, ply, ent, id, _, amount)
+		if not droAutoGames.IsAutoGame() then return end
+		if not drp.IsGame() then return end
+		if ent:GetClass() ~= 'dro_station_medlab' then return end
+
+		local blueprint = octoinv.getBlueprint(id)
+		if not blueprint then return end
+
+		local item = octoinv.items[blueprint.id]
+		if not item then return end
+
+		local rarity = item.rarity
+		if not rarity then return end
+
+		if rarity == 'legendary' then
+			progress.addProgress(ply, task:GetID(), amount)
+		end
+	end) 

@@ -1,0 +1,578 @@
+do
+	local scaleHGetter = droSystemUI.scaleHGetter
+
+	dfont.Create('dro.crossDebate.SemiBold.16', {
+		font = 'Montserrat SemiBold',
+		extended = true,
+		size = scaleHGetter(22),
+		weight = 600,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.header', {
+		font = 'Montserrat Bold Italic',
+		extended = true,
+		size = scaleHGetter(64),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.selector', {
+		font = 'Montserrat Bold Italic',
+		extended = true,
+		size = scaleHGetter(70),
+		weight = 800,
+	})
+
+	dfont.Create('dro.classTrial.crossDebate.number', {
+		font = 'Montserrat Bold Italic',
+		extended = true,
+		size = scaleHGetter(120),
+		weight = 800,
+	})
+end
+
+local function getScaledMaterial(mat)
+
+	local tex_w, tex_h = mat:Width(), mat:Height()
+
+	local mulH = ScrH() / 1080
+	tex_w = tex_w * mulH * .55
+	tex_h = tex_h * mulH * .55
+
+	return tex_w , tex_h
+
+end
+
+local getScaledMaterialSize = droSystemUI.getScaledMaterialSize
+local scaleH = droSystemUI.scaleH
+
+local PANEL = {
+	materials = {
+		bottomBox = Material('dro/sprites/class_trial_cd/bottom_box.png'),
+		revDrum = Material('dro/sprites/class_trial_public/revolver_drum.png'),
+		selectDesc =  Material('dro/sprites/class_trial_cd/select_desc.png'),
+		btnLeft = Material('dro/sprites/class_trial_cd/keys/a.png'),
+		btnRight = Material('dro/sprites/class_trial_cd/keys/d.png'),
+		btnEnter = Material('dro/sprites/class_trial_cd/keys/enter.png'),
+		btnEsc = Material('dro/sprites/class_trial_cd/keys/esc.png'),
+		btnArrow = Material('dro/sprites/class_trial_nd/arrow.png'),
+		shadows = {
+			bottom = Material('dro/sprites/class_trial_cd/shadows/bottom_linear.png'),
+			top = Material('dro/sprites/class_trial_cd/shadows/upper_linear.png'),
+			radial = Material('dro/sprites/class_trial_cd/shadows/platform_radial.png'),
+			fullscr = Material('dro/sprites/class_trial_cd/shadows/fullscrean_vient.png'),
+		},
+	},
+}
+
+function PANEL:InitPanels()
+
+	self.head = self:Add('dro.crossDebate.rebuttal.head')
+
+	do
+		local nameBox = vgui.Create('dro.crossDebate.rebuttal.name', self)
+		nameBox:SetSize(scaleH(890), scaleH(160))
+		nameBox:SetPaintedManually(true)
+		self.nameBox = nameBox
+	end
+
+	do
+		local button = self:Add('dro.newUI.tileCheckButton')
+		button:SetTileScale(1.5)
+		button:SetText(LT('classTrial.crossDebate.debates'))
+		button:SetBottomText(LT('classTrial.nonstopDebate.energyCost', { amount = 100, energy = LT('classTrial.nonstopDebate.energyGenitive') }))
+		button:SetBackgroundMaterial(button.BG_RED)
+		button:SetHoverOutlineColor(Color(227, 180, 63))
+		button.IsClicked = false
+
+		function button:ClickDelayCheck()
+
+			if self.IsClicked then return false end
+			self.IsClicked = true
+
+			DROTimer.New('DRO.crossDebate.rebuttal.resetClickState', 0.5, 1, function()
+
+				if IsValid(self) then
+					self.IsClicked = false
+				end
+
+			end)
+
+			return true
+
+		end
+
+		button.DoClick = function(_)
+
+			if not button:ClickDelayCheck() then return end
+
+			classTrial.RebuttalSelect()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		end
+
+		function button:Think()
+			inventory.ThinkPlayHoverSound(self)
+
+			if input.IsKeyDown(KEY_ENTER) and button:ClickDelayCheck() then
+				button.IsClicked = true
+				classTrial.RebuttalSelect()
+			end
+		end
+
+		self.selectButton = button
+	end
+
+	do
+		local arrow = self.materials.btnArrow
+		local function btnDraw(btn, w, h)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(arrow)
+
+			local diff = CurTime() - btn.ActivateTime
+			if diff < 1 then
+				if diff < .5 then
+					local c = (1 - diff) * 2
+					btn.decSize = Lerp(math.ease.OutSine(c), btn.decSize, 30)
+				else
+					local c = (diff - .5) * 2
+					btn.decSize = Lerp(math.ease.OutSine(c), btn.decSize, 0)
+				end
+			end
+
+			render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+				render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+					surface.DrawTexturedRectRotated(w / 2, h / 2, w - btn.decSize, h - btn.decSize, btn.Rot or 0)
+				render.PopFilterMin()
+			render.PopFilterMag()
+
+		end
+
+		do
+			local leftButton = self:Add('DButton')
+
+			leftButton.Paint = btnDraw
+			leftButton.Rot = 90
+			leftButton.ActivateTime = 0
+			leftButton.decSize = 0
+			leftButton:SetText('')
+			leftButton.Think = inventory.ThinkPlayHoverSound
+
+			leftButton.DoClick = function(b)
+
+				classTrial.RebuttalMove(true)
+				b.ActivateTime = CurTime()
+				ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+			end
+
+			self.leftButton = leftButton
+		end
+
+		do
+			local rightButton = self:Add('DButton')
+			rightButton.Paint = btnDraw
+			rightButton.Rot = -90
+			rightButton.ActivateTime = 0
+			rightButton.decSize = 0
+			rightButton:SetText('')
+			rightButton.Think = inventory.ThinkPlayHoverSound
+
+			rightButton.DoClick = function(b)
+
+				classTrial.RebuttalMove(false)
+				b.ActivateTime = CurTime()
+				ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+			end
+
+			self.rightButton = rightButton
+		end
+	end
+
+	self.nextThink = 0
+
+end
+
+function PANEL:PerformLayout(w, h)
+
+	self.head:SetSize(w, scaleH(210))
+
+	do
+		local nameBox = self.nameBox
+		nameBox:SetPos(self:GetWide() - nameBox:GetWide(), scaleH(300))
+	end
+
+	self.selectButton:SetSize(w * .23, h * .1)
+	self.selectButton:SetPos(w * .74, h * .88)
+
+	self.modelPanel:SetPos(w * .475, h * .27)
+	self.modelPanel:SetSize(w * .6, h * .6)
+
+	self.leftButton:SetSize(h * .08, h * .08)
+	self.leftButton:SetPos(w * .055, h * .48)
+
+	self.rightButton:SetSize(h * .08, h * .08)
+	self.rightButton:SetPos(w * .45, h * .48)
+
+end
+
+function PANEL:Init()
+
+	hook.Add('PlayerButtonDown', self, function(pnl, ply, key)
+
+		if not IsFirstTimePredicted() or ply ~= LocalPlayer() or not pnl:IsVisible() then return end
+
+		if key == KEY_A then
+			classTrial.RebuttalMove(true)
+			pnl.leftButton.ActivateTime = CurTime()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		elseif key == KEY_D then
+			classTrial.RebuttalMove(false)
+			pnl.rightButton.ActivateTime = CurTime()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		end
+
+	end)
+
+	self:InitPanels()
+	self:InitStandPlatform()
+	self:SetSpot(1, 1)
+
+end
+
+function PANEL:OnMouseWheeled(delta)
+
+	if delta > 0 then
+		classTrial.RebuttalMove(true)
+		self.leftButton.ActivateTime = CurTime()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	elseif delta < 0 then
+		classTrial.RebuttalMove(false)
+		self.rightButton.ActivateTime = CurTime()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+end
+
+do
+	local standModel = Model('models/dro/other/other_ui_stand_platform/other_UI_Stand_Platform.mdl')
+
+	do
+		PANEL.platformModels = {
+			standBase = { standModel, },
+			standSelect = { Model('models/dro/other/other_ui_stand_platform/other_UI_Stand_Platform_Ring.mdl'), .15, },
+			standCross = { Model('models/dro/other/other_ui_stand_platform/other_UI_Stand_Platform_Cross.mdl'), },
+		}
+
+		function PANEL:InitCSEntities()
+
+			for key, csModelData in pairs(PANEL.platformModels) do
+				if not IsValid(self[key]) then
+					local csEntity = ClientsideModel(csModelData[1])
+					csEntity:SetNoDraw(true)
+					csEntity:Spawn()
+					csEntity:SetAngles(Angle(0, 0, 15))
+					if csModelData[2] then csEntity:SetModelScale(csModelData[2]) end
+					self[key] = csEntity
+				end
+			end
+
+		end
+	end
+
+	do
+		local outVec = Vector()
+		local rotateAng = Angle(0, 0, 15)
+		local numStep = 360 / 16
+
+		function PANEL:GetStandPosByNum(num, z)
+
+			local deg = num * numStep
+
+			outVec.x = math.cos(math.rad(deg)) * 58
+			outVec.y = math.sin(math.rad(deg)) * 58
+			outVec.z = z or 0
+
+			outVec:Rotate(rotateAng)
+
+			return outVec
+
+		end
+	end
+
+	function PANEL:IsActiveSpot(spot)
+
+		if not spot:GetPlaceEnabled() then return false end
+		if spot:GetCharacter() == 'spectator' or spot:GetCharRole() == 'host' then return false end
+		if not drp.InGame(spot:GetCharacter()) then return false end
+		if spot:GetCharacter() == LocalPlayer():Character() then return false end
+
+		return true
+
+	end
+
+	do
+		local matColor = Material('phoenix_storms/pack2/chrome')
+		local origin = Vector(0, 0, -7)
+		origin:Rotate(Angle(0, 0, 15))
+		local shadowScaleVec = Vector(6.6, 6.6, 1)
+		local defaultScaleVec = Vector(1, 1, 1)
+		function PANEL:DrawStandShadow()
+			local standCross = self.standCross
+
+			standCross:SetPos(origin)
+			standCross:ManipulateBoneScale(0, shadowScaleVec)
+				render.MaterialOverride(matColor)
+					render.SetBlend(.8)
+					standCross:DrawModel()
+				render.MaterialOverride()
+			standCross:InvalidateBoneCache()
+			standCross:ManipulateBoneScale(0, defaultScaleVec)
+		end
+	end
+
+	function PANEL:DrawModelPanel(mdlPanel)
+
+		self:DrawStandShadow()
+
+		do
+			local scale = (CurTime() % 1)
+			local standBase = self.standBase
+
+			render.SetBlend(1 - scale - .7)
+			standBase:ManipulateBoneScale(0, Vector(1 + scale, 1 + scale, 1 + scale))
+			standBase:DrawModel()
+		end
+
+		render.SetBlend(1)
+
+		local standCross = self.standCross
+		if self.Spots then
+			for i, spot in ipairs(self.Spots) do
+				if self:IsActiveSpot(spot) then continue end
+
+				standCross:SetPos(self:GetStandPosByNum(i, -5.5))
+				standCross:DrawModel()
+				standCross:InvalidateBoneCache()
+			end
+		end
+
+		mdlPanel.Entity:DrawModel()
+
+		self.standSelect:DrawModel()
+
+	end
+
+	function PANEL:InitStandModelPanel()
+
+		local modelPanel = self:Add('DModelPanel')
+		modelPanel:SetModel(standModel)
+		modelPanel:SetCamPos(Vector(250, 250, 250))
+		modelPanel:SetLookAt(Vector(55, 55, 55))
+		modelPanel:SetFOV(30)
+		modelPanel:SetMouseInputEnabled(false)
+		modelPanel.Entity:SetAngles(Angle(0, 0, 15))
+
+		function modelPanel.LayoutEntity()
+
+			local standSelect = self.standSelect
+
+			local ang = standSelect:GetAngles()
+			ang:RotateAroundAxis(ang:Up(), (FrameTime() * 360) % 360)
+			standSelect:SetAngles(ang)
+
+			standSelect:SetPos(self:GetStandPosByNum(self.RealSpotNum))
+
+		end
+
+		function modelPanel.DrawModel(mdlPanel)
+
+			self:DrawModelPanel(mdlPanel)
+
+		end
+
+
+
+
+		self.modelPanel = modelPanel
+
+	end
+
+	function PANEL:InitStandPlatform()
+
+		do
+			local ctCenter = ents.FindByClass('dro_ct_place_16')[1]
+			if IsValid(ctCenter) then
+				self.Spots = ctCenter:GetChildren()
+			end
+		end
+
+		self:InitCSEntities()
+		self:InitStandModelPanel()
+
+	end
+end
+
+function PANEL:SetSpot(vis_num, real_num)
+
+	self.RealSpotNum = real_num
+
+	local charData = drp.systems.character.Get(self.Spots[vis_num]:GetCharacter())
+	if not charData then charData = { rpname = LT('settings.ui.unknown') } end
+
+	local charId = charData.index
+	local characterName = drp.systems.character.GetRPNameForChar(charId)
+	characterName = characterName:Split(' ')
+	local isMultiline = #characterName > 1
+
+	if isMultiline then
+		characterName = characterName[1] .. '\n' .. characterName[2]
+	else
+		characterName = characterName[1]
+	end
+
+	characterName = utf8.upper(characterName)
+
+	self.nameBox:SetSpotData(vis_num, characterName)
+
+end
+
+do
+
+
+
+	function PANEL:SetSpotAnimated(real_num)
+		local visSpotNum = 0
+		local pnl = self
+		local spots = self.Spots
+
+		timer.Create('DRO.CT.CD.Select.AnimSetSpot', .01, 17, function()
+			if not IsValid(pnl) then return end
+
+			visSpotNum = visSpotNum + 1
+
+			if visSpotNum > 16 then
+				pnl:SetSpot(real_num, real_num)
+
+
+				return
+			end
+
+			local spot = spots[visSpotNum]
+			if not pnl:IsActiveSpot(spot) then return end
+
+			pnl:SetSpot(visSpotNum, real_num)
+
+
+		end)
+	end
+end
+
+function PANEL:Paint(w, h)
+	surface.GMOD_SetDrawColor(255, 255, 255)
+
+	local _, tex_w, tex_h
+
+	render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+	render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+	surface.SetMaterial(self.materials.shadows.fullscr)
+	surface.DrawTexturedRect(0, 0, w, h)
+
+	surface.SetMaterial(self.materials.shadows.top)
+	surface.DrawTexturedRect(0, 0, w, h * .25)
+
+	surface.SetMaterial(self.materials.bottomBox)
+	surface.DrawTexturedRect(0, h * .73, w, h * .28)
+
+	tex_w, tex_h = getScaledMaterial(self.materials.btnLeft)
+	surface.SetMaterial(self.materials.btnLeft)
+	surface.DrawTexturedRect(w * .03, h * .93, tex_w, tex_h)
+
+	tex_w, tex_h = getScaledMaterial(self.materials.btnRight)
+	surface.SetMaterial(self.materials.btnRight)
+	surface.DrawTexturedRect(w * .03 + tex_w + 10, h * .93, tex_w, tex_h)
+
+	surface.SetFont('dro.crossDebate.SemiBold.16')
+	local tw, th = surface.GetTextSize(LT('classTrial.crossDebate.selectCharacter'))
+
+	draw.SimpleText(LT('classTrial.crossDebate.selectCharacter'), 'dro.crossDebate.SemiBold.16', w * .03 + (tex_w * 2) + 25, h * .93 + th * .2, color_white)
+
+	local oldw = w * .03 + (tex_w * 2) + 25
+
+	tex_w, tex_h = getScaledMaterial(self.materials.btnEnter)
+	surface.SetMaterial(self.materials.btnEnter)
+	surface.DrawTexturedRect(oldw + tw + 40, h * .93, tex_w, tex_h)
+
+	oldw = oldw + tw + 40
+
+	local tw, th = surface.GetTextSize(LT('classTrial.crossDebate.confirm'))
+
+	draw.SimpleText(LT('classTrial.crossDebate.confirm'), 'dro.crossDebate.SemiBold.16', oldw + tex_w + 15, h * .93 + th * .2, color_white)
+
+	oldw = oldw + tex_w + 15
+
+	tex_w, tex_h = getScaledMaterial(self.materials.btnEsc)
+	surface.SetMaterial(self.materials.btnEsc)
+	surface.DrawTexturedRect(oldw + tw + 40, h * .93, tex_w, tex_h)
+
+	oldw = oldw + tw + 40
+
+	_, tex_h = getScaledMaterialSize(self.materials.revDrum)
+	surface.SetMaterial(self.materials.revDrum)
+
+	local _, th = surface.GetTextSize(LT('classTrial.crossDebate.cancelAction'))
+
+	draw.SimpleText(LT('classTrial.crossDebate.cancelAction'), 'dro.crossDebate.SemiBold.16', oldw + tex_w + 15, h * .93 + th * .2, color_white)
+	do
+		self.angle = self.angle or 0
+		self.nextAngle = self.nextAngle or 0
+
+		local elastic = math.ease.InOutBack(1 - (self.nextThink - CurTime()) / 2)
+		local nextAngle = self.nextAngle
+		nextAngle = nextAngle - 30 * elastic
+
+		self.angle = Lerp(math.ease.InOutBack(1 - (self.nextThink - CurTime()) / 2), self.angle, nextAngle)
+		surface.GMOD_SetDrawColor(255, 255, 255, 160)
+		surface.DrawTexturedRectRotated(w * .91, h * .94, tex_h, tex_h, self.angle)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+	end
+
+	do
+		local m = Matrix()
+		m:Rotate(Angle(0, -2, 0))
+
+		render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+		render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+		cam.PushModelMatrix(m, true)
+			self.nameBox:PaintManual()
+		cam.PopModelMatrix()
+
+		render.PopFilterMin()
+		render.PopFilterMag()
+	end
+
+	classTrial.uiPanel.energy:PaintManual()
+	classTrial.uiPanel.timer:PaintManual()
+
+	render.PopFilterMin()
+	render.PopFilterMag()
+end
+
+function PANEL:Think()
+
+	if not LocalPlayer():Alive() or classTrial.getParticipantCount(true) <= 1 then
+		classTrial.CloseRebuttalSelect()
+		return
+	end
+
+	if self.nextThink > CurTime() then return end
+
+	self.nextThink = CurTime() + 2
+	self.nextAngle = (self.angle or 0) - 30
+
+end
+
+vgui.Register('dro.crossDebate.rebuttalMenu', PANEL, 'EditablePanel') 

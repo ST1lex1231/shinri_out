@@ -1,0 +1,620 @@
+
+local white = Color(255, 255, 255)
+
+local activeLabelColor = Color(255, 208, 117)
+local inactiveLabelColor = Color(26, 26, 26)
+
+local activeTextColor = Color(31, 31, 31)
+local inactiveTextColor = white
+
+local darkRed = Color(173, 5, 9)
+
+local PANEL = {
+    materials = {
+        bg = Material('dro/sprites/class_trial_start_anim/background.png', 'smooth'),
+        bottomBox = Material('dro/sprites/evidence_screen/bottom_box.png', 'smooth'),
+        topBox = Material('dro/sprites/evidence_screen/top_box.png', 'smooth'),
+        backButton0 = Material('dro/sprites/evidence_screen/back_button_0.png', 'smooth'),
+        backButton1 = Material('dro/sprites/evidence_screen/back_button_1.png', 'smooth'),
+        evidImgBg = Material('dro/sprites/evidence_screen/evid_img_bg.png', 'smooth'),
+        radialShadow = Material('dro/sprites/evidence_screen/radial_shadow.png', 'smooth'),
+        bloodSplash = Material('dro/sprites/class_trial_public/splash2.png', 'smooth'),
+        revolverDrum = Material('dro/sprites/class_trial_public/revolver_drum.png', 'smooth'),
+        readyButtonShadow = Material('dro/sprites/class_trial_preparation/ready_button_shadow.png', 'smooth'),
+        keyEsc = Material('dro/sprites/keys/esc.png', 'smooth'),
+        keyTab = Material('dro/sprites/keys/tab.png', 'smooth'),
+        keyScroll = Material('dro/sprites/keys/scroll.png', 'smooth'),
+        keyDown = Material('dro/sprites/keys/down.png', 'smooth'),
+        keyUp = Material('dro/sprites/keys/up.png', 'smooth'),
+        keyEnter = Material('dro/sprites/keys/enter.png', 'smooth'),
+    },
+}
+
+hook.Add('Think', 'investigation.screen.fonts', function()
+    if not dfont then
+        return
+    end
+
+    dfont.Create('investigation.screen.header', {
+        font = 'Montserrat Bold Italic',
+        extended = true,
+        size = droSystemUI.scaleHGetter(52),
+        weight = 800,
+    })
+
+    dfont.Create('investigation.screen.header.blur', {
+        font = 'Montserrat Bold Italic',
+        extended = true,
+        blursize = 12,
+        size = droSystemUI.scaleHGetter(52),
+        weight = 800,
+    })
+
+    dfont.Create('investigation.screen.present', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(42),
+    })
+
+    dfont.Create('investigation.screen.evidTitle', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(38),
+    })
+
+    dfont.Create('investigation.screen.evidText', {
+        font = 'Montserrat Medium',
+        extended = true,
+        size = droSystemUI.scaleHGetter(24),
+    })
+
+    dfont.Create('investigation.screen.bgText', {
+        font = 'Montserrat ExtraBold Italic',
+        extended = true,
+        size = droSystemUI.scaleHGetter(150),
+    })
+
+    dfont.Create('investigation.screen.bgText.blur', {
+        font = 'Montserrat ExtraBold Italic',
+        extended = true,
+        size = droSystemUI.scaleHGetter(150),
+    })
+
+    dfont.Create('investigation.screen.evidWindowTitleTop', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(38),
+    })
+
+    dfont.Create('investigation.screen.evidWindowTitleBottom', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(38),
+    })
+
+    hook.Remove('Think', 'investigation.screen.fonts')
+end)
+
+AccessorFunc(PANEL, 'animProgressTo', 'AnimProgressTo')
+
+function PANEL:GetTooltipTemplates()
+    local sel = LT('investigation.screen.tooltipSelect')
+    local scroll = LT('investigation.screen.tooltipScroll')
+    local confirm = LT('investigation.screen.tooltipConfirm')
+    local evidType = LT('investigation.screen.tooltipEvidType')
+    local cancel = LT('investigation.screen.tooltipCancel')
+
+    return {
+        {sel, {self.materials.keyUp, self.materials.keyDown}},
+        {scroll, self.materials.keyScroll},
+        {confirm, self.materials.keyEnter, function(panel)
+            return panel:CanPresent()
+        end},
+        {evidType, self.materials.keyTab, function(panel)
+            return panel:CanSwitchEvidType()
+        end},
+        {cancel, self.materials.keyEsc},
+    }
+end
+
+function PANEL:GetTabs()
+    local evidence = LT('investigation.screen.tabEvidence')
+    local archive = LT('investigation.screen.tabArchive')
+    return { evidence, archive }
+end
+
+function PANEL:RefreshLocale()
+    self:CreateTooltips()
+    if IsValid(self.presentButton) then
+        self.presentButton:SetText(LT('investigation.screen.presentButton'))
+    end
+    if IsValid(self.evidList) and self.evidList.RefreshLocale then
+        self.evidList:RefreshLocale()
+    end
+    self:UpdateEvidDesc()
+end
+
+function PANEL:Init()
+    local screenPanel = self
+
+    self.createTime = SysTime()
+    self.animProgress = 0
+    self.animProgressChangeTime = 0
+    self.revolverRotation = 0
+    self.revolverRotatePerSecond = -30
+
+    self.selectedEvidencePath = {}
+    self.currentTabIndex = 1
+    self.currentDropdownIndex = 1
+
+    self:CreateTooltips()
+
+    local evidList = vgui.Create("investigation.screen.evidList", self)
+    self.evidList = evidList
+    function evidList:GetTabIndex()
+        return screenPanel.currentTabIndex
+    end
+    function evidList:GetSelectedEvidencePath()
+        return screenPanel.selectedEvidencePath
+    end
+    function evidList:SelectEvid(path)
+        screenPanel:SelectEvid(path)
+    end
+    evidList:UpdateLabelPanels()
+
+    local textScroll = vgui.Create('dro.newUI.scrollPanel', self)
+    self.textScroll = textScroll
+
+    local textMarkup = vgui.Create('DMarkup', textScroll)
+    self.textMarkup = textMarkup
+    textMarkup:SetText('')
+    function textMarkup:SetMarkupText(name, desc)
+        desc = desc:gsub('%*%*(.-)%*%*', '<color=255, 208, 117>%1</color>')
+
+        local text = ('<colour=%s><font=%s>%s</font></colour>\n\n<colour=%s><font=%s>%s</font></colour>'):format(
+            activeLabelColor,
+            'investigation.screen.evidTitle',
+            name,
+            white,
+            'investigation.screen.evidText',
+            desc
+        )
+        self:SetText(text)
+    end
+
+    self.evidFrame = vgui.Create('investigation.screen.evidFrame', self)
+    self.evidFrame:SetAllowPresentText(true)
+
+    local tabPanels = {}
+    self.tabPanels = tabPanels
+    for i, tab in ipairs(self:GetTabs()) do
+        local tabPanel = vgui.Create('DButton', self)
+        tabPanel:SetText("")
+        function tabPanel:Paint() end
+        function tabPanel.DoClick()
+            screenPanel:SelectTab(i)
+            ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        end
+        function tabPanel:Think()
+            inventory.ThinkPlayHoverSound(self)
+        end
+        tabPanels[i] = tabPanel
+    end
+
+    local closeButton = vgui.Create('DButton', self)
+    self.closeButton = closeButton
+    closeButton:SetText("")
+    function closeButton.DoClick()
+        investigation.screen.close()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function closeButton:Paint(w, h)
+        if self:IsHovered() then
+            surface.SetMaterial(screenPanel.materials.backButton1)
+        else
+            surface.SetMaterial(screenPanel.materials.backButton0)
+        end
+        surface.SetDrawColor(white)
+        surface.DrawTexturedRect(0, 0, w, h)
+    end
+    function closeButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local presentButton = vgui.Create('dro.newUI.tileCheckButton', self)
+    self.presentButton = presentButton
+    presentButton:SetTileScale(1.5)
+    function presentButton.DoClick()
+        self:PresentSelectedEvid()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    presentButton:SetBackgroundMaterial(presentButton.BG_RED)
+    presentButton:SetText(LT('investigation.screen.presentButton'))
+
+    self:UpdateVisability()
+
+    self.ease = 'in'
+end
+
+function PANEL:AnimEase(x)
+    if self.ease == 'in' then
+        return math.ease.InExpo(x)
+    end
+    return math.ease.OutExpo(x)
+end
+
+function PANEL:UpdateEvidList()
+    self.evidList:InvalidateLayout()
+    self.evidList:UpdateLabelPanels()
+    self:UpdateVisability()
+end
+
+function PANEL:CanSwitchEvidType()
+    return self.currentTabIndex == 1
+end
+
+function PANEL:PresentSelectedEvid()
+    investigation.evidence.PresentEvidence(unpack(self.selectedEvidencePath))
+end
+
+function PANEL:IsClassTrial()
+    return drp.GetGameStatus() == "class_trial"
+end
+
+function PANEL:SelectTab(i)
+    self.currentTabIndex = i
+    self:SelectEvid({})
+    self:UpdateEvidList()
+    self:CreateTooltips()
+end
+
+function PANEL:CreateTooltips()
+    if self.tooltips then
+        for _, tooltip in ipairs(self.tooltips) do
+            tooltip:Remove()
+        end
+    end
+    self.tooltips = {}
+    for i, tpl in ipairs(self:GetTooltipTemplates()) do
+        if tpl[3] and not tpl[3](self) then
+            continue
+        end
+        local class = type(tpl[2]) == 'table' and 'dro.newUI.multipleControlsRow' or 'dro.newUI.controlsRow'
+        local tooltip = vgui.Create(class, self)
+        tooltip:SetControlsMaterial(tpl[2])
+        tooltip:SetText(tpl[1])
+        table.insert(self.tooltips, tooltip)
+    end
+end
+
+function PANEL:SelectEvid(path)
+    self.selectedEvidencePath = assert(path)
+    self:CreateTooltips()
+    self:UpdateVisability()
+    self:UpdateEvidDesc()
+    self:UpdateReadedStatus()
+    self.evidFrame:SetEvidInfo(self:GetSelectedEvidInfo())
+end
+
+function PANEL:GetSelectedEvidInfo()
+    local path = self.selectedEvidencePath
+    local case, index = unpack(path)
+    if not case or not index then
+        return
+    end
+    return investigation.evidenceData[case][index]
+end
+
+function PANEL:UpdateEvidDesc()
+    local evidInfo = self:GetSelectedEvidInfo()
+    if not evidInfo then
+        return
+    end
+
+    local desc = evidInfo.disc
+
+    if evidInfo.presenter and drp.IsClassTrialStatus() then
+        local charData = drp.systems.character.Get(evidInfo.presenter)
+        desc = desc .. '\n\n' .. investigation.FormatPresenter(charData)
+    end
+
+    self.textMarkup:SetMarkupText(evidInfo.name, desc)
+end
+
+function PANEL:UpdateVisability()
+    local hasEvidInfo = not not self:GetSelectedEvidInfo()
+
+    self.textScroll:SetVisible(hasEvidInfo)
+    self.presentButton:SetVisible(self:CanPresent())
+    self.evidFrame:SetVisible(hasEvidInfo)
+end
+
+function PANEL:UpdateReadedStatus()
+    local evidInfo = self:GetSelectedEvidInfo()
+    if not evidInfo then
+        return
+    end
+
+    if evidInfo.notify == INV_NOTIFYTYPE_NEW then
+        evidInfo.notify = INV_NOTIFYTYPE_READED
+    end
+end
+
+function PANEL:CanPresent()
+    local evidInfo = self:GetSelectedEvidInfo()
+    if not evidInfo then
+        return
+    end
+
+    return
+        evidInfo.notify ~= INV_NOTIFYTYPE_PRESENT and
+        self:IsClassTrial() and
+        (drp.InGame() or drp.IsMonokuma() or drp.IsHelper())
+end
+
+function PANEL:PerformLayout(w, h)
+    local reversedAnimProgress = self:AnimEase(1 - self.animProgress)
+    local tooltipY = droSystemUI.scaleH(48)
+
+    local x = droSystemUI.scaleW(72)
+    for _, tooltip in ipairs(self.tooltips) do
+        tooltip:SetTall(droSystemUI.scaleH(32))
+        tooltip:SizeToContentsX(0)
+        tooltip:SetPos(x, h - tooltip:GetTall() - tooltipY + droSystemUI.scaleH(270) * reversedAnimProgress)
+        x = x + tooltip:GetWide() + droSystemUI.scaleH(32)
+    end
+
+    self.closeButton:SetPos(droSystemUI.scaleW(72), droSystemUI.scaleH(40) - droSystemUI.scaleH(270) * reversedAnimProgress)
+    self.closeButton:SetSize(droSystemUI.scaleH(71), droSystemUI.scaleH(48))
+
+    self.textScroll:SetPos(droSystemUI.scaleH(515 + 72) - droSystemUI.scaleH(422 + 515 + 72) * reversedAnimProgress, droSystemUI.scaleH(446))
+    self.textScroll:SetSize(droSystemUI.scale(478, 420))
+    self.textMarkup:SetWide(self.textScroll:GetWide() - self.textScroll.VBar:GetWide())
+
+    self.presentButton:SetPos(w - droSystemUI.scaleW(72) - droSystemUI.scaleH(420), droSystemUI.scaleH(153 + 795) + droSystemUI.scaleH(270) * reversedAnimProgress)
+    self.presentButton:SetSize(droSystemUI.scaleH(420), droSystemUI.scaleH(104))
+
+    self.evidFrame:SetPos(droSystemUI.scaleW(515 + 72) - droSystemUI.scaleH(422 + 515 + 72) * reversedAnimProgress, droSystemUI.scaleH(168))
+    self.evidFrame:SetSize(droSystemUI.scaleW(422), droSystemUI.scaleH(254))
+
+    self.evidList:SetPos(-droSystemUI.scaleH(422 + 515 + 72) * reversedAnimProgress, 0)
+    self.evidList:SetSize(droSystemUI.scale(515 + 24, 1080))
+end
+
+function PANEL:OnKeyCodePressed(key)
+    if key == KEY_TAB and self:CanSwitchEvidType() then
+        self.evidList:NextEvidType()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    elseif key == KEY_UP then
+        self.evidList:PrevEvid()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    elseif key == KEY_DOWN then
+        self.evidList:NextEvid()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    elseif key == KEY_ENTER and self:CanPresent() then
+        self:PresentSelectedEvid()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+end
+
+function PANEL:SetAnimProgressTo(to)
+    self.animProgressTo = to
+    self.animProgressChangeTime = SysTime()
+end
+
+PANEL.animDurSecs = 0.6
+
+function PANEL:UpdateAnimProgress()
+    local timeSinceChange = SysTime() - self.animProgressChangeTime
+    local progress = math.Clamp(timeSinceChange / self.animDurSecs, 0, 1)
+
+    if self:GetAnimProgressTo() == 0 then
+        progress = 1 - progress
+    end
+
+    self.animProgress = Lerp(progress, 0, 1)
+
+    if IsValid(classTrial.uiPanel) then
+        classTrial.uiPanel.showProgress = 1 - self.animProgress
+        classTrial.uiPanel:InvalidateLayout()
+    end
+end
+
+function PANEL:PaintRevolver(w, h)
+    local reversedAnimProgress = self:AnimEase(1 - self.animProgress)
+
+    local revolverDrum = self.materials.revolverDrum
+    local _, revolverDrumH = droSystemUI.getScaledMaterialSize(revolverDrum)
+    local secondsSinceCreation = math.floor((SysTime() - self.createTime) / 2)
+    self.revolverRotation = Lerp(
+        FrameTime() * 5,
+        self.revolverRotation,
+        secondsSinceCreation * self.revolverRotatePerSecond)
+
+    surface.SetMaterial(revolverDrum)
+
+    local revolverDrumOffX, revolverDrumOffY = droSystemUI.scaleH(37), droSystemUI.scaleH(150)
+    local revolverDrumX = w - revolverDrumH/2 + revolverDrumOffX
+    local revolverDrumY = h - revolverDrumH/2 + revolverDrumOffY
+
+    surface.DrawTexturedRectRotated(
+        revolverDrumX,
+        revolverDrumY + droSystemUI.scaleH(270) * reversedAnimProgress,
+        revolverDrumH,
+        revolverDrumH,
+        self.revolverRotation
+    )
+end
+
+function PANEL:GetHeaderText(font, alpha)
+    alpha = alpha or 255
+    local buf = {}
+    for i, tab in ipairs(self:GetTabs()) do
+        local color = self.currentTabIndex == i and activeLabelColor or white
+        color = Color(color:Unpack())
+        color.a = alpha
+        buf[i] = ('<colour=%s>%s</colour>'):format(
+            color,
+            tab
+        )
+    end
+    local delim = ('<colour=255,255,255,%s> / </colour>'):format(alpha)
+    return ('<font=%s>%s</font>'):format(font, table.concat(buf, delim))
+end
+
+function PANEL:PaintHeader(w, h)
+    local reversedAnimProgress = self:AnimEase(1 - self.animProgress)
+
+    local headerX = droSystemUI.scaleW(72) + droSystemUI.scaleH(103)
+    local headerY = droSystemUI.scaleH(36) - droSystemUI.scaleH(270) * reversedAnimProgress
+
+    local buf = {}
+    for i, tab in ipairs(self:GetTabs()) do
+        buf[i] = ('<colour=%s>%s</colour>'):format(
+            self.currentTabIndex == i and activeLabelColor or white,
+            tab
+        )
+    end
+
+    local markupObj = markup.Parse(self:GetHeaderText('investigation.screen.header', 255))
+    markupObj:Draw(headerX, headerY)
+
+    local markupObj = markup.Parse(self:GetHeaderText('investigation.screen.header.blur', 25))
+    markupObj:Draw(headerX, headerY)
+
+    local mw, mh = markupObj:Size()
+    local bw = mw / #self.tabPanels
+    for i, tabPanel in ipairs(self.tabPanels) do
+        tabPanel:SetPos(
+            headerX + (i - 1) * bw,
+            headerY
+        )
+        tabPanel:SetSize(bw, mh)
+    end
+end
+
+function PANEL:PaintTopBottomBoxes(w, h)
+    local reversedAnimProgress = self:AnimEase(1 - self.animProgress)
+
+    local matScale = 0.5
+
+    local topBox = self.materials.topBox
+    local topBoxW, topBoxH = droSystemUI.getScaledMaterialSize(topBox)
+    surface.SetMaterial(topBox)
+    surface.DrawTexturedRect(0, -droSystemUI.scaleH(270) * reversedAnimProgress, topBoxW * matScale, topBoxH * matScale)
+
+    local bottomBox = self.materials.bottomBox
+    local bottomBoxW, bottomBoxH = droSystemUI.getScaledMaterialSize(bottomBox)
+    surface.SetMaterial(bottomBox)
+    surface.DrawTexturedRect(0, h - bottomBoxH * matScale + 1 + droSystemUI.scaleH(270) * reversedAnimProgress, bottomBoxW * matScale, bottomBoxH * matScale)
+
+    local presentButton = self.presentButton
+    if presentButton and presentButton:IsVisible() then
+        local mat = self.materials.readyButtonShadow
+        local matW, matH = droSystemUI.getScaledMaterialSize(mat)
+        local x, y = presentButton:GetPos()
+        local w, h = presentButton:GetSize()
+        matW = matH * w / h
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(mat)
+        surface.DrawTexturedRect(
+            x - (matW - w) / 2,
+            y - (matH - h) / 2,
+            matW,
+            matH
+        )
+    end
+end
+
+function PANEL:PaintShadow(w, h)
+    local reversedAnimProgress = self:AnimEase(1 - self.animProgress)
+    surface.GMOD_SetDrawColor(255, 255, 255, 255 * (1 - reversedAnimProgress))
+    surface.SetMaterial(self.materials.radialShadow)
+    surface.DrawTexturedRect(0, 0, w, h)
+end
+
+function PANEL:PaintBackground(w, h)
+    if self:IsClassTrial() then
+        return
+    end
+
+    local offset = 0.1
+    local reversedAnimProgress = self:AnimEase(1 - self.animProgress) * (1 + offset) - offset
+
+    surface.GMOD_SetDrawColor(255, 255, 255, 255 * (1 - reversedAnimProgress))
+    surface.SetMaterial(self.materials.bg)
+    surface.DrawTexturedRect(0, 0, w, h)
+
+    local mx = Matrix()
+    mx:Rotate(Angle(0, -2.03, 0))
+
+    cam.PushModelMatrix(mx, true)
+
+    render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+    render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+    local color = Color(255, 255, 255, 255 * (1 - reversedAnimProgress) ^ 3)
+    if self.currentTabIndex == 1 then
+        local x = droSystemUI.scaleW(1259 + 210) - droSystemUI.scaleH(210)
+        droNewUI.drawBlurredText(LT('investigation.screen.bgEvidence'), 'investigation.screen.bgText', x, droSystemUI.scaleH(465), color)
+    elseif self.currentTabIndex == 2 then
+        local x = droSystemUI.scaleW(1259 + 210) - droSystemUI.scaleH(210)
+        droNewUI.drawBlurredText(LT('investigation.screen.bgArchive'), 'investigation.screen.bgText', x, droSystemUI.scaleH(407), color)
+        local x = droSystemUI.scaleW(1297 + 160) - droSystemUI.scaleH(160)
+        droNewUI.drawBlurredText(LT('investigation.screen.bgEvidenceSingular'), 'investigation.screen.bgText', x, droSystemUI.scaleH(524), color)
+    end
+
+    render.PopFilterMin()
+    render.PopFilterMag()
+
+    cam.PopModelMatrix()
+end
+
+local rt = render.GetScreenEffectTexture()
+
+local screenEffectMaterial = CreateMaterial("investigationBlurMat" .. os.time(), "UnlitGeneric", {
+    ["$basetexture"] = render.GetScreenEffectTexture():GetName(),
+    ["$translucent"] = 1,
+    ["$alpha"] = 1,
+})
+
+function PANEL:PaintBlur(w, h)
+    local reversedAnimProgress = self:AnimEase(1 - self.animProgress)
+
+    local rx = -1105 * reversedAnimProgress + 1105
+
+    render.UpdateScreenEffectTexture()
+    render.PushRenderTarget(rt)
+    render.BlurRenderTarget(rt, 1, 1, 1)
+    render.PopRenderTarget()
+    surface.SetMaterial(screenEffectMaterial)
+    surface.DrawTexturedRectUV(0, 0, droSystemUI.scaleW(rx), droSystemUI.scaleH(1080), 0, 0, rx / 1920, 1)
+end
+
+function PANEL:PaintRects(w, h)
+    local reversedAnimProgress = self:AnimEase(1 - self.animProgress)
+
+    surface.GMOD_SetDrawColor(0, 0, 0)
+    surface.DrawRect(-droSystemUI.scaleH(515) * reversedAnimProgress, 0, droSystemUI.scaleW(515), droSystemUI.scaleH(1080))
+
+    surface.GMOD_SetDrawColor(0, 0, 0, 0.8 * 255)
+    surface.DrawRect(-droSystemUI.scaleH(1105) * reversedAnimProgress, droSystemUI.scaleH(0), droSystemUI.scaleW(1105), droSystemUI.scaleH(1080))
+    surface.GMOD_SetDrawColor(255, 255, 255)
+end
+
+function PANEL:Paint(w, h)
+    self:UpdateAnimProgress()
+
+    self:PaintBackground(w, h)
+    self:PaintShadow(w, h)
+    self:PaintBlur(w, h)
+    self:PaintRects(w, h)
+
+    self:PaintTopBottomBoxes(w, h)
+    self:PaintRevolver(w, h)
+    self:PaintHeader(w, h)
+end
+
+vgui.Register('investigation.screen.mainPanel', PANEL, 'EditablePanel')
+ 

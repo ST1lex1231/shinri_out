@@ -1,0 +1,814 @@
+local fontFunctions = {}
+
+
+
+function droSystemUI.createUniformFont(name, data)
+
+    data = table.Copy(data)
+    data.size = math.floor(droSystemUI.scaleUniform(data.size))
+    surface.CreateFont(name, data)
+
+end
+
+local uniformFonts = {
+    ['Montserrat Medium 20 Uniform'] = {
+        font = 'Montserrat Medium',
+        size = 27,
+        extended = true,
+    },
+    ['Montserrat Medium 26 Uniform'] = {
+        font = 'Montserrat Medium',
+        size = 36,
+        extended = true,
+    },
+    ['Montserrat Bold 24 Uniform'] = {
+        font = 'Montserrat Bold',
+        size = 32,
+        extended = true,
+    },
+    ['Montserrat Bold 48 Uniform'] = {
+        font = 'Montserrat Bold',
+        size = 65,
+        extended = true,
+    },
+    ['Montserrat SemiBold 24 Uniform'] = {
+        font = 'Montserrat SemiBold',
+        size = 32,
+        extended = true,
+    },
+    ['Montserrat SemiBold 30 Uniform'] = {
+        font = 'Montserrat SemiBold',
+        size = 42,
+        extended = true,
+    },
+    ['Montserrat SemiBold 34 Uniform'] = {
+        font = 'Montserrat SemiBold',
+        size = 47,
+        extended = true,
+    },
+    ['Montserrat Medium Italic 26 Uniform'] = {
+        font = 'Montserrat Medium Italic',
+        size = 36,
+        extended = true,
+        italic = true,
+    },
+    ['Montserrat SemiBold Italic 30 Uniform'] = {
+        font = 'Montserrat SemiBold Italic',
+        size = 42,
+        extended = true,
+        italic = true,
+    },
+    ['Montserrat Bold Italic 40 Uniform'] = {
+        font = 'Montserrat Bold Italic',
+        size = 55,
+        extended = true,
+        italic = true,
+    },
+    ['Montserrat Bold Italic 108 Uniform'] = {
+        font = 'Montserrat Bold Italic',
+        size = 150,
+        extended = true,
+        italic = true,
+    },
+}
+
+function droSystemUI.addFonts(fontFunction)
+    local caller = debug.getinfo(2)
+    local id
+    if caller then
+        id = caller.short_src
+
+    else
+
+        id = string.format('%p', {})
+    end
+
+    fontFunctions[id] = fontFunction
+    fontFunction()
+end
+
+local function loadFonts()
+    for _, fontFunction in pairs(fontFunctions) do
+        fontFunction()
+    end
+end
+
+hook.Add('OnGamemodeLoaded', 'droSystemUI.loadFonts', loadFonts)
+hook.Add('OnScreenSizeChanged', 'droSystemUI.loadFonts', loadFonts)
+
+
+if dfont then
+    loadFonts()
+end
+
+droSystemUI.addFonts(function()
+    for name, data in pairs(uniformFonts) do
+        droSystemUI.createUniformFont(name, data)
+    end
+
+    surface.CreateFont('dro.systemUI.16', {
+        font = 'Montserrat Regular',
+        size = droSystemUI.scaleH(16),
+        weight = 600,
+        extended = true,
+    })
+
+    surface.CreateFont('dro.systemUI.18', {
+        font = 'Montserrat Regular',
+        size = droSystemUI.scaleH(18),
+        weight = 600,
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Montserrat Regular 10', {
+        font = 'Montserrat Regular',
+        size = droSystemUI.scaleH(14),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Regular 14', {
+        font = 'Montserrat Regular',
+        size = droSystemUI.scaleH(19),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Regular 56', {
+        font = 'Montserrat Regular',
+        size = droSystemUI.scaleH(78),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Montserrat Medium 8', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(11),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 10', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(14),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 12', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(16),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 14', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(19),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 16', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(22),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 18', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(25),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 18 Blur', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(25),
+        blursize = 3,
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 20', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(27),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 22', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(30),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 24', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(33),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 26', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(36),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium 32', {
+        font = 'Montserrat Medium',
+        size = droSystemUI.scaleH(44),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Montserrat Bold 12', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(17),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 14', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(19),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 16', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(22),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 18', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(24),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 20', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(27),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 22', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(30),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 24', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(32),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 26', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(36),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 28', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(39),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 30', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(42),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 32', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(44),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 36', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(48),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 40', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(55),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 48', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(65),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 56', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(78),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Bold 56 Blur 10', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(78),
+        extended = true,
+        blursize = 10,
+    })
+
+    surface.CreateFont('Montserrat Bold 65', {
+        font = 'Montserrat Bold',
+        size = droSystemUI.scaleH(86),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Montserrat SemiBold 9', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(12),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 12', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(17),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 14', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(19),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 16', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(22),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 16 Underlined', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(22),
+        extended = true,
+        underline = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 17', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(23),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 18', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(24),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 20', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(26),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 20 Blur', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(26),
+        blursize = 3,
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 22', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(30),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 24', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(32),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 26', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(36),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 30', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(42),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 32', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(44),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 34', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(47),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 36', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(50),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 40', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(55),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold 60', {
+        font = 'Montserrat SemiBold',
+        size = droSystemUI.scaleH(83),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Montserrat ExtraBold 12', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(17),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 16', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(22),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 20', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(26),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 22', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(30),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 24', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(32),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 40', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(53),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 48', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(65),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 50', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(70),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 60', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(80),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 70', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(93),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 100', {
+        font = 'Montserrat ExtraBold',
+        size = droSystemUI.scaleH(133),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Montserrat SemiBold Italic 22', {
+        font = 'Montserrat SemiBold Italic',
+        size = droSystemUI.scaleH(30),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat Medium Italic 26', {
+        font = 'Montserrat Medium Italic',
+        size = droSystemUI.scaleH(36),
+        extended = true,
+        italic = true,
+    })
+
+    surface.CreateFont('Montserrat SemiBold Italic 30', {
+        font = 'Montserrat SemiBold Italic',
+        size = droSystemUI.scaleH(42),
+        extended = true,
+        italic = true,
+    })
+
+    surface.CreateFont('Montserrat Bold Italic 26', {
+        font = 'Montserrat Bold Italic',
+        size = droSystemUI.scaleH(36),
+        extended = true,
+        italic = true,
+    })
+
+    surface.CreateFont('Montserrat Bold Italic 40', {
+        font = 'Montserrat Bold Italic',
+        size = droSystemUI.scaleH(55),
+        extended = true,
+        italic = true,
+    })
+
+    surface.CreateFont('Montserrat Bold Italic 108', {
+        font = 'Montserrat Bold Italic',
+        size = droSystemUI.scaleH(150),
+        extended = true,
+        italic = true,
+    })
+
+
+
+    surface.CreateFont('Montserrat ExtraBold Italic 12', {
+        font = 'Montserrat ExtraBold Italic',
+        size = droSystemUI.scaleH(17),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold Italic 20', {
+        font = 'Montserrat ExtraBold Italic',
+        size = droSystemUI.scaleH(26),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold Italic 24', {
+        font = 'Montserrat ExtraBold Italic',
+        size = droSystemUI.scaleH(32),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold Italic 40', {
+        font = 'Montserrat ExtraBold Italic',
+        size = droSystemUI.scaleH(54),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold 57 Italic', {
+        font = 'Montserrat ExtraBold Italic',
+        size = droSystemUI.scaleH(78),
+        extended = true,
+    })
+
+    surface.CreateFont('Montserrat ExtraBold Italic 72', {
+        font = 'Montserrat ExtraBold Italic',
+        size = droSystemUI.scaleH(100),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Montserrat Black Italic 64', {
+        font = 'Montserrat Black Italic',
+        size = droSystemUI.scaleH(86),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Roboto Regular 10', {
+        font = 'Roboto Regular',
+        size = droSystemUI.scaleH(14),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Regular 26', {
+        font = 'Roboto Regular',
+        size = droSystemUI.scaleH(26),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Roboto Medium 12', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(16),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Medium 14', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(19),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Medium 16', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(22),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Medium 18', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(22),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Medium 20', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(27),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Medium 22', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(28),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Medium 24', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(32),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Medium 26', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(29),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Medium 32', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(44),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Medium 40', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(40),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Roboto Medium Italic 22', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(28),
+        extended = true,
+        italic = true,
+    })
+
+
+
+    surface.CreateFont('Roboto Bold Italic 22', {
+        font = 'Roboto Bold',
+        size = droSystemUI.scaleH(28),
+        extended = true,
+        italic = true,
+    })
+
+
+
+    surface.CreateFont('Roboto Bold 12', {
+        font = 'Roboto Bold',
+        size = droSystemUI.scaleH(14),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Bold 16', {
+        font = 'Roboto Bold',
+        size = droSystemUI.scaleH(19),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Bold 18', {
+        font = 'Roboto Bold',
+        size = droSystemUI.scaleH(21),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Bold 24', {
+        font = 'Roboto Bold',
+        size = droSystemUI.scaleH(27),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Bold 26', {
+        font = 'Roboto Bold',
+        size = droSystemUI.scaleH(31),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto Bold 30', {
+        font = 'Roboto Bold',
+        size = droSystemUI.scaleH(38),
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Hack Regular 24', {
+        font = 'Hack Regular',
+        size = droSystemUI.scaleH(24),
+        weight = 400,
+        extended = true,
+    })
+
+    surface.CreateFont('Hack Bold 24', {
+        font = 'Hack Bold',
+        size = droSystemUI.scaleH(24),
+        weight = 700,
+        extended = true,
+    })
+
+
+
+    surface.CreateFont('Roboto SemiBold 9', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(10),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 10', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(12),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 11', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(14),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 12', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(15),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 16', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(19),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 17', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(20),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 18', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(21),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 20', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(24),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 22', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(28),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 24', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(27),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 26', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(34),
+        extended = true,
+    })
+
+    surface.CreateFont('Roboto SemiBold 40', {
+        font = 'Roboto Medium',
+        size = droSystemUI.scaleH(48),
+        extended = true,
+    })
+end)
+ 

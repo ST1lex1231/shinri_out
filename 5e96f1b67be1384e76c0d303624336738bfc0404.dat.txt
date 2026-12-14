@@ -1,0 +1,304 @@
+local escape = droTie.escape
+local hud = droFreetime.hud
+escape.noticeSlideDuration = 0.25
+
+local colorText = Color(255, 250, 239)
+local colorMuted = Color(255, 250, 239, 189)
+local colorBackground = Color(12, 5, 1, 153)
+local colorHint = Color(12, 5, 1, 102)
+local colorShade = Color(0, 0, 0, 61)
+local colorGreen = Color(125, 226, 102)
+local colorYellow = Color(255, 210, 131)
+local colorTrack = Color(255, 255, 255, 15)
+local colorTrackBorder = Color(255, 255, 255, 51)
+local colorBar = Color(255, 84, 84)
+local barColors = {
+	Color(255, 84, 84),
+	Color(255, 184, 100),
+	Color(246, 255, 104),
+	Color(125, 255, 71),
+}
+local border = {
+	{ offset = 0, color = Color(255, 234, 192, 26) },
+	{ offset = 1, color = Color(255, 234, 192, 26) },
+}
+local healthBorder = {
+	{ offset = 0, color = Color(255, 234, 192, 51) },
+	{ offset = 1, color = Color(255, 234, 192, 51) },
+}
+
+local boundIcon = Material('dro/sprites/tie/escape/bound.png', 'smooth mips')
+local damagedIcon = Material('dro/sprites/tie/escape/damaged.png', 'smooth mips')
+local freeIcon = Material('dro/sprites/tie/escape/free.png', 'smooth mips')
+
+
+
+local function scale(value)
+	return droSystemUI.scaleH(value)
+end
+
+
+
+local function drawPanel(panel, background)
+	hud.DrawPanel(panel, scale(16), border, nil, nil, background or colorBackground)
+end
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	self:SetSize(ScrW(), ScrH())
+	self:SetMouseInputEnabled(false)
+	self:SetKeyboardInputEnabled(false)
+
+	self.health = self:Add('DRO.Freetime.Content')
+	self.health.Paint = function(panel, w, h)
+
+		local state = self.state
+		hud.DrawPanel(panel, scale(16), healthBorder, nil, nil, colorBackground)
+		surface.SetDrawColor(colorText)
+		surface.SetMaterial(boundIcon)
+		surface.DrawTexturedRect(scale(12), scale(13), scale(26), scale(26))
+		draw.SimpleText(LT('tie.escape.bound'), 'Montserrat Medium 18', scale(42), scale(26), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(self.itemName, 'Montserrat Medium 18', scale(12), scale(62), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		local damaged = self.damageUntil and CurTime() < self.damageUntil
+		draw.SimpleText(('%d%%'):format(math.ceil(state.health)), 'Montserrat SemiBold 20', w - scale(12), scale(62), damaged and colorGreen or colorText, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+
+		local x, y, width, height = scale(12), h - scale(30), w - scale(24), scale(14)
+		draw.RoundedBox(height * 0.5, x, y, width, height, colorTrack)
+		hud.PushPanelMesh(panel)
+		droNewUI.drawMeshRoundedBoxStroke(x, y, width, height, height * 0.5, 1, colorTrackBorder)
+		if damaged then
+			droNewUI.drawMeshRoundedBox(x + 1, y + 1, (width - 2) * self.previousHealth / 100, height - 2, (height - 2) * 0.5, colorGreen)
+		end
+		droNewUI.drawMeshRoundedBox(x + 1, y + 1, (width - 2) * state.health / 100, height - 2, (height - 2) * 0.5, colorYellow)
+		cam.PopModelMatrix()
+
+	end
+
+	self.prompt = self:Add('DRO.Freetime.Content')
+	self.startKey = self.prompt:Add('DRO.Freetime.Key')
+	self.prompt.Paint = function(panel, _, h)
+
+		drawPanel(panel, colorHint)
+		draw.SimpleText(LT('tie.escape.try'), 'Montserrat Medium 18', scale(12) + self.startKey:GetWide() + scale(12), h * 0.5, colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+	end
+
+	self.field = self:Add('DRO.Freetime.Content')
+	self.leftKey = self.field:Add('DRO.Freetime.Key')
+	self.leftKey:SetKey('A')
+	self.rightKey = self.field:Add('DRO.Freetime.Key')
+	self.rightKey:SetKey('D')
+	self.field.Paint = function(panel, w, h)
+
+		local progress, expected = escape.GetDisplayValues(self.attempt, math.max(0, SysTime() - self.attempt.updatedAt))
+		local fraction = math.Clamp(progress / 100, 0, 1)
+
+		local index, blend
+		if fraction <= 0.3 then
+			index, blend = 1, 0
+		elseif fraction <= 0.65 then
+			index, blend = 1, (fraction - 0.3) / 0.35
+		elseif fraction <= 0.85 then
+			index, blend = 2, (fraction - 0.65) / 0.2
+		else
+			index, blend = 3, (fraction - 0.85) / 0.15
+		end
+
+		local from, to = barColors[index], barColors[index + 1]
+		colorBar.r = Lerp(blend, from.r, to.r)
+		colorBar.g = Lerp(blend, from.g, to.g)
+		colorBar.b = Lerp(blend, from.b, to.b)
+
+		local width = scale(30)
+		local x = (w - width) * 0.5
+		local radius = scale(8)
+		local thickness = 1
+
+		hud.PushPanelMesh(panel)
+		droNewUI.drawMeshRoundedBox(x, 0, width, h, radius, colorHint, 1)
+		droNewUI.drawMeshRoundedBoxStroke(x, 0, width, h, radius, thickness, colorTrackBorder)
+
+		local filled = (h - thickness * 2) * fraction
+		if filled > 0 then
+			local innerRadius = math.min(math.max(radius - thickness, 0), filled * 0.5)
+			droNewUI.drawMeshRoundedBox(x + thickness, h - thickness - filled, width - thickness * 2, filled, innerRadius, colorBar, 1)
+		end
+
+		cam.PopModelMatrix()
+
+		self.leftKey:SetAlpha((expected == 0 or expected == 1) and 255 or 120)
+		self.rightKey:SetAlpha((expected == 0 or expected == 2) and 255 or 120)
+
+	end
+
+	self.hint = self:Add('DRO.Freetime.Content')
+	self.hint.Paint = function(panel, w)
+
+		drawPanel(panel, colorHint)
+		draw.SimpleText(LT('tie.escape.alternate'), 'Montserrat Medium 18', w * 0.5, scale(21), colorMuted, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		draw.SimpleText(LT('tie.escape.rhythm'), 'Montserrat Medium 18', w * 0.5, scale(46), colorMuted, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+	end
+
+	self.actions = self:Add('DRO.Freetime.Actions')
+	self.actions:Configure(nil, LT('freetime.hud.exit'), nil, KEY_R)
+	self.actions:SetKeyboardInputEnabled(false)
+	self.actions.exitButton:SetKeyboardInputEnabled(false)
+	self.actions.OnExit = function()
+		escape.Cancel()
+	end
+
+	self.notice = self:Add('DRO.Freetime.Content')
+	self.notice.Paint = function(panel, _, h)
+
+		drawPanel(panel)
+		surface.SetDrawColor(self.result.broken and colorGreen or colorYellow)
+		surface.SetMaterial(self.result.broken and freeIcon or damagedIcon)
+		surface.DrawTexturedRect(scale(12), (h - scale(44)) * 0.5, scale(44), scale(44))
+		draw.SimpleText(self.noticeTitle, 'Montserrat Medium 20', scale(64), scale(21), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(self.noticeText, 'Montserrat Medium 18', scale(64), scale(48), colorMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+	end
+
+end
+
+
+
+
+
+function PANEL:UpdateState(state, attempt, result, onInput)
+
+	if state ~= self.state then
+		if state then
+			if self.state and state.class == self.state.class and state.health < self.state.health then
+				self.previousHealth = self.state.health
+				self.damageUntil = CurTime() + escape.config.resultDuration
+			elseif not self.state or state.class ~= self.state.class or state.health > self.state.health then
+				self.damageUntil = nil
+			end
+			self.itemName = LT('tie.items.' .. state.class .. '.name')
+		end
+		self.state = state
+	end
+
+	if attempt ~= self.attempt then
+		self.attempt = attempt
+		self:SetMouseInputEnabled(attempt ~= nil)
+		self:SetKeyboardInputEnabled(attempt ~= nil)
+		if attempt then
+			self:MakePopup()
+			escape.EnablePanelControls(self, attempt, onInput)
+		end
+	end
+
+	if result ~= self.result then
+		self.result = result
+		if result then
+			self.noticeTitle = LT(result.broken and 'tie.escape.free' or 'tie.escape.success')
+			local key = result.broken and 'tie.escape.broken.' or 'tie.escape.damage.'
+			self.noticeText = LT(key .. result.class, { value = result.damage })
+			self:InvalidateLayout(true)
+		end
+	end
+
+	local key = string.upper(input.LookupBinding('+use') or '?')
+	if key ~= self.startKeyLabel then
+		self.startKeyLabel = key
+		self.startKey:SetKey(key)
+		self:InvalidateLayout(true)
+	end
+
+	local visible = state ~= nil and LocalPlayer():Alive() and not LocalPlayer():IsStunRagdollized()
+	self.health:SetVisible(visible)
+	self.prompt:SetVisible(visible and not attempt and not result and CurTime() >= state.readyAt and escape.CanAttempt(LocalPlayer(), state))
+	self.field:SetVisible(attempt ~= nil)
+	self.hint:SetVisible(attempt ~= nil)
+	self.actions:SetVisible(attempt ~= nil)
+	self.notice:SetVisible(result ~= nil)
+
+	local timerOffset = hud.GetTimedProgressOffset()
+	if timerOffset ~= self.timerOffset then
+		self.timerOffset = timerOffset
+		self:InvalidateLayout(true)
+	end
+	if result then
+		self:UpdateNoticePosition()
+	end
+
+end
+
+function PANEL:UpdateNoticePosition()
+
+	local now = CurTime()
+	local duration = escape.noticeSlideDuration
+	local fraction = math.Clamp(math.min((now - self.result.startedAt) / duration, (self.result.untilTime - now) / duration), 0, 1)
+	local eased = 1 - (1 - fraction) ^ 3
+	local targetY = scale(35) + (self.timerOffset or 0)
+	self.notice:SetPos((self:GetWide() - self.notice:GetWide()) * 0.5, Lerp(eased, -self.notice:GetTall(), targetY))
+
+end
+
+function PANEL:PerformLayout(w, h)
+
+	self.health:SetSize(scale(352), scale(109))
+	self.health:SetPos(w - scale(392), h - scale(149))
+
+	self.startKey:InvalidateLayout(true)
+
+	surface.SetFont('Montserrat Medium 18')
+
+	self.prompt:SetSize(self.startKey:GetWide() + surface.GetTextSize(LT('tie.escape.try')) + scale(36), scale(56))
+	self.prompt:SetPos((w - self.prompt:GetWide()) * 0.5, (h - self.prompt:GetTall()) * 0.5)
+
+	self.startKey:SetPos(scale(12), scale(12))
+
+	self.field:SetSize(scale(150), scale(230))
+	self.field:SetPos(w * 0.5 - scale(75), h * 0.5 - scale(161))
+
+	self.leftKey:InvalidateLayout(true)
+	self.rightKey:InvalidateLayout(true)
+	self.leftKey:SetPos(0, scale(143))
+	self.rightKey:SetPos(self.field:GetWide() - self.rightKey:GetWide(), scale(143))
+
+	self.hint:SetSize(scale(298), scale(66))
+	self.hint:SetPos((w - self.hint:GetWide()) * 0.5, h * 0.5 + scale(93))
+
+	self.actions:InvalidateLayout(true)
+	self.actions:SetPos(w - self.actions:GetWide() - scale(40), scale(40))
+
+	if self.result then
+		surface.SetFont('Montserrat Medium 20')
+		local titleWidth = surface.GetTextSize(self.noticeTitle)
+		surface.SetFont('Montserrat Medium 18')
+		local textWidth = surface.GetTextSize(self.noticeText)
+		self.notice:SetSize(math.max(titleWidth, textWidth) + scale(80), scale(70))
+		self:UpdateNoticePosition()
+	end
+
+end
+
+function PANEL:Paint() end
+
+vgui.Register('DRO.TieEscape', PANEL, 'EditablePanel')
+
+hook.Add('DRO.HUDNotifsOffset', 'droTie.escape', function()
+
+	if escape.IsActive(LocalPlayer()) then
+		return scale(80)
+	end
+
+end)
+
+hook.Add('HUDPaintBackground', 'droTie.escape.blur', function()
+
+	if not escape.IsActive(LocalPlayer()) then
+		return
+	end
+	draw.DrawBlur(7)
+	surface.SetDrawColor(colorShade)
+	surface.DrawRect(0, 0, ScrW(), ScrH())
+
+end)
+ 

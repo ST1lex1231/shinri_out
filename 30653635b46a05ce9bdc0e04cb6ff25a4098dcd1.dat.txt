@@ -1,0 +1,315 @@
+local INTERNAL_SCROLL do
+    INTERNAL_SCROLL = {}
+    local PANEL = INTERNAL_SCROLL
+
+    local function inBounds(x, y, bx, by, bw, bh)
+        return
+            x >= bx and x <= bx + bw and
+            y >= by and y <= by + bh
+    end
+    
+    AccessorFunc(PANEL, 'spaceX', 'SpaceX')
+    AccessorFunc(PANEL, 'draggable', 'Draggable')
+	AccessorFunc(PANEL, 'extOrder', 'ExternalOrder')
+
+    function PANEL:Init()
+        self.Panels = {}
+        self.OffsetX = 0
+        self.FrameTime = 0
+        self.LastContentsW = 0
+
+        self.pnlCanvas = vgui.Create('EditablePanel', self)
+        self.pnlCanvas:SetZPos(0)
+
+        self.pnlDrag = vgui.Create('EditablePanel', self)
+        self.pnlDrag:SetZPos(1)
+        self.pnlDrag:SetMouseInputEnabled(false)
+
+        self:SetSpaceX(0)
+
+        hook.Add('VGUIMousePressed', self, function(self, _, mouse)
+            if mouse ~= MOUSE_LEFT then
+                return
+            end
+
+            if not self:GetDraggable() then
+                return
+            end
+
+            local x, y = self:LocalToScreen(0, 0)
+            local w, h = self:GetSize()
+            if self.pnlCanvas:IsChildHovered(true) and inBounds(gui.MouseX(), gui.MouseY(), x, y, w, h) then
+                self.xDragging = gui.MouseX()
+                self.xDraggingOffset = self.OffsetX
+                self.xDraggingStartOffset = self.OffsetX
+
+                self.pnlDrag:SetMouseInputEnabled(true)
+            end
+        end)
+    end
+
+    function PANEL:Think()
+        local t = self:GetTable()
+
+        if not t.xDragging then
+            return
+        end
+
+        local isLeft = input.IsMouseDown(MOUSE_LEFT)
+        if isLeft then
+            t.xDraggingDelta = math.Clamp( gui.MouseX(), 1, ScrW() - 1 ) - t.xDragging
+        else
+
+            if t.xDraggingStartOffset == t.xDraggingOffset then
+                self.pnlDrag:SetMouseInputEnabled(false)
+                local underlying = self.pnlCanvas:GetClosestChild(self.pnlCanvas:LocalCursorPos())
+                if IsValid(underlying) and underlying.DoClick then
+                    underlying:DoClick()
+                end
+
+                t.xDraggingDelta = nil
+                t.xDraggingOffset = nil
+                t.xDragging = nil
+                self:InvalidateLayout(true)
+                return
+            end
+
+            t.xDraggingDelta = Lerp(0.1, t.xDraggingDelta, 0)
+        end
+
+        if isLeft or math.abs(t.xDraggingDelta) > 1 then                
+            t.OffsetX = t.xDraggingOffset - t.xDraggingDelta
+            t.xDraggingOffset = t.OffsetX
+            t.xDragging = gui.MouseX()
+
+            self:InvalidateLayout(true)
+        else
+            t.xDraggingDelta = nil
+            t.xDraggingOffset = nil
+            t.xDragging = nil
+            self.pnlDrag:SetMouseInputEnabled(false)
+        end
+    end
+
+    function PANEL:GetCanvas()
+        return self.pnlCanvas
+    end
+
+    function PANEL:ScrollToChild(panel)
+
+        self:InvalidateLayout(true)
+
+        local x, y = self.pnlCanvas:GetChildPosition(panel)
+        local w, h = panel:GetSize()
+
+        x = x + w * 0.5
+        x = x - self:GetWide() * 0.5
+    
+        self:SetScroll(x)
+    end
+
+    function PANEL:SetScroll(x)
+        self.OffsetX = x
+        self:InvalidateLayout(true)
+    end
+
+    function PANEL:AddPanel(pnl)
+        table.insert(self.Panels, pnl)
+    
+        pnl:SetParent(self.pnlCanvas)
+        self:InvalidateLayout(true)
+    end
+
+    function PANEL:Clear()
+        self.pnlCanvas:Clear()
+        self.Panels = {}
+    end
+
+    function PANEL:OnMouseWheeled(dlta)
+        self.OffsetX = self.OffsetX + dlta * -30
+        self:InvalidateLayout(true)
+    
+        return true
+    end
+
+    function PANEL:PerformLayout()
+        local w, h = self:GetSize()
+
+        self.pnlDrag:SetSize(w, h)
+        self.pnlCanvas:SetTall(h)
+
+        local x = 0
+
+		local it, tbl
+		if self:GetExternalOrder() then
+			it, tbl = SortedPairsByMemberValue(self.Panels, 'ScrollOrder')
+		else
+			it, tbl = ipairs(self.Panels)
+		end
+
+        for _, v in it, tbl, 0 do
+            if (!IsValid(v)) then continue end
+            if (!v:IsVisible()) then continue end
+    
+            v:SetPos(x, 0)
+            v:SetTall(h)
+            if (v.ApplySchemeSettings) then v:ApplySchemeSettings() end
+
+            x = x + v:GetWide() + self.spaceX
+        end
+
+        self.pnlCanvas:SetWide(x - self.spaceX)
+
+        if (w < self.pnlCanvas:GetWide()) then
+            self.OffsetX = math.Clamp(self.OffsetX, 0, self.pnlCanvas:GetWide() - self:GetWide())
+        else
+            self.OffsetX = 0
+        end
+
+        self.pnlCanvas.x = self.OffsetX * -1
+    end
+
+    function PANEL:GetContentsSize()
+        local x = 0
+
+        for k, v in pairs(self.Panels) do
+            if (!IsValid(v)) then continue end
+            if (!v:IsVisible()) then continue end
+
+            x = x + v:GetWide() + self.spaceX
+        end
+
+        return x - self.spaceX
+    end
+    
+    vgui.Register('droNewUI.horizontalScrollInternal', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    local blacklist = table.Flip({
+        'Init',
+        'Think',
+        'PerformLayout'
+    })
+
+
+    for k, v in pairs(INTERNAL_SCROLL) do
+        if not blacklist[k] and isfunction(v) then
+            PANEL[k] = function(self, ...)
+                self.scrollInternal[k](self.scrollInternal, ...)
+            end
+        end
+    end
+
+    local matArrow = Material('dro/sprites/class_trial_nd/arrow.png', 'smooth')
+    local function paintButton(self, w, h)
+        self.sizeMul = Lerp(FrameTime() * 5, self.sizeMul, self:IsDown() and 0.7 or 1)
+        local size = h * self.sizeMul
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(matArrow)
+        surface.DrawTexturedRectRotated(w/2, h/2, size, size, self.rotation)
+    end
+
+    AccessorFunc(PANEL, 'buttonSize', 'ButtonSize')
+    AccessorFunc(PANEL, 'buttonOffset', 'ButtonOffset')
+    AccessorFunc(PANEL, 'wasdControl', 'WASDControlEnabled')
+
+    function PANEL:Init()
+        self.scrollInternal = vgui.Create('droNewUI.horizontalScrollInternal', self)
+
+        self.btnLeft = vgui.Create('DButton', self)
+        self.btnLeft:SetText('')
+        self.btnLeft:SetDoubleClickingEnabled(false)
+        self.btnLeft.sizeMul = 1
+        self.btnLeft.rotation = 90
+        self.btnLeft.Paint = paintButton
+
+        self.btnRight = vgui.Create('DButton', self)
+        self.btnRight:SetText('')
+        self.btnRight:SetDoubleClickingEnabled(false)
+        self.btnRight.sizeMul = 1
+        self.btnRight.rotation = -90
+        self.btnRight.Paint = paintButton
+
+        self:SetButtonSize(droSystemUI.scaleH(32))
+        self:SetButtonOffset(droSystemUI.scaleH(8))
+
+        self:SetWASDControlEnabled(false)
+        self:SetDraggable(false)
+        self:SetExternalOrder(false)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        local btnSize = self:GetButtonSize()
+        local btnOffset = self:GetButtonOffset()
+
+        local isLeftEnabled = self.btnLeft:IsVisible()
+        local isRightEnabled = self.btnRight:IsVisible()
+
+        local leftOffset = btnSize + btnOffset
+        local scrollW =
+            w - 
+            (isLeftEnabled and leftOffset or 0) -
+            (isRightEnabled and leftOffset or 0)
+
+        scrollW = math.min(scrollW, self.scrollInternal:GetContentsSize())
+
+        self.scrollInternal:SetPos((w - scrollW) / 2, 0)
+        self.scrollInternal:SetSize(scrollW, h)
+
+        if isLeftEnabled then
+            self.btnLeft:SetSize(btnSize, btnSize)
+            self.btnLeft:SetPos(self.scrollInternal.x - leftOffset, (h - btnSize) / 2)
+        end
+
+        if isRightEnabled then
+            self.btnRight:SetSize(btnSize, btnSize)
+            self.btnRight:SetPos(self.scrollInternal.x + scrollW + btnOffset, (h - btnSize) / 2)
+        end
+    end
+
+    function PANEL:SetHideButtons(hide)
+        self.btnLeft:SetVisible(not hide)
+        self.btnRight:SetVisible(not hide)
+
+        self:InvalidateLayout()
+    end
+
+    function PANEL:DetermineHideButtons(w)
+        local hide = self.scrollInternal:GetContentsSize() < (w or self:GetWide())
+        self:SetHideButtons(hide)
+    end
+
+    function PANEL:GetIsWASDAvailable()
+        return 
+            self:GetWASDControlEnabled() and 
+            not LocalPlayer():IsTyping() and
+            not gui.IsGameUIVisible()
+    end
+
+    function PANEL:Think()
+        local scroll = self.scrollInternal
+        local frameRate = VGUIFrameTime() - scroll.FrameTime
+        scroll.FrameTime = VGUIFrameTime()
+
+        local isWasd = self:GetIsWASDAvailable()
+        local isKeyRight = input.IsKeyDown(KEY_W) or input.IsKeyDown(KEY_D)
+        local isKeyLeft = input.IsKeyDown(KEY_S) or input.IsKeyDown(KEY_A)
+
+        if self.btnRight:IsDown() or isWasd and isKeyRight then
+            scroll.OffsetX = scroll.OffsetX + (500 * frameRate)
+            scroll:InvalidateLayout(true)
+        end
+
+        if self.btnLeft:IsDown() or isWasd and isKeyLeft then
+            scroll.OffsetX = scroll.OffsetX - (500 * frameRate)
+            scroll:InvalidateLayout(true)
+        end
+    end
+
+    vgui.Register('droNewUI.horizontalScroll', PANEL, 'EditablePanel')
+end
+ 

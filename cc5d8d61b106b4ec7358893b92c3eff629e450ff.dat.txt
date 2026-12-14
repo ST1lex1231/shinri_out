@@ -1,0 +1,527 @@
+local localPlayerPos = Vector(0, 0, 0)
+
+local materials = {
+    craft_icon = Material('dro/sprites/hud2/player_icons/craft.png', 'smooth'),
+    inventory_icon = Material('dro/sprites/hud2/player_icons/inventory.png', 'smooth'),
+    look_icon = Material('dro/sprites/hud2/player_icons/look.png', 'smooth'),
+    pad_icon = Material('dro/sprites/hud2/player_icons/pad.png', 'smooth'),
+    sleep_icon = Material('dro/sprites/hud2/player_icons/sleep.png', 'smooth'),
+    stun_icon = Material('dro/sprites/hud2/player_icons/stun.png', 'smooth'),
+    talk_icon = Material('dro/sprites/hud2/player_icons/talk.png', 'smooth'),
+    think_icon = Material('dro/sprites/hud2/player_icons/think.png', 'smooth'),
+    trade_icon = Material('dro/sprites/hud2/player_icons/trade.png', 'smooth'),
+    whisper_icon = Material('dro/sprites/hud2/player_icons/whisper.png', 'smooth'),
+    yell_icon = Material('dro/sprites/hud2/player_icons/yell.png', 'smooth'),
+}
+
+local colors = {
+    yellow = Color(255, 208, 117),
+    white = Color(255, 255, 255),
+    black = Color(0, 0, 0),
+}
+
+
+local actions = {
+    talk = { nameKey = 'hud.actions.talk', mat = materials.talk_icon },
+    yell = { nameKey = 'hud.actions.yell', mat = materials.yell_icon },
+    whisper = { nameKey = 'hud.actions.whisper', mat = materials.whisper_icon },
+    search_cont = { nameKey = 'hud.actions.searchCont', mat = materials.inventory_icon },
+    search_body = { nameKey = 'hud.actions.searchBody', mat = materials.inventory_icon },
+    search_inventory = { nameKey = 'hud.actions.searchInventory', mat = materials.inventory_icon },
+    trade = { nameKey = 'hud.actions.trade', mat = materials.trade_icon },
+    act = { nameKey = 'hud.actions.act', mat = materials.craft_icon },
+    craft = { nameKey = 'hud.actions.craft', mat = materials.craft_icon },
+    sleep = { nameKey = 'hud.actions.sleep', mat = materials.sleep_icon },
+    think = { nameKey = 'hud.actions.think', mat = materials.think_icon },
+    look = { nameKey = 'hud.actions.look', mat = materials.look_icon },
+    stun = { nameKey = 'hud.actions.stun', mat = materials.stun_icon },
+}
+
+local function getPlayerFromRagdoll(ent)
+    local class = ent:GetClass()
+    if class == "prop_ragdoll" or class == "prop_animatable" then
+        local parent = ent:GetNWEntity("playerStun.ragOwner")
+        if IsValid(parent) and parent:IsPlayer() then
+            ent = parent
+        end
+    end
+
+    return ent
+end
+
+local function getActionName(ply)
+    if ply:IsRagdoll() then
+        ply = getPlayerFromRagdoll(ply)
+        if not ply:IsPlayer() or not drp.InGame(ply) then
+            return
+        end
+        return 'stun'
+    end
+
+    if ply:IsSpeaking() then
+        if chat.IsWhisper(ply) then
+            return 'whisper'
+        elseif chat.IsYell(ply) then
+            return 'yell'
+        end
+        return 'talk'
+    end
+
+    local windowOpened = ply:GetNWString('inv.windowOpened')
+
+    if ply:IsTyping() then
+        return 'act'
+    end
+
+    if windowOpened == 'dro.inv.craft' then
+        return 'craft'
+    elseif windowOpened == 'dro.inv.trade' then
+        return 'trade'
+    elseif windowOpened == 'dro.inv.searchBody' then
+        return 'search_body'
+    elseif windowOpened == 'dro.inv.searchCont' then
+        return 'search_cont'
+    end
+
+    if
+        windowOpened == 'dro.inv.inventory' or
+        windowOpened == 'dro.inv.appearance' or
+        windowOpened == 'dro.inv.description'
+    then
+        return 'search_inventory'
+    end
+
+    if ply:GetNWBool("closelook.isLooking") then
+        return 'look'
+    end
+
+    if drp.systems.life.IsSleeping(ply) then
+        return 'sleep'
+    end
+end
+
+local function getAction(ply)
+    return actions[getActionName(ply)]
+end
+
+local function getActionIcon(ply)
+    local action = getAction(ply)
+    return action and action.mat
+end
+
+local descFont = 'dro.hud.actionsPlayerDesc'
+
+
+
+
+local function wrapStatusLine(line, isolatedMarkup)
+
+	if isolatedMarkup then
+		line = STMarkup.StripCloseTags(line)
+	end
+
+	return ('<font=%s><color=%s>%s</color></font>'):format(descFont, colors.white, line)
+
+end
+
+
+
+local function buildStatusMarkup(lines)
+
+	local parts = {}
+	for _, line in ipairs(lines) do
+		parts[#parts + 1] = wrapStatusLine(line.text, line.isolatedMarkup)
+	end
+
+	return table.concat(parts, '\n')
+
+end
+
+
+
+local function getStatusLines(ply, noMainStatus)
+    local statusTxt = {}
+    local status = drp.systems.life.GetStatus(ply, '')
+    local hp = ply:Health()
+
+    if status ~= '' and not noMainStatus then
+        statusTxt[#statusTxt + 1] = { text = status, isolatedMarkup = true }
+    end
+
+    statusTxt[#statusTxt + 1] = { text = ply:DRONick() }
+
+    if hp <= 15 then
+        statusTxt[#statusTxt + 1] = { text = LT('hud.status.critical') }
+    elseif hp <= 30 then
+        statusTxt[#statusTxt + 1] = { text = LT('hud.status.heavy') }
+    end
+
+    if ply:HasNWFlag(drp.systems.life.NW_FLAG_EXHAUSTED) then
+        statusTxt[#statusTxt + 1] = { text = LT('hud.status.exhausted') }
+    elseif ply:HasNWFlag(drp.systems.life.NW_FLAG_SEVERE_FATIGUE) then
+        statusTxt[#statusTxt + 1] = { text = LT('hud.status.tired') }
+    end
+
+    if droEffects.hasEffect(ply, 'bloody_hands') then
+        statusTxt[#statusTxt + 1] = { text = LT('hud.status.bloodyHands') }
+    end
+    if droEffects.hasEffect(ply, 'tar_hands') then
+        statusTxt[#statusTxt + 1] = { text = LT('hud.status.tarHands') }
+    end
+    if droEffects.hasEffect(ply, 'smell_chemicals') then
+        statusTxt[#statusTxt + 1] = { text = LT('hud.status.smellChemicals') }
+    end
+    if droEffects.hasEffect(ply, 'smell_kitchen') then
+        statusTxt[#statusTxt + 1] = { text = LT('hud.status.smellKitchen') }
+    end
+
+    return statusTxt
+end
+
+local function getStatusText(ply, noMainStatus)
+
+    local lines = getStatusLines(ply, noMainStatus)
+    local parts = {}
+    for _, line in ipairs(lines) do
+        parts[#parts + 1] = line.text
+    end
+
+    return table.concat(parts, '\n')
+
+end
+
+HUDgetStatusText = getStatusText
+
+local function getTextEnt(ent)
+    local ply = ent
+
+    local entOwner = ply:GetNWEntity('playerStun.ragOwner')
+    if IsValid(entOwner) then
+        ply = entOwner
+    end
+
+    if ent:GetNetVar('disguise', false) or ply:GetNetVar('disguise', false) then
+        return '???', { { text = '???' } }
+    end
+
+    if IsValid(ply) and ply:IsPlayer() then
+        return ply:RPName(), getStatusLines(ply)
+    end
+end
+
+local descPanel
+local traceEnt
+
+surface.CreateFont('dro.hud.actionsTitle', {
+    font = 'Montserrat Bold',
+    size = 40,
+    extended = true,
+})
+
+surface.CreateFont('dro.hud.actionsPlayerName', {
+    font = 'Montserrat Bold',
+    size = 50,
+    extended = true,
+})
+
+surface.CreateFont(descFont, {
+    font = 'Montserrat SemiBold',
+    size = 40,
+    extended = true,
+})
+
+do
+    local PANEL = {}
+    local scale = 2
+
+    function PANEL:Init()
+        self:SetWide(256 * scale)
+
+        self.action = getAction(traceEnt)
+
+        local actionPanel = self:Add('EditablePanel')
+        self.actionPanel = actionPanel
+        actionPanel:Dock(TOP)
+        actionPanel:DockPadding((8 + 24) * scale, 12 * scale, (8 + 24) * scale, 12 * scale)
+        actionPanel:DockMargin(0, 0, 0, 2 * scale)
+        actionPanel:SetTall(42 * scale)
+        function actionPanel:Paint(w, h)
+            surface.GMOD_SetDrawColor(255, 208, 117)
+            hud.DrawFrame(0, 0, w, h)
+        end
+
+        if not self.action then
+            actionPanel:SetVisible(false)
+        end
+
+        local actionInnerBox = actionPanel:Add('EditablePanel')
+        self.actionInnerBox = actionInnerBox
+        actionInnerBox:SetTall(18 * scale)
+        function actionInnerBox:PerformLayout(w, h)
+            self:SizeToChildren(true, true)
+            self:Center()
+        end
+
+        local actionIcon = actionInnerBox:Add('DImage')
+        self.actionIcon = actionIcon
+        actionIcon:Dock(LEFT)
+        actionIcon:DockMargin(0, 0, 8 * scale, 0)
+        actionIcon:SetWide(18 * scale)
+        actionIcon:SetImageColor(colors.black)
+        if self.action then
+            actionIcon:SetMaterial(self.action.mat)
+        end
+
+        local actionLabel = actionInnerBox:Add('DLabel')
+        self.actionLabel = actionLabel
+        actionLabel:Dock(LEFT)
+        actionLabel:SetTextColor(colors.black)
+        actionLabel:SetFont('dro.hud.actionsTitle')
+        if self.action then
+            actionLabel:SetText(LT(self.action.nameKey))
+            actionLabel:SizeToContentsX()
+        end
+
+        local descPanel = self:Add('EditablePanel')
+        self.descPanel = descPanel
+        descPanel:Dock(TOP)
+        descPanel:DockPadding((8 + 24) * scale, 12 * scale, (8 + 24) * scale, 12 * scale)
+        descPanel:SetTall(42 * scale)
+        function descPanel:PerformLayout(w, h)
+            self:SizeToChildren(false, true)
+        end
+        function descPanel:Paint(w, h)
+            surface.GMOD_SetDrawColor(0, 0, 0)
+            hud.DrawFrame(0, 0, w, h)
+        end
+
+        local playerName = descPanel:Add('DMarkup')
+        self.playerName = playerName
+        playerName:Dock(TOP)
+        playerName:SetTextAlign(TEXT_ALIGN_CENTER)
+        playerName:SetXAlign(TEXT_ALIGN_CENTER)
+        playerName:UseSTMarkup()
+        self:UpdateEntText()
+
+        self:InvalidateLayout(true)
+
+        self.startTime = RealTime()
+    end
+
+    function PANEL:UpdateEntText()
+        local name, statusLines = getTextEnt(traceEnt)
+        if not name then
+            return
+        end
+
+        local statusParts = {}
+        for _, line in ipairs(statusLines) do
+            statusParts[#statusParts + 1] = line.text
+        end
+        local statusKey = table.concat(statusParts, '\n')
+        if self.name == name and self.statusKey == statusKey then
+            return
+        end
+
+        self.name = name
+        self.statusKey = statusKey
+
+        self.playerName:SetWide(192 * scale)
+        self.playerName:SetText(('<font=%s><color=%s>%s</color></font>\n%s'):format(
+            'dro.hud.actionsPlayerName',
+            colors.yellow,
+            octolib.upper(name),
+            buildStatusMarkup(statusLines)
+        ))
+        self.descPanel:InvalidateLayout(true)
+        self:InvalidateLayout(true)
+    end
+
+    function PANEL:Think()
+        if not IsValid(traceEnt) then
+            self:Remove()
+            return
+        end
+
+        local owner = traceEnt:GetNWEntity('playerStun.ragOwner')
+        if IsValid(owner) and not dro.IsAlive(owner) then
+            self:Remove()
+            return
+        end
+
+        self.action = getAction(traceEnt)
+        if self.action and not self.actionPanel:IsVisible() then
+            self.actionPanel:SetVisible(true)
+            self.actionIcon:SetMaterial(self.action.mat)
+            self.actionLabel:SetText(LT(self.action.nameKey))
+            self.actionLabel:SizeToContentsX()
+        elseif not self.action and self.actionPanel:IsVisible() then
+            self.actionPanel:SetVisible(false)
+        end
+        self:UpdateEntText()
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    vgui.Register('dro.hud.actionDesc', PANEL, 'EditablePanel')
+end
+
+local maxDistance = 200
+
+local rt = render.GetScreenEffectTexture(1)
+local screenEffectMaterial = CreateMaterial("actionInfoRenderMat" .. os.time(), "UnlitGeneric", {
+    ['$basetexture'] = rt:GetName(),
+    ['$translucent'] = 1,
+    ['$color'] = '[1 1 1]',
+    ['$alpha'] = 1,
+})
+
+local function drawIconForEnt(ply)
+    if not IsValid(traceEnt) then
+        traceEnt = nil
+    end
+
+    if IsValid(halo.RenderedEntity()) or not settings.GetParameter('showNamesAboveHead', true) then
+        return
+    end
+
+    local distance = ply:GetPos():Distance(localPlayerPos)
+
+    if distance >= maxDistance then
+        return
+    end
+
+    local boneNumber = ply:LookupBone("ValveBiped.Bip01_Head1")
+    if not boneNumber then
+        return
+    end
+
+    local alpha = math.Clamp((maxDistance - distance) / maxDistance, 0, 1) * 255
+
+    if traceEnt and not IsValid(descPanel) then
+        descPanel = vgui.Create('dro.hud.actionDesc')
+        descPanel:SetPaintedManually(true)
+    elseif not traceEnt and IsValid(descPanel) then
+        descPanel:Remove()
+    end
+
+    if traceEnt == ply then
+        cam.Start2D()
+        render.PushRenderTarget(rt)
+        render.Clear(0, 0, 0, 0)
+        descPanel:PaintManual(true)
+        render.PopRenderTarget()
+        cam.End2D()
+    end
+
+    cam.Start3D2D(ply:GetBonePosition(boneNumber) + Vector(0, 0, 18), Angle(0, RenderAngles().y - 90, 90), 0.05)
+        local size = 40 * 2
+        local transitionSpeed = 2
+        local fadeTime = IsValid(descPanel) and math.Clamp((RealTime() - descPanel.startTime) * transitionSpeed - 1, -1, 1) or -1
+
+        local mat = getActionIcon(ply)
+        if mat and fadeTime < 0 then
+            local fade = -fadeTime
+
+            surface.SetMaterial(mat)
+            surface.GMOD_SetDrawColor(255, 208, 117, alpha * fade)
+            surface.DrawTexturedRect(-size / 2, -size / 2, size, size)
+        end
+
+        if traceEnt == ply and fadeTime >= 0 then
+            local fade = fadeTime ^ 2
+
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            screenEffectMaterial:SetFloat('$alpha', alpha * fade / 255)
+            surface.SetMaterial(screenEffectMaterial)
+            surface.DrawTexturedRectUV(-descPanel:GetWide() / 2, -descPanel:GetTall() + size, descPanel:GetWide(), descPanel:GetTall(),
+                0, 0, descPanel:GetWide() / ScrW(), descPanel:GetTall() / ScrH()
+            )
+        end
+    cam.End3D2D()
+end
+
+do
+    local playerRenderList = {}
+
+
+
+
+
+    hook.Add("PostPlayerDraw", "hud.playerActionIcons", function(ply)
+
+        local me = LocalPlayer()
+
+        if
+            ply == me or
+            ply:HasNoClip() or
+            spectator.IsSpectator(ply) or
+            not ply:Alive() or
+            droView.isTaunt or
+            hook.Run("drp.modules.nicknames.shouldDraw", ply) == false
+        then
+            return
+        end
+
+        playerRenderList[ply] = true
+
+    end)
+
+    hook.Add("PostDrawTranslucentRenderables", "hud.playerActionIcons", function(_bDepth, bSkybox)
+
+        if bSkybox then
+            table.Empty(playerRenderList)
+            return
+        end
+
+        for ply in pairs(playerRenderList) do
+            if not IsValid(ply) then continue end
+
+            drawIconForEnt(ply)
+        end
+
+        table.Empty(playerRenderList)
+
+    end)
+end
+
+timer.Create("ActionIconsOnRagdolls", 1, 0, function()
+    local entities = ents.FindByClass("prop_ragdoll")
+
+    for _, ent in ipairs(entities) do
+        local entOwner = ent:GetNWEntity('playerStun.ragOwner')
+        if IsValid(entOwner) and not ent.RenderOverride then
+            function ent:RenderOverride()
+                self:DrawModel()
+                drawIconForEnt(self)
+            end
+        end
+    end
+end)
+
+hook.Add("Think", "hud.playerActionIcons", function()
+    local ply = LocalPlayer()
+    if not IsValid(ply) then
+        traceEnt = nil
+        return
+    end
+
+    localPlayerPos = ply:GetPos()
+
+    local trace = ply:GetEyeTrace()
+    local ent = trace.Entity
+
+    if not IsValid(ent) or (not ent:IsPlayer() and ent:GetClass() ~= "prop_ragdoll") or not getTextEnt(ent) then
+        traceEnt = nil
+        return
+    end
+
+    traceEnt = ent
+end)
+
+hook.Add("HUDDrawTargetID", "hud.playerActionIcons", function()
+    return false
+end)
+ 

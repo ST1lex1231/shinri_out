@@ -1,0 +1,355 @@
+local scaleW, scaleH = droSystemUI.scaleW, droSystemUI.scaleH
+local scale = droSystemUI.scale
+local scaleHGetter = droSystemUI.scaleHGetter
+
+local function getChapterNo()
+    return investigation.evidence.case
+end
+
+dfont.Create('dro.monokumaTutorial.chapterNo', {
+    font = 'Montserrat ExtraBold Italic',
+    extended = true,
+    size = scaleHGetter(154),
+    weight = 800,
+})
+
+dfont.Create('dro.monokumaTutorial.chapterNo.blur', {
+    font = 'Montserrat ExtraBold Italic',
+    extended = true,
+    blursize = 1,
+    size = scaleHGetter(154),
+    weight = 800,
+})
+
+do
+    local PANEL = {
+        materials = {
+            arrow_lr = Material('dro/sprites/class_trial_tutorial/arrow_lr.png', 'smooth')
+        }
+    }
+
+    function PANEL:Init()
+        self:SetText('')
+        self:SetActive(false)
+    end
+
+    function PANEL:PaintOver(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(self.materials.arrow_lr)
+        surface.DrawTexturedRect(0, 0, w, h)
+    end
+
+    function PANEL:SetActive(isActive)
+        self.active = isActive
+
+        if isActive then
+            self:SetBackgroundMaterial(self.BG_YELLOW)
+        else
+            self:SetBackgroundMaterial(self.BG_RED)
+        end
+
+        self:OnActiveStateChanged(isActive)
+    end
+
+    function PANEL:GetActive()
+        return self.active
+    end
+
+    function PANEL:DoClick()
+        self:SetActive(not self:GetActive())
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+
+    function PANEL:OnActiveStateChanged(isActive)
+
+    end
+
+    vgui.Register('dro.monokumaTutorial.skipButton', PANEL, 'dro.newUI.tileCheckButton')
+end
+
+local PANEL = {}
+
+AccessorFunc(PANEL, 'bottomBoxMaterial', 'BottomBoxMaterial')
+AccessorFunc(PANEL, 'drawLeftLine', 'DrawLeftLine')
+AccessorFunc(PANEL, 'splashOffX', 'SplashOffsetX')
+AccessorFunc(PANEL, 'splashOffY', 'SplashOffsetY')
+AccessorFunc(PANEL, 'drawSpriteBg', 'DrawSpriteBg')
+AccessorFunc(PANEL, 'animProgressTo', 'AnimProgressTo')
+AccessorFunc(PANEL, 'drawVoteSplash', 'DrawVoteSplash')
+AccessorFunc(PANEL, 'drawBottomRadial', 'DrawBottomRadial')
+AccessorFunc(PANEL, 'bottomRadialOffX', 'BottomRadialOffsetX')
+AccessorFunc(PANEL, 'bottomRadialOffY', 'BottomRadialOffsetY')
+AccessorFunc(PANEL, 'tutorialId', 'TutorialId')
+
+local bg = Material('dro/sprites/class_trial_tutorial/bg.png', 'smooth')
+local upperBox = Material('dro/sprites/class_trial_tutorial/upper_box.png', 'smooth')
+local bottomBox = Material('dro/sprites/class_trial_tutorial/bottom_box.png', 'smooth')
+local line = Material('dro/sprites/class_trial_tutorial/line.png', 'smooth')
+local spriteBg = Material('dro/sprites/class_trial_tutorial/sprite_bg.png', 'smooth')
+local bottomRadial = Material('dro/sprites/class_trial_tutorial/bottom_box_radial.png', 'smooth')
+
+local splash = Material('dro/sprites/class_trial_public/splash3.png', 'smooth')
+
+function PANEL:Init()
+    self:SetBottomBoxMaterial(bottomBox)
+    self:SetDrawLeftLine(true)
+    self:SetDrawSpriteBg(true)
+    self:SetDrawVoteSplash(true)
+    self:SetDrawBottomRadial(true)
+
+    self:SetSplashOffsetX(-droSystemUI.scaleW(77))
+    self:SetSplashOffsetY(droSystemUI.scaleH(24))
+
+    self:SetBottomRadialOffsetX(0)
+    self:SetBottomRadialOffsetY(0)
+
+    self.skipButton = vgui.Create('dro.monokumaTutorial.skipButton', self)
+    self.skipButton:SetPaintedManually(true)
+    self.skipButton.DoClick = function()
+        self:OnSkipButtonClicked()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+
+    self.animProgress = 0
+    self.animProgressChangeTime = SysTime()
+end
+
+function PANEL:SetAnimProgressTo(to)
+    self.animProgressTo = to
+    self.animProgressChangeTime = SysTime()
+end
+
+function PANEL:UpdateAnimProgress()
+    local timeSinceChange = SysTime() - self.animProgressChangeTime
+    local animDurSecs = 1
+    local progress = math.Clamp(timeSinceChange / animDurSecs, 0, 1)
+
+    if self:GetAnimProgressTo() == 0 then
+        progress = 1 - progress
+    end
+
+    self.animProgress = Lerp(progress, 0, 1)
+end
+
+do
+    local monokumaCharacters = {
+        character10_1 = true,
+        character10_2 = true,
+        character10_3 = true,
+        character10_4 = true,
+        character10_5 = true,
+        character10_6 = true,
+        character10_7 = true,
+    }
+
+    local function drawMonokuma(w, h)
+        local spriteH = droSystemUI.scaleH(1024 * 1.2)
+        local spriteW = droSystemUI.scaleH(512 * 1.2)
+
+        surface.DrawTexturedRectRotated(spriteW * 0.4, h - spriteH * 0.44, spriteW, spriteH, 342)
+    end
+
+    local function drawRect(w, h, ratio)
+        local spriteH = droSystemUI.scaleH(800)
+        local spriteW = ratio * spriteH
+
+        surface.DrawTexturedRect(-spriteW * 0.5 + droSystemUI.scaleH(100), h - spriteH / 2, spriteW, spriteH)
+    end
+
+    local function drawTall(w, h, ratio, startYOffsetMul)
+        local spriteW = droSystemUI.scaleH(600)
+        local spriteH = spriteW / ratio
+
+
+
+        if startYOffsetMul < 0.3 then
+            startYOffsetMul = 0.5
+        end
+
+        local reverseOffset = 1 - startYOffsetMul
+
+        surface.DrawTexturedRect(-spriteW * 0.5 + droSystemUI.scaleH(100), h - spriteH * reverseOffset, spriteW, spriteH)
+    end
+
+    local function drawContinuous(w, h, mw, mh, sy)
+        local spriteH = droSystemUI.scaleH(800)
+        local spriteW = mw / mh * spriteH
+
+        local x = -spriteW * 0.5 + droSystemUI.scaleH(100)
+
+        local heightRatio = (1 - sy / mh)
+
+
+        local startRatio = (1 + 0.64) / 2
+        local endRatio = 0.5
+
+
+        local normHeightRatio = 1 - (math.Clamp(heightRatio, endRatio, startRatio) - endRatio) / (startRatio - endRatio)
+
+        local y = h - spriteH / 2 * (1 + normHeightRatio)
+
+        surface.DrawTexturedRect(x, y, spriteW, spriteH)
+    end
+
+    function PANEL:PaintCharSprite(w, h)
+        local charSprite = self.charSprite
+        if not charSprite then
+            return
+        end
+
+        surface.SetMaterial(charSprite)
+        surface.GMOD_SetDrawColor(255, 255, 255, 255 * self.spriteProgress)
+
+        if monokumaCharacters[self.charId] then
+            return drawMonokuma(w, h)
+        end
+
+        local charSpriteW, charSpriteH = charSprite:Width(), charSprite:Height()
+        local ratio = charSpriteW / charSpriteH
+
+
+
+
+
+
+
+
+
+
+        do
+            return drawContinuous(w, h, charSpriteW, charSpriteH, droNewUI.getMaterialStartY(charSprite))
+        end
+
+        local spriteH = droSystemUI.scaleH(1024)
+        local spriteW = droSystemUI.scaleH(512)
+
+        surface.DrawTexturedRect(droSystemUI.scaleH(-158), h - spriteH / 2, spriteW, spriteH)
+    end
+end
+
+function PANEL:Paint(w, h)
+    self:UpdateAnimProgress()
+
+    local animProgress = self.animProgress
+
+    surface.GMOD_SetDrawColor(255, 255, 255, 255 * animProgress)
+    surface.SetMaterial(bg)
+    surface.DrawTexturedRect(0, 0, w, h)
+
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    local upperBoxW, upperBoxH = droSystemUI.getScaledMaterialSize(upperBox)
+    surface.SetMaterial(upperBox)
+    surface.DrawTexturedRect(0, - upperBoxH * (1 - animProgress), upperBoxW, upperBoxH)
+
+    local bottomBoxMat = self:GetBottomBoxMaterial()
+    local bottomBoxW, bottomBoxH = droSystemUI.getScaledMaterialSize(bottomBoxMat)
+    surface.SetMaterial(bottomBoxMat)
+    surface.DrawTexturedRect(0, h - bottomBoxH * animProgress, bottomBoxW, bottomBoxH)
+
+    if self:GetDrawBottomRadial() then
+        local bottomRadialW, bottomRadialH = droSystemUI.getScaledMaterialSizeH(bottomRadial)
+        local offX, offY = self:GetBottomRadialOffsetX(), self:GetBottomRadialOffsetY()
+        local totalY = (- bottomRadialH - offY) * animProgress
+        surface.SetMaterial(bottomRadial)
+        surface.DrawTexturedRect(w - bottomRadialW - offX, h + totalY, bottomRadialW, bottomRadialH)
+    end
+
+    if self:GetDrawLeftLine() then
+        local lineW, lineH = droSystemUI.getScaledMaterialSize(line)
+        render.SetScissorRect(0, 0, lineW, lineH * animProgress, true)
+        surface.SetMaterial(line)
+        surface.DrawTexturedRect(0, 0, lineW, lineH)
+        render.SetScissorRect(0, 0, 0, 0, false)
+    end
+
+    local spriteProgress = 0
+    if animProgress > 0.8 then
+        spriteProgress = (animProgress - 0.8) / 0.2
+    end
+    self.spriteProgress = spriteProgress
+
+    if self:GetDrawSpriteBg() then
+        surface.GMOD_SetDrawColor(255, 255, 255, 255 * spriteProgress)
+        local spriteBgW, spriteBgH = droSystemUI.getScaledMaterialSizeH(spriteBg)
+        surface.SetMaterial(spriteBg)
+        surface.DrawTexturedRect(0, h-spriteBgH, spriteBgW, spriteBgH)
+    end
+
+    local textProgress = 0
+    if animProgress > 0.8 then
+        textProgress = (animProgress - 0.8) / 0.2
+    end
+    local textXShift = scaleW(10) * (1 - textProgress)
+
+    surface.SetAlphaMultiplier(textProgress)
+    droNewUI.drawBlurredText('CLASS TRIAL', 'dro.classTrialPreparation.header', scaleW(261) - textXShift, scaleH(43), color_white)
+    droNewUI.drawBlurredText(getChapterNo(), 'dro.monokumaTutorial.chapterNo', scaleW(76) - textXShift, scaleW(8), color_white)
+    surface.SetAlphaMultiplier(1)
+    
+    if self:GetDrawVoteSplash() then
+        local splashW, splashH = droSystemUI.getScaledMaterialSizeH(splash)
+        local splashXshift = splashW * (1 - animProgress)
+    
+        surface.SetMaterial(splash)
+        surface.GMOD_SetDrawColor(157, 31, 31, 255 * animProgress)
+        surface.DrawTexturedRect(
+            w - splashW - self:GetSplashOffsetX() + splashXshift,
+            h - splashH - self:GetSplashOffsetY(),
+            splashW,
+            splashH)
+    end
+
+    surface.SetAlphaMultiplier((animProgress - 0.9) * 50)
+    self.skipButton:PaintManual()
+    surface.SetAlphaMultiplier(1)
+
+    self:PaintCharSprite(w, h)
+end
+
+function PANEL:PerformLayout(w, h)
+    local buttonSize = droSystemUI.scaleH(76)
+    local buttonOffX, buttonOffY = droSystemUI.scale(70, 70)
+
+    self.skipButton:SetSize(buttonSize, buttonSize)
+    self.skipButton:SetPos(
+        w - buttonOffX - buttonSize,
+        h - buttonOffX - buttonSize)
+
+    if IsValid(self.timer) then
+        local timerSize = droSystemUI.scaleH(90)
+        local timerOffX, timerOffY = droSystemUI.scale(72, 22)
+        self.timer:SetSize(timerSize, timerSize)
+        self.timer:SetPos(w - timerSize - timerOffX, timerOffY)
+    end
+end
+
+function PANEL:SetCharacterSprite(charId, skinId, spriteId, typeOverride)
+
+    typeOverride = typeOverride or 'CT_SpriteIco_'
+
+    self.charId = charId
+    self.charSprite = drp.systems.character.MaterialsEx(charId, skinId, typeOverride .. spriteId)
+
+end
+
+function PANEL:SetTimer(duration)
+    if IsValid(self.timer) then
+        self.timer:Remove()
+    end
+    if duration == 0 then
+        return
+    end
+    self.timer = self:Add('dro.statuses.classTrialPreparation.timer')
+    self.timer:SetCountFrom(CurTime())
+    self.timer:SetDuration(duration)
+end
+
+function PANEL:GetCharacterSprite()
+    return self.charSprite
+end
+
+function PANEL:OnSkipButtonClicked()
+
+end
+
+vgui.Register('dro.monokumaTutorial.base', PANEL, 'EditablePanel') 

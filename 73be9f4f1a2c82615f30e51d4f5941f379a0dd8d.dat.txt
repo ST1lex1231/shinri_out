@@ -1,0 +1,1208 @@
+local matGradientRadial = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth')
+
+do
+    local PANEL = {
+        materials = {
+            bg = Material('dro/sprites/class_trial_nd/evidence_bg.png', 'smooth'),
+            bgHov = Material('dro/sprites/class_trial_nd/evidence_bg_hov.png', 'smooth')
+        }
+    }
+
+    function PANEL:Init()
+        self:SetText('')
+        self:Pulse()
+    end
+
+    PANEL.pulseDuration = 0.2
+    PANEL.shadowOffset = 3
+
+    local textPadding = 16
+    local refScreenH = 1080
+
+    function PANEL:Pulse()
+        self.pulseStartTime = SysTime()
+    end
+
+    function PANEL:PowerOfTwo(size)
+        local result = 1
+        while result < size do
+            result = result * 2
+        end
+
+        return result
+    end
+
+
+    function PANEL:GetTextMaterial()
+        local screenH = ScrH()
+
+        local cached = self.materials.text
+        if cached and cached.screenH == screenH then
+            return cached
+        end
+
+        local text = LT('classTrial.nonstopDebate.evidence')
+        local font = 'Montserrat Bold 65'
+
+        surface.SetFont(font)
+        local textW, textH = surface.GetTextSize(text)
+        local padding = droSystemUI.scaleH(textPadding)
+
+        local rtW = self:PowerOfTwo(textW + padding * 2)
+        local rtH = self:PowerOfTwo(textH + padding * 2)
+
+        local rtName = 'dro_nonstop_debate_evidence_text_rt_' .. rtW .. 'x' .. rtH
+        local matName = 'dro_nonstop_debate_evidence_text_mat_' .. rtW .. 'x' .. rtH
+
+        local rtObj = GetRenderTarget(rtName, rtW, rtH)
+
+        render.PushRenderTarget(rtObj)
+        render.Clear(0, 0, 0, 0, true, true)
+            cam.Start2D()
+                draw.SimpleText(text, font, rtW / 2, rtH / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            cam.End2D()
+        render.PopRenderTarget()
+
+        local mat = CreateMaterial(matName, 'UnlitGeneric', {
+            ['$basetexture'] = rtObj:GetName(),
+            ['$translucent'] = '1',
+            ['$vertexalpha'] = '1',
+            ['$vertexcolor'] = '1'
+        })
+
+        local ratio = screenH / refScreenH
+
+        local refRtW = self:PowerOfTwo(textW / ratio + textPadding * 2)
+        local refRtH = self:PowerOfTwo(textH / ratio + textPadding * 2)
+
+        local data = {
+            material = mat,
+            screenH = screenH,
+            mulW = rtW / (refRtW * ratio),
+            mulH = rtH / (refRtH * ratio)
+        }
+
+        self.materials.text = data
+        return data
+    end
+
+    function PANEL:Paint(w, h)
+        local matBg = self.materials[self:IsHovered() and 'bgHov' or 'bg']
+        if not matBg then return end
+
+        local textData = self:GetTextMaterial()
+
+        local pulseProgress = math.Clamp((SysTime() - self.pulseStartTime) / self.pulseDuration, 0, 1)
+        local scale = (0.5 - math.abs(pulseProgress - 0.5)) / 0.5 * 0.2 + 1
+
+        local bx = -w * (scale - 1) / 2
+        local by = -h * (scale - 1) / 2
+
+        local bw = w * scale
+        local bh = h * scale
+
+        local texW = bh * textData.mulW
+        local texH = bw * textData.mulH
+
+        local cx = w / 2
+        local cy = h / 2
+
+        local shadowOffset = droSystemUI.scaleH(self.shadowOffset)
+
+        DisableClipping(true)
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(matBg)
+            surface.DrawTexturedRect(bx, by, bw, bh)
+
+            surface.GMOD_SetDrawColor(0, 0, 0, 100)
+            surface.SetMaterial(textData.material)
+            surface.DrawTexturedRectRotated(cx + shadowOffset, cy + shadowOffset, texW, texH, -90)
+
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(textData.material)
+            surface.DrawTexturedRectRotated(cx, cy, texW, texH, -90)
+        DisableClipping(false)
+    end
+
+    function PANEL:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    function PANEL:DoClick(w, h)
+        investigation.screen.open()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.evidenceButton', PANEL, 'DButton')
+end
+
+do
+    local PANEL = {
+        matCharVoiceIcon = Material('dro/sprites/class_trial_nd/char_voice_icon.png', 'smooth')
+    }
+
+    function PANEL:Init()
+    end
+
+    function PANEL:SetCharacter(charId, skinId)
+        self.sprite = drp.systems.character.MaterialsEx(charId, skinId, 'HUD_Sprite')
+    end
+
+    local outlineColor = Color(60, 60, 60, 255)
+
+    function PANEL:Paint(w, h)
+        surface.GMOD_SetDrawColor(0, 0, 0)
+        surface.DrawRect(0, 0, w, h)
+
+        if self.sprite then
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(self.sprite)
+            surface.DrawTexturedRect(0, 0, w, h)
+        end
+
+        draw.OutlineBox(0, 0, w, h, droSystemUI.scaleH(2, true), outlineColor)
+
+        local voiceBgSize = droSystemUI.scaleH(16)
+        local voiceBgOffset = voiceBgSize/2
+
+        local old = DisableClipping(true)
+        surface.GMOD_SetDrawColor(255, 208, 117)
+        surface.DrawRect(w - voiceBgOffset, -voiceBgOffset, voiceBgSize, voiceBgSize)
+
+        local matCharVoiceIcon = self.matCharVoiceIcon
+        local matCharVoiceIconSize = droSystemUI.scaleH(10)
+        local matCharVoiceIconOffset = matCharVoiceIconSize/2
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(matCharVoiceIcon)
+        surface.DrawTexturedRect(
+            w - matCharVoiceIconOffset,
+            -matCharVoiceIconOffset,
+            matCharVoiceIconSize,
+            matCharVoiceIconSize)
+
+        DisableClipping(old)
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.charVoice', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    dfont.Create('dro.classTrial.nd.charAgree', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(43),
+        weight = 800,
+        antialias = true,
+    })
+
+    function PANEL:Init()
+        self:SetNoAgreeData()
+    end
+
+    local GENDER_FEMALE = 2
+    function PANEL:Paint(w, h)
+
+        local ply = drp.systems.character.GetPlayer(self.char)
+        if not IsValid(ply) then return end
+
+        surface.GMOD_SetDrawColor(177, 22, 22, 100)
+        surface.SetMaterial(matGradientRadial)
+        surface.DrawTexturedRect(0, 0, w, h)
+        surface.DrawTexturedRect(0, 0, w, h)
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(self.sprite)
+        surface.DrawTexturedRect(0, 0, h, h)
+
+        droNewUI.drawShadowText(
+            (ply:Gender() == GENDER_FEMALE) and
+                LT('classTrial.nonstopDebate.agreeFemale') or
+                LT('classTrial.nonstopDebate.agreeMale'),
+            'dro.classTrial.nd.charAgree',
+            (w + h) / 2, h / 2,
+            color_white, 1, 1
+        )
+
+    end
+
+    function PANEL:SetAgreeData(agreeData)
+        local plyAgreed = agreeData.plyAgreed
+        local charId = plyAgreed:Character()
+        local skinId = plyAgreed:CharacterSkin()
+
+        self.char = charId
+        self.lastChangeTime = SysTime()
+        self.agreedWithChar = drp.systems.character.GetCharacter(agreeData.speakerPly)
+
+        self.sprite = drp.systems.character.MaterialsEx(charId, skinId, 'HUD_Sprite')
+    end
+
+    function PANEL:SetNoAgreeData()
+        self.char = nil
+        self.agreedWithChar = nil
+        self.lastChangeTime = 0
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.charAgree', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self.canvas = vgui.Create('EditablePanel', self)
+        self.canvas.PerformLayout = function(canvas, w, h)
+            local agreeHeight = droSystemUI.scaleH(64)
+            local offset = droSystemUI.scaleH(10)
+
+            for i, child in ipairs(canvas:GetChildren()) do
+                child:SetSize(w, agreeHeight)
+                child:SetPos(0, (agreeHeight + offset) * (i - 1))
+            end
+        end
+
+        self.animDur = 0.3
+    end
+
+    function PANEL:AddCharAgreeToQueue(charAgreePanel)
+        local canvas = self.canvas
+        charAgreePanel:SetParent(canvas)
+        canvas:InvalidateLayout(true)
+        canvas:SetTall(
+            charAgreePanel.y + charAgreePanel:GetTall())
+
+        self.lastCharAgree = charAgreePanel
+        self.lastAdd = SysTime()
+        self.lastY = self.canvas.y
+    end
+
+    function PANEL:Clear()
+        self.canvas:Clear()
+        self.canvas:SetPos(0, 0)
+        self.canvas:SetTall(0)
+        self.lastCharAgree = nil
+        self.lastAdd = nil
+        self.lastY = nil
+        self.animStart = nil
+        self.isFadeOut = nil
+    end
+
+    function PANEL:FadeIn()
+        self.animStart = SysTime()
+    end
+
+    function PANEL:FadeOut()
+        self.animStart = SysTime()
+        self.isFadeOut = true
+        timer.Simple(self.animDur, function()
+            if IsValid(self) then
+                self:Clear()
+            end
+        end)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self.canvas:SetWide(w)
+    end
+
+
+    local function Lerp(t, from, to)
+        return from + (to - from) * t
+    end
+
+    function PANEL:Think()
+        local timeSinceLastAdd = SysTime() - (self.lastAdd or 0)
+        local animProgress = math.Clamp(timeSinceLastAdd / 0.5, 0, 1)
+        animProgress = math.ease.OutBack(animProgress)
+
+        local newY = Lerp(animProgress, self.lastY or 0, self:GetTall() - self.canvas:GetTall())
+        self.canvas:SetPos(0, math.ceil(newY))
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.charAgreeQueue', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    dfont.Create('dro.classTrial.nd.voiceExtraCounter', {
+        font = 'Montserrat SemiBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(32),
+        weight = 800,
+        antialias = true,
+    })
+
+    function PANEL:Init()
+        local offset = droSystemUI.scaleH(12)
+
+        self.extraCounter = vgui.Create('DLabel', self)
+        self.extraCounter:Dock(RIGHT)
+        self.extraCounter:DockMargin(offset, 0, 0, 0)
+        self.extraCounter:SetFont('dro.classTrial.nd.voiceExtraCounter')
+        self.extraCounter:SetContentAlignment(5)
+
+        local charVoicePanels = {}
+        for i = 1, 4 do
+            local charVoicePanel = vgui.Create('dro.classTrial.nonstopDebates.charVoice', self)
+            charVoicePanel:Dock(RIGHT)
+            charVoicePanel:DockMargin(offset, 0, 0, 0)
+            charVoicePanels[i] = charVoicePanel
+        end
+        self.charVoicePanels = charVoicePanels
+
+        self:InitHooks()
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self.extraCounter:SizeToContentsX(0)
+
+        local voiceSize = droSystemUI.scaleH(64)
+        for i = 1, 4 do
+            self.charVoicePanels[i]:SetSize(voiceSize, voiceSize)
+        end
+    end
+
+    function PANEL:InitHooks()
+        local speakers = {}
+        self.speakers = speakers
+
+        hook.Add('PlayerStartVoice', self, function(_, ply)
+            if classTrial.canParticipate(ply) then
+                local currentSpeaker = classTrial.GetCurrentSpeaker()
+                if currentSpeaker and currentSpeaker.character == ply:Character() then
+                    return
+                end
+
+                speakers[#speakers + 1] = ply
+                self:UpdateSpeakers()
+            end
+        end)
+
+        hook.Add('PlayerEndVoice', self, function(_, ply)
+            table.RemoveByValue(speakers, ply)
+            self:UpdateSpeakers()
+        end)
+
+        hook.Add('gvars.varSynced', self, function(_, var)
+            if var ~= 'drp.statuses.classTrial.currentSpeaker' then
+                return
+            end
+
+            local currentSpeaker = classTrial.GetCurrentSpeaker()
+            if not currentSpeaker then
+                return
+            end
+
+            local currentSpeakerCharacter = currentSpeaker.character
+            local speakerPly
+            for i, ply in player.Iterator() do
+                if ply:Character() == currentSpeakerCharacter then
+                    speakerPly = ply
+                    break
+                end
+            end
+
+            if speakerPly then
+                table.RemoveByValue(speakers, speakerPly)
+                self:UpdateSpeakers()
+            end
+        end)
+
+        self:UpdateSpeakers()
+    end
+
+    function PANEL:UpdateSpeakers()
+        local charVoicePanels = self.charVoicePanels
+        local speakers = self.speakers
+        local speakersCount = #speakers
+
+        for i = 1, 4 do
+            local ply = speakers[i]
+            local voicePanel = charVoicePanels[i]
+
+            if not IsValid(ply) then
+                voicePanel:SetVisible(false)
+            else
+                voicePanel:SetVisible(true)
+                voicePanel:SetCharacter(ply:Character(), ply:CharacterSkin())
+            end
+        end
+
+        if speakersCount > 4 then
+            self.extraCounter:SetVisible(true)
+            self.extraCounter:SetText('+' .. (speakersCount - 4))
+        else
+            self.extraCounter:SetVisible(false)
+        end
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.voiceChat', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {
+        matEnergyLine = Material('dro/sprites/class_trial_nd/energy_line.png', 'smooth')
+    }
+
+    dfont.Create('dro.classTrial.nd.energyHeader', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(33),
+        weight = 800,
+        antialias = true,
+    })
+
+    function PANEL:Init()
+        self.header = vgui.Create('DLabel', self)
+        self.header:SetContentAlignment(9)
+        self.header:SetFont('dro.classTrial.nd.energyHeader')
+        self.header:SetText(LT('classTrial.nonstopDebate.energy'))
+
+        self.lastEnergyRatio = 0
+    end
+
+    local defaultLineColor = Color(136, 255, 117, 255)
+    local flickerLineColor = Color(255, 0, 0, 255)
+    local currentColor = Color(defaultLineColor:Unpack())
+
+    local function perfLerpCurColor(t, from, to)
+        currentColor.r = from.r + (to.r - from.r) * t
+        currentColor.g = from.g + (to.g - from.g) * t
+        currentColor.b = from.b + (to.b - from.b) * t
+    end
+
+    function PANEL:Paint(w, h)
+        local energyRatio = math.Clamp(
+            classTrial.GetPlayerEnergy(LocalPlayer()) / classTrial.MaxPlayerEnergy,
+            0,
+            1)
+
+        local flickerProgress = 0
+        if self.flickerEnd then
+            flickerProgress = math.Clamp((self.flickerEnd - SysTime()) / 0.5, 0, 1)
+            flickerProgress = math.ease.OutBounce(flickerProgress)
+        end
+
+        perfLerpCurColor(flickerProgress, defaultLineColor, flickerLineColor)
+        self.lastEnergyRatio = Lerp(0.025, self.lastEnergyRatio, energyRatio)
+        local lastEnergyRatio = self.lastEnergyRatio
+
+        local matH = droSystemUI.scaleH(12)
+
+        surface.SetMaterial(self.matEnergyLine)
+        surface.GMOD_SetDrawColor(255, 255, 255, 51)
+        surface.DrawTexturedRect(0, h - matH, w, matH)
+
+
+        local x, y = self:LocalToScreen(0, 0)
+        if energyRatio > lastEnergyRatio then
+            currentColor.a = 100
+            render.SetScissorRect(x + w * (1 - energyRatio), y + h - matH, x + w, y + h, true)
+            surface.SetDrawColor(currentColor)
+            surface.DrawTexturedRect(0, h - matH, w, matH)
+
+            currentColor.a = 255
+        end
+
+        render.SetScissorRect(x + w * (1 - self.lastEnergyRatio), y + h - matH, x + w, y + h, true)
+        surface.SetDrawColor(currentColor)
+        surface.DrawTexturedRect(0, h - matH, w, matH)
+        render.SetScissorRect(0, 0, 0, 0, false)
+    end
+
+    function PANEL:DoFlicker()
+        self.flickerEnd = SysTime() + 0.5
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self.header:SizeToContents()
+        self.header:SetPos(w - self.header:GetWide(), 0)
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.charEnergy', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {
+        matAlert = Material('dro/sprites/class_trial_nd/alert.png', 'smooth'),
+    }
+
+    dfont.Create('dro.classTrial.nd.timerDefault', {
+        font = 'Montserrat Medium',
+        extended = true,
+        size = droSystemUI.scaleHGetter(75),
+        weight = 800,
+        antialias = true,
+    })
+
+    AccessorFunc(PANEL, 'endTime', 'EndTime')
+
+    function PANEL:Init()
+        self:SetEndTime(0)
+        self:SetText('')
+
+        if not droAdmin.CL_CanUseMonomenu() then
+            self:SetCursor('arrow')
+        end
+    end
+
+    function PANEL:GetTimeLeft()
+        return math.max(self:GetEndTime() - CurTime(), 0)
+    end
+
+    function PANEL:GetTimeLeftFormat()
+        local timeLeftMsec = self:GetTimeLeft() * 1000
+
+        local min = math.floor(timeLeftMsec / 60000)
+        local remainingMsec = timeLeftMsec % 60000
+        local sec = math.floor(remainingMsec / 1000)
+        local msec = math.floor(remainingMsec % 1000 / 10)
+
+        return ('%02i:%02i:%02i'):format(min, sec, msec)
+    end
+
+    function PANEL:GetIsAlert()
+        return self:GetTimeLeft() < classTrial.durations.littleTime
+    end
+
+    local defaultTextColor = color_white
+    local defaultShadowColor = Color(0, 0, 0, 63)
+
+    local alertTextColor = Color(240, 62, 62, 255)
+    local alertShadowColor = Color(240, 62, 62, 64)
+
+    local mx = Matrix()
+    local defaultScale = Vector(1, 1, 1)
+    local scaleVec = defaultScale * 1
+    local translationVec = Vector(0, 0, 0)
+
+    function PANEL:Paint(w, h)
+        local isAlert = self:GetIsAlert()
+        local scale = 1
+
+        if isAlert then
+            scale = 1 + math.abs(math.sin(CurTime() * 3)) * 0.15
+            scaleVec:SetUnpacked(scale, scale, 1)
+            mx:SetScale(scaleVec)
+        else
+            mx:SetScale(defaultScale)
+        end
+
+        local x, y = self:LocalToScreen(0, 0)
+        translationVec:SetUnpacked(x, y, 0)
+        mx:SetTranslation(translationVec)
+
+        local textColor = isAlert and alertTextColor or defaultTextColor
+        local shadowColor = isAlert and alertShadowColor or defaultShadowColor
+
+        local timeLeftFmt = self:GetTimeLeftFormat()
+
+        surface.SetFont('dro.classTrial.nd.timerDefault')
+
+
+        local timeLeftW, timeLeftH = surface.GetTextSize('00:00:00')
+
+
+        cam.Start2D()
+        cam.PushModelMatrix(mx, true)
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+
+        surface.GMOD_SetDrawColor(255, 255, 255, 10)
+        surface.SetMaterial(matGradientRadial)
+        surface.DrawTexturedRect(w - timeLeftW * scale, 0, timeLeftW, timeLeftH)
+
+        droNewUI.drawShadowText(
+            timeLeftFmt,
+            'dro.classTrial.nd.timerDefault',
+            w - timeLeftW * scale,
+            h/2,
+            textColor,
+            nil,
+            TEXT_ALIGN_CENTER,
+            nil,
+            nil,
+            shadowColor)
+
+        if isAlert then
+            surface.SetMaterial(self.matAlert)
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.DrawTexturedRect(
+                w - timeLeftW * scale - droSystemUI.scaleH(20) - h,
+                (timeLeftH - h) / 2,
+                h,
+                h)
+        end
+        render.PopFilterMin()
+        render.PopFilterMag()
+        cam.PopModelMatrix()
+        cam.End2D()
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.timer', PANEL, 'DButton')
+end
+
+do
+    local PANEL = {
+        materials = {
+            dot = Material('dro/sprites/class_trial_nd/char_dot.png', 'smooth'),
+            dotActive = Material('dro/sprites/class_trial_nd/char_dot_active.png', 'smooth'),
+            dotDead = Material('dro/sprites/class_trial_nd/char_dot_dead.png', 'smooth'),
+        }
+    }
+
+    AccessorFunc(PANEL, 'ply', 'Player')
+
+    function PANEL:Init()
+    end
+
+    function PANEL:Paint(w, h)
+        local ply = self.ply
+        if not IsValid(ply) then
+            return
+        end
+
+        local materials = self.materials
+        local mat = materials.dot
+        local currentSpeaker = classTrial.GetCurrentSpeaker()
+
+        local character = ply:Character()
+        local charGameData = drp.GetCharactersInGame()[character]
+
+        if charGameData and charGameData.alive == false then
+            mat = materials.dotDead
+        elseif currentSpeaker and currentSpeaker.character == character then
+            mat = materials.dotActive
+        end
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(mat)
+        surface.DrawTexturedRect(0, 0, w, h)
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.charDot', PANEL, 'EditablePanel')
+end
+
+do
+    local PANEL = {}
+
+    dfont.Create('dro.classTrial.nd.curCharName', {
+        font = 'Montserrat ExtraBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(52),
+        weight = 800,
+        antialias = true,
+    })
+
+    local function paintDivider(_, w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255, 77)
+        surface.DrawRect(0, 0, w, h)
+    end
+
+    function PANEL:Init()
+        self.charName = vgui.Create('DLabel', self)
+        self.charName:SetFont('dro.classTrial.nd.curCharName')
+        self.charName:SetText('')
+        self.charName:SetVisible(false)
+
+        self.divider = vgui.Create('EditablePanel', self)
+        self.divider.Paint = paintDivider
+
+        local space = droSystemUI.scaleH(8)
+        self.charIcons = vgui.Create('DIconLayout', self)
+        self.charIcons:SetSpaceX(space)
+        self.charIcons:SetSpaceY(space)
+        self.charIcons.plyToCharDot = {}
+    end
+
+    local function getValidPlayers()
+        local plys = {}
+        for _, ply in player.Iterator() do
+            local placeValid = IsValid(classTrial.GetPlaceByCharacter(ply:Character()))
+            if placeValid and not drp.IsMonokuma(ply) then
+                plys[#plys + 1] = ply
+            end
+        end
+
+        return plys
+    end
+
+    function PANEL:UpdateCharacters()
+        local plys = getValidPlayers()
+        local plyToCharDot = self.charIcons.plyToCharDot
+
+        local iconSize = droSystemUI.scaleH(26)
+
+        for _, ply in ipairs(plys) do
+           if not plyToCharDot[ply] then
+                local dot = self.charIcons:Add('dro.classTrial.nonstopDebates.charDot')
+                dot:SetSize(iconSize, iconSize)
+                dot:SetPlayer(ply)
+
+                plyToCharDot[ply] = dot
+           end
+        end
+
+        for ply, dot in pairs(plyToCharDot) do
+            if not IsValid(ply) and IsValid(dot) then
+                dot:Remove()
+                plyToCharDot[ply] = nil
+            end
+        end
+    end
+
+    function PANEL:SetCurrentCharacter(char, skinId)
+        if char then
+            local ply = drp.systems.character.GetPlayer(char)
+            local charName
+            if IsValid(ply) then
+                charName = ply:RPName()
+            elseif skinId and skinId ~= '' then
+                charName = drp.systems.character.GetRPName(char, skinId)
+            else
+                charName = drp.systems.character.GetRPNameByID(char)
+            end
+
+            self.charName:SetText(utf8.upper(charName))
+        end
+
+        self.charName:SizeToContents()
+        local newWidth = math.max(self.charName:GetWide(), droSystemUI.scaleW(370)) + droSystemUI.scaleW(16)
+
+        self:SetSize(newWidth, self.charIcons.y + self.charIcons:GetTall())
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self.charName:SetTextInset(droSystemUI.scale(10, 0))
+        self.charName:SizeToContents()
+
+        self.divider:SetSize(w, droSystemUI.scaleH(2))
+        self.divider:SetPos(0, self.charName:GetTall() + droSystemUI.scaleH(16))
+
+        local iconsInRow = 8
+        local iconsInColumn = 128/iconsInRow
+        local iconSize = droSystemUI.scaleH(28)
+        local iconSpacing = self.charIcons:GetSpaceX()
+        self.charIcons:SetPos(
+            droSystemUI.scaleW(10),
+            self.divider.y + self.divider:GetTall() + droSystemUI.scaleH(16))
+        self.charIcons:SetSize(
+            (iconSize + iconSpacing) * iconsInRow,
+            (iconSize + iconSpacing) * iconsInColumn)
+    end
+
+    function PANEL:Paint(w, h)
+        local ix, iy = self.charName:GetTextInset()
+        local text = self.charName:GetText()
+        if text == '' then
+            return
+        end
+
+        surface.GMOD_SetDrawColor(255, 255, 255, 10)
+        surface.SetMaterial(matGradientRadial)
+        surface.DrawTexturedRect(ix, iy, self.charName:GetSize())
+
+        droNewUI.drawShadowText(text, 'dro.classTrial.nd.curCharName', ix, iy, color_white)
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.charList', PANEL, 'EditablePanel')
+end
+
+local PANEL = {}
+
+AccessorFunc(PANEL, 'charListAnimTo', 'CharListAnimTo')
+
+local function getSitting(char)
+    local charData = drp.systems.character.Get(char)
+    local spot = classTrial.GetPlaceByCharacter(char)
+
+    if drp.IsMonokuma(char) then
+        spot = classTrial.GetMonokumaPlace()
+    end
+
+    if IsValid(spot) then
+        return spot:GetSpriteType() == 'sit'
+    else
+        return false
+    end
+end
+
+function PANEL:Init()
+    local localPlayer = LocalPlayer()
+    local enableControls = classTrial.canParticipate(localPlayer)
+
+    self.evidenceButton = vgui.Create('dro.classTrial.nonstopDebates.evidenceButton', self)
+
+    local char = localPlayer:Character()
+
+    self.spritesList = vgui.Create('dro.newUI.characterSpritesList', self)
+    self.spritesList:SetEnabled(enableControls)
+    self.spritesList:SetSittingSprite(getSitting(char))
+    self.spritesList:SetCharacterId(char, localPlayer:CharacterSkin())
+    self.spritesList:UpdateActualData()
+    self.spritesList:SetPaintedManually(true)
+
+    if enableControls then
+        self.spritesList.OnActiveSpriteChanged = function(_, spriteId)
+            self:UpdateSprite(spriteId)
+        end
+    end
+
+    self.charList = vgui.Create('dro.classTrial.nonstopDebates.charList', self)
+    self.charList:SetPaintedManually(true)
+
+    self.energy = vgui.Create('dro.classTrial.nonstopDebates.charEnergy', self)
+    self.energy:SetPaintedManually(true)
+    self.voiceChat = vgui.Create('dro.classTrial.nonstopDebates.voiceChat', self)
+    self.voiceChat:SetPaintedManually(true)
+
+    self.timer = vgui.Create('dro.classTrial.nonstopDebates.timer', self)
+    self.timer:SetEndTime(gvars.Get('drp.statuses.classTrial.timerEndTime') or CurTime() + classTrial.durations.defaultTimerLen)
+    self.timer:SetPaintedManually(true)
+    self.timer.DoClick = function()
+        if not droAdmin.CL_CanUseMonomenu() then
+            return
+        end
+
+        local function confirm(str)
+            local splitted = string.Explode(':', str)
+            if #splitted ~= 3 then
+                return
+            end
+
+            local minutes = tonumber(splitted[1]) or 0
+            local seconds = tonumber(splitted[2]) or 0
+
+            nethook.Start('drp.statuses.classTrial.changeTimerDuration')
+            net.WriteUInt(minutes * 60 + seconds, 24)
+            net.SendToServer()
+        end
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+        Derma_StringRequest(
+            LT('classTrial.nonstopDebate.timerTitle'),
+            LT('classTrial.nonstopDebate.timerHint'),
+            self.timer:GetTimeLeftFormat(),
+            confirm)
+    end
+
+    self.drum = vgui.Create('dro.classTrial.nonstopDebates.drum', self)
+    self.drum:SetPaintedManually(true)
+    self.drum:SetEnabled(enableControls)
+    self.drum.OnNoBulletAction = function(_, noActionEnum)
+        if noActionEnum == 1 then
+            self.energy:DoFlicker()
+        end
+    end
+
+    self.charAgreeQueue = vgui.Create('dro.classTrial.nonstopDebates.charAgreeQueue', self)
+    self.charAgreeQueue:SetPaintedManually(true)
+
+    self.charListAnim = 0
+    self:SetCharListAnimTo(0)
+
+    self.agreeQueue = {}
+    hook.Add('drp.statuses.classTrial.onAgreeWithCurrentSpeaker', self, self.AddAgreeToQueue)
+
+    self.createTime = SysTime()
+    self.showProgress = 1
+end
+
+function PANEL:AnimEase(x)
+    if self.ease == 'in' then
+        return math.ease.InExpo(x)
+    end
+    return math.ease.OutExpo(x)
+end
+
+function PANEL:DisableSpriteButtons()
+    for _, button in ipairs(self.spritesList.iconButtons) do
+        button:SetEnabled(false)
+    end
+end
+
+function PANEL:EnableSpriteButtons()
+    for _, button in ipairs(self.spritesList.iconButtons) do
+        button:SetEnabled(true)
+    end
+end
+
+function PANEL:UpdateSprite(spriteId)
+    nethook.Start('drp.statuses.classTrial.changeSprite')
+        net.WriteInt(spriteId, 32)
+    nethook.SendToServer()
+
+    self:DisableSpriteButtons()
+    timer.Simple(1, function()
+        if IsValid(self) then
+            self:EnableSpriteButtons()
+        end
+    end)
+end
+
+function PANEL:SetCharListAnimTo(to)
+    if self.charListAnimTo == to then
+        return
+    end
+
+    self.charListAnimTo = to
+    self.charListAnimToChangeTime = SysTime()
+end
+
+function PANEL:AddAgreeToQueue(plyAgreed, speakerPly)
+    self.agreeQueue[#self.agreeQueue + 1] = {
+        plyAgreed = plyAgreed,
+        speakerPly = speakerPly,
+    }
+end
+
+function PANEL:PopAgreeQueue()
+    local nextAgreeData = table.remove(self.agreeQueue, 1)
+    if
+        (not nextAgreeData or not IsValid(nextAgreeData.plyAgreed)) and
+        not self.charAgreeQueue.isFadeOut
+    then
+        self.charAgreeQueue:FadeOut()
+        return
+    end
+
+    if self.charAgreeQueue.isFadeOut and not nextAgreeData then
+        return
+    end
+
+    local isFirst = not IsValid(self.charAgreeQueue.canvas:GetChild(0))
+    if isFirst then
+        self.charAgreeQueue:FadeIn()
+    end
+
+    local newAgree = vgui.Create('dro.classTrial.nonstopDebates.charAgree')
+    newAgree:SetAgreeData(nextAgreeData)
+    self.charAgreeQueue:AddCharAgreeToQueue(newAgree)
+end
+
+function PANEL:ProcessAgreeQueue()
+    local now = SysTime()
+    local charAgreeQueue = self.charAgreeQueue
+    local lastCharAgree = charAgreeQueue.lastCharAgree
+    local currentSpeaker = classTrial.GetCurrentSpeaker()
+
+    if
+        not IsValid(lastCharAgree) or
+        not lastCharAgree.char or
+        (currentSpeaker and currentSpeaker.character ~= lastCharAgree.agreedWithChar) or
+        now - lastCharAgree.lastChangeTime >= 2
+    then
+        self:PopAgreeQueue()
+    end
+end
+
+function PANEL:UpdateAnimProgress()
+    local now = SysTime()
+
+    local charListProgress = math.Clamp((now - self.charListAnimToChangeTime) / 0.5, 0, 1)
+    local charListTo = self.charListAnimTo
+    self.charListAnim = Lerp(charListProgress, math.Clamp(1 - charListTo, 0, 1), charListTo)
+
+    if self.endTime then
+        self.animProgress = 1 - math.Clamp(now - self.endTime, 0, 1)
+    else
+        self.animProgress = math.Clamp(now - self.createTime, 0, 1)
+    end
+end
+
+do
+    local charAgreeMx = Matrix()
+
+    function PANEL:PaintCharAgreeQueue(w, h)
+        local charAgreeQueue = self.charAgreeQueue
+        local scale = 1
+        local animProgress = 0
+
+        if charAgreeQueue.animStart then
+            local delta = SysTime() - charAgreeQueue.animStart
+            animProgress = math.Clamp(delta / charAgreeQueue.animDur, 0, 1)
+            if not charAgreeQueue.isFadeOut then
+                animProgress = 1 - animProgress
+            end
+
+            scale = 1 + 0.4 * animProgress
+        end
+
+        local agreeW, agreeH = self.charAgreeQueue:GetSize()
+        agreeW, agreeH = agreeW * scale, agreeH * scale
+
+        charAgreeMx:SetScale(Vector(scale, scale, 1))
+        charAgreeMx:SetTranslation(Vector(
+            (w - agreeW) / 2,
+
+            h - agreeH - droSystemUI.scaleH(80) - droSystemUI.scaleH(72),
+            0))
+
+        surface.SetAlphaMultiplier(self.animProgress * (1 - animProgress))
+
+        cam.PushModelMatrix(charAgreeMx, true)
+        render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+        render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+        self.charAgreeQueue:PaintManual()
+        render.PopFilterMin()
+        render.PopFilterMag()
+        cam.PopModelMatrix()
+
+        surface.SetAlphaMultiplier(self.animProgress)
+    end
+
+    local vignette = Material('dro/sprites/class_trial_public/vignette.png', 'smooth')
+
+    function PANEL:PaintShadows(w, h)
+        surface.GMOD_SetDrawColor(0, 0, 0, 255)
+        surface.SetMaterial(vignette)
+        surface.DrawTexturedRect(0, 0, w, h)
+
+        surface.SetMaterial(matGradientRadial)
+
+
+        local drumSize = droSystemUI.scaleH(784)
+        surface.DrawTexturedRect(
+            -droSystemUI.scaleH(296),
+            h - drumSize * 0.7,
+            drumSize,
+            drumSize)
+
+
+        local charSpritesSize = droSystemUI.scaleH(835)
+        surface.DrawTexturedRect(
+            w - charSpritesSize + droSystemUI.scaleH(189),
+            h - charSpritesSize + droSystemUI.scaleH(164),
+            charSpritesSize,
+            charSpritesSize)
+
+
+        local evidenceW, evidenceH = self.evidenceButton:GetSize()
+        local evidenceX, evidenceY = self.evidenceButton:GetPos()
+
+        evidenceW = evidenceW * 2
+        evidenceH = evidenceH * 1.1
+
+        surface.GMOD_SetDrawColor(227, 180, 63, 30)
+        surface.DrawTexturedRect(evidenceX - evidenceW * 0.25, evidenceY - evidenceH * 0.05, evidenceW, evidenceH)
+    end
+
+    local customBg = Material('dro/sprites/class_trial_custom/nonstop_debate_bg.png', 'smooth')
+    local customFg = Material('dro/sprites/class_trial_custom/nonstop_debate_fg.png', 'smooth')
+
+    function PANEL:Paint(w, h)
+        self:UpdateAnimProgress()
+        surface.SetAlphaMultiplier(self.animProgress)
+
+        if not customBg:IsError() then
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(customBg)
+            surface.DrawTexturedRect(0, 0, w, h)
+        end
+
+        self:PaintShadows(w, h)
+
+        self.spritesList:PaintManual()
+        self.energy:PaintManual()
+        self.voiceChat:PaintManual()
+
+        self:PaintCharAgreeQueue(w, h)
+
+        local old = DisableClipping(true)
+        self.timer:PaintManual()
+        self.drum:PaintManual()
+        DisableClipping(old)
+
+        surface.SetAlphaMultiplier(self.animProgress * self.charListAnim)
+        self.charList:PaintManual()
+        surface.SetAlphaMultiplier(1)
+
+        if not customFg:IsError() then
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(customFg)
+            surface.DrawTexturedRect(0, 0, w, h)
+        end
+    end
+end
+
+
+function PANEL:PerformLayout(w, h)
+    local reversedShowProgress = self:AnimEase(1 - self.showProgress)
+
+    local showW = droSystemUI.scaleH(768)
+    local showH = droSystemUI.scaleH(1080 / 2)
+
+    self.evidenceButton:SetSize(droSystemUI.scaleH(60), droSystemUI.scaleH(242))
+    self.evidenceButton:SetPos(-droSystemUI.scaleH(3) - showW * reversedShowProgress, droSystemUI.scaleH(319))
+
+    self.spritesList:SetSize(droSystemUI.scale(400, 482))
+    self.spritesList:SetPos(
+        w - self.spritesList:GetWide() - droSystemUI.scaleW(62) + showW * reversedShowProgress,
+        h - self.spritesList:GetTall() - droSystemUI.scaleH(56))
+
+    self.charList:SetPos(droSystemUI.scaleH(72) - showW * reversedShowProgress, droSystemUI.scaleH(56))
+
+    self.energy:SetSize(droSystemUI.scaleH(493), droSystemUI.scaleH(61))
+    self.energy:SetPos(
+        w - self.energy:GetWide() - droSystemUI.scaleW(72) + showW * reversedShowProgress,
+        droSystemUI.scaleH(52))
+
+    self.timer:SetSize(droSystemUI.scale(349, 68))
+    self.timer:SetPos(
+        w - self.timer:GetWide() - droSystemUI.scaleW(72) + showW * reversedShowProgress,
+        self.energy.y + self.energy:GetTall() + droSystemUI.scaleH(16))
+
+    self.voiceChat:SetSize(droSystemUI.scale(400, 64))
+    self.voiceChat:SetPos(
+        w - self.voiceChat:GetWide() - droSystemUI.scaleW(72),
+        self.timer.y + self.timer:GetTall() + droSystemUI.scaleH(41) + showH * reversedShowProgress)
+
+    local drumSize = droSystemUI.scaleH(500)
+    self.drum:SetSize(drumSize, drumSize)
+    self.drum:SetPos(0 - showW * reversedShowProgress, h - drumSize)
+
+
+    self.charAgreeQueue:SetSize(droSystemUI.scaleH(284), droSystemUI.scaleH(64))
+end
+
+function PANEL:Think()
+    local now = SysTime()
+
+    if (IsValid(self.charAgreeQueue) and self.nextQueueUpdate or 0) <= now then
+        self:ProcessAgreeQueue()
+        self.nextQueueUpdate = now + 0.5
+    end
+
+    if (self.nextUpdate or 0) > now then
+        return
+    end
+
+    self.nextUpdate = now + 1
+    self.charList:UpdateCharacters()
+
+    local enableControls = classTrial.canParticipate(LocalPlayer())
+    self.drum:SetEnabled(enableControls)
+    if self.spritesList.iconButtons then
+        if not enableControls and self.spritesList:GetEnabled() then
+            self:DisableSpriteButtons()
+            self.spritesList:SetEnabled(false)
+        elseif enableControls and not self.spritesList:GetEnabled() then
+            self:EnableSpriteButtons()
+            self.spritesList:SetEnabled(true)
+        end
+    end
+
+    local currentSpeaker = classTrial.GetCurrentSpeaker()
+    if not currentSpeaker or not currentSpeaker.character then
+        self:SetCharListAnimTo(0)
+    else
+        self.charList:SetCurrentCharacter(currentSpeaker.character, currentSpeaker.skinId)
+        self:SetCharListAnimTo(1)
+    end
+end
+
+vgui.Register('dro.classTrial.nonstopDebates', PANEL, 'EditablePanel')
+ 

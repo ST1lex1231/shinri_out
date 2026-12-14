@@ -1,0 +1,1089 @@
+
+
+
+
+
+
+
+
+
+
+
+module( "duplicator", package.seeall )
+
+
+
+
+local LocalPos = Vector( 0, 0, 0 )
+local LocalAng = Angle( 0, 0, 0 )
+
+
+
+
+local ActionPlayer = nil
+
+
+
+
+local PhysicsObject =
+{
+	Save = function( data, phys )
+
+		data.Pos = phys:GetPos()
+		data.Angle = phys:GetAngles()
+		data.Frozen = !phys:IsMoveable()
+		if ( !phys:IsGravityEnabled() ) then data.NoGrav = true end
+		if ( phys:IsAsleep() ) then data.Sleep = true end
+
+		data.Pos, data.Angle = WorldToLocal( data.Pos, data.Angle, LocalPos, LocalAng )
+
+	end,
+
+	Load = function( data, phys )
+
+		if ( isvector( data.Pos ) and isangle( data.Angle ) ) then
+
+			local pos, ang = LocalToWorld( data.Pos, data.Angle, LocalPos, LocalAng )
+			phys:SetPos( pos )
+			phys:SetAngles( ang )
+
+		end
+
+
+
+
+
+
+
+
+
+
+		if ( data.Frozen ) then
+
+			phys:EnableMotion( false )
+
+
+			if ( IsValid( ActionPlayer ) ) then
+				ActionPlayer:AddFrozenPhysicsObject( phys:GetEntity(), phys )
+			end
+
+		end
+
+		if ( data.NoGrav ) then phys:EnableGravity( false ) end
+
+	end,
+}
+
+
+
+
+local EntityPhysics =
+{
+
+
+
+	Save = function( data, Entity )
+
+		local num = Entity:GetPhysicsObjectCount()
+
+		for objectid = 0, num-1 do
+
+			local obj = Entity:GetPhysicsObjectNum( objectid )
+			if ( !IsValid( obj ) ) then continue end
+
+			data[ objectid ] = {}
+			PhysicsObject.Save( data[ objectid ], obj )
+
+		end
+
+	end,
+
+
+
+
+	Load = function( data, Entity )
+
+		if ( !istable( data ) ) then return end
+
+		for objectid, objectdata in pairs( data ) do
+
+			local Phys = Entity:GetPhysicsObjectNum( objectid )
+			if ( !IsValid( Phys ) ) then continue end
+
+			PhysicsObject.Load( objectdata, Phys )
+
+		end
+
+	end,
+}
+
+
+
+
+local EntitySaver =
+{
+
+
+
+	Save = function( data, ent )
+
+
+
+
+
+		if ( ent.PreEntityCopy ) then ent:PreEntityCopy() end
+		table.Merge( data, ent:GetTable() )
+		if ( ent.PostEntityCopy ) then ent:PostEntityCopy() end
+
+
+
+
+
+		data.Pos				= ent:GetPos()
+		data.Angle				= ent:GetAngles()
+		data.Class				= ent:GetClass()
+		data.Model				= ent:GetModel()
+		data.Skin				= ent:GetSkin()
+		data.Mins, data.Maxs	= ent:GetCollisionBounds()
+		data.ColGroup			= ent:GetCollisionGroup()
+		data.Name				= ent:GetName()
+		data.WorkshopID			= ent:GetWorkshopID()
+		data.CurHealth			= ent:Health()
+		data.MaxHealth			= ent:GetMaxHealth()
+		data.Persistent			= ent:GetPersistent()
+
+		data.Pos, data.Angle	= WorldToLocal( data.Pos, data.Angle, LocalPos, LocalAng )
+
+		data.ModelScale			= ent:GetModelScale()
+		if ( data.ModelScale == 1 ) then data.ModelScale = nil end
+
+
+		if ( ent:CreatedByMap() ) then
+			data.MapCreationID = ent:MapCreationID()
+		end
+
+
+
+		if ( ent.ClassOverride ) then data.Class = ent.ClassOverride end
+
+
+		data.PhysicsObjects = data.PhysicsObjects or {}
+		EntityPhysics.Save( data.PhysicsObjects, ent )
+
+
+
+		data.FlexScale = ent:GetFlexScale()
+		for i = 0, ent:GetFlexNum() do
+
+			local w = ent:GetFlexWeight( i )
+			if ( w != 0 ) then
+				data.Flex = data.Flex or {}
+				data.Flex[ i ] = w
+			end
+
+		end
+
+
+		local bg = ent:GetBodyGroups()
+		if ( bg ) then
+
+			for k, v in pairs( bg ) do
+
+
+
+
+				if ( ent:GetBodygroup( v.id ) > 0 ) then
+
+					data.BodyG = data.BodyG or {}
+					data.BodyG[ v.id ] = ent:GetBodygroup( v.id )
+
+				end
+
+			end
+
+		end
+
+
+		if ( ent:GetColor() != color_white ) then data._DuplicatedColor = ent:GetColor() end
+		if ( ent:GetMaterial() != "" ) then data._DuplicatedMaterial = ent:GetMaterial() end
+
+
+		local subMaterials = {}
+
+		for i = 0, 31 do
+
+			local mat = ent:GetSubMaterial( i )
+
+			if ( mat:len() > 0 ) then
+				subMaterials[ i ] = mat
+			end
+
+		end
+
+		if ( !table.IsEmpty( subMaterials ) ) then data._DuplicatedSubMaterials = subMaterials end
+
+
+		if ( ent:HasBoneManipulations() ) then
+
+			data.BoneManip = {}
+
+			for i = 0, ent:GetBoneCount() do
+
+				local t = {}
+
+				local s = ent:GetManipulateBoneScale( i )
+				local a = ent:GetManipulateBoneAngles( i )
+				local p = ent:GetManipulateBonePosition( i )
+
+				if ( s != Vector( 1, 1, 1 ) ) then t[ "s" ] = s end
+				if ( a != angle_zero ) then t[ "a" ] = a end
+				if ( p != vector_origin ) then t[ "p" ] = p end
+
+				if ( !table.IsEmpty( t ) ) then
+					data.BoneManip[ i ] = t
+				end
+
+			end
+
+		end
+
+
+
+
+		if ( ent.GetNetworkVars ) then
+			data.DT = ent:GetNetworkVars()
+		end
+
+
+
+		if ( ent.OnEntityCopyTableFinish ) then
+			ent:OnEntityCopyTableFinish( data )
+		end
+
+
+
+
+		for k, v in pairs( data ) do
+
+			if ( isfunction( v ) ) then
+				data[k] = nil
+			end
+
+		end
+
+		data.OnDieFunctions = nil
+		data.AutomaticFrameAdvance = nil
+		data.BaseClass = nil
+
+	end,
+
+
+
+
+	Load = function( data, ent )
+
+		if ( !data ) then return end
+
+
+
+		if ( data.Model and data.Model != ent:GetModel() ) then ent:SetModel( data.Model ) end
+		if ( data.Angle ) then ent:SetAngles( data.Angle ) end
+		if ( data.Pos ) then ent:SetPos( data.Pos ) end
+		if ( data.Skin ) then ent:SetSkin( data.Skin ) end
+		if ( data.Flex ) then DoFlex( ent, data.Flex, data.FlexScale ) end
+		if ( data.BoneManip ) then DoBoneManipulator( ent, data.BoneManip ) end
+		if ( data.ModelScale ) then ent:SetModelScale( data.ModelScale, 0 ) end
+		if ( data.ColGroup ) then ent:SetCollisionGroup( data.ColGroup ) end
+		if ( data.Name ) then ent:SetName( data.Name ) end
+		if ( data.Persistent ) then ent:SetPersistent( data.Persistent ) end
+		if ( data._DuplicatedColor ) then ent:SetColor( data._DuplicatedColor ) end
+		if ( data._DuplicatedMaterial ) then ent:SetMaterial( data._DuplicatedMaterial ) end
+
+
+		if ( data._DuplicatedSubMaterials ) then
+
+			for id, mat in pairs( data._DuplicatedSubMaterials ) do
+
+				ent:SetSubMaterial( id, mat )
+
+			end
+
+		end
+
+
+		if ( data.BodyG ) then
+			for k, v in pairs( data.BodyG ) do
+				ent:SetBodygroup( k, v )
+			end
+		end
+
+
+
+
+		if ( ent.RestoreNetworkVars ) then
+			ent:RestoreNetworkVars( data.DT )
+		end
+
+	end,
+}
+
+local DuplicateAllowed = {}
+
+
+
+
+function Allow( classname )
+
+	DuplicateAllowed[ classname ] = true
+
+end
+
+
+
+
+function Disallow( classname )
+
+	DuplicateAllowed[ classname ] = false
+
+end
+
+
+
+
+function IsAllowed( classname )
+
+	return DuplicateAllowed[ classname ]
+
+end
+
+ConstraintType 	= ConstraintType or {}
+
+
+
+
+
+function SetLocalPos( v ) LocalPos = v * 1 end
+function SetLocalAng( v ) LocalAng = v * 1 end
+
+
+
+
+function RegisterConstraint( _name_, _function_, ... )
+
+	ConstraintType[ _name_ ] = {}
+
+	ConstraintType[ _name_ ].Func = _function_
+	ConstraintType[ _name_ ].Args = { ... }
+
+end
+
+EntityClasses = EntityClasses or {}
+
+
+
+
+function RegisterEntityClass( _name_, _function_, ... )
+
+	EntityClasses[ _name_ ] = {}
+
+	EntityClasses[ _name_ ].Func = _function_
+	EntityClasses[ _name_ ].Args = {...}
+
+	Allow( _name_ )
+
+end
+
+
+
+
+function FindEntityClass( _name_ )
+
+	if ( !_name_ ) then return end
+	return EntityClasses[ _name_ ]
+
+end
+
+BoneModifiers = BoneModifiers or {}
+EntityModifiers = EntityModifiers or {}
+
+function RegisterBoneModifier( _name_, _function_ ) BoneModifiers[ _name_ ] = _function_ end
+function RegisterEntityModifier( _name_, _function_ ) EntityModifiers[ _name_ ] = _function_ end
+
+
+
+
+function FigureOutRequiredAddons( Dupe )
+
+	local addons = {}
+	for _, ent in pairs( Dupe.Entities ) do
+		for id, addon in pairs( engine.GetAddons() ) do
+
+			if ( ent.Model and file.Exists( ent.Model, addon.title ) ) then
+				addons[ addon.wsid ] = true
+			end
+
+
+			if ( ent._DuplicatedMaterial and file.Exists( "materials/" .. ent._DuplicatedMaterial .. ".vmt", addon.title ) ) then
+				addons[ addon.wsid ] = true
+			end
+		end
+	end
+	Dupe.RequiredAddons = table.GetKeys( addons )
+
+end
+
+if ( CLIENT ) then return end
+
+
+
+
+function DoFlex( ent, Flex, Scale )
+
+	if ( !Flex ) then return end
+	if ( !IsValid( ent ) ) then return end
+
+	for k, v in pairs( Flex ) do
+		ent:SetFlexWeight( k, v )
+	end
+
+	if ( Scale ) then
+		ent:SetFlexScale( Scale )
+	end
+
+end
+
+
+
+
+function DoBoneManipulator( ent, bones )
+
+	if ( !bones ) then return end
+	if ( !IsValid( ent ) ) then return end
+
+	for k, v in pairs( bones ) do
+
+		if ( v.s ) then ent:ManipulateBoneScale( k, v.s ) end
+		if ( v.a ) then ent:ManipulateBoneAngles( k, v.a ) end
+		if ( v.p ) then ent:ManipulateBonePosition( k, v.p ) end
+
+	end
+
+end
+
+
+
+
+function GenericDuplicatorFunction( ply, data )
+
+	if ( !IsAllowed( data.Class ) ) then
+
+		return
+	end
+
+
+
+
+	if ( IsValid( ply ) and !ply:IsAdmin() ) then
+
+		if ( !scripted_ents.GetMember( data.Class, "Spawnable" ) ) then return end
+		if ( scripted_ents.GetMember( data.Class, "AdminOnly" ) ) then return end
+
+	end
+
+	local Entity = ents.Create( data.Class )
+	if ( !IsValid( Entity ) ) then return end
+
+
+
+	DoGeneric( Entity, data )
+
+	Entity:Spawn()
+	Entity:Activate()
+
+	EntityPhysics.Load( data.PhysicsObjects, Entity )
+
+	table.Merge( Entity:GetTable(), data )
+
+	return Entity
+
+end
+
+
+
+
+function StoreEntityModifier( Entity, Type, Data )
+
+	if ( !IsValid( Entity ) ) then return end
+
+	Entity.EntityMods = Entity.EntityMods or {}
+
+
+	local NewData = Entity.EntityMods[ Type ] or {}
+	table.Merge( NewData, Data )
+
+	Entity.EntityMods[ Type ] = NewData
+
+end
+
+
+
+
+function ClearEntityModifier( Entity, Type )
+
+	if ( !IsValid( Entity ) ) then return end
+
+	Entity.EntityMods = Entity.EntityMods or {}
+	Entity.EntityMods[ Type ] = nil
+
+end
+
+
+
+
+function StoreBoneModifier( Entity, BoneID, Type, Data )
+
+	if ( !IsValid( Entity ) ) then return end
+
+
+	NewData = {}
+	table.Merge( NewData, Data )
+
+
+	Entity.BoneMods = Entity.BoneMods or {}
+	Entity.BoneMods[ BoneID ] = Entity.BoneMods[ BoneID ] or {}
+
+	Entity.BoneMods[ BoneID ][ Type ] = NewData
+
+end
+
+
+
+
+function CopyEntTable( Ent )
+
+	local output = {}
+	EntitySaver.Save( output, Ent )
+	return output
+
+end
+
+
+
+
+function WorkoutSize( Ents )
+
+	local mins = Vector( -1, -1, -1 )
+	local maxs = Vector( 1, 1, 1 )
+
+
+	for k, v in pairs( Ents ) do
+
+		if ( !v.Mins or !v.Maxs ) then continue end
+		if ( !v.Angle or !v.Pos ) then continue end
+
+
+
+
+		local mi = v.Mins
+		local ma = v.Maxs
+
+
+		local t1 = LocalToWorld( Vector( mi.x, mi.y, mi.z ), Angle( 0, 0, 0 ), v.Pos, v.Angle )
+		local t2 = LocalToWorld( Vector( ma.x, mi.y, mi.z ), Angle( 0, 0, 0 ), v.Pos, v.Angle )
+		local t3 = LocalToWorld( Vector( mi.x, ma.y, mi.z ), Angle( 0, 0, 0 ), v.Pos, v.Angle )
+		local t4 = LocalToWorld( Vector( ma.x, ma.y, mi.z ), Angle( 0, 0, 0 ), v.Pos, v.Angle )
+
+		local b1 = LocalToWorld( Vector( mi.x, mi.y, ma.z ), Angle( 0, 0, 0 ), v.Pos, v.Angle )
+		local b2 = LocalToWorld( Vector( ma.x, mi.y, ma.z ), Angle( 0, 0, 0 ), v.Pos, v.Angle )
+		local b3 = LocalToWorld( Vector( mi.x, ma.y, ma.z ), Angle( 0, 0, 0 ), v.Pos, v.Angle )
+		local b4 = LocalToWorld( Vector( ma.x, ma.y, ma.z ), Angle( 0, 0, 0 ), v.Pos, v.Angle )
+
+		mins.x = math.min( mins.x, t1.x, t2.x, t3.x, t4.x, b1.x, b2.x, b3.x, b4.x )
+		mins.y = math.min( mins.y, t1.y, t2.y, t3.y, t4.y, b1.y, b2.y, b3.y, b4.y )
+		mins.z = math.min( mins.z, t1.z, t2.z, t3.z, t4.z, b1.z, b2.z, b3.z, b4.z )
+
+		maxs.x = math.max( maxs.x, t1.x, t2.x, t3.x, t4.x, b1.x, b2.x, b3.x, b4.x )
+		maxs.y = math.max( maxs.y, t1.y, t2.y, t3.y, t4.y, b1.y, b2.y, b3.y, b4.y )
+		maxs.z = math.max( maxs.z, t1.z, t2.z, t3.z, t4.z, b1.z, b2.z, b3.z, b4.z )
+
+	end
+
+	return mins, maxs
+
+end
+
+
+
+
+
+function Copy( Ent, AddToTable )
+
+	if 
+		AddToTable ~= nil and
+		AddToTable.Entities and
+		IsValid(Ent) and
+		AddToTable.Entities[Ent:EntIndex()]
+	then
+		return AddToTable
+	end
+
+	local Ents = {}
+	local Constraints = {}
+
+	GetAllConstrainedEntitiesAndConstraints( Ent, Ents, Constraints )
+
+	local EntTables = {}
+	if ( AddToTable != nil ) then EntTables = AddToTable.Entities or {} end
+
+	for k, v in pairs( Ents ) do
+		EntTables[ k ] = CopyEntTable( v )
+	end
+
+	local ConstraintTables = {}
+	if ( AddToTable != nil ) then ConstraintTables = AddToTable.Constraints or {} end
+
+	for k, v in pairs( Constraints ) do
+		ConstraintTables[ k ] = v
+	end
+
+	local mins, maxs = WorkoutSize( EntTables )
+
+	return {
+		Entities = EntTables,
+		Constraints = ConstraintTables,
+		Mins = mins,
+		Maxs = maxs
+	}
+
+end
+
+function CopyEnts(Ents)
+
+	local found = {}
+	local constraints = {}
+
+	for _, ent in pairs(Ents) do
+		GetAllConstrainedEntitiesAndConstraints(ent, found, constraints)
+	end
+
+	local entTables = {}
+
+	for id, ent in pairs(found) do
+		entTables[id] = CopyEntTable(ent)
+	end
+
+	local mins, maxs = WorkoutSize(entTables)
+
+	return {
+		Entities = entTables,
+		Constraints = constraints,
+		Mins = mins,
+		Maxs = maxs,
+	}
+
+end
+
+
+
+
+function CreateEntityFromTable( Player, EntTable )
+
+
+
+	EntTable.m_tOutputs = nil
+
+
+
+
+	if ( EntTable.Pos and EntTable.Angle ) then
+
+		EntTable.Pos, EntTable.Angle = LocalToWorld( EntTable.Pos, EntTable.Angle, LocalPos, LocalAng )
+
+	end
+
+	local EntityClass = FindEntityClass( EntTable.Class )
+
+
+
+	if ( !EntityClass ) then
+
+		return GenericDuplicatorFunction( Player, EntTable )
+
+	end
+
+
+	local ArgList = {}
+
+	for iNumber, Key in pairs( EntityClass.Args ) do
+
+		local Arg = nil
+
+
+		if ( Key == "pos" or Key == "position" ) then Key = "Pos" end
+		if ( Key == "ang" or Key == "Ang" or Key == "angle" ) then Key = "Angle" end
+		if ( Key == "model" ) then Key = "Model" end
+
+		Arg = EntTable[ Key ]
+
+
+		if ( Key == "Data" ) then Arg = EntTable end
+
+
+		if ( Arg == nil ) then Arg = false end
+
+		ArgList[ iNumber ] = Arg
+
+	end
+
+
+	return EntityClass.Func( Player, unpack( ArgList ) )
+
+end
+
+
+
+
+
+function CreateConstraintFromTable( Constraint, EntityList, ply )
+
+	local Factory = ConstraintType[ Constraint.Type ]
+	if ( !Factory ) then return end
+
+
+	if ( ply and !ply:CheckLimit( "constraints" ) ) then return end
+	if ( ply and !ply:CheckLimit( "ropeconstraints" ) ) then return end
+
+	local args = {}
+	for k, key in pairs( Factory.Args ) do
+
+		local val = Constraint[ key ]
+
+		for i = 1, 6 do
+
+			if ( Constraint.Entity[ i ] ) then
+
+				if ( key == "Ent" .. i ) then
+					val = EntityList[ Constraint.Entity[ i ].Index ]
+					if ( Constraint.Entity[ i ].World ) then
+						val = game.GetWorld()
+					end
+				end
+
+				if ( key == "Bone" .. i ) then val = Constraint.Entity[ i ].Bone or 0 end
+				if ( key == "LPos" .. i ) then val = Constraint.Entity[ i ].LPos end
+				if ( key == "WPos" .. i ) then val = Constraint.Entity[ i ].WPos end
+				if ( key == "Length" .. i ) then val = Constraint.Entity[ i ].Length or 0 end
+
+			end
+		end
+
+
+		if ( key:lower() == "pl" or key:lower() == "ply" or key:lower() == "player" ) then val = ply end
+
+
+		if ( val == nil ) then val = false end
+
+		table.insert( args, val )
+
+	end
+
+
+	local const1, const2, const3, const4 = Factory.Func( unpack( args ) )
+
+
+	local function IsRopeConstraint( ent ) return ent and ent:GetClass() == "keyframe_rope" end
+	local isRope = IsRopeConstraint( const1 ) || IsRopeConstraint( const2 ) || IsRopeConstraint( const3 ) || IsRopeConstraint( const4 )
+	local constraintType = isRope and "ropeconstraints" or "constraints"
+
+
+	if ( ply and ply.AddCleanup and IsValid( const1 ) ) then
+		ply:AddCount( constraintType, const1 )
+
+
+		if ( const1:GetClass() == "logic_collision_pair" ) then constraintType = "nocollide" end
+		ply:AddCleanup( constraintType, const1 )
+		ply:AddCleanup( constraintType, const2 )
+		ply:AddCleanup( constraintType, const3 )
+		ply:AddCleanup( constraintType, const4 )
+	end
+
+	return const1, const2, const3, const4
+
+end
+
+
+
+
+
+function Paste( Player, entityList, constraintList )
+
+
+
+
+	local oldplayer = ActionPlayer
+	ActionPlayer = Player
+
+
+
+
+	local EntityList = table.Copy( entityList )
+	local ConstraintList = table.Copy( constraintList )
+
+	local CreatedEntities = {}
+
+
+
+
+	for k, v in pairs( EntityList ) do
+
+		local e = nil
+		local b = ProtectedCall( function() e = CreateEntityFromTable( Player, v ) end )
+		if ( !b ) then continue end
+
+		if ( IsValid( e ) ) then
+
+
+
+
+			if ( e.RestoreNetworkVars ) then
+				e:RestoreNetworkVars( v.DT )
+			end
+
+			if ( e.OnDuplicated ) then
+				e:OnDuplicated( v )
+			end
+
+		end
+
+		CreatedEntities[ k ] = e
+
+		if ( CreatedEntities[ k ] ) then
+
+			CreatedEntities[ k ].BoneMods = table.Copy( v.BoneMods )
+			CreatedEntities[ k ].EntityMods = table.Copy( v.EntityMods )
+			CreatedEntities[ k ].PhysicsObjects = table.Copy( v.PhysicsObjects )
+
+		else
+
+			CreatedEntities[ k ] = nil
+
+		end
+
+	end
+
+
+
+
+	for EntID, Ent in pairs( CreatedEntities ) do
+
+		ApplyEntityModifiers( Player, Ent )
+		ApplyBoneModifiers( Player, Ent )
+
+		if ( Ent.PostEntityPaste ) then
+			Ent:PostEntityPaste( Player or NULL, Ent, CreatedEntities )
+		end
+
+	end
+
+	local CreatedConstraints = {}
+
+
+
+
+	for k, Constraint in pairs( ConstraintList ) do
+
+		local Entity = nil
+		ProtectedCall( function() Entity = CreateConstraintFromTable( Constraint, CreatedEntities, Player ) end )
+
+		if ( IsValid( Entity ) ) then
+			table.insert( CreatedConstraints, Entity )
+		end
+
+	end
+
+	ActionPlayer = oldplayer
+
+	return CreatedEntities, CreatedConstraints
+
+end
+
+
+
+
+
+function ApplyEntityModifiers( Player, Ent )
+
+	if ( !Ent ) then return end
+	if ( !Ent.EntityMods ) then return end
+
+	for Type, ModFunction in pairs( EntityModifiers ) do
+
+		if ( Ent.EntityMods[ Type ] ) then
+
+			ModFunction( Player, Ent, Ent.EntityMods[ Type ] )
+
+		end
+	end
+
+end
+
+
+
+
+
+function ApplyBoneModifiers( Player, Ent )
+
+	if ( !Ent ) then return end
+	if ( !Ent.PhysicsObjects ) then return end
+	if ( !Ent.BoneMods ) then return end
+
+
+
+
+	for Bone, Types in pairs( Ent.BoneMods ) do
+
+
+		if ( !Ent.PhysicsObjects[ Bone ] ) then continue end
+
+
+		for Type, Data in pairs( Types ) do
+
+
+			local ModFunction = BoneModifiers[ Type ]
+			if ( ModFunction ) then
+				ModFunction( Player, Ent, Bone, Ent:GetPhysicsObjectNum( Bone ), Data )
+			end
+
+		end
+
+	end
+
+end
+
+
+
+
+
+
+
+
+function GetAllConstrainedEntitiesAndConstraints(ent, EntTable, ConstraintTable)
+
+	if not IsValid(ent) and not ent:IsWorld() then return end
+
+	local pending = { ent }
+	local walked = {}
+	local queued = {}
+
+	while pending[1] do
+		local current = table.remove(pending)
+		if not IsValid(current) and not current:IsWorld() then continue end
+
+		local id = current:EntIndex()
+		if not current:IsWorld() then
+			if walked[id] or EntTable[id] then continue end
+			walked[id] = true
+		end
+
+
+		local classname = current:GetClass()
+		if current.ClassOverride then
+			classname = current.ClassOverride
+		end
+
+
+		if not IsAllowed(classname) and not current:IsWorld() then continue end
+
+
+		if current.DoNotDuplicate then continue end
+
+		if not current:IsWorld() then
+			EntTable[id] = current
+		end
+
+		if not constraint.HasConstraints(current) then continue end
+
+		local ConTable = constraint.GetTable(current)
+		for key, constr in pairs(ConTable) do
+			local index = constr.Constraint:GetCreationID()
+
+			if not ConstraintTable[index] then
+
+				ConstraintTable[index] = constr
+
+
+				for _, ConstrainedEnt in pairs(constr.Entity) do
+					local constrained = ConstrainedEnt.Entity
+
+					if not constrained:IsWorld() then
+						local nextId = constrained:EntIndex()
+
+						if
+							not walked[nextId] and
+							not queued[nextId] and
+							not EntTable[nextId]
+						then
+							queued[nextId] = true
+							pending[#pending + 1] = constrained
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return EntTable, ConstraintTable
+
+end
+
+
+
+
+
+
+local function ShouldMapEntityBeRemoved( ent, classname )
+
+	if ( classname == "prop_physics" ) then return true end
+	if ( classname == "prop_physics_multiplayer" ) then return true end
+	if ( classname == "prop_ragdoll" ) then return true end
+	if ( ent:IsNPC() ) then return true end
+	if ( IsAllowed( classname ) ) then return true end
+
+	return false
+
+end
+
+
+
+
+
+
+function RemoveMapCreatedEntities()
+
+	for k, v in ents.Iterator() do
+
+		if ( v:CreatedByMap() and ShouldMapEntityBeRemoved( v, v:GetClass() ) ) then
+			v:Remove()
+		end
+
+	end
+
+end
+
+
+
+
+function DoGenericPhysics( Entity, Player, data )
+
+	if ( !data or !data.PhysicsObjects ) then return end
+
+	EntityPhysics.Load( data.PhysicsObjects, Entity )
+
+end
+
+function DoGeneric( ent, data )
+
+	EntitySaver.Load( data, ent )
+
+end
+ 

@@ -1,0 +1,552 @@
+local frameW = 960
+local frameH = 680
+local labelW = 230
+
+local phaseNames = {
+	idle = 'ожидание',
+	offering = 'предложение',
+	active = 'выполнение',
+	paused = 'пауза',
+	success = 'успех',
+	failed = 'провал',
+	cancelled = 'отмена'
+}
+
+local stateNames = {
+	passed = 'прошёл',
+	current = 'предложение сейчас',
+	pending = 'впереди',
+	executor = 'исполняет'
+}
+
+local outcomeNames = {
+	refused = 'отказ',
+	timeout = 'таймаут',
+	annulled = 'аннулировано',
+	skipped = 'пропущен',
+	accepted = 'принял',
+	success = 'успех',
+	failed = 'провал',
+	cancelled = 'отменён'
+}
+
+local botPolicies = {
+	{ id = 'default', text = 'По умолчанию: таймаут' },
+	{ id = 'accept', text = 'Всегда принимать' },
+	{ id = 'refuse', text = 'Всегда отказывать' },
+	{ id = 'manual', text = 'Ждать ответа админа' }
+}
+
+local mePositions = {
+	{ id = 'start', text = 'в начало' },
+	{ id = 'middle', text = 'в середину' },
+	{ id = 'end', text = 'в конец' }
+}
+
+local frame
+local snapshot
+local snapshotAt = 0
+local refreshers = {}
+
+local function send(action, writer)
+	nethook.Start('droMurderContract.menuAction')
+		net.WriteString(action)
+		if writer then writer() end
+	nethook.SendToServer()
+end
+
+local function formatTimer(info)
+	if not info then
+		return '-'
+	end
+
+	local left = info.left
+	if not info.paused then
+		left = math.max(left - (CurTime() - snapshotAt), 0)
+	end
+
+	local text = droEventTimers.formatTime(left)
+	if info.paused then
+		text = text .. ' (пауза)'
+	end
+
+	return text
+end
+
+local function formatLaunch()
+	local left = snapshot.launchLeft
+	if not left then
+		return 'не запланирован'
+	end
+
+	return droEventTimers.formatTime(math.max(left - (CurTime() - snapshotAt), 0))
+end
+
+local function characterKind(info)
+	if info.bot then
+		return 'бот'
+	end
+
+	return info.online and 'игрок' or 'не в сети'
+end
+
+local function addRow(parent, height, dock)
+	local row = parent:Add('DPanel')
+	row:Dock(dock or TOP)
+	row:SetTall(height)
+	row:DockMargin(0, 0, 0, 4)
+	row:SetPaintBackground(false)
+
+	return row
+end
+
+local function addLabel(parent, text, width, dock)
+	local label = parent:Add('DLabel')
+	label:Dock(dock or LEFT)
+	label:DockMargin(0, 0, 6, 0)
+	label:SetDark(true)
+	label:SetText(text)
+
+	if width then
+		label:SetWide(width)
+	end
+
+	return label
+end
+
+local function addButton(parent, text, width, onClick)
+	local button = parent:Add('DButton')
+	button:Dock(LEFT)
+	button:DockMargin(0, 0, 4, 0)
+	button:SetWide(width)
+	button:SetText(text)
+	button.DoClick = onClick
+
+	return button
+end
+
+local function addNumber(parent, width, min, max, decimals, value)
+	local wang = parent:Add('DNumberWang')
+	wang:Dock(LEFT)
+	wang:DockMargin(0, 0, 6, 0)
+	wang:SetWide(width)
+	wang:SetMinMax(min, max)
+	wang:SetDecimals(decimals)
+	wang:SetValue(value)
+
+	return wang
+end
+
+local function addInfo(parent, title)
+	local row = addRow(parent, 18)
+	addLabel(row, title, labelW)
+
+	return addLabel(row, '', nil, FILL)
+end
+
+local function isEditing(wang)
+	local focus = vgui.GetKeyboardFocus()
+	return IsValid(focus) and (focus == wang or focus:HasParent(wang))
+end
+
+local function createChainList(parent, overrides)
+	local view = parent:Add('DListView')
+	view:Dock(FILL)
+	view:SetMultiSelect(false)
+	view:AddColumn('#'):SetFixedWidth(34)
+	view:AddColumn('Персонаж')
+	view:AddColumn('Тип'):SetFixedWidth(80)
+	view:AddColumn('Статус'):SetFixedWidth(130)
+	view:AddColumn('Итог'):SetFixedWidth(100)
+	view:AddColumn('Предложение, сек.'):SetFixedWidth(120)
+	view:AddColumn('Выполнение, сек.'):SetFixedWidth(120)
+
+	view.OnRowSelected = function(self, _, line)
+		self.selectedChar = line.char
+		overrides:Load(line.info)
+	end
+
+	function view:Fill(entries, withState)
+		local selected = self.selectedChar
+		self:Clear()
+
+		for index, info in ipairs(entries) do
+			local line = self:AddLine(
+				index,
+				info.name,
+				characterKind(info),
+				withState and stateNames[info.state] or '',
+				withState and outcomeNames[info.outcome] or '',
+				info.offerSeconds or '—',
+				info.executeSeconds or '—'
+			)
+
+			line.char = info.char
+			line.info = info
+
+			if info.char == selected then
+				self:SelectItem(line)
+			end
+		end
+	end
+
+	return view
+end
+
+local function createOverridePanel(parent, getChar)
+	local row = addRow(parent, 26, BOTTOM)
+	local panel = { char = nil }
+
+	addLabel(row, 'Выбранному: предложение, сек.', 190)
+	local offerInput = addNumber(row, 70, 0, 3600, 1, 0)
+
+	addLabel(row, 'выполнение, сек.', 110)
+	local executeInput = addNumber(row, 70, 0, 7200, 1, 0)
+
+	function panel:Load(info)
+		if self.char == info.char then
+			return
+		end
+
+		self.char = info.char
+		offerInput:SetValue(info.offerSeconds or 0)
+		executeInput:SetValue(info.executeSeconds or 0)
+	end
+
+	local function apply(offerSeconds, executeSeconds)
+		local char = getChar()
+		if not char then return end
+
+		send('times', function()
+			net.WriteString(char)
+			net.WriteFloat(offerSeconds)
+			net.WriteFloat(executeSeconds)
+		end)
+	end
+
+	addButton(row, 'Задать', 80, function()
+		apply(offerInput:GetValue(), executeInput:GetValue())
+	end)
+
+	addButton(row, 'Сбросить', 80, function()
+		offerInput:SetValue(0)
+		executeInput:SetValue(0)
+		apply(0, 0)
+	end)
+
+	addLabel(row, '0 = по умолчанию', nil, FILL)
+
+	return panel
+end
+
+local function buildMonitor(sheet)
+	local panel = sheet:Add('DPanel')
+	panel:DockPadding(8, 8, 8, 8)
+
+	local phase = addInfo(panel, 'Фаза')
+	local cycle = addInfo(panel, 'Цикл')
+	local launch = addInfo(panel, 'Запуск через')
+	local counters = addInfo(panel, 'Отказов / аннулирований')
+	local offer = addInfo(panel, 'Предложение у')
+	local offerTimer = addInfo(panel, 'Таймер предложения')
+	local executor = addInfo(panel, 'Исполнитель')
+	local executeTimer = addInfo(panel, 'Таймер выполнения')
+	local controlRow = addRow(panel, 26)
+
+	addButton(controlRow, 'Запустить сейчас', 140, function()
+		send('start')
+	end)
+
+	addButton(controlRow, 'Сбросить', 90, function()
+		Derma_Query(
+			'Остановить контракт и сбросить цикл до первого запуска?',
+			'Контракт на убийство',
+			'Сбросить',
+			function()
+				send('reset')
+			end,
+			'Отмена'
+		)
+	end)
+
+	addButton(controlRow, 'Выдать игроку', 120, function()
+		local options = DermaMenu()
+
+		for _, info in ipairs(snapshot.inGame) do
+			options:AddOption(('%s (%s)'):format(info.name, characterKind(info)), function()
+				send('assign', function()
+					net.WriteString(info.char)
+				end)
+			end)
+		end
+
+		options:Open()
+	end)
+
+	local botRow = addRow(panel, 26)
+
+	local acceptButton = addButton(botRow, 'Принять за бота', 130, function()
+		send('answer', function() net.WriteBool(true) end)
+	end)
+
+	local refuseButton = addButton(botRow, 'Отказать за бота', 130, function()
+		send('answer', function() net.WriteBool(false) end)
+	end)
+
+	local timerRow = addRow(panel, 26)
+	addLabel(timerRow, 'Остаток текущего таймера, сек.', 190)
+
+	local timerInput = addNumber(timerRow, 80, 1, 7200, 1, 30)
+
+	addButton(timerRow, 'Предложение', 100, function()
+		send('timerNow', function()
+			net.WriteString('offer')
+			net.WriteFloat(timerInput:GetValue())
+		end)
+	end)
+
+	addButton(timerRow, 'Выполнение', 100, function()
+		send('timerNow', function()
+			net.WriteString('execute')
+			net.WriteFloat(timerInput:GetValue())
+		end)
+	end)
+
+	local view
+	local overrides = createOverridePanel(panel, function()
+		return view.selectedChar
+	end)
+
+	view = createChainList(panel, overrides)
+
+	panel.Think = function()
+		if not snapshot then
+			return
+		end
+
+		launch:SetText(formatLaunch())
+		offerTimer:SetText(snapshot.offer and formatTimer(snapshot.offer.timer) or '—')
+		executeTimer:SetText(snapshot.executor and formatTimer(snapshot.executor.timer) or '—')
+	end
+
+	refreshers[#refreshers + 1] = function()
+		local phaseText = phaseNames[snapshot.phase] or snapshot.phase
+		if snapshot.resumePhase then
+			phaseText = ('%s (%s)'):format(phaseText, phaseNames[snapshot.resumePhase] or snapshot.resumePhase)
+		end
+
+		phase:SetText(phaseText)
+		cycle:SetText(snapshot.cycleUsed and 'использован' or 'доступен')
+		counters:SetText(('%d / %d'):format(snapshot.refusals, snapshot.annulled))
+		offer:SetText(snapshot.offer and ('%s (%s)'):format(snapshot.offer.name, characterKind(snapshot.offer)) or '—')
+		executor:SetText(snapshot.executor and snapshot.executor.name or '—')
+
+		local botOffer = snapshot.phase == 'offering' and snapshot.offer and snapshot.offer.bot
+		acceptButton:SetEnabled(botOffer == true)
+		refuseButton:SetEnabled(botOffer == true)
+
+		view:Fill(snapshot.chain, true)
+	end
+
+	return panel
+end
+
+local function buildPlan(sheet)
+	local panel = sheet:Add('DPanel')
+	panel:DockPadding(8, 8, 8, 8)
+
+	local note = addRow(panel, 34)
+	local noteLabel = addLabel(note, 'План применяется один раз при следующем запуске цепочки. Если план пуст, цепочка соберётся случайно: сначала игроки, затем боты. Не вошедшие в план игроки добавятся в конец.', nil, FILL)
+	noteLabel:SetWrap(true)
+
+	local view
+	local overrides = createOverridePanel(panel, function()
+		return view.selectedChar
+	end)
+
+	local meRow = addRow(panel, 26, BOTTOM)
+	addLabel(meRow, 'Поставить себя:', 110)
+
+	for _, item in ipairs(mePositions) do
+		addButton(meRow, item.text, 100, function()
+			send('planMe', function() net.WriteString(item.id) end)
+		end)
+	end
+
+	local editRow = addRow(panel, 26, BOTTOM)
+	addButton(editRow, 'Вверх', 70, function()
+		if not view.selectedChar then
+			return
+		end
+
+		send('planMove', function()
+			net.WriteString(view.selectedChar)
+			net.WriteInt(-1, 3)
+		end)
+	end)
+
+	addButton(editRow, 'Вниз', 70, function()
+		if not view.selectedChar then
+			return
+		end
+
+		send('planMove', function()
+			net.WriteString(view.selectedChar)
+			net.WriteInt(1, 3)
+		end)
+	end)
+
+	addButton(editRow, 'Убрать', 70, function()
+		if not view.selectedChar then
+			return
+		end
+
+		send('planRemove', function()
+			net.WriteString(view.selectedChar)
+		end)
+	end)
+
+	addButton(editRow, 'Добавить игрока', 120, function()
+		local options = DermaMenu()
+
+		for _, info in ipairs(snapshot.inGame) do
+			options:AddOption(('%s (%s)'):format(info.name, characterKind(info)), function()
+				send('planAdd', function() net.WriteString(info.char) end)
+			end)
+		end
+
+		options:Open()
+	end)
+
+	addButton(editRow, 'Сгенерировать', 110, function()
+		send('planGenerate')
+	end)
+
+	addButton(editRow, 'Очистить', 80, function()
+		send('planClear')
+	end)
+
+	view = createChainList(panel, overrides)
+
+	refreshers[#refreshers + 1] = function()
+		view:Fill(snapshot.plan, false)
+	end
+
+	return panel
+end
+
+local function buildParams(sheet)
+	local panel = sheet:Add('DPanel')
+	panel:DockPadding(8, 8, 8, 8)
+
+	local note = addRow(panel, 34)
+	local noteLabel = addLabel(note, 'Изменения действуют до перезапуска сервера. Уже запущенные таймеры не пересчитываются. Время выполнения: (Ts + прибавка × число отказов) минут.', nil, FILL)
+	noteLabel:SetWrap(true)
+
+	local policyRow = addRow(panel, 26)
+	addLabel(policyRow, 'Решения ботов', labelW)
+
+	local policy = policyRow:Add('DComboBox')
+	policy:Dock(LEFT)
+	policy:SetWide(260)
+
+	for _, item in ipairs(botPolicies) do
+		policy:AddChoice(item.text, item.id)
+	end
+
+	policy.OnSelect = function(_, _, _, id)
+		send('botPolicy', function() net.WriteString(id) end)
+	end
+
+	local launchRow = addRow(panel, 26)
+	addLabel(launchRow, 'Запустить контракт через, сек.', labelW)
+
+	local launchInput = addNumber(launchRow, 80, 1, 3600, 0, 10)
+
+	addButton(launchRow, 'Запланировать', 120, function()
+		send('launch', function() net.WriteFloat(launchInput:GetValue()) end)
+	end)
+
+	local apply = panel:Add('DButton')
+	apply:Dock(BOTTOM)
+	apply:SetTall(36)
+	apply:SetText('Применить параметры на сервере')
+
+	local scroll = panel:Add('DScrollPanel')
+	scroll:Dock(FILL)
+
+	local inputs = {}
+	for _, field in ipairs(droMurderContract.configFields) do
+		local row = addRow(scroll, 30)
+		addLabel(row, field.label, 360)
+		inputs[field.key] = addNumber(row, 110, field.min, field.max, field.integer and 0 or 3, field.min)
+	end
+
+	apply.DoClick = function()
+		send('config', function()
+			for _, field in ipairs(droMurderContract.configFields) do
+				net.WriteFloat(inputs[field.key]:GetValue())
+			end
+		end)
+	end
+
+	refreshers[#refreshers + 1] = function()
+		for _, item in ipairs(botPolicies) do
+			if item.id == snapshot.botPolicy then
+				policy:SetValue(item.text)
+			end
+		end
+
+		for key, wang in pairs(inputs) do
+			if not isEditing(wang) then
+				wang:SetValue(snapshot.config[key])
+			end
+		end
+	end
+
+	return panel
+end
+
+local function createFrame()
+	refreshers = {}
+
+	frame = vgui.Create('DFrame')
+	frame:SetTitle('Контракт на убийство: настройка и мониторинг')
+	frame:SetSize(math.min(frameW, ScrW() - 40), math.min(frameH, ScrH() - 40))
+	frame:Center()
+	frame:MakePopup()
+
+	frame.OnRemove = function()
+		refreshers = {}
+		nethook.Start('droMurderContract.menuClose')
+		nethook.SendToServer()
+	end
+
+	local sheet = frame:Add('DPropertySheet')
+	sheet:Dock(FILL)
+	sheet:AddSheet('Монитор', buildMonitor(sheet))
+	sheet:AddSheet('Цепочка', buildPlan(sheet))
+	sheet:AddSheet('Параметры', buildParams(sheet))
+end
+
+nethook.Hook('droMurderContract.menuSnapshot', function()
+	local open = net.ReadBool()
+	snapshot = net.ReadTable()
+	snapshotAt = CurTime()
+
+	if open then
+		if IsValid(frame) then
+			frame:MoveToFront()
+		else
+			createFrame()
+		end
+	end
+
+	if not IsValid(frame) then
+		return
+	end
+
+	for _, refresh in ipairs(refreshers) do
+		refresh()
+	end
+end) 

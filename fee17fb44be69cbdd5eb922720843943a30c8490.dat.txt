@@ -1,0 +1,268 @@
+droFreetime.reading = droFreetime.reading or {}
+
+local reading = droFreetime.reading
+reading.collisions = reading.collisions or {}
+reading.pendingLetterRemovals = reading.pendingLetterRemovals or {}
+reading.nextCollisionId = reading.nextCollisionId or 0
+
+local colorBonus = Color(68, 168, 32)
+local colorPenalty = Color(255, 66, 61)
+local colorLetter = Color(255, 255, 255)
+local colorLetterBackground = Color(21, 36, 35, 153)
+local colorResult = Color(255, 255, 255)
+
+local letterColors = {
+	Color(242, 187, 79),
+	Color(80, 192, 183),
+	Color(152, 100, 213),
+	Color(59, 137, 221),
+	Color(87, 177, 155),
+}
+local function scale(value)
+
+	return droSystemUI.scaleH(value)
+
+end
+
+local function getArena()
+
+	return 0, 0, ScrW(), ScrH(), scale(58)
+
+end
+
+local function getLetterColor(value)
+
+	return letterColors[(value - 1) % #letterColors + 1]
+
+end
+
+local function getLetterPosition(letter, arenaX, arenaY, arenaWidth, arenaHeight)
+
+	return arenaX + letter.x * arenaWidth, arenaY + letter.y * arenaHeight
+
+end
+
+function reading.SpawnLetter(letter)
+
+	local _, _, arenaWidth, arenaHeight, radius = getArena()
+	local radiusX = radius / arenaWidth
+	local radiusY = radius / arenaHeight
+	local speed = reading.config.letterSpeed
+	local minDistanceSqr = (radius * 2 + scale(24)) ^ 2
+	local bestDistanceSqr = -1
+	local bestX, bestY, bestVx, bestVy
+	local SPAWN_ATTEMPTS = 24
+	for _ = 1, SPAWN_ATTEMPTS do
+		local side = math.random(4)
+		local offset = math.Rand(0.1, 0.9)
+		local x, y, vx, vy
+		if side == 1 then
+			x, y, vx, vy = -radiusX, offset, speed, 0
+		elseif side == 2 then
+			x, y, vx, vy = 1 + radiusX, offset, -speed, 0
+		elseif side == 3 then
+			x, y, vx, vy = offset, -radiusY, 0, speed
+		else
+			x, y, vx, vy = offset, 1 + radiusY, 0, -speed
+		end
+
+		local distanceSqr = math.huge
+		for _, other in pairs(reading.state.letters) do
+			if other == letter then continue end
+
+			local dx, dy = (x - other.x) * arenaWidth, (y - other.y) * arenaHeight
+			distanceSqr = math.min(distanceSqr, dx * dx + dy * dy)
+		end
+
+		if distanceSqr > bestDistanceSqr then
+			bestDistanceSqr = distanceSqr
+			bestX, bestY, bestVx, bestVy = x, y, vx, vy
+		end
+		if distanceSqr >= minDistanceSqr then break end
+	end
+	letter.x, letter.y, letter.vx, letter.vy = bestX, bestY, bestVx, bestVy
+
+end
+
+local function collideLetters(first, second)
+
+	if not reading.state.letters[first.id] or not reading.state.letters[second.id] then return end
+	if CurTime() < (first.collidableAt or 0) or CurTime() < (second.collidableAt or 0) then return end
+
+	reading.nextCollisionId = reading.nextCollisionId + 1
+	reading.collisions[first.id] = {
+		id = reading.nextCollisionId,
+		first = first,
+		second = second,
+		x = (first.x + second.x) * 0.5,
+		y = (first.y + second.y) * 0.5,
+		blinkEndsAt = CurTime() + reading.config.blinkDuration,
+	}
+	reading.pendingLetterRemovals[first.id] = true
+	reading.pendingLetterRemovals[second.id] = true
+	reading.state.letters[first.id] = nil
+	reading.state.letters[second.id] = nil
+	if reading.dragging == first.id or reading.dragging == second.id then
+		reading.dragging = nil
+	end
+
+	nethook.Start('droFreetime.reading.collideLetters')
+		net.WriteUInt(reading.state.sessionId, 16)
+		net.WriteUInt(first.id, 16)
+		net.WriteUInt(second.id, 16)
+	nethook.SendToServer()
+
+end
+
+function reading.UpdateLetters()
+
+	if not reading.state then return end
+
+	local _, _, arenaWidth, arenaHeight, radius = getArena()
+	local radiusX = radius / arenaWidth
+	local radiusY = radius / arenaHeight
+	for id, letter in pairs(reading.state.letters) do
+		if letter.id == reading.dragging then continue end
+
+		letter.x = letter.x + letter.vx * FrameTime()
+		letter.y = letter.y + letter.vy * FrameTime()
+		if letter.x < -radiusX or letter.x > 1 + radiusX or letter.y < -radiusY or letter.y > 1 + radiusY then
+			reading.pendingLetterRemovals[id] = true
+			reading.state.letters[id] = nil
+			nethook.Start('droFreetime.reading.removeLetter')
+				net.WriteUInt(reading.state.sessionId, 16)
+				net.WriteUInt(letter.id, 16)
+			nethook.SendToServer()
+		end
+	end
+
+	local arenaX, arenaY, arenaWidth, arenaHeight, radius = getArena()
+	local radiusX = radius / arenaWidth
+	local radiusY = radius / arenaHeight
+	local letters = {}
+	for _, letter in pairs(reading.state.letters) do
+		if letter.id ~= reading.dragging and not letter.hidden and letter.x >= radiusX and letter.x <= 1 - radiusX and letter.y >= radiusY and letter.y <= 1 - radiusY then
+			letters[#letters + 1] = letter
+		end
+	end
+	for i = 1, #letters - 1 do
+		for j = i + 1, #letters do
+			local first, second = letters[i], letters[j]
+			local firstX, firstY = getLetterPosition(first, arenaX, arenaY, arenaWidth, arenaHeight)
+			local secondX, secondY = getLetterPosition(second, arenaX, arenaY, arenaWidth, arenaHeight)
+			if (firstX - secondX) ^ 2 + (firstY - secondY) ^ 2 <= (radius * 2) ^ 2 then
+				collideLetters(first, second)
+				return
+			end
+		end
+	end
+
+end
+
+local function drawLetter(letter, x, y, radius, alpha)
+
+	local color = getLetterColor(letter.value)
+	colorLetter.r, colorLetter.g, colorLetter.b = color.r, color.g, color.b
+	colorLetter.a = alpha or 255
+	colorLetterBackground.a = 153 * colorLetter.a / 255
+	local letterColor = colorLetter
+	draw.RoundedBox(radius, x - radius, y - radius, radius * 2, radius * 2, colorLetterBackground)
+	droNewUI.drawMeshRoundedBoxStroke(x - radius, y - radius, radius * 2, radius * 2, radius, 2, letterColor)
+	draw.SimpleText(reading.config.letters[letter.value], 'Montserrat SemiBold 60', x, y - scale(4), letterColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+end
+
+function reading.UpdateCollisions()
+
+	local now = CurTime()
+	for id, collision in pairs(reading.collisions) do
+		if collision.resultStartedAt then
+			if now >= collision.resultStartedAt + reading.config.collisionResultDuration + reading.config.collisionResultFadeDuration then
+				reading.collisions[id] = nil
+			end
+		elseif now >= collision.blinkEndsAt and collision.delta then
+			collision.resultStartedAt = now
+			if not reading.timerBonus or collision.id > (reading.timerBonus.collisionId or 0) then
+				reading.timerBonus = { delta = collision.delta, startedAt = now, collisionId = collision.id }
+			end
+		end
+	end
+
+end
+
+function reading.DrawLetters()
+
+	local now = CurTime()
+	local arenaX, arenaY, arenaWidth, arenaHeight, radius = getArena()
+	for _, letter in pairs(reading.state.letters) do
+		if letter.hidden then continue end
+		local x, y = getLetterPosition(letter, arenaX, arenaY, arenaWidth, arenaHeight)
+		if letter.id == reading.dragging then
+			x, y = gui.MousePos()
+		end
+		drawLetter(letter, x, y, radius)
+	end
+	for _, collision in pairs(reading.collisions) do
+		if now < collision.blinkEndsAt then
+			local alpha = 40 + 215 * math.abs(math.sin((collision.blinkEndsAt - now) * math.pi * 8))
+			local firstX, firstY = getLetterPosition(collision.first, arenaX, arenaY, arenaWidth, arenaHeight)
+			local secondX, secondY = getLetterPosition(collision.second, arenaX, arenaY, arenaWidth, arenaHeight)
+			drawLetter(collision.first, firstX, firstY, radius, alpha)
+			drawLetter(collision.second, secondX, secondY, radius, alpha)
+		elseif collision.resultStartedAt then
+			local elapsed = now - collision.resultStartedAt
+			local alpha = 255 * (1 - math.Clamp((elapsed - reading.config.collisionResultDuration) / reading.config.collisionResultFadeDuration, 0, 1))
+			local color = collision.delta < 0 and colorBonus or colorPenalty
+			colorResult.r, colorResult.g, colorResult.b = color.r, color.g, color.b
+			colorResult.a = alpha
+			draw.SimpleText(LT('freetime.reading.hud.timeBonus', { time = ('%+d'):format(collision.delta) }), 'Montserrat Medium 14', arenaX + collision.x * arenaWidth, arenaY + collision.y * arenaHeight, colorResult, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+	end
+
+end
+
+function reading.HandleMouse()
+
+	local mouseDown = input.IsMouseDown(MOUSE_LEFT)
+	if not reading.state or IsValid(reading.exitQuery) then
+		reading.mouseWasDown = mouseDown
+		return
+	end
+
+	if mouseDown and not reading.mouseWasDown then
+		local mouseX, mouseY = gui.MousePos()
+		if reading.panel:IsHovered() then
+			local arenaX, arenaY, arenaWidth, arenaHeight, radius = getArena()
+			for _, letter in pairs(reading.state.letters) do
+				if letter.hidden then continue end
+				local x, y = getLetterPosition(letter, arenaX, arenaY, arenaWidth, arenaHeight)
+				if (mouseX - x) ^ 2 + (mouseY - y) ^ 2 <= radius ^ 2 then
+					reading.dragging = letter.id
+					ui.SoundPlaySingle('dro/freetime/reading/letter_drag2.ogg', nil, 0.35 * escmenu.volume:get('effects'))
+					break
+				end
+			end
+		end
+	elseif not mouseDown and reading.mouseWasDown and reading.dragging then
+		local letter = reading.state.letters[reading.dragging]
+		if letter then
+			local arenaX, arenaY, arenaWidth, arenaHeight, radius = getArena()
+			local mouseX, mouseY = gui.MousePos()
+			letter.x = math.Clamp((mouseX - arenaX) / arenaWidth, 0, 1)
+			letter.y = math.Clamp((mouseY - arenaY) / arenaHeight, 0, 1)
+			for _, target in pairs(reading.state.letters) do
+				if target.hidden then continue end
+				local targetX, targetY = getLetterPosition(target, arenaX, arenaY, arenaWidth, arenaHeight)
+				if target ~= letter and (mouseX - targetX) ^ 2 + (mouseY - targetY) ^ 2 <= (radius * 2) ^ 2 then
+					collideLetters(letter, target)
+					break
+				end
+			end
+		end
+		reading.dragging = nil
+	end
+
+	reading.mouseWasDown = mouseDown
+
+end
+ 

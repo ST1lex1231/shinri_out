@@ -1,0 +1,431 @@
+local materials = {
+	background = Material('dro/sprites/hub/caseboxgames/modal.png', 'smooth'),
+	close = Material('dro/sprites/hub/caseboxgames/icons/close.png', 'smooth'),
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	self.data = { title = '', content = {} }
+	self.mediaPanels = {}
+	self.startTime = SysTime()
+	self.backdrop = FrameNumber()
+
+	self:SetSize(ScrW(), ScrH())
+	self:SetPos(0, 0)
+	self:SetAlpha(0)
+	self:AlphaTo(255, 0.2)
+	self:MakePopup()
+	self:MoveToFront()
+	self:CreateContainer()
+
+end
+
+function PANEL:CreateContainer()
+
+	local modal = self
+	local cont = self:Add('EditablePanel')
+	self.cont = cont
+	cont:SetSize(droSystemUI.scaleH(900), droSystemUI.scaleH(617))
+
+	function cont:Paint(w, h)
+		local radius = droSystemUI.scaleH(24)
+		draw.RoundedBox2(radius, 0, 0, w, h, dro.colors.FFFFFF4D)
+
+		draw.FillMask(
+			function()
+				draw.RoundedBox2(math.max(radius - 1, 0), 1, 1, w - 2, h - 2, color_white)
+			end,
+			function()
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(materials.background)
+				surface.DrawTexturedRect(0, 0, w, h)
+			end
+		)
+
+		local titleY = droSystemUI.scaleH(20) + droSystemUI.scaleH(50) * 0.5
+		draw.SimpleText(modal.data.title, 'Montserrat Bold 36', w * 0.5, titleY, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+		local padX = droSystemUI.scaleH(40)
+		surface.GMOD_SetDrawColor(dro.colors.FFFFFF33)
+		surface.DrawRect(padX, droSystemUI.scaleH(86), w - padX * 2, 1)
+	end
+
+	function cont:PerformLayout(w, h)
+		local size = droSystemUI.scaleH(50)
+		self.close:SetSize(size, size)
+		self.close:SetPos(w - size - droSystemUI.scaleH(10), droSystemUI.scaleH(20))
+		modal:LayoutBody(w, h)
+	end
+
+	function cont:OnMouseWheeled(delta)
+		return modal.scroll:OnMouseWheeled(delta)
+	end
+
+	local close = cont:Add('DButton')
+	cont.close = close
+	close:SetText('')
+	close:SetZPos(10)
+
+	function close:Paint(w, h)
+		surface.GMOD_SetDrawColor(255, 255, 255, self:IsHovered() and 255 or 128)
+		surface.SetMaterial(materials.close)
+		surface.DrawTexturedRect(0, 0, w, h)
+	end
+
+	function close:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	function close:DoClick()
+		modal:Close()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+	local scroll = cont:Add('DScrollPanel')
+	self.scroll = scroll
+
+	local scrollBar = scroll:GetVBar()
+	scrollBar:SetWide(0)
+	scrollBar:SetHideButtons(true)
+	scrollBar.Paint = function() end
+	scrollBar.btnGrip.Paint = function() end
+	scrollBar.btnUp.Paint = function() end
+	scrollBar.btnDown.Paint = function() end
+
+	local content = scroll:GetCanvas():Add('EditablePanel')
+	self.scrollContent = content
+	content:Dock(TOP)
+
+	function content:Paint(w)
+		modal:WalkContent(w, true)
+	end
+
+	cont:Center()
+
+end
+
+
+
+function PANEL:LayoutBody(w, h)
+
+	local padX = droSystemUI.scaleH(40)
+	local top = droSystemUI.scaleH(102)
+	self.scroll:SetPos(padX, top)
+	self.scroll:SetSize(w - padX * 2, h - top - droSystemUI.scaleH(24))
+	self:Rebuild()
+
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+function PANEL:SetData(data)
+
+	self.data = data
+	self.layoutDirty = true
+	self:Rebuild()
+
+end
+
+function PANEL:Rebuild()
+
+	if self.closing then return end
+
+	local width = self.scroll:GetWide() - self.scroll:GetVBar():GetWide()
+	if width < 1 then return end
+	if not self.layoutDirty and self.layoutWidth == width then return end
+
+	local view = {}
+	local mediaPanels = {}
+	for index, block in ipairs(self.data.content) do
+		if block.type == 'markup' and block.text ~= '' then
+			local source = STMarkup.WrapLine('Montserrat Medium 16', '255,255,255,255', block.text)
+			view[#view + 1] = {
+				type = 'markup',
+				markup = STMarkup.Parse(source, width),
+			}
+		elseif block.type == 'heading' then
+			view[#view + 1] = block
+		elseif block.type == 'video' then
+			if block.path then
+				local entry = self.mediaPanels[index]
+				local reused = entry and entry.type == 'video' and entry.path == block.path
+				if reused then
+					self.mediaPanels[index] = nil
+				else
+					local video = self.scrollContent:Add('DRO.Video')
+					local scroll = self.scroll
+					droUI.ForwardHTMLMouseWheel(video:GetHTML(), function(delta)
+						return scroll:OnMouseWheeled(delta)
+					end)
+					entry = { type = 'video', panel = video, path = block.path }
+				end
+				local video = entry.panel
+				local autoplay, loop, muted = block.autoplay == true, block.loop == true, block.muted == true
+				if entry.autoplay ~= autoplay then
+					video:SetAutoplay(autoplay)
+					entry.autoplay = autoplay
+				end
+				if entry.loop ~= loop then
+					video:SetLoop(loop)
+					entry.loop = loop
+				end
+				if entry.muted ~= muted then
+					video:SetMuted(muted)
+					entry.muted = muted
+				end
+				if not reused then
+					video:SetVideo(block.path)
+				end
+				mediaPanels[index] = entry
+				view[#view + 1] = { type = 'video', panel = entry.panel }
+			else
+				view[#view + 1] = block
+			end
+		elseif block.type == 'slideshow' then
+			local entry = self.mediaPanels[index]
+			if entry and entry.type == 'slideshow' then
+				self.mediaPanels[index] = nil
+			else
+				local slideshow = self.scrollContent:Add('DRO.Slideshow')
+				local scroll = self.scroll
+				function slideshow:OnMouseWheeled(delta)
+					return scroll:OnMouseWheeled(delta)
+				end
+				entry = { type = 'slideshow', panel = slideshow }
+			end
+			entry.panel:SetInterval(block.interval)
+			entry.panel:SetImages(block.images)
+			mediaPanels[index] = entry
+			view[#view + 1] = { type = 'slideshow', panel = entry.panel }
+		elseif block.type == 'table' and #block.rows > 0 then
+			view[#view + 1] = self:WrapTable(block, width)
+		end
+	end
+
+	for _, entry in pairs(self.mediaPanels) do
+		entry.panel:Remove()
+	end
+	self.mediaPanels = mediaPanels
+	self.view = view
+	self.layoutDirty = false
+	self.layoutWidth = width
+	self.scrollContent:SetTall(self:WalkContent(width, false))
+
+end
+
+
+
+
+function PANEL:WrapTable(block, width)
+
+	local rows = {}
+	local padding = droSystemUI.scaleH(16)
+	local cellWidth = width * 0.5 - padding * 2
+
+	for _, row in ipairs(block.rows) do
+		local left = STMarkup.Parse(STMarkup.WrapLine('Montserrat Bold 14', row.color or color_white, row.left), cellWidth)
+		local right = STMarkup.Parse(STMarkup.WrapLine('Montserrat Bold 14', color_white, row.right), cellWidth)
+		rows[#rows + 1] = {
+			leftMarkup = left,
+			rightMarkup = right,
+			height = math.max(droSystemUI.scaleH(48), math.max(left:GetHeight(), right:GetHeight()) + padding * 2),
+		}
+	end
+
+	return { type = 'table', titles = block.titles, rows = rows }
+
+end
+
+
+
+
+
+
+
+
+function PANEL:DrawTable(x, y, w, tableH, rowH, titles, rows)
+
+	local radius = droSystemUI.scaleH(16)
+	local line = math.max(1, math.floor(droSystemUI.scaleH(1) + 0.5))
+	local headerRadius = math.min(radius, math.floor(rowH * 0.5))
+
+	draw.RoundedBox2(radius, x, y, w, tableH, dro.colors._00000080)
+	draw.RoundedBox3(headerRadius, 0, 0, headerRadius, x, y, w, rowH, dro.colors.FFFFFF08)
+
+	surface.GMOD_SetDrawColor(dro.colors.FFFFFF1A)
+
+	local top = math.floor(y + line)
+	local bottom = math.floor(y + tableH - line)
+	local left = math.floor(x + line)
+	local right = math.floor(x + w - line)
+	local mid = math.floor(x + (w - line) * 0.5)
+
+	surface.DrawRect(mid, top, line, bottom - top)
+
+	local rowY = math.floor(y + rowH)
+	for _, row in ipairs(rows) do
+		surface.DrawRect(left, rowY, right - left, line)
+		rowY = rowY + row.height
+	end
+
+	local inset = 1
+	render.ClearStencil()
+		render.SetStencilEnable(true)
+			render.SetStencilWriteMask(1)
+			render.SetStencilTestMask(1)
+			render.SetStencilCompareFunction(STENCIL_NEVER)
+			render.SetStencilFailOperation(STENCIL_REPLACE)
+			render.SetStencilPassOperation(STENCIL_KEEP)
+			render.SetStencilZFailOperation(STENCIL_KEEP)
+			render.SetStencilReferenceValue(1)
+			draw.RoundedBox2(radius, x, y, w, tableH, color_white)
+
+			render.SetStencilFailOperation(STENCIL_ZERO)
+			local innerRadius = math.max(radius - inset, 0)
+			draw.RoundedBox2(innerRadius, x + inset, y + inset, w - inset * 2, tableH - inset * 2, color_white)
+
+			render.SetStencilCompareFunction(STENCIL_EQUAL)
+			render.SetStencilFailOperation(STENCIL_KEEP)
+			render.SetStencilReferenceValue(1)
+			surface.GMOD_SetDrawColor(dro.colors.FFFFFF1A)
+			surface.DrawRect(x, y, w, tableH)
+		render.SetStencilEnable(false)
+	render.ClearStencil()
+
+	local headerY = y + rowH * 0.5
+	draw.SimpleText(titles[1], 'Montserrat Bold 14', x + w * 0.25, headerY, dro.colors.F2D9A6, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	draw.SimpleText(titles[2], 'Montserrat Bold 14', x + w * 0.75, headerY, dro.colors.F2D9A6, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+	local textY = y + rowH
+	for _, row in ipairs(rows) do
+		local centerY = textY + row.height * 0.5
+		row.leftMarkup:Draw(x + w * 0.25, centerY, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 255, TEXT_ALIGN_CENTER)
+		row.rightMarkup:Draw(x + w * 0.75, centerY, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 255, TEXT_ALIGN_CENTER)
+		textY = textY + row.height
+	end
+
+end
+
+
+
+
+function PANEL:WalkContent(w, paint)
+
+	local view = self.view
+	if not view or #view == 0 then return 0 end
+
+	local y = 0
+	local sectionGap = droSystemUI.scaleH(28)
+	local titleGap = droSystemUI.scaleH(16)
+	local rowH = droSystemUI.scaleH(48)
+
+	surface.SetFont('Montserrat Bold 24')
+	local _, headingH = surface.GetTextSize('A')
+
+	for i, block in ipairs(view) do
+		if i > 1 then
+			y = y + (view[i - 1].type == 'heading' and titleGap or sectionGap)
+		end
+
+		if block.type == 'markup' then
+			if paint then
+				block.markup:Draw(0, y, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP, 255)
+			end
+			y = y + block.markup:GetHeight()
+		elseif block.type == 'heading' then
+			if paint then
+				draw.SimpleText(block.text, 'Montserrat Bold 24', 0, y, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			end
+			y = y + headingH
+		elseif block.type == 'table' then
+			local tableH = rowH
+			for _, row in ipairs(block.rows) do
+				tableH = tableH + row.height
+			end
+			if paint then
+				self:DrawTable(0, y, w, tableH, rowH, block.titles, block.rows)
+			end
+			y = y + tableH
+		elseif block.type == 'video' or block.type == 'slideshow' then
+			local mediaH = w * 9 / 16
+			if block.panel then
+				if not paint then
+					block.panel:SetPos(0, y)
+					block.panel:SetSize(w, mediaH)
+				end
+			elseif paint then
+				draw.RoundedBox2(droSystemUI.scaleH(16), 0, y, w, mediaH, dro.colors._00000080)
+				draw.SimpleText(block.text, 'Montserrat Medium 16', w * 0.5, y + mediaH * 0.5, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			end
+			y = y + mediaH
+		end
+	end
+
+	return y + droSystemUI.scaleH(8)
+
+end
+
+function PANEL:Close()
+
+	if self.closing then return end
+
+	self.closing = true
+	for _, entry in pairs(self.mediaPanels) do
+		entry.panel:Stop()
+	end
+	self:SetMouseInputEnabled(false)
+	self:SetKeyboardInputEnabled(false)
+	self:AlphaTo(0, 0.2, 0, function()
+		if IsValid(self) then self:Remove() end
+	end)
+
+end
+
+function PANEL:OnMousePressed()
+
+	if FrameNumber() <= self.backdrop then return end
+	self:Close()
+
+end
+
+
+
+function PANEL:Paint(w, h)
+
+	surface.GMOD_SetDrawColor(0, 0, 0, 150)
+	surface.DrawRect(0, 0, w, h)
+	Derma_DrawBackgroundBlur(self, self.startTime)
+
+end
+
+vgui.Register('DRO.Hub.EventHelpModal', PANEL, 'EditablePanel')
+ 

@@ -1,0 +1,767 @@
+local materials = {
+	back_button = Material('dro/sprites/inventory/back_button.png', 'smooth mips'),
+	checkbox_filled = Material('dro/sprites/newui/checkbox_filled.png', 'smooth'),
+}
+
+local DEFAULT_MONOPAD_SKIN_ID = 'default'
+local MONOPAD_SKIN_TYPE = 'monopadSkin'
+local MONOPAD_SKIN_ICON_PATH = 'dro/sprites/user_decoration/monopadSkin/%s.png'
+
+
+
+
+local function getMonopadSkinMaterial(skinId, imageUrl)
+
+	if not imageUrl then
+		local shopItem = droShopUI.GetItemByPayloadAndGroup(skinId, MONOPAD_SKIN_TYPE)
+		imageUrl = shopItem and shopItem.image_url
+	end
+
+	imageUrl = imageUrl or string.format(MONOPAD_SKIN_ICON_PATH, skinId)
+
+	return Material(imageUrl, 'smooth mips')
+
+end
+
+
+local function getEquippedMonopadSkinId()
+
+	local skinId = droMonopad.GetPlayerModelSkin(LocalPlayer())
+
+	return skinId == DEFAULT_MONOPAD_SKIN_ID and '' or skinId
+
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.selected = false
+
+	function PANEL:Init()
+
+		self:SetText('')
+		self:SetSize(droSystemUI.scaleH(121), droSystemUI.scaleH(121))
+
+	end
+
+	function PANEL:DoClick()
+
+		self.modal:SelectAvatar(self.id)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		if self.material then
+			surface.SetMaterial(self.material)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawTexturedRect(0, 0, w, h)
+		end
+
+		if self.rarity then
+			local color = droShopUI.rarity[self.rarity].color
+			local th = droSystemUI.scaleH(4, true)
+			surface.SetDrawColor(color)
+			surface.DrawRect(0, h - th, w, th)
+		end
+
+		if self.selected then
+			surface.SetMaterial(materials.checkbox_filled)
+			surface.SetDrawColor(dro.colors.yellow)
+			local size = math.floor(droSystemUI.scaleH(24))
+			surface.DrawRect(w - size, 0, size, size)
+			local pad = math.floor(droSystemUI.scaleH(3))
+			surface.DrawTexturedRect(w - size + pad, pad, size - pad * 2, size - pad * 2)
+		end
+
+	end
+
+	function PANEL:PaintOver(w, h)
+
+		if self:IsHovered() or self.selected then
+			surface.SetDrawColor(dro.colors.yellow)
+			surface.DrawOutlinedRect(0, 0, w, h, 2)
+		end
+
+	end
+
+	vgui.Register('dro_hub.ui.header.ChangeAvatarModal.AvatarCell', PANEL, 'DButton')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:DoClick()
+
+		if not droMonopad.CanChangeModelSkin() then return end
+
+		self.modal:SelectMonopadSkin(self.id)
+
+	end
+
+	vgui.Register(
+		'dro_hub.ui.header.ChangeAvatarModal.MonopadSkinCell',
+		PANEL,
+		'dro_hub.ui.header.ChangeAvatarModal.AvatarCell'
+	)
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.selected = false
+
+	function PANEL:Init()
+
+		self:SetText('')
+		self:SetSize(droSystemUI.scaleH(121), droSystemUI.scaleH(121))
+
+	end
+
+	function PANEL:DoClick()
+
+		self.modal:SelectFrame(self.id)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		if self:IsHovered() then
+			surface.SetDrawColor(dro.colors.FFD07503)
+			surface.DrawRect(0, 0, w, h)
+		end
+
+		if self.material then
+			local pad = math.ceil((w * (droProfileUI.frameScale - 1)) / 2)
+			DisableClipping(true)
+			surface.SetMaterial(self.material)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawTexturedRect(-pad, -pad, w + pad * 2, h + pad * 2)
+			DisableClipping(false)
+		else
+			surface.SetDrawColor(dro.colors._3E3522)
+			surface.DrawOutlinedRect(0, 0, w, h)
+			surface.DrawLine(0, 0, w, h)
+			surface.DrawLine(w, 0, 0, h)
+		end
+
+	end
+
+	function PANEL:PaintOver(w, h)
+
+		if self.selected then
+			surface.SetMaterial(materials.checkbox_filled)
+			surface.SetDrawColor(dro.colors.yellow)
+			local size = math.floor(droSystemUI.scaleH(24))
+			surface.DrawTexturedRect((w - size) / 2, (h - size) / 2, size, size)
+		end
+
+	end
+
+	vgui.Register('dro_hub.ui.header.ChangeAvatarModal.FrameCell', PANEL, 'DButton')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.selected = false
+
+	function PANEL:Init()
+
+		self:SetText('')
+		self:SetSize(droSystemUI.scaleH(371), droSystemUI.scaleH(64))
+
+	end
+
+	function PANEL:DoClick()
+
+		self.modal:SelectBanner(self.id)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local th = 2
+
+		surface.SetDrawColor(dro.colors._3D3333)
+		DisableClipping(true)
+		surface.DrawOutlinedRect(-th, -th, w + th * 2, h + th * 2, th)
+		DisableClipping(false)
+
+		if self.material then
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			droSystemUI.DrawTexturedRectFit(self.material, 0, 0, w, h, 'out')
+		else
+			surface.DrawLine(0, 0, w, h)
+			surface.DrawLine(w, 0, 0, h)
+		end
+
+		if self.selected then
+			surface.SetMaterial(materials.checkbox_filled)
+			surface.SetDrawColor(dro.colors.yellow)
+			local size = math.floor(droSystemUI.scaleH(24))
+			surface.DrawRect(w - size, 0, size, size)
+			local pad = math.floor(droSystemUI.scaleH(3))
+			surface.DrawTexturedRect(w - size + pad, pad, size - pad * 2, size - pad * 2)
+		end
+
+	end
+
+	function PANEL:PaintOver(w, h)
+
+		local th = 2
+
+		if self:IsHovered() or self.selected then
+			surface.SetDrawColor(dro.colors.yellow)
+			DisableClipping(true)
+			surface.DrawOutlinedRect(-th, -th, w + th * 2, h + th * 2, th)
+			DisableClipping(false)
+		end
+
+	end
+
+	vgui.Register('dro_hub.ui.header.ChangeAvatarModal.BannerCell', PANEL, 'DButton')
+end
+
+do
+
+
+
+	local PANEL = {}
+
+	function PANEL:Paint(w, h)
+		if self.avatarMat and self.avatarMat ~= '' then
+			surface.SetMaterial(self.avatarMat)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawTexturedRect(0, 0, w, h)
+		end
+		if self.frameMat and self.frameMat ~= '' then
+			local pad = math.ceil((w * (droProfileUI.frameScale - 1)) / 2)
+			DisableClipping(true)
+			surface.SetMaterial(self.frameMat)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.DrawTexturedRect(-pad, -pad, w + pad * 2, h + pad * 2)
+			DisableClipping(false)
+		end
+	end
+
+	vgui.Register('dro_hub.ui.header.ChangeAvatarModal.LargeAvatar', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	self:SetCursor('arrow')
+	local innerCont = self:GetInner()
+	innerCont:SetSize(droSystemUI.scaleH(805), droSystemUI.scaleH(636))
+
+	local titleLabel = innerCont:Add('DLabel')
+	titleLabel:Dock(TOP)
+	titleLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+	titleLabel:SetText(octolib.upper(LT('droHub.header.profileSetup')))
+	titleLabel:SetFont('Montserrat Bold 24')
+	titleLabel:SetTall(droSystemUI.scaleH(32))
+	titleLabel:SetContentAlignment(5)
+	self.titleLabel = titleLabel
+
+
+
+	local tabsContainer = innerCont:Add('EditablePanel')
+	self.tabsContainer = tabsContainer
+	tabsContainer:Dock(TOP)
+	tabsContainer:DockMargin(0, 0, 0, droShopUI.Scale(16))
+	tabsContainer:SetTall(droShopUI.Scale(56))
+	function tabsContainer:Paint(w, h)
+		surface.GMOD_SetDrawColor(0, 0, 0, 127)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, math.max(droShopUI.Scale(2), 2))
+	end
+
+	local tabsButtons = tabsContainer:Add('EditablePanel')
+	self.tabsButtons = tabsButtons
+	tabsButtons:SetTall(droShopUI.Scale(56))
+	function tabsButtons:PerformLayout(w, h)
+		self:SizeToChildren(true, false)
+		self:Center()
+	end
+
+	local avatarsButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.avatarsButton = avatarsButton
+	avatarsButton:Dock(LEFT)
+	avatarsButton:DockMargin(0, 0, 0, 0)
+	avatarsButton:SetText(LT('droHub.header.avatar'))
+	avatarsButton:SetWide(droShopUI.Scale(189))
+	avatarsButton:SetSelected(true)
+
+	function avatarsButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetTab('avatars')
+	end
+
+	function avatarsButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local framesButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.framesButton = framesButton
+	framesButton:Dock(LEFT)
+	framesButton:DockMargin(0, 0, 0, 0)
+	framesButton:SetText(LT('droHub.header.frame'))
+	framesButton:SetWide(droShopUI.Scale(189))
+
+	function framesButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetTab('frames')
+	end
+
+	function framesButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local bannersButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.bannersButton = bannersButton
+	bannersButton:Dock(LEFT)
+	bannersButton:DockMargin(0, 0, 0, 0)
+	bannersButton:SetText(LT('droHub.header.banner'))
+	bannersButton:SetWide(droShopUI.Scale(189))
+
+	function bannersButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetTab('banners')
+	end
+
+	function bannersButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local monopadButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.monopadButton = monopadButton
+	monopadButton:Dock(LEFT)
+	monopadButton:DockMargin(0, 0, 0, 0)
+	monopadButton:SetText(LT('droHub.header.monopad'))
+	monopadButton:SetWide(droShopUI.Scale(189))
+	monopadButton:SetVisible(droMonopad.CanChangeModelSkin())
+	monopadButton.modal = self
+
+	function monopadButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetTab('monopadSkins')
+	end
+
+	function monopadButton:Think()
+		local visible = droMonopad.CanChangeModelSkin()
+		if self:IsVisible() ~= visible then
+			self:SetVisible(visible)
+			self.modal.tabsButtons:InvalidateLayout(true)
+
+			if not visible and self.modal.monopadSkinsCont:IsVisible() then
+				self.modal:SetTab('avatars')
+			end
+		end
+
+		if visible then
+			inventory.ThinkPlayHoverSound(self)
+		end
+	end
+
+
+
+	local avatarsCont = innerCont:Add('EditablePanel')
+	avatarsCont:Dock(TOP)
+	avatarsCont:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+	avatarsCont:SetTall(droSystemUI.scaleH(404))
+	self.avatarsCont = avatarsCont
+
+	local selectedAvatarCont = avatarsCont:Add('EditablePanel')
+	selectedAvatarCont:Dock(LEFT)
+	selectedAvatarCont:SetWide(droSystemUI.scaleH(203))
+
+	local selectedAvatar = selectedAvatarCont:Add('dro_hub.ui.header.ChangeAvatarModal.LargeAvatar')
+	selectedAvatar:Dock(TOP)
+	selectedAvatar:SetTall(droSystemUI.scaleH(203))
+	selectedAvatar.avatarMat = LocalPlayer():GetAvatarMaterial()
+	selectedAvatar.frameMat = LocalPlayer():GetFrameMaterial()
+	self.selectedAvatar = selectedAvatar
+
+	local avatarsScrollPanel = avatarsCont:Add('dro.systemUI.scrollPanelThin')
+	avatarsScrollPanel:Dock(RIGHT)
+	avatarsScrollPanel:SetWide(droSystemUI.scaleH(546))
+	avatarsScrollPanel:SetIsSquare(true)
+	avatarsScrollPanel:SetBarColor(dro.colors.yellow)
+	avatarsScrollPanel:SetRailColor(Color(255, 255, 255, 20))
+	avatarsScrollPanel:SetBarWide(droShopUI.Scale(4))
+	self.avatarsScrollPanel = avatarsScrollPanel
+
+	local avatarsGrid = avatarsScrollPanel:Add('DGrid')
+	avatarsGrid:Dock(TOP)
+	avatarsGrid:SetCols(4)
+	avatarsGrid:SetColWide(droShopUI.Scale(121 + 16))
+	avatarsGrid:SetRowHeight(droShopUI.Scale(121 + 16))
+	self.avatarsGrid = avatarsGrid
+
+
+
+	local framesCont = innerCont:Add('EditablePanel')
+	framesCont:Dock(TOP)
+	framesCont:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+	framesCont:SetTall(droSystemUI.scaleH(404))
+	framesCont:SetVisible(false)
+	self.framesCont = framesCont
+
+	local selectedFrameCont = framesCont:Add('EditablePanel')
+	selectedFrameCont:Dock(LEFT)
+	selectedFrameCont:SetWide(droSystemUI.scaleH(203))
+
+	local selectedFrame = selectedFrameCont:Add('dro_hub.ui.header.ChangeAvatarModal.LargeAvatar')
+	selectedFrame:Dock(TOP)
+	selectedFrame:SetTall(droSystemUI.scaleH(203))
+	selectedFrame.avatarMat = LocalPlayer():GetAvatarMaterial()
+	selectedFrame.frameMat = LocalPlayer():GetFrameMaterial()
+	self.selectedFrame = selectedFrame
+
+	local framesScrollPanel = framesCont:Add('dro.systemUI.scrollPanelThin')
+	framesScrollPanel:Dock(RIGHT)
+	framesScrollPanel:SetWide(droSystemUI.scaleH(546))
+	framesScrollPanel:SetIsSquare(true)
+	framesScrollPanel:SetBarColor(dro.colors.yellow)
+	framesScrollPanel:SetRailColor(Color(255, 255, 255, 20))
+	framesScrollPanel:SetBarWide(droShopUI.Scale(4))
+	self.framesScrollPanel = framesScrollPanel
+
+	local framesGrid = framesScrollPanel:Add('DGrid')
+	framesGrid:Dock(TOP)
+	framesGrid:SetCols(4)
+	framesGrid:SetColWide(droShopUI.Scale(121 + 16))
+	framesGrid:SetRowHeight(droShopUI.Scale(121 + 16))
+	self.framesGrid = framesGrid
+
+
+
+	local bannersCont = innerCont:Add('EditablePanel')
+	bannersCont:Dock(TOP)
+	bannersCont:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+	bannersCont:SetTall(droSystemUI.scaleH(324 + 16 + 64))
+	bannersCont:SetVisible(false)
+	self.bannersCont = bannersCont
+
+	local selectedBannerCont = bannersCont:Add('EditablePanel')
+	self.selectedBannerCont = selectedBannerCont
+	selectedBannerCont:Dock(TOP)
+	selectedBannerCont:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+	selectedBannerCont:SetTall(droSystemUI.scaleH(64 + 4))
+	selectedBannerCont.mat = LocalPlayer():GetBannerMaterial()
+	function selectedBannerCont:Paint(w, h)
+		local th = 2
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 127)
+		surface.DrawRect(0, 0, w, h)
+
+		if self.mat and self.mat ~= '' then
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			droSystemUI.DrawTexturedRectFit(self.mat, th, th, w - th * 2, h - th * 2, 'out')
+		end
+
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, th)
+	end
+
+	local bannersScrollPanel = bannersCont:Add('dro.systemUI.scrollPanelThin')
+	bannersScrollPanel:Dock(TOP)
+	bannersScrollPanel:SetTall(droSystemUI.scaleH(324))
+	bannersScrollPanel:SetIsSquare(true)
+	bannersScrollPanel:SetBarColor(dro.colors.yellow)
+	bannersScrollPanel:SetRailColor(Color(255, 255, 255, 20))
+	bannersScrollPanel:SetBarWide(droShopUI.Scale(4))
+	self.bannersScrollPanel = bannersScrollPanel
+
+	local bannersGrid = bannersScrollPanel:Add('DGrid')
+	bannersGrid:Dock(TOP)
+	bannersGrid:DockMargin(2, 2, 2, 2)
+	bannersGrid:SetCols(2)
+	bannersGrid:SetColWide(droShopUI.Scale(371 + 16))
+	bannersGrid:SetRowHeight(droShopUI.Scale(64 + 16))
+	self.bannersGrid = bannersGrid
+
+
+
+	local monopadSkinsCont = innerCont:Add('EditablePanel')
+	monopadSkinsCont:Dock(TOP)
+	monopadSkinsCont:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+	monopadSkinsCont:SetTall(droSystemUI.scaleH(404))
+	monopadSkinsCont:SetVisible(false)
+	self.monopadSkinsCont = monopadSkinsCont
+
+	local selectedMonopadSkinCont = monopadSkinsCont:Add('EditablePanel')
+	selectedMonopadSkinCont:Dock(LEFT)
+	selectedMonopadSkinCont:SetWide(droSystemUI.scaleH(203))
+
+	local selectedMonopadSkin = selectedMonopadSkinCont:Add('dro_hub.ui.header.ChangeAvatarModal.LargeAvatar')
+	selectedMonopadSkin:Dock(TOP)
+	selectedMonopadSkin:SetTall(droSystemUI.scaleH(203))
+	self.selectedMonopadSkin = selectedMonopadSkin
+
+	local monopadSkinsScrollPanel = monopadSkinsCont:Add('dro.systemUI.scrollPanelThin')
+	monopadSkinsScrollPanel:Dock(RIGHT)
+	monopadSkinsScrollPanel:SetWide(droSystemUI.scaleH(546))
+	monopadSkinsScrollPanel:SetIsSquare(true)
+	monopadSkinsScrollPanel:SetBarColor(dro.colors.yellow)
+	monopadSkinsScrollPanel:SetRailColor(Color(255, 255, 255, 20))
+	monopadSkinsScrollPanel:SetBarWide(droShopUI.Scale(4))
+	self.monopadSkinsScrollPanel = monopadSkinsScrollPanel
+
+	local monopadSkinsGrid = monopadSkinsScrollPanel:Add('DGrid')
+	monopadSkinsGrid:Dock(TOP)
+	monopadSkinsGrid:SetCols(4)
+	monopadSkinsGrid:SetColWide(droShopUI.Scale(121 + 16))
+	monopadSkinsGrid:SetRowHeight(droShopUI.Scale(121 + 16))
+	self.monopadSkinsGrid = monopadSkinsGrid
+
+
+
+	local buttonsGroup = innerCont:Add('EditablePanel')
+	buttonsGroup:Dock(TOP)
+	buttonsGroup:SetTall(droSystemUI.scaleH(48))
+
+	local noButton = buttonsGroup:Add('dro.inv.button')
+	noButton:Dock(LEFT)
+	noButton:SetWide(droSystemUI.scaleH(378))
+	noButton:SetText(LT('common.cancel'))
+	noButton:SetFont('Montserrat Bold 16')
+
+	function noButton.DoClick()
+
+		self:Remove()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+	end
+
+	function noButton:Think()
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	local yesButton = buttonsGroup:Add('dro.inv.button')
+	yesButton:Dock(RIGHT)
+	yesButton:SetWide(droSystemUI.scaleH(378))
+	yesButton:SetText(octolib.upper(LT('common.confirm')))
+	yesButton:SetFont('Montserrat Bold 16')
+	yesButton:SetSelected(true)
+
+	function yesButton.DoClick()
+
+		self:Remove()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:ApplyVisuals()
+
+	end
+
+	function yesButton:Think()
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+
+
+	self.avatarId = LocalPlayer():GetAvatarID()
+	self.frameId = LocalPlayer():GetFrameID()
+	self.bannerId = LocalPlayer():GetBannerID()
+	self.monopadSkinId = getEquippedMonopadSkinId()
+	self.selectedMonopadSkin.avatarMat = getMonopadSkinMaterial(
+		self.monopadSkinId == '' and DEFAULT_MONOPAD_SKIN_ID or self.monopadSkinId
+	)
+
+	droProfileUI.getEquipment(function(t)
+		if IsValid(avatarsGrid) then
+			avatarsGrid:Clear()
+			for _, item in ipairs(t.avatar or {}) do
+				local avatarCell = avatarsGrid:Add('dro_hub.ui.header.ChangeAvatarModal.AvatarCell')
+				avatarCell.id = item.gameId
+				avatarCell.rarity = item.rarity
+				avatarCell.material = DROUser.GetAvatarMaterial(item.gameId)
+				avatarCell.modal = self
+				avatarCell.selected = self.avatarId == item.gameId
+				avatarsGrid:AddItem(avatarCell)
+			end
+		end
+		if IsValid(framesGrid) then
+			framesGrid:Clear()
+			local frameCell = framesGrid:Add('dro_hub.ui.header.ChangeAvatarModal.FrameCell')
+			frameCell.id = ''
+			frameCell.modal = self
+			frameCell.selected = self.frameId == ''
+			framesGrid:AddItem(frameCell)
+			for _, item in ipairs(t.frame or {}) do
+				local frameCell = framesGrid:Add('dro_hub.ui.header.ChangeAvatarModal.FrameCell')
+				frameCell.id = item.gameId
+				frameCell.material = DROUser.GetFrameMaterial(item.gameId)
+				frameCell.modal = self
+				frameCell.selected = self.frameId == item.gameId
+				framesGrid:AddItem(frameCell)
+			end
+		end
+		if IsValid(bannersGrid) then
+			bannersGrid:Clear()
+			local bannerCell = bannersGrid:Add('dro_hub.ui.header.ChangeAvatarModal.BannerCell')
+			bannerCell.id = ''
+			bannerCell.modal = self
+			bannerCell.selected = self.frameId == ''
+			bannersGrid:AddItem(bannerCell)
+			for _, item in ipairs(t.banner or {}) do
+				local bannerCell = bannersGrid:Add('dro_hub.ui.header.ChangeAvatarModal.BannerCell')
+				bannerCell.id = item.gameId
+				bannerCell.material = DROUser.GetBannerMaterial(item.gameId)
+				bannerCell.modal = self
+				bannerCell.selected = self.bannerId == item.gameId
+				bannersGrid:AddItem(bannerCell)
+			end
+		end
+		if IsValid(monopadSkinsGrid) then
+			monopadSkinsGrid:Clear()
+
+			local defaultCell = monopadSkinsGrid:Add('dro_hub.ui.header.ChangeAvatarModal.MonopadSkinCell')
+			defaultCell.id = ''
+			defaultCell.material = getMonopadSkinMaterial(DEFAULT_MONOPAD_SKIN_ID)
+			defaultCell.modal = self
+			defaultCell.selected = self.monopadSkinId == ''
+			monopadSkinsGrid:AddItem(defaultCell)
+
+			for _, item in ipairs(t[MONOPAD_SKIN_TYPE] or {}) do
+				if item.gameId ~= DEFAULT_MONOPAD_SKIN_ID then
+					local monopadSkinCell = monopadSkinsGrid:Add(
+						'dro_hub.ui.header.ChangeAvatarModal.MonopadSkinCell'
+					)
+					monopadSkinCell.id = item.gameId
+					monopadSkinCell.rarity = item.rarity
+					monopadSkinCell.material = getMonopadSkinMaterial(item.gameId, item.imageUrl)
+					monopadSkinCell.modal = self
+					monopadSkinCell.selected = self.monopadSkinId == item.gameId
+					monopadSkinsGrid:AddItem(monopadSkinCell)
+				end
+			end
+		end
+	end)
+
+	droProfileUI.decorateModal = self
+end
+
+function PANEL:OnRemove()
+	droProfileUI.decorateModal = nil
+end
+
+
+function PANEL:SetTab(tabName)
+	self.avatarsCont:SetVisible(tabName == 'avatars')
+	self.framesCont:SetVisible(tabName == 'frames')
+	self.bannersCont:SetVisible(tabName == 'banners')
+	self.monopadSkinsCont:SetVisible(tabName == 'monopadSkins')
+
+	self.avatarsButton:SetSelected(tabName == 'avatars')
+	self.framesButton:SetSelected(tabName == 'frames')
+	self.bannersButton:SetSelected(tabName == 'banners')
+	self.monopadButton:SetSelected(tabName == 'monopadSkins')
+end
+
+function PANEL:SelectAvatar(id)
+
+	self.avatarId = id
+
+	for _, item in ipairs(self.avatarsGrid:GetItems()) do
+		item.selected = item.id == id
+		if item.selected then
+			self.selectedAvatar.avatarMat = item.material
+			self.selectedFrame.avatarMat = item.material
+		end
+	end
+
+end
+
+function PANEL:SelectFrame(id)
+
+	self.frameId = id
+
+	for _, item in ipairs(self.framesGrid:GetItems()) do
+		item.selected = item.id == id
+		if item.selected then
+			self.selectedAvatar.frameMat = item.material
+			self.selectedFrame.frameMat = item.material
+		end
+	end
+
+end
+
+function PANEL:SelectBanner(id)
+
+	self.bannerId = id
+
+	for _, item in ipairs(self.bannersGrid:GetItems()) do
+		item.selected = item.id == id
+		if item.selected then
+			self.selectedBannerCont.mat = item.material
+		end
+	end
+
+end
+
+
+function PANEL:SelectMonopadSkin(id)
+
+	if not droMonopad.CanChangeModelSkin() then return end
+
+	self.monopadSkinId = id
+
+	for _, item in ipairs(self.monopadSkinsGrid:GetItems()) do
+		item.selected = item.id == id
+		if item.selected then
+			self.selectedMonopadSkin.avatarMat = item.material
+		end
+	end
+
+end
+
+do
+
+	local function processEquip(newValue, type)
+		if newValue == '' then
+			droProfileUI.unequipType(type)
+		else
+			droProfileUI.equip(newValue, type)
+		end
+	end
+
+	function PANEL:ApplyVisuals()
+
+		local me = LocalPlayer()
+
+		if self.avatarId ~= me:GetAvatarID() then
+			processEquip(self.avatarId, 'avatar')
+		end
+
+		if self.frameId ~= me:GetFrameID() then
+			processEquip(self.frameId, 'frame')
+		end
+
+		if self.bannerId ~= me:GetBannerID() then
+			processEquip(self.bannerId, 'banner')
+		end
+
+		if droMonopad.CanChangeModelSkin()
+			and self.monopadSkinId ~= getEquippedMonopadSkinId()
+		then
+			processEquip(self.monopadSkinId, MONOPAD_SKIN_TYPE)
+		end
+
+	end
+
+end
+
+vgui.Register('dro_hub.ui.header.ChangeAvatarModal', PANEL, 'DRO.ModalFrame')
+ 

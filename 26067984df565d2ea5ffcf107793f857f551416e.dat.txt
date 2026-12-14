@@ -1,0 +1,260 @@
+local uiDraw = droMonopad.uiDraw
+local drawRoundedPanel = uiDraw.roundedPanel
+
+droMonopad.assignmentsUi = droMonopad.assignmentsUi or {}
+local ui = droMonopad.assignmentsUi
+
+ui.LOW_TIME_SECONDS = 20
+
+local STYLES = {
+	heading = { font = 'Roboto SemiBold 40', color = 'headingText' },
+	italic = { font = 'Roboto Medium Italic 22', color = 'replicaText' },
+	plain = { font = 'Roboto Medium 22', color = 'conditionText' },
+	bold = { font = 'Roboto SemiBold 22', color = 'replicaHighlight' },
+	boldItalic = { font = 'Roboto Bold Italic 22', color = 'danger' },
+	danger = { font = 'Roboto SemiBold 22', color = 'danger' },
+	label = { font = 'Roboto SemiBold 22', color = 'text' },
+	rewardTitle = { font = 'Roboto SemiBold 22', color = 'rewardTitleText' },
+	rewardText = { font = 'Roboto Medium 18', color = 'rewardSubtitleText' },
+	rowSubtitle = { font = 'Roboto Medium 18', color = 'textDim' },
+	rowStatus = { font = 'Roboto SemiBold 18', color = 'textDim' }
+}
+
+local DEFAULT_STATUSES = {
+	active = { text = 'monopad.assignments.status.inProgress', color = 'statusActive' },
+	success = { text = 'monopad.assignments.status.success', color = 'statusSuccess' },
+	failed = { text = 'monopad.assignments.status.failed', color = 'statusFailed' },
+	cancelled = { text = 'monopad.assignments.status.cancelled', color = 'statusCancelled' }
+}
+
+local function colorOf(name)
+	local colors = monoui.GetSkin().colors
+	return colors.assignments[name] or colors.notes[name]
+end
+
+ui.colorOf = colorOf
+
+function ui.drawMaterial(material, x, y, w, h, color)
+	if not material then return end
+	if material:IsError() then return end
+
+	surface.SetMaterial(material)
+	surface.SetDrawColor(color)
+	surface.DrawTexturedRect(x, y, w, h)
+end
+
+function ui.fitText(text, font, maxW)
+	surface.SetFont(font)
+
+	if surface.GetTextSize(text) <= maxW then
+		return text
+	end
+
+	local length = utf8.len(text) or #text
+	for count = length - 1, 1, -1 do
+		local candidate = utf8.sub(text, 1, count) .. '...'
+		if surface.GetTextSize(candidate) <= maxW then
+			return candidate
+		end
+	end
+
+	return '...'
+end
+
+function ui.wrapText(text, font, maxW)
+	surface.SetFont(font)
+
+	local lines = {}
+	local line = ''
+	for word in string.gmatch(text, '%S+') do
+		local candidate = line == '' and word or line .. ' ' .. word
+		if line ~= '' and surface.GetTextSize(candidate) > maxW then
+			lines[#lines + 1] = line
+			line = word
+		else
+			line = candidate
+		end
+	end
+
+	if line ~= '' then
+		lines[#lines + 1] = line
+	end
+
+	return lines
+end
+
+function ui.timeText(card)
+	if card.paused then
+		return LT('monopad.assignments.paused')
+	end
+
+	local value = droEventTimers.GetTimerValue(card.timerId)
+	if card.kind == 'offer' then
+		return LT('monopad.assignments.seconds', { count = math.ceil(value) })
+	end
+
+	return droEventTimers.formatTime(value)
+end
+
+function ui.isLowTime(card)
+	if card.paused then
+		return false
+	end
+
+	return droEventTimers.GetTimerValue(card.timerId) < ui.LOW_TIME_SECONDS
+end
+
+local function statusOf(card)
+	local typeDef = droMonopad.assignments.GetType(card.type)
+	return typeDef.statuses and typeDef.statuses[card.kind] or DEFAULT_STATUSES[card.kind]
+end
+
+function ui.statusText(card)
+	local status = statusOf(card)
+	return status and LT(status.text) or nil
+end
+
+function ui.statusColorName(card)
+	local status = statusOf(card)
+	return status and status.color
+end
+
+local function wrapRuns(segments, startX, maxW, y, lineH, cmds)
+	local limit = startX + maxW
+	local x = startX
+	local lineY = y
+	local run = nil
+
+	local function flush()
+		if not run then return end
+
+		cmds[#cmds + 1] = { 'text', run.x, run.y, run.text, run.font, run.color }
+		run = nil
+	end
+
+	for i = 1, #segments do
+		local segment = segments[i]
+		local style = STYLES[segment.style]
+		local font = style.font
+		local color = colorOf(segment.color or style.color)
+
+		surface.SetFont(font)
+		local spaceW = surface.GetTextSize(' ')
+
+		for word in string.gmatch(segment.text, '%S+') do
+			local wordW = surface.GetTextSize(word)
+			local gapW = x > startX and spaceW or 0
+
+			if x > startX and x + gapW + wordW > limit then
+				flush()
+				x = startX
+				lineY = lineY + lineH
+				gapW = 0
+			end
+
+			if run and run.y == lineY and run.font == font and run.color == color and gapW > 0 then
+				run.text = run.text .. ' ' .. word
+			else
+				flush()
+				run = { x = x + gapW, y = lineY, text = word, font = font, color = color }
+			end
+
+			x = x + gapW + wordW
+		end
+	end
+
+	flush()
+	return lineY + lineH
+end
+
+ui.wrapRuns = wrapRuns
+
+local function addIcon(cmds, material, x, y, w, h, color)
+	if not material then return end
+	if material:IsError() then return end
+
+	cmds[#cmds + 1] = { 'icon', material, x, y, w, h, color }
+end
+
+function ui.layoutBlocks(blocks, originX, width)
+	local cmds = {}
+	local materials = monoui.GetSkin().materials.assignments
+	local gap = droSystemUI.scaleH(18)
+	local lineH = droSystemUI.scaleH(32)
+	local iconSize = droSystemUI.scaleH(22)
+	local iconGap = droSystemUI.scaleH(12)
+	local rewardPad = droSystemUI.scaleH(16)
+	local rewardIcon = droSystemUI.scaleH(62)
+	local rewardLineH = droSystemUI.scaleH(26)
+	local rewardTitleGap = droSystemUI.scaleH(6)
+	local textX = originX + iconSize + iconGap
+	local textW = width - iconSize - iconGap
+	local y = 0
+
+	for i = 1, #blocks do
+		local block = blocks[i]
+		local kind = block.kind
+
+		if kind == 'heading' then
+			surface.SetFont(STYLES.heading.font)
+			local _, headingTextH = surface.GetTextSize('Ag')
+			local headingLineY = y + droSystemUI.scaleH(24)
+			local textBottom = wrapRuns(block.segments, originX, width, headingLineY, headingTextH, cmds)
+			local lineY = textBottom + droSystemUI.scaleH(16)
+			cmds[#cmds + 1] = { 'rect', originX, lineY, width, 1, colorOf('headingLine') }
+			y = lineY + gap
+		elseif kind == 'text' then
+			for p = 1, #block.paragraphs do
+				y = wrapRuns(block.paragraphs[p], originX, width, y, lineH, cmds)
+			end
+			y = y + gap
+		elseif kind == 'label' then
+			addIcon(cmds, materials[block.icon], originX, y + (lineH - iconSize) * 0.5, iconSize, iconSize, colorOf('iconTint'))
+			y = wrapRuns({ { text = block.text, style = 'label' } }, textX, textW, y, lineH, cmds) + gap
+		elseif kind == 'warning' then
+			addIcon(cmds, materials.warning, originX, y + (lineH - iconSize) * 0.5, iconSize, iconSize, colorOf('danger'))
+			y = wrapRuns(block.segments, textX, textW, y, lineH, cmds) + gap
+		elseif kind == 'time' then
+			addIcon(cmds, materials[block.icon], originX, y + (lineH - iconSize) * 0.5, iconSize, iconSize, colorOf('iconTint'))
+			y = wrapRuns({ { text = block.text, style = 'label' } }, textX, textW, y, lineH, cmds) + gap
+		elseif kind == 'reward' then
+			local rewardTextX = originX + rewardPad + rewardIcon + rewardPad
+			local rewardTextW = width - (rewardTextX - originX) - rewardPad
+
+			local measured = {}
+			local titleBottom = wrapRuns({ { text = block.title, style = 'rewardTitle' } }, rewardTextX, rewardTextW, 0, rewardLineH, measured)
+			local textH = wrapRuns({ { text = block.text, style = 'rewardText' } }, rewardTextX, rewardTextW, titleBottom + rewardTitleGap, rewardLineH, measured)
+
+			local boxH = droSystemUI.scaleH(79)
+			cmds[#cmds + 1] = { 'panel', originX, y, width, boxH, droSystemUI.scaleH(12), colorOf('rewardFill'), colorOf('rewardBorder') }
+
+			addIcon(cmds, materials[block.icon], originX + rewardPad, y + (boxH - rewardIcon) * 0.5, rewardIcon, rewardIcon, colorOf('iconTint'))
+
+			local titleY = y + (boxH - textH) * 0.5
+			local bottom = wrapRuns({ { text = block.title, style = 'rewardTitle' } }, rewardTextX, rewardTextW, titleY, rewardLineH, cmds)
+			wrapRuns({ { text = block.text, style = 'rewardText' } }, rewardTextX, rewardTextW, bottom + rewardTitleGap, rewardLineH, cmds)
+
+			y = y + boxH + gap
+		end
+	end
+
+	return cmds, y
+end
+
+function ui.paintCommands(panel, cmds)
+	for i = 1, #cmds do
+		local cmd = cmds[i]
+		local kind = cmd[1]
+
+		if kind == 'text' then
+			draw.SimpleText(cmd[4], cmd[5], cmd[2], cmd[3], cmd[6], TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		elseif kind == 'icon' then
+			ui.drawMaterial(cmd[2], cmd[3], cmd[4], cmd[5], cmd[6], cmd[7])
+		elseif kind == 'panel' then
+			drawRoundedPanel(panel, cmd[6], cmd[2], cmd[3], cmd[4], cmd[5], cmd[7], cmd[8])
+		elseif kind == 'rect' then
+			surface.SetDrawColor(cmd[6])
+			surface.DrawRect(cmd[2], cmd[3], cmd[4], cmd[5])
+		end
+	end
+end 

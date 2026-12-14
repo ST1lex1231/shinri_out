@@ -1,0 +1,567 @@
+
+local function bindTipLabel(key)
+	return LT(key)
+end
+
+local animTipsFP = {
+	{'ctrl', 'hud.bindTips.thirdPersonView'},
+	{'space', 'hud.bindTips.exit'},
+}
+
+local animTipsTaunt = {
+	{'ctrl', 'hud.bindTips.firstPersonView'},
+	{'space', 'hud.bindTips.exit'},
+	{'mwheelboth', 'hud.bindTips.zoom'},
+	{{'w', 'a', 's', 'd'}, 'hud.bindTips.moveHead'},
+}
+
+local animTipsLoopWalk = {
+    {'space', 'Выйти'},
+    {'mwheelboth', 'Отдаление'},
+    {{'w', 'a', 'd'}, 'Двигаться'},
+}
+
+local animTipsCapsuleFP = {
+	{'ctrl', 'hud.bindTips.thirdPersonView'},
+}
+
+local animTipsCapsuleTP = {
+	{'ctrl', 'hud.bindTips.firstPersonView'},
+}
+
+local sitPreviewTips = {
+	{'mouse_lmb_rmb', 'hud.bindTips.rotate'},
+	{'shift', 'hud.bindTips.mirror'},
+	{'e', 'hud.bindTips.sit'},
+}
+
+local sitTips = {
+	{'ctrl', 'hud.bindTips.thirdPersonView'},
+	{'space', 'hud.bindTips.standUp'},
+}
+
+local sleepTips = {
+	{'space', 'hud.bindTips.wakeUp'},
+}
+
+local hugTips = {
+	{'space', 'hud.bindTips.stop'},
+}
+
+local knockdownTips = {
+	{'space', 'hud.bindTips.getUp', function(self)
+		local button = self.buttonsGroup:GetChildren()[1]
+		button.hold = true
+		function button:Think()
+			local data = qte.current
+			if not data or not data.holdStartTime then
+				self.holdProgress = 0
+				return
+			end
+			self.holdProgress = math.Clamp((CurTime() - data.holdStartTime) / data.holdtime, 0, 1)
+		end
+	end},
+}
+
+local temperatureStunTips = {
+	alwaysShow = true,
+	{'space', 'hud.bindTips.getUp', function(self)
+		local button = self.buttonsGroup:GetChildren()[1]
+		button.hold = true
+		function button:Think()
+			local data = qte.current
+			if not data or not data.holdStartTime then
+				self.holdProgress = 0
+				return
+			end
+			self.holdProgress = math.Clamp((CurTime() - data.holdStartTime) / data.holdtime, 0, 1)
+		end
+	end},
+}
+
+local carryRagdollTips = {
+	{'space', 'hud.bindTips.drop'},
+	{'mouse1', 'hud.bindTips.placeDown'},
+}
+
+local carryThemTips = {
+	{'space', 'hud.bindTips.putDown'},
+}
+
+local carryMeTips = {
+	{'space', 'hud.bindTips.standUp'},
+}
+
+local mountThemTips = {
+	{'space', 'hud.bindTips.climbDown'},
+}
+
+local mountMeTips = {
+	{'space', 'hud.bindTips.climbOff'},
+}
+
+local tieMinigameTips = {
+	offset = -200,
+	{'space', 'hud.bindTips.hit'},
+	{'esc', 'hud.bindTips.cancel'},
+}
+
+local hnsExit = {
+	alwaysShow = true,
+	{'space', 'hud.bindTips.exit', function(self)
+		local button = self.buttonsGroup:GetChildren()[1]
+		button.hold = true
+		function button:Think()
+			local data = qte.current
+			if not data or not data.holdStartTime then
+				self.holdProgress = 0
+				return
+			end
+			self.holdProgress = math.Clamp((CurTime() - data.holdStartTime) / data.holdtime, 0, 1)
+		end
+	end},
+	{'shift', 'hud.bindTips.holdBreath'},
+}
+
+local noTips = {}
+
+local monopadTipHeight = 32
+local monopadTipGap = 11
+local monopadContentGap = 12
+local monopadMouseWidth = 36
+local monopadMouseIconWidth = 15.751
+local monopadMouseIconHeight = 22.703
+local RELOAD_BINDINGS_UPDATE_INTERVAL = 0.25
+local monopadColor = Color(255, 234, 192)
+local monopadKeyBackground = Color(18, 14, 2, 255 * 0.6)
+local monopadKeyShadow = Color(0, 0, 0, 255 * 0.24)
+local monopadTextShadow = Color(0, 0, 0, 255 * 0.7)
+local monopadMouseMaterial = Material('dro/sprites/monopad2/mouse_left.png', 'smooth mips')
+
+local monopadWorldTips = {
+	{ mouse = 'left', label = LT('hud.bindTips.monopadToggle') },
+	{ key = 'reload', label = LT('hud.bindTips.monopadInteractionMode') },
+}
+
+local monopadCursorTips = {
+	{ mouse = 'left', label = LT('hud.bindTips.monopadSelect') },
+	{ mouse = 'right', label = LT('hud.bindTips.monopadContextMenu') },
+}
+
+local function getReloadBindings()
+
+	local bindings = {}
+	for buttonCode = 0, BUTTON_CODE_LAST do
+		if input.LookupKeyBinding(buttonCode) == '+reload' then
+			bindings[buttonCode] = true
+		end
+	end
+
+	return bindings
+
+end
+
+
+
+
+
+
+local function selectReloadBinding(bindings, previousBindings, selectedCode, detectNew)
+
+	if detectNew then
+		for buttonCode in pairs(bindings) do
+			if not previousBindings[buttonCode] then return buttonCode end
+		end
+	end
+
+	if selectedCode and bindings[selectedCode] then return selectedCode end
+
+	local lookupBinding = input.LookupBinding('+reload', true)
+	local lookupCode = lookupBinding and input.GetKeyCode(lookupBinding)
+	if lookupCode and bindings[lookupCode] then return lookupCode end
+
+	return next(bindings)
+
+end
+
+local moveButtonsPressed = false
+
+
+
+local function isMonopadSelected(ply)
+	local wep = ply:GetActiveWeapon()
+	return IsValid(wep) and wep:GetClass() == 'dro_monopad'
+end
+
+
+
+local function isMonopadActive(ply)
+
+	return isMonopadSelected(ply) and ply:GetActiveWeapon():GetActive()
+
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetTall(droSystemUI.scaleH(monopadTipHeight))
+		self:SetAlpha(0)
+		self.reloadKey = ''
+		self.reloadBindings = {}
+		self.reloadBindingsInitialized = false
+		self.nextReloadBindingsUpdate = 0
+		self.tips = monopadWorldTips
+		self.cursorEnabled = false
+		self:SetMouseInputEnabled(false)
+		self:SetKeyboardInputEnabled(false)
+
+	end
+
+	function PANEL:GetKeyText(tip)
+
+		if tip.key ~= 'reload' then return tip.key end
+
+		return self.reloadKey
+
+	end
+
+	function PANEL:GetMouseButton(tip)
+
+		if tip.mouse then return tip.mouse end
+		if tip.key ~= 'reload' then return end
+		if self.reloadButtonCode == MOUSE_LEFT then return 'left' end
+		if self.reloadButtonCode == MOUSE_RIGHT then return 'right' end
+
+	end
+
+	function PANEL:GetKeyWidth(tip)
+
+		if self:GetMouseButton(tip) then return droSystemUI.scaleH(monopadMouseWidth) end
+
+		surface.SetFont('Montserrat SemiBold 16')
+		local textW = surface.GetTextSize(self:GetKeyText(tip))
+
+		return textW + droSystemUI.scaleH(20)
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		surface.SetFont('Montserrat SemiBold 16')
+
+		local contentW = 0
+		for i, tip in ipairs(self.tips) do
+			local labelW = surface.GetTextSize(tip.label)
+			contentW = contentW + self:GetKeyWidth(tip) + droSystemUI.scaleH(monopadContentGap) + labelW
+			if i ~= #self.tips then
+				contentW = contentW + droSystemUI.scaleH(monopadTipGap)
+			end
+		end
+
+		self:SetWide(math.ceil(contentW))
+		self:SetPos(droSystemUI.scaleH(30), ScrH() - droSystemUI.scaleH(30 + monopadTipHeight))
+
+	end
+
+	function PANEL:Think()
+
+		local ply = LocalPlayer()
+		local active = IsValid(ply)
+			and isMonopadSelected(ply)
+			and settings.GetParameter('showBindTooltips', true)
+		self:SetAlpha(active and 255 or 0)
+		if not active then return end
+
+		local cursorEnabled = monoui.IsCursorEnabled()
+		if cursorEnabled ~= self.cursorEnabled then
+			self.cursorEnabled = cursorEnabled
+			self.tips = cursorEnabled and monopadCursorTips or monopadWorldTips
+			self:InvalidateLayout(true)
+		end
+
+		if RealTime() < self.nextReloadBindingsUpdate then return end
+		self.nextReloadBindingsUpdate = RealTime() + RELOAD_BINDINGS_UPDATE_INTERVAL
+
+		local reloadBindings = getReloadBindings()
+		self.reloadButtonCode = selectReloadBinding(
+			reloadBindings,
+			self.reloadBindings,
+			self.reloadButtonCode,
+			self.reloadBindingsInitialized
+		)
+		self.reloadBindings = reloadBindings
+		self.reloadBindingsInitialized = true
+
+		local reloadKeyName = self.reloadButtonCode and input.GetKeyName(self.reloadButtonCode)
+		local reloadKey = string.upper(reloadKeyName or '?')
+		if reloadKey == self.reloadKey then return end
+
+		self.reloadKey = reloadKey
+		self:InvalidateLayout(true)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local x = 0
+		local radius = droSystemUI.scaleH(6)
+		local iconW = droSystemUI.scaleH(monopadMouseIconWidth)
+		local iconH = droSystemUI.scaleH(monopadMouseIconHeight)
+		local textShadowOffset = 1
+
+		surface.SetFont('Montserrat SemiBold 16')
+
+		for i, tip in ipairs(self.tips) do
+			local mouseButton = self:GetMouseButton(tip)
+			local keyW = self:GetKeyWidth(tip)
+			local labelW = surface.GetTextSize(tip.label)
+
+			draw.RoundedBox(radius, x + droSystemUI.scaleH(1), droSystemUI.scaleH(1), keyW, h, monopadKeyShadow)
+			draw.RoundedBox(radius, x, 0, keyW, h, monopadKeyBackground)
+
+			if mouseButton then
+				local iconX = x + (keyW - iconW) / 2
+				local iconY = (h - iconH) / 2
+				surface.SetDrawColor(color_white)
+				surface.SetMaterial(monopadMouseMaterial)
+				if mouseButton == 'right' then
+					surface.DrawTexturedRectUV(iconX, iconY, iconW, iconH, 1, 0, 0, 1)
+				else
+					surface.DrawTexturedRect(iconX, iconY, iconW, iconH)
+				end
+			else
+				draw.SimpleText(self:GetKeyText(tip), 'Montserrat SemiBold 16', x + keyW / 2, h / 2, monopadColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			end
+
+			local labelX = x + keyW + droSystemUI.scaleH(monopadContentGap)
+			draw.SimpleText(tip.label, 'Montserrat SemiBold 16', labelX - textShadowOffset, h / 2, monopadTextShadow, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(tip.label, 'Montserrat SemiBold 16', labelX + textShadowOffset, h / 2, monopadTextShadow, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(tip.label, 'Montserrat SemiBold 16', labelX, h / 2 - textShadowOffset, monopadTextShadow, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(tip.label, 'Montserrat SemiBold 16', labelX, h / 2 + textShadowOffset, monopadTextShadow, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(tip.label, 'Montserrat SemiBold 16', labelX, h / 2, monopadColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+			x = labelX + labelW
+			if i ~= #self.tips then
+				x = x + droSystemUI.scaleH(monopadTipGap)
+			end
+		end
+
+	end
+
+	vgui.Register('dro.hud.monopadBindTips', PANEL, 'EditablePanel')
+end
+
+
+hook.Add('CreateMove', 'dro.hud.bindTipsBottom', function(cmd)
+	moveButtonsPressed =
+		input.IsKeyDown(KEY_SPACE) or
+		input.IsKeyDown(KEY_W) or
+		input.IsKeyDown(KEY_A) or
+		input.IsKeyDown(KEY_S) or
+		input.IsKeyDown(KEY_D)
+end, HOOK_HIGH)
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		local buttonsGroup = self:Add('EditablePanel')
+		self.buttonsGroup = buttonsGroup
+		buttonsGroup:SetTall(droSystemUI.scaleH(32))
+
+		local inputLabel = self:Add('DLabel')
+		self.inputLabel = inputLabel
+		inputLabel:SetFont("Montserrat SemiBold 16")
+		inputLabel:SetTall(droSystemUI.scaleH(20))
+
+		self:SetTall(droSystemUI.scaleH(60))
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.inputLabel:SizeToContentsX()
+
+		local buttonW = self.buttonsGroup:GetWide()
+		local labelW = self.inputLabel:GetWide()
+
+		w = math.max(buttonW, labelW)
+		self:SetWide(w)
+
+		self.buttonsGroup:SetPos((w - buttonW) / 2, 0)
+		self.inputLabel:SetPos((w - labelW) / 2, droSystemUI.scaleH(8 + 32))
+	end
+
+	function PANEL:SetTip(input, label)
+		if isstring(label) and label:find('^hud%.') then
+			label = bindTipLabel(label)
+		end
+		self.inputLabel:SetText(label)
+		self.inputLabel:SizeToContentsX()
+		if type(input) == 'string' then
+			input = {input}
+		end
+		for i, s in ipairs(input) do
+			local inputButton = self.buttonsGroup:Add('dro.newUI.inputButton')
+			inputButton:SetSizeType(32)
+			inputButton:SetTall(droSystemUI.scaleH(32))
+			inputButton:SetInput(s)
+			inputButton:Dock(LEFT)
+			if i ~= #input then
+				inputButton:DockMargin(0, 0, droSystemUI.scaleH(4), 0)
+			end
+		end
+		self.buttonsGroup:InvalidateLayout(true)
+		self.buttonsGroup:SizeToChildren(true, false)
+		self:InvalidateLayout()
+	end
+
+	vgui.Register('dro.hud.bindTipsBottomItem', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:DockPadding(droSystemUI.scaleH(24), 0, droSystemUI.scaleH(24), 0)
+		self:SetTall(droSystemUI.scaleH(84))
+		self:SetTips({})
+	end
+
+	function PANEL:SetTips(tips)
+		for _, item in ipairs(self:GetChildren()) do
+			item:Remove()
+		end
+
+		self.tips = tips
+
+		local s24 = math.floor(droSystemUI.scaleH(24))
+		local s12 = math.floor(droSystemUI.scaleH(12))
+
+		local items = {}
+		self.items = items
+		for i, tip in ipairs(self.tips) do
+			local item = self:Add('dro.hud.bindTipsBottomItem')
+			item:Dock(LEFT)
+			item:DockMargin(s24, s12, s24, s12)
+			item:SetTip(tip[1], tip[2])
+			if tip[3] then
+				tip[3](item)
+			end
+			items[i] = item
+
+			if i ~= #self.tips then
+				local sep = self:Add('dro.newUI.separator')
+				sep:SetColor(dro.colors.yellow)
+				sep:Dock(LEFT)
+				sep:DockMargin(0, s12, 0, s12)
+				sep:SetWide(1)
+			end
+		end
+
+		self:InvalidateChildren()
+	end
+
+	function PANEL:PerformLayout(w, h)
+		local s24 = math.floor(droSystemUI.scaleH(24))
+
+		local cw = 0
+		for _, item in ipairs(self:GetChildren()) do
+			cw = cw + item:GetWide()
+		end
+		cw = cw + s24 * 2 * (1 + #self.items)
+		w = cw
+		self:SetWide(cw)
+
+		local sw, sh = ScrW(), ScrH()
+
+		local x = (sw - w) / 2
+		local y = droSystemUI.scaleH(860)
+
+		local offset = droSystemUI.scaleH(self.tips.offset or 0)
+
+		self:SetPos(x, y + offset)
+	end
+
+	function PANEL:Paint(w, h)
+		surface.GMOD_SetDrawColor(26, 26, 26, 255 * 0.8)
+		hud.DrawFrame(0, 0, w, h)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+	end
+
+	function PANEL:Think()
+		self.ply = self.ply or LocalPlayer()
+		local ply = self.ply
+		local veh = ply:GetVehicle()
+
+		local tips = noTips
+		local alphaFrom, alphaTo, alphaDur, alphaDelay = 255
+
+		local cqte = qte.current
+
+		if isMonopadActive(ply) then
+			alphaFrom = 0
+			self.m_AnimList = {}
+		elseif droTie.minigame.active then
+            tips = tieMinigameTips
+        elseif droView.isTaunt then
+            tips = droView.isLoopWalk and animTipsLoopWalk or animTipsTaunt
+        elseif droSit.IsPreviewActive then
+            tips = sitPreviewTips
+        elseif droView.isFirstPerson then
+            tips = animTipsFP
+        elseif drp.systems.life.IsSleeping() and IsValid(ply:GetNWEntity("drp.systems.life.pod")) then
+            tips = sleepTips
+            alphaFrom = 0
+            alphaTo, alphaDur, alphaDelay = 255, 1, 1
+        elseif IsValid(veh) and veh:GetClass() == 'prop_vehicle_prisoner_pod' and veh:GetModel() == 'models/nova/airboat_seat.mdl' then
+            tips = sitTips
+        elseif cqte and cqte.usebindtips and cqte.name == 'knockdownQte' then
+            tips = knockdownTips
+        elseif cqte and cqte.usebindtips and cqte.name == 'hnsExit' then
+            tips = hnsExit
+        elseif cqte and cqte.usebindtips and cqte.name == 'temperatureStunQte' then
+            tips = temperatureStunTips
+        elseif droHug.IsHugging(ply) then
+            tips = hugTips
+		elseif IsValid(ply.beingCarriedBy) then
+			tips = carryMeTips
+		elseif IsValid(ply.carryPly) and ply.carryPly:IsPlayer() then
+			tips = carryThemTips
+		elseif IsValid(ply.carryPly) and not ply.carryPly:IsPlayer() then
+			tips = carryRagdollTips
+		elseif IsValid(ply.mountPly) then
+			tips = mountMeTips
+		elseif droAGPeaceful.IsPlayerCapsuled(self.ply) then
+			tips = droAGPeaceful.IsFirstPerson() and animTipsCapsuleFP or animTipsCapsuleTP
+		elseif ply.mountingPlys and #ply.mountingPlys > 0 then
+			tips = mountThemTips
+		else
+			alphaFrom = 0
+			self.m_AnimList = {}
+		end
+
+		if not settings.GetParameter('showBindTooltips', true) and not (tips and tips.alwaysShow) then
+			alphaFrom = 0
+			self.m_AnimList = {}
+		end
+
+		if self.tips ~= tips then
+			self:SetTips(tips)
+			self:SetAlpha(alphaFrom)
+			if alphaTo then
+				self:AlphaTo(alphaTo, alphaDur, alphaDelay)
+			end
+		end
+
+		if tips and tips.showOnMove then
+			self:SetAlpha(moveButtonsPressed and 255 or 0)
+		end
+	end
+
+	vgui.Register('dro.hud.bindTipsBottom', PANEL, 'EditablePanel')
+end
+ 

@@ -1,0 +1,593 @@
+local PANEL = {}
+
+droUI.InstallClickFunctions(PANEL)
+
+AccessorFunc(PANEL, 'm_bIsDead', 'IsDead', FORCE_BOOL)
+AccessorFunc(PANEL, 'm_pMatBanner', 'BannerMaterial')
+AccessorFunc(PANEL, 'm_pMatFrame', 'FrameMaterial')
+AccessorFunc(PANEL, 'm_bSelected', 'Selected', FORCE_BOOL)
+
+local OUTLINE_THICK = 2
+local PADDING_AVATAR_FRAME = 2
+local BANNER_DESIGN_H = 64
+local BANNER_OVERSCALE = 1.15
+local BANNER_GRADIENT_W = 500
+
+local bannerDimStops = {}
+do
+	local steps = 6
+	for i = 1, steps do
+		local offset = (i - 1) / (steps - 1)
+		local a = math.floor((1 - offset ^ 3) * 255 + 0.5)
+		bannerDimStops[i] = { offset = offset, color = Color(0, 0, 0, a), baseA = a }
+	end
+end
+
+local function doClickAvatar(avatar)
+
+	local parent = avatar:GetParent()
+	if not IsValid(parent) then return end
+
+	local steamid64 = parent.m_strPlayerId
+	if not steamid64 then return end
+
+	gui.OpenURL(Format('https://steamcommunity.com/profiles/%s', steamid64))
+
+end
+
+function PANEL:Init()
+
+	local finalPadding = PADDING_AVATAR_FRAME + OUTLINE_THICK
+	self:DockPadding(finalPadding, finalPadding, finalPadding, finalPadding)
+
+	local avatar = self:Add('DImage')
+	avatar:Dock(LEFT)
+	avatar:SetPaintedManually(true)
+	avatar:SetMouseInputEnabled(true)
+	avatar:SetCursor('hand')
+	droUI.InstallClickFunctions(avatar)
+	avatar.DoClick = doClickAvatar
+	self.avatar = avatar
+
+	local offsetH = droSystemUI.scaleH(11)
+
+	local infoCont = self:Add('DRO.AutoResizableContainer')
+	infoCont:Dock(LEFT)
+	infoCont:DockMargin(droSystemUI.scaleH(12), offsetH, 0, offsetH)
+	infoCont:SetMouseInputEnabled(false)
+	self.infoCont = infoCont
+
+	do
+		local nickCont = infoCont:Add('DRO.AutoResizableContainer')
+		nickCont:Dock(TOP)
+		nickCont:SetTall(droSystemUI.scaleH(16))
+		nickCont:SetResizeH(false)
+		self.nickCont = nickCont
+
+		local meIcon = nickCont:Add('DRO.Image')
+		meIcon:Dock(LEFT)
+		meIcon:SetKeepSize(droSystemUI.scaleH(16), droSystemUI.scaleH(16))
+		meIcon:SetWide(droSystemUI.scaleH(16))
+		meIcon:SetImage('dro/sprites/scoreboard/icons/me.png')
+		meIcon.DoNotResize = true
+		meIcon:Hide()
+		self.meIcon = meIcon
+
+		local rankIcon = nickCont:Add('DRO.Image')
+		rankIcon:Dock(LEFT)
+		rankIcon:DockMargin(droSystemUI.scaleH(4), 0, 0, 0)
+		rankIcon:SetKeepSize(droSystemUI.scaleH(16), droSystemUI.scaleH(16))
+		rankIcon:SetWide(droSystemUI.scaleH(16))
+		rankIcon:SetImage('dro/sprites/scoreboard/icons/rank.png')
+		rankIcon.DoNotResize = true
+		rankIcon:Hide()
+		self.rankIcon = rankIcon
+
+		local nickLabel = nickCont:Add('DLabel')
+		nickLabel:Dock(LEFT)
+		nickLabel:DockMargin(droSystemUI.scaleH(6), 0, 0, 0)
+		nickLabel:SetFont('Montserrat SemiBold 16')
+		nickLabel:SetText(LT('common.player'))
+		self.nickLabel = nickLabel
+	end
+
+	local charNameLabel = infoCont:Add('DLabel')
+	charNameLabel:Dock(BOTTOM)
+	charNameLabel:DockMargin(0, droSystemUI.scaleH(2), 0, 0)
+	charNameLabel:SetFont('Montserrat SemiBold 16')
+	charNameLabel:SetText(LT('common.charName'))
+	charNameLabel:SetColor(Color(255, 255, 255, 60))
+	self.charNameLabel = charNameLabel
+
+	local reportBtn = self:Add('DRO.Scoreboard.ReportButton')
+	reportBtn:Dock(RIGHT)
+	reportBtn:SetWide(droSystemUI.scaleH(40))
+	self.reportBtn = reportBtn
+
+	local rankingBtn = self:Add('DRO.Scoreboard.RankingButton')
+	rankingBtn:Dock(RIGHT)
+	rankingBtn:DockMargin(0, 0, OUTLINE_THICK, 0)
+	rankingBtn:SetWide(droSystemUI.scaleH(40))
+	self.rankingBtn = rankingBtn
+
+	local charImageBlock = self:Add('DRO.Scoreboard.CharacterBlock')
+	charImageBlock:Dock(RIGHT)
+	charImageBlock:SetWide(droSystemUI.scaleH(88))
+	charImageBlock:SetMouseInputEnabled(false)
+	self.charImageBlock = charImageBlock
+
+	local muteBadge = self:Add('DRO.Scoreboard.MuteBadge')
+	muteBadge:Dock(RIGHT)
+	muteBadge:DockMargin(0, droSystemUI.scaleH(8), droSystemUI.scaleH(13), droSystemUI.scaleH(8))
+	muteBadge:SetMouseInputEnabled(false)
+	muteBadge:SetWide(droSystemUI.scaleH(32))
+	self.muteBadge = muteBadge
+
+	local statusBadge = self:Add('DRO.Scoreboard.StatusBadge')
+	statusBadge:Dock(RIGHT)
+	statusBadge:DockMargin(0, droSystemUI.scaleH(20), droSystemUI.scaleH(13), droSystemUI.scaleH(20))
+	statusBadge:SetMouseInputEnabled(false)
+	self.statusBadge = statusBadge
+
+	self.nickCont:RecalculateSize()
+	self.infoCont:RecalculateSize()
+
+	self:SetIsDead(false)
+	self:SetSelected(false)
+
+	self:SetEndGameState(false)
+	self:SetMouseInputEnabled(true)
+	self:SetCursor('hand')
+
+	self.bannerClipDirty = true
+
+end
+
+function PANEL:InvalidateBannerClip()
+
+	self.bannerClipDirty = true
+
+end
+
+function PANEL:RebuildBannerClip(bannerMat, fullWidth)
+
+	local charBlock = self.charImageBlock
+	local padding = self:GetDockPadding()
+	local contentH = self:GetTall() - padding * 2
+	if contentH <= 0 then return end
+
+	local matW, matH
+	if fullWidth then
+		matW = droScoreboard.CustomBannerWidth
+		matH = droScoreboard.CustomBannerHeight
+	else
+		matW = math.max(bannerMat:Width(), 1)
+		matH = math.max(bannerMat:Height(), 1)
+	end
+
+	local blockX, blockY = charBlock:GetPos()
+	local blockW = charBlock:GetWide()
+	local posX = blockX + blockW * 0.15
+	local clipY = padding
+	local clipH = contentH
+
+	local logicalW = matW * BANNER_DESIGN_H / matH
+	local bannerW = droSystemUI.scaleH(logicalW)
+
+	local clipX, wide
+	if fullWidth then
+		clipX = padding
+		wide = posX - padding
+	else
+		wide = bannerW
+		clipX = posX - wide
+	end
+
+	local clip = self.bannerClipData
+	if not clip then
+		clip = { poly = {} }
+		self.bannerClipData = clip
+	end
+
+	local poly = clip.poly
+	local srcPoly = charBlock:GetBannerClipPoly(clipX - blockX)
+	for i, pt in ipairs(srcPoly) do
+		local p = poly[i]
+		if not p then
+			p = {}
+			poly[i] = p
+		end
+
+		p.x = blockX + pt.x
+		p.y = blockY + pt.y
+	end
+
+	for i = #srcPoly + 1, #poly do
+		poly[i] = nil
+	end
+
+	local ratio = math.min(bannerW / matW, clipH / matH) * BANNER_OVERSCALE
+	local drawW = matW * ratio
+	local drawH = matH * ratio
+	local drawX = clipX
+
+	clip.mat = bannerMat
+	clip.clipX = clipX
+	clip.clipY = clipY
+	clip.clipW = wide
+	clip.clipH = clipH
+	clip.drawX = drawX
+	clip.drawW = drawW
+	clip.drawH = drawH
+	clip.drawY = clipY - (drawH - clipH) * 0.5
+
+	self.bannerClipDirty = false
+
+end
+
+function PANEL:UpdateMuteBadge()
+
+	local ply = player.GetBySteamID64(self.m_strPlayerId)
+	if not IsValid(ply) then return end
+
+	local mute = self.muteBadge
+	local volume = escmenu.customVolume:get(ply)
+	local muted = ply:IsMuted() or (volume <= 0)
+
+	mute:SetVisible(muted)
+	self:InvalidateLayout()
+
+end
+
+function PANEL:UpdateStatusBadge()
+
+	local status = self.statusBadge
+	local ply = player.GetBySteamID64(self.m_strPlayerId)
+
+	local charInfo = self.charImageBlock:GetCharacter()
+
+	local inGameData
+	if charInfo then
+		inGameData = drp.GetCharactersInGame()[charInfo.charId]
+	end
+
+	if IsValid(ply) then
+		if status:IsVisible() and status.IsExitStatus then
+			status:Hide()
+			status.IsExitStatus = nil
+		end
+	else
+		status:SetColor(color_white)
+		status:SetTextColor(color_black)
+		status:SetIconMaterial(status.Materials.Exit)
+		status:SetText(LT('common.left'))
+		status:InvalidateLayout(true)
+		status:Show()
+		status.IsExitStatus = true
+	end
+
+	if inGameData then
+		if inGameData.alive then
+			status:Hide()
+		elseif inGameData.cause == 'death' and (drp.IsGameStaff(LocalPlayer()) or self:GetEndGameState()) then
+			status:SetColor(Color(208, 11, 11))
+			status:SetTextColor(color_white)
+			status:SetIconMaterial(status.Materials.Dead)
+			status:SetText(LT('common.dead'))
+			status:InvalidateLayout(true)
+			status:Show()
+		end
+	end
+
+end
+
+function PANEL:SetEndGameState(bEnable)
+
+	do
+		local doAction = FindMetaTable('Panel')[bEnable and 'Show' or 'Hide']
+		doAction(self.reportBtn)
+		doAction(self.rankingBtn)
+		self:UpdateStatusBadge()
+		self:UpdateMuteBadge()
+	end
+
+	self.charImageBlock:DockMargin(0, 0, bEnable and OUTLINE_THICK or 0, 0)
+
+	self.m_bEndGameState = bEnable
+
+	self:InvalidateLayout()
+
+end
+
+function PANEL:GetEndGameState()
+
+	return self.m_bEndGameState
+
+end
+
+function PANEL:PerformLayout(w, h)
+
+	self.avatar:SetWide(self.avatar:GetTall())
+	self:InvalidateBannerClip()
+
+end
+
+function PANEL:SetPlayer(steamid64)
+
+	self.m_strPlayerId = steamid64
+
+	local ply = player.GetBySteamID64(steamid64)
+	if IsValid(ply) then
+		self.charImageBlock:SetCharacter(ply:Character(), ply:CharacterSkin())
+	else
+		for charId, charData in pairs(drp.GetCharactersInGame()) do
+			if charData.steamID == steamid64 then
+				self.charImageBlock:SetCharacter(charId, charData.skinId)
+				break
+			end
+		end
+	end
+
+	self:UpdatePlayerInfo()
+
+end
+
+function PANEL:GetPlayer()
+
+	return self.m_strPlayerId
+
+end
+
+function PANEL:UpdatePlayerInfo()
+
+	local charInfo = self.charImageBlock:GetCharacter()
+
+	local inGameData
+	if charInfo then
+		inGameData = drp.GetCharactersInGame()[charInfo.charId]
+	end
+
+	local steamid64 = self.m_strPlayerId
+	local ply = player.GetBySteamID64(steamid64)
+
+	local rank
+	if IsValid(ply) then
+		self.avatar:SetMaterial(ply:GetAvatarMaterial())
+		self:SetBannerMaterial(ply:GetBannerMaterial())
+		self:SetFrameMaterial(ply:GetFrameMaterial())
+		self.nickLabel:SetText(ply:DRONick())
+		self.charNameLabel:SetText(ply:RPName())
+		self.charImageBlock:SetCharacter(ply:Character(), ply:CharacterSkin())
+
+		rank = ply:DROGetRank()
+	else
+		if inGameData then
+			local charData = drp.systems.character.Get(charInfo.charId)
+
+			self.avatar:SetMaterial(DROUser.GetAvatarMaterial(inGameData.avatarId))
+			self:SetBannerMaterial(DROUser.GetBannerMaterial(inGameData.bannedId))
+			self:SetFrameMaterial(DROUser.GetFrameMaterial(inGameData.frameId))
+			self.nickLabel:SetText(inGameData.nick)
+			self.charNameLabel:SetText(drp.systems.character.GetRPName(charInfo.charId, inGameData.skinId))
+			self.charImageBlock:SetCharacter(charInfo.charId, inGameData.skinId)
+
+			rank = inGameData.rank or 'user'
+		else
+			self:SendSignalUp('player_exit', steamid64)
+			self:Remove()
+			return
+		end
+	end
+
+	local isRanked = rank ~= 'user'
+	do
+		local immunity = droAdmin.GetRankImmunity(rank)
+		if immunity then
+			self:SetZPos(-immunity)
+		else
+			self:SetZPos(0)
+		end
+	end
+
+	local isLocalPlayer = steamid64 == LocalPlayer():SteamID64()
+	if isLocalPlayer then
+		self.meIcon:Show()
+	else
+		self.meIcon:Hide()
+	end
+	if isRanked then
+		self.rankIcon:DockMargin(isLocalPlayer and droSystemUI.scaleH(4) or 0, 0, 0, 0)
+		self.rankIcon:Show()
+	else
+		self.rankIcon:Hide()
+	end
+
+	if isLocalPlayer or isRanked then
+		self.nickLabel:DockMargin(droSystemUI.scaleH(6), 0, 0, 0)
+	else
+		self.nickLabel:DockMargin(0, 0, 0, 0)
+	end
+
+	self.nickCont:RecalculateSize()
+	self.infoCont:RecalculateSize()
+
+	if inGameData then
+		if inGameData.alive then
+			self:SetIsDead(false)
+			self.charImageBlock:SetIsGray(false)
+		elseif inGameData.cause == 'death' and (drp.IsGameStaff(LocalPlayer()) or self:GetEndGameState()) then
+			self:SetIsDead(true)
+			self.charImageBlock:SetIsGray(true)
+		end
+	end
+
+	self:UpdateStatusBadge()
+	self:UpdateMuteBadge()
+
+	if isDead then
+		self.nickLabel:SetAlpha(60)
+		self.charNameLabel:SetAlpha(100)
+	else
+		self.nickLabel:SetAlpha(255)
+		self.charNameLabel:SetAlpha(255)
+	end
+
+end
+
+function PANEL:Paint(w, h)
+
+	local padding = self:GetDockPadding()
+	w, h = w - padding * 2, h - padding * 2
+
+	surface.GMOD_SetDrawColor(0, 0, 0)
+	surface.DrawRect(padding, padding, w, h)
+
+	do
+		local customBanner = droScoreboard.LoadCustomBanner(self.m_strPlayerId)
+		local bannerMat
+		if customBanner then
+			bannerMat = customBanner.material
+		else
+			bannerMat = self:GetBannerMaterial()
+		end
+
+		if bannerMat and (self.bannerClipDirty or not self.bannerClipData or self.bannerClipData.mat ~= bannerMat) then
+			self:RebuildBannerClip(bannerMat, customBanner)
+		end
+
+		local pointerX, pointerY, pointerActive
+		if self:IsHovered() or self:IsChildHovered() then
+			local clip = self.bannerClipData
+			if clip and clip.drawW and clip.drawW > 0 and clip.drawH and clip.drawH > 0 then
+				local mx, my = self:ScreenToLocal(gui.MouseX(), gui.MouseY())
+				pointerX = (mx - clip.drawX) / clip.drawW * droScoreboard.CustomBannerWidth
+				pointerY = (my - clip.drawY) / clip.drawH * droScoreboard.CustomBannerHeight
+				pointerActive = pointerX >= -12 and pointerX <= droScoreboard.CustomBannerWidth + 12 and pointerY >= -12 and pointerY <= droScoreboard.CustomBannerHeight + 12
+			end
+		end
+
+		if customBanner then
+			bannerMat = droScoreboard.GetCustomBanner(self.m_strPlayerId, pointerX, pointerY, pointerActive) or bannerMat
+		end
+
+		if bannerMat then
+			local clip = self.bannerClipData
+			if self.bannerClipDirty or not clip or clip.mat ~= bannerMat then
+				self:RebuildBannerClip(bannerMat, customBanner)
+				clip = self.bannerClipData
+			end
+
+
+
+			local bannerLeft = math.max(clip.clipX, self.avatar:GetX() + self.avatar:GetWide())
+			local x1, y1 = self:LocalToScreen(bannerLeft, clip.clipY)
+			local x2, y2 = self:LocalToScreen(clip.clipX + clip.clipW, clip.clipY + clip.clipH)
+
+			render.SetStencilEnable(true)
+				render.ClearStencil()
+				render.SetStencilTestMask(0xff)
+				render.SetStencilWriteMask(0xff)
+				render.SetStencilFailOperation(STENCIL_KEEP)
+				render.SetStencilZFailOperation(STENCIL_KEEP)
+				render.SetStencilPassOperation(STENCIL_REPLACE)
+				render.SetStencilReferenceValue(1)
+
+				render.SetStencilCompareFunction(STENCIL_ALWAYS)
+					render.OverrideColorWriteEnable(true, false)
+						draw.NoTexture()
+						surface.GMOD_SetDrawColor(255, 255, 255)
+						surface.DrawPoly(clip.poly)
+					render.OverrideColorWriteEnable(false, false)
+				render.SetStencilCompareFunction(STENCIL_EQUAL)
+
+				render.SetScissorRect(x1, y1, x2, y2, true)
+					if customBanner then
+						surface.GMOD_SetDrawColor(0, 0, 0)
+						surface.DrawRect(clip.clipX, clip.clipY, clip.clipW, clip.clipH)
+					end
+
+					render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+					render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+						surface.GMOD_SetDrawColor(255, 255, 255)
+						surface.SetMaterial(bannerMat)
+						if customBanner then
+							local texW = math.max(bannerMat:Width(), 1)
+							local texH = math.max(bannerMat:Height(), 1)
+							surface.DrawTexturedRectUV(clip.drawX, clip.drawY, clip.drawW, clip.drawH, 0, 0, droScoreboard.CustomBannerWidth / texW, droScoreboard.CustomBannerHeight / texH)
+						else
+							surface.DrawTexturedRect(clip.drawX, clip.drawY, clip.drawW, clip.drawH)
+						end
+					render.PopFilterMag()
+					render.PopFilterMin()
+
+					local avatarRight = self.avatar:GetX() + self.avatar:GetWide()
+					local gx, gy = self:LocalToScreen(avatarRight, padding)
+
+					render.OverrideAlphaWriteEnable(true, false)
+						draw.LinearGradient(gx, gy, droSystemUI.scaleH(BANNER_GRADIENT_W), h, bannerDimStops, true)
+					render.OverrideAlphaWriteEnable(false, false)
+				render.SetScissorRect(0, 0, 0, 0, false)
+			render.SetStencilEnable(false)
+		end
+	end
+
+	self.avatar:PaintManual()
+
+	if self:GetIsDead() then
+		self:DrawGrayScale()
+	end
+
+end
+
+function PANEL:DoClick()
+
+
+	local parent = self.playerList
+	if IsValid(parent) and parent.OnChildSelected then
+		parent:OnChildSelected(self)
+	end
+
+end
+
+function PANEL:PaintOver(w, h)
+
+	local padding = self:GetDockPadding()
+	local isSelected = self:GetSelected()
+
+	if self:IsHovered() or self:IsChildHovered() or isSelected then
+		self.charImageBlock:EnableHighlight(true)
+
+		local col = dro.colors.yellow
+		surface.GMOD_SetDrawColor(col.r, col.g, col.b)
+	else
+		self.charImageBlock:EnableHighlight(false)
+
+		surface.GMOD_SetDrawColor(61, 51, 51)
+	end
+	surface.DrawOutlinedRect(OUTLINE_THICK, OUTLINE_THICK, w - OUTLINE_THICK * 2, h - OUTLINE_THICK * 2, OUTLINE_THICK)
+
+	local lineHeight = h - padding * 2
+	surface.DrawRect(h - padding, padding, OUTLINE_THICK, lineHeight)
+
+	if self:GetEndGameState() then
+		local reportBtnLineX = self.reportBtn:GetX() - OUTLINE_THICK
+		surface.DrawRect(reportBtnLineX, padding, OUTLINE_THICK, lineHeight)
+		local rankingBtnLineX = self.rankingBtn:GetX() - OUTLINE_THICK
+		surface.DrawRect(rankingBtnLineX, padding, OUTLINE_THICK, lineHeight)
+	end
+
+	if isSelected then
+		surface.DrawOutlinedRect(0, 0, w, h, 1)
+	end
+
+	local frameMat = self:GetFrameMaterial()
+	if frameMat then
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(frameMat)
+		local frameSize = droSystemUI.scaleH(72)
+		surface.DrawTexturedRect(0, 0, frameSize, frameSize)
+	end
+
+end
+
+vgui.Register('DRO.Scoreboard.PlayerCard', PANEL, 'EditablePanel') 

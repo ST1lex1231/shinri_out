@@ -1,0 +1,610 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+local entMeta = FindMetaTable("Entity")
+
+
+
+
+local oldIsOnFire = entMeta.IsOnFire
+entMeta.IsOnFire = function(ent)
+	if vFireIsVFireEnt(ent) then return true end
+	if ent.fires then
+		if table.Count(ent.fires) > 0 then return true end
+	end
+	return oldIsOnFire(ent)
+end
+
+if SERVER then
+
+
+
+	local vFireIgniteOverrideEnabled = true
+	function vFireGetIgniteOverride()
+		return vFireIgniteOverrideEnabled
+	end
+	function vFireIgniteOverride(enabled)
+		vFireIgniteOverrideEnabled = enabled
+	end
+
+
+	local igniteThrottle = 0
+	local igniteUnThrottleTime = 1
+	local igniteLimit = 15
+
+	local oldIgnite = entMeta.Ignite
+	entMeta.Ignite = function(ent, time, radius, attacker)
+
+
+		if vFireGetIgniteOverride() then
+
+
+			if ent:IsWorld() then return end
+
+			local igniteSuccessful = false
+
+			if igniteThrottle < igniteLimit then
+
+				local count = 5
+
+
+				count = count - table.Count(ent.fires or {})
+				if count > 0 then
+
+					if vFireIsCharacter(ent) then
+
+						for i = 1, count do
+							CreateVFire(ent, ent:GetPos(), VectorRand(), 70, nil, attacker)
+						end
+						igniteSuccessful = true
+
+					else
+
+						igniteSuccessful = CreateVFireEntFires(ent, count)
+
+					end
+
+				end
+
+				if isnumber(radius) then
+					if radius > 0 then
+						for _, closeEnt in ipairs(ents.FindInSphere(ent:GetPos(), radius)) do
+							closeEnt:Ignite(time, 0)
+						end
+					end
+				end
+
+			end
+
+
+
+			if igniteSuccessful then
+				igniteThrottle = igniteThrottle + 1
+				timer.Simple(igniteUnThrottleTime, function()
+					igniteThrottle = math.Max(igniteThrottle - 1, 0)
+				end)
+			end
+
+		else
+
+			oldIgnite(ent, time, radius)
+			return
+		end
+	end
+
+
+
+
+	local oldExtinguish = entMeta.Extinguish
+	entMeta.Extinguish = function(ent)
+
+		if vFireIsVFireEnt(ent) then
+			if ent:GetClass() == "vfire" then
+				ent:ChangeLife(0)
+			elseif ent:GetClass() == "vfire_ball" then
+				ent:ChangeLife(0)
+			end
+
+			return
+		end
+
+
+		if ent.fires then
+			for fire, lPos in pairs(ent.fires) do
+				if IsValid(fire) then
+					fire:Remove()
+				end
+			end
+		end
+
+
+		oldExtinguish(ent)
+
+	end
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+if SERVER then
+
+	local defaultFireRemoveTime = 0.1
+
+
+
+
+
+
+
+	hook.Add("EntityEmitSound", "vFireSuppressDefaultIngiteSound", function(data)
+
+
+
+		local ent = data.Entity
+		if IsValid(ent) then
+			if ent:GetClass() == "entityflame" then return false end
+		end
+	end)
+	hook.Add("OnEntityCreated", "vFireRemoveDefaultFires", function(oldFire)
+
+		if !vFireGetIgniteOverride() then return end
+
+		if oldFire:GetClass() != "entityflame" then return end
+		timer.Simple(defaultFireRemoveTime, function()
+			if IsValid(oldFire) then
+				oldFire:Remove()
+			end
+		end)
+	end)
+
+
+
+
+
+
+
+	hook.Add("PlayerDeath", "vFireDropFiresFromPlayer", function(ply)
+		if ply.fires then
+			for fire, pos in pairs(ply.fires) do
+				if IsValid(fire) then
+					local fireBall = fire:Drop()
+					if !IsValid(fireBall) then
+						fire:Remove()
+					end
+				end
+			end
+		end
+	end)
+
+
+
+
+	hook.Add("PlayerSpawn", "vFireRemoveFiresFromPlayer", function(ply)
+		if ply.fires then
+			for fire, pos in pairs(ply.fires) do
+				fire:Remove()
+			end
+		end
+	end)
+
+
+
+
+	hook.Add("OnNPCKilled", "vFireDropFiresFromNPC", function(npc, attacker, inflictor)
+		if npc.fires then
+			for fire, pos in pairs(npc.fires) do
+				if IsValid(fire) then
+					local fireBall = fire:Drop()
+					if IsValid(fireBall) then
+						fireBall:Ignore(npc)
+					else
+						fire:Remove()
+					end
+				end
+			end
+		end
+	end)
+
+
+
+
+	hook.Add("PropBreak", "vFireDropFiresFromProp", function(attacker, prop)
+		if prop.fires then
+			for fire, pos in pairs(prop.fires) do
+				if IsValid(fire) then
+
+					fire:ChangeLife(fire.life * 1.15)
+
+					fire:Drop()
+				end
+			end
+		end
+	end)
+
+
+
+
+
+
+
+
+
+	hook.Add("EntityTakeDamage", "vFireFixExplosion", function(ent, dmg)
+
+		if hook.Call("vFireSuppressExplosionBehavior") then return end
+
+		if ent:IsPlayer() then return end
+		if !dmg:IsExplosionDamage() then return end
+		local hp = ent:Health()
+		if hp < dmg:GetDamage() and hp > 0 then
+			if math.random(1, 3) == 1 then
+				ent:SetHealth(0)
+			end
+		end
+	end)
+
+
+
+
+
+
+
+
+	hook.Add("AcceptInput", "vFireFireBallByExplosion", function(explosion, name)
+		if explosion:GetClass() != "env_explosion" then return end
+		if !vFireEnableExplosionFires then return end
+		if name != "Explode" then return end
+
+		if hook.Call("vFireSuppressExplosionBehavior") then return end
+
+
+		timer.Simple(0, function()
+
+			if !IsValid(explosion) then return end
+
+			local count
+			if game.SinglePlayer() then
+				count = math.random(3, 5)
+			else
+				count = math.random(2, 3)
+			end
+
+			local pos = explosion:GetPos()
+
+			for i = 1, count do
+				local life = math.Rand(10, 50)
+				local feed = life / 200
+				if math.random(1, 10) == 1 then
+					feed = feed * 6
+				end
+
+				local vel = VectorRand() * math.Rand(20000, 80000) / life
+				CreateVFireBall(life, feed, pos, vel)
+			end
+
+
+
+
+
+
+
+
+
+
+
+		end)
+	end)
+
+
+
+
+
+	hook.Add("AcceptInput", "vFireIgniteByInput", function(ent, name)
+		if (name != "Ignite") then return end
+		vFireIgniteOverride(true)
+		ent:Ignite()
+	end)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	local NPCOnFireActs = {
+
+
+
+
+
+
+
+
+
+
+
+		61,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+		125,
+		126,
+		127,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	}
+
+	local NPCClassAvailableFireActs = {}
+
+	function StopNPCBurningBehavior(npc)
+		npc:SetSchedule(0)
+	end
+
+	function NPCBurningBehavior(npc, behavior, fireAct)
+		if !IsValid(npc) then return end
+		if !npc.isBurning then return end
+		if !vFireEnableNPCBehavior then return end
+
+		local nextCall = 3.5
+
+
+		if behavior == 1 then
+
+
+
+
+
+
+			npc:SetCurrentWeaponProficiency(1)
+
+			if math.random(1, 8) == 1 then
+
+				npc:SetEnemy(npc)
+			end
+
+
+			if math.random(1, 3) == 1 then
+				npc:SetSchedule(SCHED_DIE_RAGDOLL)
+			end
+
+
+			timer.Simple(0.1, function()
+				if !IsValid(npc) then return end
+				npc:SetSchedule(SCHED_RUN_RANDOM)
+			end)
+
+			nextCall = math.Rand(1, 2)
+
+		elseif behavior == 2 then
+
+
+
+
+
+			if !npc.lastSound or math.random(1, 10) == 1 then
+				npc:SetSchedule(SCHED_DIE_RAGDOLL)
+			end
+
+			timer.Simple(0.1, function()
+				if !IsValid(npc) then return end
+				npc:SetSchedule(77)
+
+				vFireIgniteOverride(false)
+					npc:Ignite(defaultFireRemoveTime)
+				vFireIgniteOverride(true)
+
+			end)
+
+			nextCall = math.Rand(3, 14)
+
+		elseif behavior == 3 then
+
+
+
+
+
+
+			if math.random(1, 1) == 1 then
+				npc:SetSchedule(SCHED_DIE_RAGDOLL)
+			end
+
+			timer.Simple(0.1 , function()
+
+				if !IsValid(npc) then return end
+
+
+				local class = npc:GetClass()
+
+				if !NPCClassAvailableFireActs[class] then
+					local availableFireActs = {}
+					for k, actID in pairs(NPCOnFireActs) do
+						local seqID = npc:SelectWeightedSequence(actID)
+						if seqID != -1 then
+							availableFireActs[#availableFireActs + 1] = {actID, seqID}
+						end
+					end
+					NPCClassAvailableFireActs[class] = availableFireActs
+				end
+
+				if !fireAct then fireAct = table.Random(NPCClassAvailableFireActs[class]) end
+
+				if fireAct then
+					local actID = fireAct[1]
+					local seqID = fireAct[2]
+
+					npc:SetMovementActivity(actID)
+					npc:SetMovementSequence(seqID)
+
+				end
+			end)
+
+			nextCall = math.Rand(1, 2)
+
+		end
+
+
+
+
+
+
+
+		timer.Simple(nextCall, function()
+			NPCBurningBehavior(npc, behavior, fireAct)
+		end)
+	end
+
+	local defaultNPCs = {}
+	defaultNPCs["npc_crow"] = true
+	defaultNPCs["npc_monk"] = true
+	defaultNPCs["npc_pigeon"] = true
+	defaultNPCs["npc_seagull"] = true
+	defaultNPCs["npc_cscanner"] = true
+	defaultNPCs["npc_combinedropship"] = true
+	defaultNPCs["npc_combine_s"] = true
+	defaultNPCs["npc_combinegunship"] = true
+	defaultNPCs["npc_hunter"] = true
+	defaultNPCs["npc_helicopter"] = true
+	defaultNPCs["npc_manhack"] = true
+	defaultNPCs["npc_metropolice"] = true
+	defaultNPCs["npc_rollermine"] = true
+	defaultNPCs["npc_clawscanner"] = true
+	defaultNPCs["npc_stalker"] = true
+	defaultNPCs["npc_strider"] = true
+	defaultNPCs["bullseye_strider_focus"] = true
+	defaultNPCs["npc_turret_floor"] = true
+	defaultNPCs["npc_alyx"] = true
+	defaultNPCs["npc_barney"] = true
+	defaultNPCs["npc_citizen"] = true
+	defaultNPCs["npc_dog"] = true
+	defaultNPCs["npc_magnusson"] = true
+	defaultNPCs["npc_kleiner"] = true
+	defaultNPCs["npc_mossman"] = true
+	defaultNPCs["npc_eli"] = true
+	defaultNPCs["npc_gman"] = true
+	defaultNPCs["npc_vortigaunt"] = true
+	defaultNPCs["npc_breen"] = true
+	defaultNPCs["npc_antlion"] = true
+	defaultNPCs["npc_antlionguard"] = true
+	defaultNPCs["npc_antlion_worker"] = true
+	defaultNPCs["npc_headcrab_fast"] = true
+	defaultNPCs["npc_fastzombie"] = true
+	defaultNPCs["npc_fastzombie_torso"] = true
+	defaultNPCs["npc_headcrab"] = true
+	defaultNPCs["npc_headcrab_black"] = true
+	defaultNPCs["npc_poisonzombie"] = true
+	defaultNPCs["npc_headcrab_poison"] = true
+	defaultNPCs["npc_zombie"] = true
+	defaultNPCs["npc_zombie_torso"] = true
+	defaultNPCs["npc_zombine"] = true
+
+	local function shouldDoBehavior(npc)
+		if !IsValid(npc) then return false end
+		if npc.vFireCustomBehavior != nil then return npc.vFireCustomBehavior end
+		local class = npc:GetClass()
+
+		npc.vFireCustomBehavior = defaultNPCs[class] or false
+
+		return npc.vFireCustomBehavior
+	end
+
+	hook.Add("vFireEntityStoppedBurning", "vFireStopNPCBurningBehavior", function(npc)
+		if !IsValid(npc) then return end
+		if !npc:IsNPC() then return end
+		if !vFireEnableDamage then return end
+		if !vFireEnableNPCBehavior then return end
+		if !shouldDoBehavior(npc) then return end
+
+		npc.isBurning = false
+		StopNPCBurningBehavior(npc)
+	end)
+
+	hook.Add("vFireEntityStartedBurning", "vFireStartNPCBurningBehavior", function(npc)
+		if !IsValid(npc) then return end
+		if !npc:IsNPC() then return end
+		if !vFireEnableDamage then return end
+		if !vFireEnableNPCBehavior then return end
+		if !shouldDoBehavior(npc) then return end
+
+		npc.isBurning = true
+
+
+		local behavior = 2
+		NPCBurningBehavior(npc, behavior)
+	end)
+
+end 

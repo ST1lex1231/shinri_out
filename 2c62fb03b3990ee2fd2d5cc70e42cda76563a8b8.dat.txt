@@ -1,0 +1,263 @@
+local materials = {
+	gradient_d = Material('vgui/gradient-d', 'smooth'),
+	gradient_u = Material('vgui/gradient-u', 'smooth'),
+	ticket_bg_gradient = Material('dro/sprites/hub/shop/ticket_bg_gradient.png', 'smooth'),
+	ticket_silver = Material('dro/sprites/hub/shop/ticket_silver.png', 'smooth mips'),
+	ticket_gold = Material('dro/sprites/hub/shop/ticket_gold.png', 'smooth mips'),
+	ticket_price_bg = Material('dro/sprites/hub/shop/ticket_price_bg.png', 'smooth mips'),
+	back_button = Material('dro/sprites/inventory/back_button.png', 'smooth mips'),
+	recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+}
+
+do
+
+	local PANEL = {}
+
+	PANEL.mat = materials.ticket_silver
+	PANEL.hoverProgress = 0
+
+	function PANEL:Init()
+
+		local imageGroup = self:Add('EditablePanel')
+		self.imageGroup = imageGroup
+		imageGroup:Dock(TOP)
+		imageGroup:DockMargin(0, 0, 0, droShopUI.Scale(24))
+		imageGroup:SetTall(droShopUI.Scale(638))
+
+		function imageGroup:Paint(w, h)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(materials.ticket_bg_gradient)
+			surface.DrawTexturedRect(0, 0, w, h)
+
+			local hoverProgress = math.ease.InOutQuad(self:GetParent().hoverProgress)
+			local scale = 466 / 520 + hoverProgress * (520 - 466) / 520
+			draw.TexturedRectRotated(w / 2, h / 2, w * scale, w * scale, self:GetParent().mat, 0, color_white)
+
+		end
+
+		local labelGroup = self:Add('EditablePanel')
+		self.labelGroup = labelGroup
+		labelGroup:Dock(FILL)
+
+		local titleLabel = labelGroup:Add('DLabel')
+		self.titleLabel = titleLabel
+		titleLabel:Dock(TOP)
+		titleLabel:SetTall(droShopUI.Scale(32))
+		titleLabel:SetFont('Montserrat Bold 28 Shop')
+		titleLabel:SetText(LT('droHub.shop.silverPassTitle'))
+		titleLabel:SetContentAlignment(5)
+
+		local priceGroup = labelGroup:Add('EditablePanel')
+		self.priceGroup = priceGroup
+		priceGroup:Dock(BOTTOM)
+		priceGroup:SetTall(droShopUI.Scale(70))
+
+		local priceFrame = priceGroup:Add('EditablePanel')
+		self.priceFrame = priceFrame
+		priceFrame:SetTall(droShopUI.Scale(70))
+		priceFrame:SetWide(droShopUI.Scale(380))
+
+		function priceFrame:PerformLayout(w, h)
+
+			self:Center()
+			self:GetParent():GetParent():GetParent().pricePanel:Center()
+
+		end
+
+		function priceFrame:Paint(w, h)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(materials.ticket_price_bg)
+			surface.DrawTexturedRect(0, 0, w, h)
+
+		end
+
+		function priceFrame:PaintOver(w, h)
+
+			local hoverProgress = math.ease.InOutQuad(self:GetParent():GetParent():GetParent().hoverProgress)
+			surface.SetDrawColor(dro.colors._3E3522:Lerp(dro.colors.yellow, hoverProgress))
+
+			surface.DrawLine(h / 2, 0, 0, h / 2)
+			surface.DrawLine(h / 2 + 1.41, 0, 0, h / 2 + 1.41)
+			surface.DrawLine(h / 2, h - 1, 0, h / 2 + 1.41)
+			surface.DrawLine(h / 2 + 1.41, h - 1, 0, h / 2)
+
+			surface.DrawLine(w - h / 2 - 1, 0, w - 1, h / 2)
+			surface.DrawLine(w - h / 2 - 2.41, 0, w - 1, h / 2 + 1.41)
+			surface.DrawLine(w - h / 2 - 1, h - 1, w - 1, h / 2 + 1.41)
+			surface.DrawLine(w - h / 2 - 2.41, h - 1, w - 1, h / 2)
+
+			surface.DrawLine(h / 2, 0, w - h / 2 - 1, 0)
+			surface.DrawLine(h / 2, 1, w - h / 2 - 1, 1)
+			surface.DrawLine(h / 2, h - 1, w - h / 2 - 1, h - 1)
+			surface.DrawLine(h / 2, h - 2, w - h / 2 - 1, h - 2)
+
+		end
+
+		local pricePanel = priceFrame:Add('dro_hub.ui.shop.tab.Images.Card.Price')
+		self.pricePanel = pricePanel
+		pricePanel:SetTall(droShopUI.Scale(32))
+		pricePanel.sale:SetTall(droShopUI.Scale(26))
+
+		local overButton = self:Add('DButton')
+		self.overButton = overButton
+		overButton:SetText('')
+		overButton:SetPaintBackground(false)
+
+		function overButton.Think()
+
+			inventory.ThinkPlayHoverSound(self)
+
+		end
+
+		function overButton.DoClick()
+
+			local product = droShopUI.GenerateProductFromItemBundle(self.data.bundle.slug)
+			return droShopUI.OpenItemPurchaseModal(product)
+
+		end
+
+	end
+
+	function PANEL:SetData(data)
+
+		self.data = data
+
+		local imagePath = data.bundle.ingameImagePath
+		if isstring(imagePath) and imagePath ~= '' then
+			self.mat = Material(imagePath, 'smooth')
+		end
+
+		self.titleLabel:SetText(octolib.upper(data.item.name))
+
+		local priceData = droServices.cl.itemBundles.getEffectivePriceData(data.bundle.prices.ingame.Monocoin)
+
+		self.pricePanel.label1:SetText(tostring(priceData.currentPrice))
+		self.pricePanel.label1:SizeToContentsX()
+
+		if priceData.hasDiscount then
+			self.pricePanel.sale.label:SetText(droShopUI.FormatSale(priceData.defaultPrice, priceData.currentPrice))
+			self.pricePanel.sale.label:SizeToContentsX()
+			self.pricePanel.label2:SetText(tostring(priceData.defaultPrice))
+			self.pricePanel.label2:SizeToContentsX()
+		else
+			self.pricePanel.showSale = false
+			self.pricePanel.label2:SetVisible(false)
+		end
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self.overButton:SetSize(w, h)
+
+	end
+
+	function PANEL:Think()
+
+		local dt = FrameTime() * 5
+		self.hoverProgress = math.Clamp(self.hoverProgress + (self.overButton:IsHovered() and 1 or -1) * dt, 0, 1)
+		self.titleLabel:SetTextColor(color_white:Lerp(dro.colors.yellow, self.hoverProgress))
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Passes.Card', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	local data = droShopUI.GetPassItemBundles()
+
+	if not data.silver or not data.gold then
+		return
+	end
+
+	local passesCont = self:Add('EditablePanel')
+	passesCont:SetPos(droShopUI.Scale(424), droShopUI.Scale(120))
+	passesCont:SetSize(droShopUI.Scale(1073), droShopUI.Scale(796))
+	function passesCont:Paint(w, h)
+
+		local x = math.floor(w / 2)
+
+		surface.GMOD_SetDrawColor(255, 255, 255, 255 * 0.05)
+		surface.DrawRect(x, droShopUI.Scale(336), 1, droShopUI.Scale(124))
+		surface.SetMaterial(materials.gradient_d)
+		surface.DrawTexturedRect(x, droShopUI.Scale(96), 1, droShopUI.Scale(240))
+		surface.SetMaterial(materials.gradient_u)
+		surface.DrawTexturedRect(x, droShopUI.Scale(460), 1, droShopUI.Scale(240))
+
+	end
+
+	local leftCard = passesCont:Add('dro_hub.ui.shop.tab.Passes.Card')
+	self.leftCard = leftCard
+	leftCard:Dock(LEFT)
+	leftCard:SetWide(droShopUI.Scale(520))
+	leftCard:SetData(data.gold)
+
+	local rightCard = passesCont:Add('dro_hub.ui.shop.tab.Passes.Card')
+	self.rightCard = rightCard
+	rightCard:Dock(RIGHT)
+	rightCard:SetWide(droShopUI.Scale(520))
+	rightCard:SetData(data.silver)
+
+	local rightGroup = self:Add('EditablePanel')
+	self.rightGroup = rightGroup
+	rightGroup:SetPos(droShopUI.Scale(1513), droShopUI.Scale(120))
+	rightGroup:SetSize(droShopUI.Scale(375), droShopUI.Scale(1080 - 120))
+
+	local mainTitle = rightGroup:Add('DLabel')
+	self.mainTitle = mainTitle
+	mainTitle:Dock(TOP)
+	mainTitle:DockMargin(0, 0, 0, droShopUI.Scale(32))
+	mainTitle:SetTall(droShopUI.Scale(32))
+	mainTitle:SetText(octolib.upper(LT('droHub.shop.passesTitle')))
+	mainTitle:SetFont('Montserrat Bold 32 Shop')
+	mainTitle:SetTextColor(dro.colors.yellow)
+
+	local goldTitle = rightGroup:Add('DLabel')
+	self.goldTitle = goldTitle
+	goldTitle:Dock(TOP)
+	goldTitle:DockMargin(0, 0, 0, droShopUI.Scale(8))
+	goldTitle:SetTall(droShopUI.Scale(32))
+	goldTitle:SetText(octolib.upper(data.gold.item.name))
+	goldTitle:SetFont('Montserrat Bold 20 Shop')
+
+	local goldDesc = rightGroup:Add('DMarkup')
+	self.goldDesc = goldDesc
+	goldDesc:Dock(TOP)
+	goldDesc:DockMargin(0, 0, 0, droShopUI.Scale(32))
+	goldDesc:SetLineHeightScale(1.2)
+	function goldDesc:SetMarkupText(text)
+
+		self:SetText(Format('<font=Montserrat Medium 20 Shop><color=255,255,255,100>%s</color></font>', text))
+
+	end
+	goldDesc:SetMarkupText(data.gold.item.description)
+
+	goldTitle = rightGroup:Add('DLabel')
+	self.goldTitle = goldTitle
+	goldTitle:Dock(TOP)
+	goldTitle:DockMargin(0, 0, 0, droShopUI.Scale(8))
+	goldTitle:SetTall(droShopUI.Scale(32))
+	goldTitle:SetText(octolib.upper(data.silver.item.name))
+	goldTitle:SetFont('Montserrat Bold 20 Shop')
+
+	goldDesc = rightGroup:Add('DMarkup')
+	self.goldDesc = goldDesc
+	goldDesc:Dock(TOP)
+	goldDesc:DockMargin(0, 0, 0, droShopUI.Scale(32))
+	goldDesc:SetLineHeightScale(1.2)
+	function goldDesc:SetMarkupText(text)
+
+		self:SetText(Format('<font=Montserrat Medium 20 Shop><color=255,255,255,100>%s</color></font>', text))
+
+	end
+	goldDesc:SetMarkupText(data.silver.item.description)
+
+end
+
+vgui.Register('dro_hub.ui.shop.tab.Passes', PANEL, 'EditablePanel') 

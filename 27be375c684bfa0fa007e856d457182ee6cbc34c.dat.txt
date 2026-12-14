@@ -1,0 +1,1563 @@
+return droLocale.TypeText, {
+	characters = {
+		unknown = 'Unknown',
+		undefined = {
+			rpname = 'Unknown',
+		},
+		collections = {
+			hosts = 'Hosts',
+			custom = 'Custom characters',
+		},
+		traits = {
+			slowRestraintEscape = 'Slow Escape: The character needs more time to break free from zip ties and handcuffs',
+			fastRestraintEscape = 'Quick Escape: The character deftly slips out of zip ties and handcuffs',
+		},
+		spectator = {
+			name = 'Ultimate Observer',
+			rpname = 'Observer',
+			desc = 'Description placeholder.',
+		},
+		character1_1 = {
+			bodygroups = {
+				['body'] = 'Body',
+			},
+			name = 'Ultimate Lucky Student',
+			rpname = 'Makoto Naegi',
+			desc = 'An ordinary high school student who won his academy seat by lottery. His greatest strength is unshakable optimism and faith in his friends.',
+			effects = {
+				common = {
+					'Ordinary Pace: Run speed 190',
+					'Student Pockets: Inventory capacity 14',
+				},
+				positive = {
+					'Lucky Intuition: Perception 7',
+				},
+			},
+		},
+		character1_2 = {
+			name = 'Ultimate Affluent Progeny',
+			rpname = 'Byakuya Togami',
+			desc = 'Heir to the mighty Togami financial empire, forged in the cruelest family struggle for leadership. He treats this killing game as an intellectual contes, and everyone else as mere pawns.',
+			effects = {
+				common = {
+					'Elite Training: Run speed 200',
+					'Expensive Briefcase: Inventory capacity 15',
+				},
+				positive = {
+					'Cold Calculation: Perception 9',
+					'Iron Discipline: Sleepiness 10% slower',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Glasses',
+				['emblem'] = 'Emblem',
+				['chain'] = 'Chain',
+			},
+			perk = {
+				name = 'Cool Perk',
+				subname = 'Really Cool Perk',
+			},
+		},
+		character1_3 = {
+			bodygroups = {
+				['suit'] = 'Suit',
+			},
+			name = 'Ultimate Moral Compass',
+			rpname = 'Kiyotaka Ishimaru',
+			desc = 'Grandson of a former prime minister, he has devoted his life to restoring his family\'s honor through fanatical devotion to the rules. Kiyotaka despises laziness and insists hard work outweighs talent. He is always in motion, maintaining perfect discipline, yet his bluntness keeps him from noticing what hides in the shadows.',
+			effects = {
+				common = {
+					'Regulation March: Run speed 205',
+					'Hall Monitor\'s Backpack: Inventory capacity 15',
+				},
+				positive = {
+					'Tirelessness: Sleepiness 20% slower',
+				},
+				negative = {
+					'Straightforwardness: Perception 5',
+				},
+			},
+			skinName = 'Hair Color',
+		},
+		character1_4 = {
+			bodygroups = {
+				['body'] = 'Body',
+				['clothes'] = 'Clothes',
+				['hand_band'] = 'Hand Band',
+			},
+			name = 'Ultimate Biker Gang Leader',
+			rpname = 'Mondo Owada',
+			desc = 'Second-in-command of Japan\'s largest biker gang, Crazy Diamonds. Mondo hides his vulnerability behind brute force and a short fuse. Years of street brawls have made him extraordinarily tough and able to shoulder heavy loads, but his diet and lifestyle are far from ideal.',
+			effects = {
+				common = {
+					'Biker\'s Rush: Run speed 205',
+					'Broad Shoulders: Inventory capacity 22',
+				},
+				negative = {
+					'Wolfish Appetite: Hunger 15% faster',
+					'Short Temper: Perception 3',
+				},
+			},
+		},
+		character1_5 = {
+			name = 'Ultimate Programmer',
+			rpname = 'Chihiro Fujisaki',
+			desc = 'A genius programmer who built cutting-edge AI. A fragile, timid boy who desperately wants to grow stronger and overcome the fears locked inside him.',
+			effects = {
+				common = {
+					'Weak Body: Run speed 180',
+					'Small Bag: Inventory capacity 13',
+				},
+				positive = {
+					'Cyber Mind: Perception 9',
+					'Economical Consumption: Hunger 20% slower',
+				},
+				negative = {
+					'Fragility: Sleepiness 10% faster',
+				},
+			},
+			bodygroups = {
+				['ribbon'] = 'Bow',
+				['skirt'] = 'Skirt',
+			},
+		},
+		character1_6 = {
+			name = 'Ultimate Detective',
+			rpname = 'Kyoko Kirigiri',
+			desc = 'A mysterious girl whose past is a secret even to herself. She wields phenomenal observation and deduction inherited from a long line of detectives. Kyoko has learned to bury her emotions, giving her a colossal edge when survival is on the line.',
+			effects = {
+				common = {
+					'Light Footsteps: Run speed 200',
+					'Hidden Pockets: Inventory capacity 14',
+				},
+				positive = {
+					'Ultimate Detective: Perception 10 (Max)',
+					'Professional Composure: Sleepiness 20% slower',
+					'Body Control: Hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['ribbon'] = 'Hair Clip',
+				['emblem'] = 'Emblem',
+			},
+		},
+		character1_7 = {
+			name = 'Ultimate Pop Sensation',
+			rpname = 'Sayaka Maizono',
+			desc = 'The Ultimate Pop Sensation and leader of a chart-topping idol group. Behind her dazzling stage smile lies fierce determination and willingness to do anything to protect her dream.',
+			effects = {
+				common = {
+					'Dance Grace: Run speed 205',
+					'Idol\'s Handbag: Inventory capacity 14',
+				},
+				positive = {
+					'Sensitivity: Perception 7',
+					'Stage Stamina: Hunger 10% slower',
+					'Energy: Sleepiness 5% slower',
+				},
+			},
+			bodygroups = {
+				['hair accessories'] = 'Hair Clip',
+				['logo'] = 'Logo',
+				['ribbon'] = 'Bow',
+				['skirt'] = 'Skirt',
+			},
+		},
+		character1_8 = {
+			name = 'Ultimate Gambler',
+			rpname = 'Celestia Ludenberg',
+			desc = 'Queen of gothic lies, weaving a web of illusions. She cast aside her real name for a fabricated aristocratic ideal. Her poker face is flawless; other people\'s lives are nothing but chips on a roulette table.',
+			effects = {
+				common = {
+					'Elegant Step: Run speed 190',
+					'Gothic Corset: Inventory capacity 14',
+				},
+				positive = {
+					'Bluff Analysis: Perception 8',
+					'Perfect Poker Face: Sleepiness 10% slower',
+					'Royal Diet: Hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['hair 2'] = 'Hair',
+				['hair bando'] = 'Headwear',
+				['head ribbon'] = 'Head Bows',
+				['neck ribbon'] = 'Neck Bow',
+				['earrings'] = 'Earrings',
+				['tie'] = 'Necktie',
+				['hand ribbon'] = 'Arm Bows',
+				['skirt'] = 'Skirt',
+				['leg ribbon'] = 'Leg Bows',
+			},
+		},
+		character1_9 = {
+			name = 'Ultimate Fashionista',
+			rpname = 'Junko Enoshima',
+			desc = 'The perfect soldier, hiding her crosshairs behind a camera lens. Beneath the capricious fashion-model mask lie mercenary reflexes that know neither mercy nor fear of death.',
+			effects = {
+				common = {
+					'Hidden Reflexes: Run speed 210',
+					'Fashionable Bag: Inventory capacity 20',
+				},
+				positive = {
+					'Tactical Vision: Perception 9',
+					'Combat Hardening: Sleepiness 30% slower',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Glasses',
+				['tie'] = 'Necktie',
+				['skirt'] = 'Skirt',
+			},
+		},
+		character1_10 = {
+			name = 'Ultimate Writing Prodigy',
+			rpname = 'Toko Fukawa',
+			desc = 'A tormented muse whose words cut sharper than scissors. An outcast trapped in a cage of paranoia and complexes. Her brilliant novels are born from pain; and something dark and uncrontrollable sleeps in the depths of her fractured mind.',
+			effects = {
+				common = {
+					'Nervous Step: Run speed 195',
+					'Writer\'s Bag: Inventory capacity 14',
+				},
+				positive = {
+					'Insomnia: Sleepiness 10% slower',
+				},
+				negative = {
+					'Withdrawn Nature: Perception 6',
+				},
+			},
+			skinName = 'Pupils',
+			bodygroups = {
+				['glasses'] = 'Glasses',
+				['scissors'] = 'Scissors',
+			},
+		},
+		character1_11 = {
+			name = 'Ultimate Swimming Pro',
+			rpname = 'Aoi Asahina',
+			desc = 'A torrent of honest emotion. A dazzlingly cheerful swimmer whose energy overflows at every turn. She cannot hide what she feels, and she will charge into any storm to protect those she calls friends.',
+			effects = {
+				common = {
+					'Olympic Sprint: Run speed 220',
+					'Sports Bag: Inventory capacity 17',
+				},
+				positive = {
+					'Athletic Vigor: Sleepiness 15% slower',
+				},
+				negative = {
+					'Burning Calories: Hunger 30% faster',
+					'Simple-mindedness: Perception 4',
+				},
+			},
+			bodygroups = {
+				['hairclip'] = 'Hair Clip',
+				['bandaid'] = 'Bandage',
+			},
+		},
+		character1_12 = {
+			name = 'Ultimate Martial Artist',
+			rpname = 'Sakura Ogami',
+			desc = 'An unbreakable mountain with the soul of a noble warrior. The strongest person on the planet, whose terrifying power exists only as a shield for the innocent. A fighter who has devoted her life to training and the pursuit of true serenity.',
+			effects = {
+				common = {
+					'Heavy Footsteps: Run speed 215',
+					'Titan: Inventory capacity 40',
+				},
+				positive = {
+					'Enhanced Stamina: Stamina drain 75% less',
+					'Warrior\'s Spirit: Sleepiness 30% slower',
+					'Battle Focus: Perception 6',
+				},
+				negative = {
+					'Fighter\'s Metabolism: Hunger 40% faster',
+				},
+			},
+			bodygroups = {
+				['shirt'] = 'Skirt',
+				['tie'] = 'Necktie',
+			},
+		},
+		character1_13 = {
+			name = 'Ultimate Fanfic Creator',
+			rpname = 'Hifumi Yamada',
+			desc = 'A creator of 2D illusions, lost in reality. He rejected the cruel human world for the comfort of manga and anime, becoming the absolute ruler of fictional worlds and stories.',
+			effects = {
+				common = {
+					'Clumsy Run: Run speed 180',
+					'Doujinshi Backpack: Inventory capacity 20',
+				},
+				negative = {
+					'Quick Fatigue: Sleepiness 10% faster',
+					'Carbohydrate Metabolism: Hunger 20% faster',
+					'Immersion in 2D: Perception 4',
+				},
+			},
+			bodygroups = {
+				['bag'] = 'Backpack',
+				['glasses'] = 'Glasses',
+				['tie'] = 'Necktie',
+			},
+		},
+		character1_14 = {
+			name = 'Ultimate Baseball Star',
+			rpname = 'Leon Kuwata',
+			desc = 'A rebellious soul torn between a baseball bat and an electric guitar. Hot-headed and impulsive, he is used to winning through instinct without thinking through the consequences.',
+			effects = {
+				common = {
+					'Baseball Star\'s Rush: Run speed 215',
+					'Bat Bag: Inventory capacity 16',
+				},
+				positive = {
+					'Youthful Energy: Sleepiness 5% slower',
+				},
+				negative = {
+					'Activity: Hunger 5% faster',
+					'Sloppiness: Perception 4',
+				},
+			},
+			bodygroups = {
+				['pin'] = 'Paperclip',
+				['chain'] = 'Chain',
+				['earring'] = 'Piercing',
+				['foorwear'] = 'Footwear',
+				['footwear'] = 'Footwear',
+			},
+		},
+		character1_15 = {
+			name = 'Ultimate Clairvoyant',
+			rpname = 'Yasuhiro Hagakure',
+			desc = 'A carefree wanderer along the lines of probability. Cowardly, lazy, and absurdly naive. His predictions come true only a third of the time, but his knack for drifting along with the absurd makes him surprisingly hard to kill.',
+			effects = {
+				common = {
+					'Seer\'s Step: Run speed 195',
+					'Talismans in Pockets: Inventory capacity 15',
+				},
+				negative = {
+					'Terrible Intuition: Perception 2',
+				},
+			},
+			bodygroups = {
+				['clothes'] = 'Jacket',
+				['hand accessories'] = 'Bracelet',
+				['belt'] = 'Belt',
+				['sandals left'] = 'Footwear #1',
+				['sandals right'] = 'Footwear #2',
+			},
+		},
+		character1_16 = {
+			name = 'Ultimate Soldier',
+			rpname = 'Mukuro Ikusaba',
+			desc = 'A nameless blade with no desires of her own. An elite mercenary of \"Fenrir,\" whose life is devoted to carrying out orders. A living weapon devoid of empathy, yet blindly devoted to the one person she holds dear.',
+			effects = {
+				common = {
+					'Mercenary\'s Step: Run speed 210',
+					'Load-bearing Vest: Inventory capacity 20',
+				},
+				positive = {
+					'Soldier\'s Reflexes: Perception 9',
+					'Combat Hardening: Sleepiness 30% slower',
+					'Army Rations: Hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['tattoo'] = 'Tattoo',
+				['skirt2'] = 'Skirt',
+				['body'] = 'Body',
+				['skirt'] = 'Skirt',
+				['ribbon'] = 'Bow',
+			},
+		},
+		character1_17 = {
+			name = 'Ultimate Analyst',
+			rpname = 'Junko Enoshima',
+			desc = 'The deadly maestro of the orchestra of Ultimate Despair. A genius for whom the world\'s predictability became unbearable torture. She craves destruction so she may savor humanity\'s raw, unfiltered pain.',
+			effects = {
+				common = {
+					'Step of Despair: Run speed 195',
+					'Stylish Handbag: Inventory capacity 15',
+				},
+				positive = {
+					'Genius Analyst: Perception 10 (Max)',
+					'Boredom: Sleepiness 20% slower',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Glasses',
+				['tie'] = 'Necktie',
+				['skirt'] = 'Skirt',
+				['earrings'] = 'Earrings',
+			},
+		},
+		character2_1 = {
+			name = 'Reserve Course Student',
+			rpname = 'Hajime Hinata',
+			desc = 'A blank canvas among vivid colors. A boy whose very ordinariness became both curse and weapon. Rejected by the talent system, he stubbornly seeks the truth, refusing to bend beneath the weight of others\' genius.',
+			effects = {
+				common = {
+					'Ordinary Run: Run speed 200',
+					'Student Pockets: Inventory capacity 15',
+				},
+				positive = {
+					'Hidden Potential: Perception 7',
+					'Balance: Standard metabolism',
+				},
+			},
+			bodygroups = {
+				['tie'] = 'Necktie',
+				['trinket'] = 'Token',
+				['shoes'] = 'Footwear',
+			},
+		},
+		character2_2 = {
+			name = 'Ultimate Lucky Student',
+			rpname = 'Nagito Komaeda',
+			desc = 'A fanatic devoted to the idea of Ultimate Hope. He balances on the thin line between genius and madness. A relentless cycle of incredible luck and brutal tragedy has left his mind fractured, and his capacity for self-sacrifice knows no limits.',
+			effects = {
+				common = {
+					'Weak Step: Run speed 190',
+					'Coat Pockets: Inventory capacity 15',
+				},
+				positive = {
+					'Absolute Luck: Perception 10 (Max)',
+					'Asceticism: Hunger 20% slower',
+				},
+				negative = {
+					'Frailty: Sleepiness 20% faster',
+				},
+			},
+			bodygroups = {
+				['tie'] = 'Laces',
+				['chains'] = 'Chains',
+				['jacket'] = 'Jacket',
+				['Цепь'] = 'Chains',
+				['Варежка'] = 'Glove',
+			},
+		},
+		character2_3 = {
+			name = 'Ultimate Breeder',
+			rpname = 'Gundham Tanaka',
+			desc = 'A lonely lord of illusions. Behind his veil of theatrical mysticism and tales of demons hides a sensitive soul, one who can bond with any beast but remains endlessly far from understanding people.',
+			effects = {
+				common = {
+					'Demon Speed: Run speed 200',
+					'Dark Lord\'s Cloak: Inventory capacity 18',
+				},
+				positive = {
+					'Forbidden Magic: Sleepiness and hunger 10% slower',
+				},
+				negative = {
+					'Detached from Reality: Perception 6',
+				},
+			},
+			bodygroups = {
+				['earring'] = 'Earring',
+				['syal front'] = 'Scarf (Front)',
+				['syal back'] = 'Scarf (Back)',
+				['tie'] = 'Needles',
+				['ring'] = 'Ring',
+			},
+		},
+		character2_4 = {
+			name = 'Ultimate Yakuza',
+			rpname = 'Fuyuhiko Kuzuryu',
+			desc = 'Heir to a criminal throne, trapped in a teenager\'s body. Beneath his fierce glare and rough tongue burns a desperate need to prove his strength without leaning on the status and lethal reach of his family.',
+			effects = {
+				common = {
+					'Yakuza Stride: Run speed 195',
+					'Hidden Pockets: Inventory capacity 15',
+				},
+				positive = {
+					'Authority\'s Instinct: Perception 7',
+				},
+			},
+			skinName = 'Pupils',
+			bodygroups = {
+				['tie'] = 'Necktie',
+				['shirt'] = 'Shirt',
+				['jacket'] = 'Jacket',
+				['badge'] = 'Accessory',
+				['shoes'] = 'Footwear',
+			},
+		},
+		character2_5 = {
+			name = 'Ultimate Musician',
+			rpname = 'Ibuki Mioda',
+			desc = 'A chord that shatters silence. A girl who lives life at maximum volume. She turns every second into a vivid performance, charging everyone around her with her raw, uncontrollable rock energy.',
+			effects = {
+				common = {
+					'Rock-and-Roll Sprint: Run speed 210',
+					'Many Straps: Inventory capacity 15',
+				},
+				positive = {
+					'Perfect Pitch: Perception 8',
+					'Frenzied Energy: Sleepiness 20% slower',
+				},
+				negative = {
+					'Burning Calories: Hunger 10% faster',
+				},
+			},
+			skinName = 'Pupils',
+			bodygroups = {
+				['hair 1'] = 'Hair #1',
+				['hair 2'] = 'Hair #2',
+				['hair 3'] = 'Hair #3',
+				['hair 4'] = 'Hair #4',
+				['hair 5'] = 'Ears',
+				['necklace'] = 'Neck Bracelet',
+				['ribbon'] = 'Neckties',
+				['bracelet left'] = 'Band #1',
+				['bracelet right'] = 'Band #2',
+				['skirt'] = 'Skirt',
+				['shoes'] = 'Footwear',
+			},
+		},
+		character2_6 = {
+			name = 'Ultimate Princess',
+			rpname = 'Sonia Nevermind',
+			desc = 'Royal grace incarnate. A flawless princess trained in war and leadership. Behind her radiant smile lurks a frightening yet sincere fascination with serial killers and Japanese occultism.',
+			effects = {
+				common = {
+					'Regal Step: Run speed 190',
+					'Elegant Handbag: Inventory capacity 15',
+				},
+				positive = {
+					'Upbringing: Perception 7',
+					'Novoselic Etiquette: Sleepiness 5% slower',
+					'Small Portions: Hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['neko ears'] = 'Ears',
+				['ribbon'] = 'Bow #1',
+				['ribbon2'] = 'Bow #2',
+				['badge'] = 'Token',
+				['bracelet'] = 'Bracelet',
+				['skirt'] = 'Skirt',
+			},
+		},
+		character2_7 = {
+			name = 'Ultimate Gamer',
+			rpname = 'Chiaki Nanami',
+			skinName = 'Skin',
+			desc = 'A sleeping strategist of digital worlds. The Ultimate Gamer who can calculate any algorithm and escape any dead end. In reality she is slow and drowsy, but when the game turns serious, her logic never fails.',
+			effects = {
+				common = {
+					'Sluggishness: Run speed 185',
+					'Gamer\'s Backpack: Inventory capacity 15',
+				},
+				positive = {
+					'Diamond Eye: Perception 9',
+					'Sedentary Lifestyle: Hunger 10% slower',
+				},
+				negative = {
+					'Narcolepsy: Sleepiness 50% faster',
+				},
+			},
+			bodygroups = {
+				['hair accessories'] = 'Hair Clip',
+				['ribbon'] = 'Bow',
+				['hoodie'] = 'Hood',
+				['hair'] = 'Hair',
+				['mask'] = 'Mask',
+				['hairpin'] = 'Hair Clip',
+				['bag'] = 'Backpack',
+				['skirt'] = 'Skirt',
+				['shoes'] = 'Footwear',
+			},
+		},
+		character2_8 = {
+			name = 'Ultimate Nurse',
+			rpname = 'Mikan Tsumiki',
+			desc = 'A broken angel of mercy. A girl whose body and soul are scarred by others\' cruelty. She begs for attention, humiliating herself before everyone, yet in the operating room her surgical talent borders on divine intervention.',
+			effects = {
+				common = {
+					'Clumsy Run: Run speed 190',
+					'Apron Pockets: Inventory capacity 15',
+				},
+				positive = {
+					'Medical Examination: Perception 9',
+				},
+				negative = {
+					'Weak Nerves: Sleepiness 10% faster',
+				},
+			},
+			bodygroups = {
+				['apron'] = 'Apron',
+				['skirt'] = 'Skirt',
+				['ribbon'] = 'Bow',
+				['bandage'] = 'Bandage',
+				['socks'] = 'Stockings',
+				['shoes'] = 'Footwear',
+			},
+		},
+		character2_9 = {
+			name = 'Ultimate Swordswoman',
+			rpname = 'Peko Pekoyama',
+			desc = 'A living blade of the Kuzuryu clan. A girl who willingly erased her humanity to become the perfect weapon for her master. Her loyalty is absolute, and her strikes are lightning-fast.',
+			effects = {
+				common = {
+					'Assassin\'s Step: Run speed 215',
+					'Katana Case: Inventory capacity 16',
+				},
+				positive = {
+					'Cold Stare: Perception 7',
+					'Vigilance: Sleepiness 20% slower',
+				},
+			},
+			bodygroups = {
+				['ribbon hair'] = 'Bows',
+				['glasses'] = 'Glasses',
+				['tie'] = 'Necktie',
+				['logo'] = 'Emblem',
+				['sword bag'] = 'Katana Sheath',
+				['skirt'] = 'Skirt',
+			},
+		},
+		character2_10 = {
+			name = 'Ultimate Photographer',
+			rpname = 'Mahiru Koizumi',
+			desc = 'An uncompromising lens of justice. A photographer whose pictures are meant to preserve smiles. She has a sharp temper and won\'t tolerate irresponsibility, always putting the group\'s wellbeing above her own ambitions.',
+			effects = {
+				common = {
+					'Ordinary Run: Run speed 190',
+					'Camera Bag: Inventory capacity 14',
+				},
+				positive = {
+					'Photographer\'s Eye: Perception 8',
+				},
+			},
+			bodygroups = {
+				['tie'] = 'Necktie',
+				['camera'] = 'Camera',
+			},
+		},
+		character2_11 = {
+			name = 'Ultimate Gymnast',
+			rpname = 'Akane Owari',
+			desc = 'An untamed animal instinct locked in a human body. A child of the slums who survives with fists and speed. She doesn\'t dwell on complicated matters, preferring to settle problems in a fight or at the dinner table.',
+			effects = {
+				common = {
+					'Panther\'s Rush: Run speed 225',
+					'Sports Bag: Inventory capacity 18',
+				},
+				positive = {
+					'Wild Instincts: Sleepiness 20% slower',
+				},
+				negative = {
+					'Restlessness: Perception 3',
+					'Bottomless Stomach: Hunger 80% faster',
+				},
+			},
+			bodygroups = {
+				['skirt'] = 'Skirt',
+				['pocket'] = 'Pocket',
+				['badge'] = 'Badge',
+			},
+		},
+		character2_12 = {
+			name = 'Ultimate Traditional Dancer',
+			rpname = 'Hiyoko Saionji',
+			desc = 'A poisonous flower of traditional dance. Behind an angel\'s innocence hides a cruel bully who delights in humiliating the weak. Her venom is only a shield for the frightened, fragile child within.',
+			effects = {
+				common = {
+					'Dance Step: Run speed 185',
+					'Kimono Sleeves: Inventory capacity 12',
+				},
+				positive = {
+					'Small Body: Hunger barely depletes',
+				},
+				negative = {
+					'Capriciousness: Perception 5',
+				},
+			},
+			skinName = 'Clothing Skin',
+			bodygroups = {
+				['cloth'] = 'Short Jacket',
+				['sandal l'] = 'Footwear #1',
+				['sandal r'] = 'Footwear #2',
+				['sock'] = 'Socks',
+			},
+		},
+		character2_13 = {
+			name = 'Ultimate Imposter',
+			rpname = 'Byakuya Togami',
+			desc = 'A shadow without face or name. The perfect chameleon who can wear another\'s life better than the original. For all his deceit, he carries true nobility and will defend those who trusted his false identity.',
+			effects = {
+				common = {
+					'Heavy Footsteps: Run speed 195',
+					'Wide Pockets: Inventory capacity 22',
+				},
+				positive = {
+					'Personality Mimicry: Perception 9',
+					'Maintaining Image: Sleepiness 10% slower',
+				},
+				negative = {
+					'Giant Appetite: Hunger 50% faster',
+				},
+			},
+			bodygroups = {
+				['badge'] = 'Badge',
+				['glasses'] = 'Glasses',
+				['tie'] = 'Necktie',
+			},
+		},
+		character2_14 = {
+			name = 'Ultimate Team Manager',
+			rpname = 'Nekomaru Nidai',
+			desc = 'A roaring flame of team spirit. A manager whose seething energy and terrifying physical power could rouse the dead. He would sacrifice himself so long as his charges reach the summit.',
+			effects = {
+				common = {
+					'Obstacle Run: Run speed 210',
+					'Sports Duffel: Inventory capacity 45',
+				},
+				positive = {
+					'Enhanced Stamina: Stamina drain 75% less',
+					'Motivation: Sleepiness 25% slower',
+				},
+				negative = {
+					'Huge Energy Expenditure: Hunger 30% faster',
+					'Brute Force: Perception 6',
+				},
+			},
+			bodygroups = {
+				['badge'] = 'Badge',
+				['chain'] = 'Chain',
+				['towel'] = 'Towel',
+				['geta'] = 'Footwear',
+			},
+		},
+		character2_15 = {
+			name = 'Ultimate Chef',
+			rpname = 'Teruteru Hanamura',
+			desc = 'A chef who hides provincial roots behind the mask of a metropolitan gourmet. Absurdly lecherous—yet devoted with his whole soul to his mother and the culinary arts.',
+			effects = {
+				common = {
+					'Kitchen Sprints: Run speed 180',
+					'Chef\'s Belt: Inventory capacity 16',
+				},
+				negative = {
+					'Narrow Outlook: Perception 5',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Chef Hat',
+				['scalf'] = 'Necktie',
+				['apron'] = 'Apron',
+			},
+		},
+		character2_16 = {
+			name = 'Ultimate Mechanic',
+			rpname = 'Kazuichi Soda',
+			desc = 'Machine maker with perpetually trembling hands. A brilliant mechanic capable of building an escape shuttle out of a pile of scrap metal. A paranoid coward whose fears constantly get the better of his logic.',
+			effects = {
+				common = {
+					'Panicked Run: Run speed 205',
+					'Toolbox: Inventory capacity 18',
+				},
+				positive = {
+					'Metal Focus: Perception 6',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Hat',
+				['hair'] = 'Hair',
+				['badge'] = 'Badge',
+				['tack1'] = 'Trinket #1',
+				['tack2'] = 'Trinket #2',
+				['trinket'] = 'Trinket #3',
+				['shoes'] = 'Footwear',
+			},
+		},
+		character3_1 = {
+			name = 'Ultimate Detective',
+			rpname = 'Shuichi Saihara',
+			desc = 'A detective who hides his gaze from harsh truth beneath his cap\'s brim. He possesses genius deduction yet dreads the suffering his revelations inflict. He is forced to step through his fear if anyone is to survive.',
+			effects = {
+				common = {
+					'Cautious Step: Run speed 195',
+					'Detective\'s Bag: Inventory capacity 15',
+				},
+				positive = {
+					'Ultimate Detective: Perception 10',
+					'Composure: All needs 10% slower',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Cap',
+				['tie'] = 'Necktie',
+			},
+		},
+		character3_2 = {
+			name = 'Ultimate Supreme Leader',
+			rpname = 'Kokichi Oma',
+			desc = 'A liar dancing on bones. A maestro of chaos whose true motives are hidden behind a thousand weeping and laughing masks. He turns every tragedy into farce, always staying several steps ahead of his victims.',
+			effects = {
+				common = {
+					'Brisk Run: Run speed 205',
+					'Liar\'s Pockets: Inventory capacity 14',
+				},
+				positive = {
+					'Looking for a Catch: Perception 9',
+					'Paranoia: Sleepiness 10% slower',
+					'Small Snacks: Hunger 15% slower',
+					'Nimble Hands: Easier lockpicking with lockpicks',
+				},
+			},
+			skinName = 'Pupils',
+			bodygroups = {
+				['shoes'] = 'Footwear',
+				['shirt'] = 'Cape',
+				['pants'] = 'Pants',
+				['leg straps'] = 'Straps',
+				['scarf'] = 'Scarf',
+				['hat'] = 'Peaked Cap',
+				['cape'] = 'Cloak',
+				['mask'] = 'Mask',
+				['hair shadow'] = 'Hair Shadow',
+				['upper_buttons'] = 'Buttons Under Scarf',
+				['righthand_glove'] = 'Right Hand Glove',
+				['leftarm_sleeve'] = 'Left Sleeve',
+				['necktutu'] = 'Collar',
+				['poncho'] = 'Poncho',
+				['cloak'] = 'Cloak',
+			},
+		},
+		character3_3 = {
+			name = 'Ultimate Robot',
+			rpname = 'K1-B0',
+			desc = 'A steel body with a human heart. A robot with complex AI striving to understand the warmth of the human soul. He recoils from prejudice and desperately tries to prove he is more than a machine.',
+			effects = {
+				common = {
+					'Mechanical Step: Run speed 200',
+					'Internal Compartments: Inventory capacity 15',
+				},
+				positive = {
+					'Built-in Scanners: Perception 8',
+					'Synthetic: No food required',
+				},
+			},
+			skinName = 'Mask',
+			bodygroups = {
+				['ahoge'] = 'Ahoge',
+				['jetpack'] = 'Jetpack',
+				['gun'] = 'Weapon',
+				['earmuffs'] = 'Headphones',
+				['upper armor'] = 'Upper Armor',
+				['lower armor'] = 'Lower Armor',
+				['pop-up collar'] = 'Collar',
+			},
+			items = {
+				nightvision = {
+					name = 'Keebo\'s Eyes',
+					desc = 'Allows you to see in total darkness. Increased visibility range.',
+				},
+			},
+		},
+		character3_4 = {
+			name = 'Ultimate Astronaut',
+			rpname = 'Kaito Momota',
+			desc = 'A blazing meteor piercing the darkness of logic. An astronaut for whom emotion and faith in friends outweigh any proof. Simple-minded yet wildly charismatic. A leader who can ignite hope in the most despairing hearts.',
+			effects = {
+				common = {
+					'Confident Stride: Run speed 200',
+					'Jacket Pockets: Inventory capacity 17',
+				},
+				negative = {
+					'Emotional Exhaustion: Sleepiness 10% faster',
+					'Dreamer: Perception 5',
+				},
+			},
+			bodygroups = {
+				['sandal'] = 'Footwear',
+				['Пальто'] = 'Jacket',
+				['Уши'] = 'Ears',
+				['Хвост'] = 'Tail',
+			},
+		},
+		character3_5 = {
+			name = 'Ultimate Adventurer',
+			rpname = 'Rantaro Amami',
+			desc = 'A calm harbor in the eye of the storm. A boy who forgot his talent but not his composure. A seasoned survivor who smiles at danger and secretly plays his own game against the system.',
+			effects = {
+				common = {
+					'Survivor\'s Gait: Run speed 200',
+					'Adventurer\'s Backpack: Inventory capacity 18',
+				},
+				positive = {
+					'Survival Skills: All needs 15% slower',
+					'Travel Experience: Perception 9',
+				},
+			},
+			bodygroups = {
+				['necklace'] = 'Pendant',
+				['bracelet left'] = 'Bracelet #1',
+				['bracelet right'] = 'Bracelet #2',
+				['pants_ribbon'] = 'Pants Ribbon',
+				['legstraps'] = 'Leg Straps',
+			},
+		},
+		character3_6 = {
+			name = 'Ultimate Anthropologist',
+			rpname = 'Korekiyo Shinguji',
+			desc = 'A refined connoisseur of human tragedy. An anthropologist whose knowledge of world cultures borders on painful obsession. Beneath his bandages lies a twisted mind enchanted by the beauty of death and suffering.',
+			effects = {
+				common = {
+					'Quiet Step: Run speed 195',
+					'Anthropologist\'s Belt: Inventory capacity 15',
+				},
+				positive = {
+					'Environmental Analysis: Perception 8',
+					'Meditation: Sleepiness and hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Headwear',
+				['chain'] = 'Chain',
+				['badge'] = 'Headband',
+				['chaincap'] = 'Chain on Cap',
+			},
+		},
+		character3_7 = {
+			name = 'Ultimate Entomologist',
+			rpname = 'Gonta Gokuhara',
+			desc = 'An innocent soul of the forest giant. Huge and frighteningly strong, raised in the wild. He dreams of becoming a true gentleman, who\'s always ready to help, yet utterly helpless before cunning lies.',
+			effects = {
+				common = {
+					'Tarzan Sprint: Run speed 215',
+					'Bug Box: Inventory capacity 45',
+				},
+				positive = {
+					'Tracker: Sleepiness 20% slower',
+				},
+				negative = {
+					'Savage Metabolism: Hunger 20% faster',
+					'Naivety: Perception 3',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Glasses',
+				['bag'] = 'Bag',
+			},
+		},
+		character3_8 = {
+			name = 'Ultimate Pianist',
+			rpname = 'Kaede Akamatsu',
+			desc = 'A melody of unity sounding in defiance of fear. A kind, resolute pianist who can turn a scattered crowd into one orchestra. She would sacrifice everything so her friends may hear freedom\'s final chord.',
+			effects = {
+				common = {
+					'Rhythmic Step: Run speed 190',
+					'School Backpack: Inventory capacity 14',
+				},
+				positive = {
+					'Musical Ear: Perception 7',
+					'Emotional Upswing: Hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['shoes'] = 'Footwear',
+				['backpack'] = 'Bag',
+				['hairclips'] = 'Hair Clips',
+				['tie'] = 'Necktie',
+			},
+		},
+		character3_9 = {
+			name = 'Ultimate Assassin',
+			rpname = 'Maki Harukawa',
+			desc = 'A crimson flower grown on a battlefield. The perfect killer, hiding her bloody trade beneath the mask of a reclusive caretaker. She has walled herself in ice, terrified of bonding with anyone.',
+			effects = {
+				common = {
+					'Silent Dash: Run speed 230',
+					'Hidden Pouches: Inventory capacity 15',
+				},
+				positive = {
+					'Killer Instinct: Perception 8',
+					'Military Training: Sleepiness 30% slower',
+					'Strict Diet: Hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['long hair'] = 'Braids',
+				['flower'] = 'Brooch',
+				['ribbon'] = 'Bows',
+				['bracelet'] = 'Bracelet',
+				['boots'] = 'Footwear',
+				['[hood]'] = 'Hood',
+				['[bag]'] = 'Bag',
+			},
+		},
+		character3_10 = {
+			name = 'Ultimate Aikido Master',
+			rpname = 'Tenko Chabashira',
+			desc = 'An unstoppable whirlwind of Neo-Aikido. Emotional, loud, and endlessly naive. She pours all her energy into protecting other girls and waging war on the imaginary threat of "degenerate males".',
+			effects = {
+				common = {
+					'Neo-Aikido Step: Run speed 220',
+					'Sports Bag: Inventory capacity 17',
+				},
+				positive = {
+					'Battle Trance: Sleepiness 15% slower',
+				},
+				negative = {
+					'Burning Calories: Hunger 10% faster',
+					'Excessive Trust: Perception 4',
+				},
+			},
+			bodygroups = {
+				['bando'] = 'Hair Clip',
+				['shuriken'] = 'Head Bow',
+				['necklace'] = 'Accessory',
+				['bow'] = 'Chest Bow',
+				['skirt'] = 'Skirt',
+				['sandal'] = 'Footwear',
+				['bando_ref'] = 'Hair Clip',
+				['shuriken_ref'] = 'Head Bow',
+				['necklace_ref'] = 'Accessory',
+				['bow_ref'] = 'Chest Bow',
+				['skirt_ref'] = 'Skirt',
+				['sandal_ref'] = 'Footwear',
+			},
+		},
+		character3_11 = {
+			name = 'Ultimate Inventor',
+			rpname = 'Miu Iruma',
+			desc = 'A golden mind chained by her own complexes. A brilliant inventor whose arrogance and vulgarity are nothing more than a loud defense mechanism. Under the slightest pressure she crumbles, revealing a timid and deeply insecure nature.',
+			effects = {
+				common = {
+					'Bold Stride: Run speed 190',
+					'Tool Belt: Inventory capacity 16',
+				},
+				positive = {
+					'Engineering Analysis: Perception 8',
+				},
+			},
+			bodygroups = {
+				['goggles'] = 'Glasses',
+				['necklace'] = 'Accessory',
+				['bow'] = 'Bow Tie',
+				['belts'] = 'Belts',
+				['pants'] = 'Pants',
+				['kneecaps'] = 'Knee Pads',
+			},
+		},
+		character3_12 = {
+			name = 'Ultimate Magician',
+			rpname = 'Himiko Yumeno',
+			desc = 'A weary magician hiding tears behind her tricks. An illusionist who stubbornly passes off sleight of hand as real magic. Chronically lazy and apathetic, she shelters from a cruel reality inside eternal drowsiness.',
+			effects = {
+				common = {
+					'Lazy Shuffle: Run speed 180',
+					'Mage\'s Hat: Inventory capacity 14',
+				},
+				positive = {
+					'Low Activity: Hunger 15% slower',
+				},
+				negative = {
+					'Mana Deficiency: Sleepiness 40% faster',
+					'Head in the Clouds: Perception 4',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Hat',
+				['glasses'] = 'Glasses',
+				['hair pin'] = 'Hair Clip',
+				['cape'] = 'Cloak',
+				['skirt'] = 'Skirt',
+			},
+		},
+		character3_13 = {
+			name = 'Ultimate Maid',
+			rpname = 'Kirumi Tojo',
+			desc = 'The perfect mechanism of self-sacrifice in maid\'s lace. Her devotion to duty is absolute; her skills boundless. She sees her own life only as an instrument to serve society and her master.',
+			effects = {
+				common = {
+					'Graceful Step: Run speed 205',
+					'Apron Pockets: Inventory capacity 16',
+				},
+				positive = {
+					'Maid\'s Duty: Perception 9',
+					'Selflessness: Sleepiness 25% slower',
+					'Ideal Diet: Hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['neck'] = 'Collar',
+				['tie'] = 'Necktie',
+				['hand ring'] = 'Ring',
+			},
+		},
+		character3_14 = {
+			name = 'Ultimate Cosplayer',
+			rpname = 'Tsumugi Shirogane',
+			skinName = 'Skin',
+			desc = 'A faceless spectator trying on others\' fates. A cosplayer who calls herself "totally ordinary." She dissolves into the crowd, watching the unfolding drama with fanatical sparkle in her eyes.',
+			effects = {
+				common = {
+					'Ordinary Pace: Run speed 190',
+					'Cosplay Bag: Inventory capacity 16',
+				},
+				positive = {
+					'Character Analysis: Perception 8',
+					'Stealth: Hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Glasses',
+				['bow'] = 'Bow Tie',
+			},
+		},
+		character3_15 = {
+			name = 'Ultimate Artist',
+			rpname = 'Angie Yonaga',
+			desc = 'A serene vessel of another\'s will, brush in hand. An exotic priestess of the god Atua. Behind her sweet voice and naive smile lurks a terrifying gift for bending people into fanatical devotion.',
+			effects = {
+				common = {
+					'Skipping Gait: Run speed 200',
+					'Paint Belt: Inventory capacity 15',
+				},
+				positive = {
+					'Divine Inspiration: Perception 7',
+					'Atua\'s Blessing: All needs 10% slower',
+				},
+			},
+			bodygroups = {
+				['skirt'] = 'Skirt',
+				['neck accessories'] = 'Necklace',
+				['hand accessories'] = 'Arm Band',
+				['leg accessories'] = 'Leg Band',
+				['coat'] = 'Coat',
+				['belt'] = 'Belt',
+				['shoes'] = 'Footwear',
+			},
+		},
+		character3_16 = {
+			name = 'Ultimate Tennis Pro',
+			rpname = 'Ryoma Hoshi',
+			desc = 'A faded star wandering the darkness of his own past. A former tennis pro whose hands are stained to the elbow with mafia blood. He willingly gave up on his future, seeing his own life as waste of oxygen.',
+			effects = {
+				common = {
+					'Shadow Dash: Run speed 220',
+					'Jacket Pockets: Inventory capacity 14',
+				},
+				positive = {
+					'Self-Preservation Instinct: Perception 7',
+					'Prison Hardening: Sleepiness builds up 15% slower',
+					'Last Meal: Hunger sets in 20% slower',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Hat',
+				['chain'] = 'Shackle',
+			},
+		},
+		character4_1 = {
+			name = 'Ordinary High School Girl',
+			rpname = 'Komaru Naegi',
+			desc = 'A girl who stepped beyond her own ordinariness. Thrust into madness without any outstanding talent, she must clench her fists to overcome fear and find rays of hope.',
+			effects = {
+				common = {
+					'Hasty Step: Run speed 200',
+					'School Bag: Inventory capacity 15',
+				},
+				negative = {
+					'Ordinary Intuition: Perception 6',
+				},
+			},
+			bodygroups = {
+				['bracelet'] = 'Bracelet',
+				['skirt'] = 'Skirt',
+				['shirt'] = 'Outerwear',
+			},
+		},
+		character4_2 = {
+			name = 'Li\'l Ultimate Artist',
+			rpname = 'Jataro Kemuri',
+			desc = 'A frightened creator of ugly beauty. A child in a mask who sincerely believes in his own repulsiveness. He finds twisted comfort in horrifying dioramas and in meekly accepting others\' hatred.',
+			effects = {
+				common = {
+					'Uncertain Step: Run speed 180',
+					'Child\'s Backpack: Inventory capacity 14',
+				},
+				positive = {
+					'Slow Metabolism: Hunger 15% slower',
+				},
+				negative = {
+					'Lack of Focus: Perception 5',
+				},
+			},
+			bodygroups = {
+				['backpack'] = 'Backpack',
+				['tools'] = 'Apron',
+			},
+		},
+		character4_3 = {
+			name = 'Li\'l Ultimate P.E.',
+			rpname = 'Masaru Daimon',
+			desc = 'A broken champion shouting about his superiority. A boy whose showy bravado and hyperactivity hide deep scars from adult cruelty. Leader of the Warriors of Hope, desperately seeking recognition.',
+			effects = {
+				common = {
+					'Hero\'s Rush: Run speed 200',
+					'Child\'s Pockets: Inventory capacity 14',
+				},
+				positive = {
+					'Endless Energy: Sleepiness 10% slower',
+				},
+				negative = {
+					'Calorie Burn: Hunger 10% faster',
+					'Inattentiveness: Perception 4',
+				},
+			},
+			skinName = 'Bruises',
+			bodygroups = {
+				['headphones'] = 'Headphones',
+				['bracelete'] = 'Bracelet',
+				['bracelet'] = 'Bracelet',
+			},
+		},
+		character4_4 = {
+			name = 'Li\'l Ultimate Social Studies',
+			rpname = 'Nagisa Shingetsu',
+			desc = 'A glass genius crushed by others\' ambitions. A child with a scientist\'s intellect whose psyche was shattered by parental experiments. He yearns to build paradise for children, sacrificing his own childhood on the altar of logic.',
+			effects = {
+				common = {
+					'Calculated Step: Run speed 180',
+					'Book Bag: Inventory capacity 12',
+				},
+				positive = {
+					'Adult Intellect: Perception 9',
+					'Emotional Burnout: Sleepiness 10% slower',
+					'Light Eater: Hunger 10% slower',
+				},
+			},
+			bodygroups = {
+				['scarf'] = 'Scarf',
+			},
+		},
+		character4_5 = {
+			name = 'Li\'l Ultimate Drama',
+			rpname = 'Kotoko Utsugi',
+			desc = 'A porcelain doll baring her fangs. Behind an obsession with everything "cute" and tinkling laughter lies a ravaged actress who turned her pain into sadistic cruelty toward every adult.',
+			effects = {
+				common = {
+					'Elegant Step: Run speed 185',
+					'Cute Handbag: Inventory capacity 12',
+				},
+				positive = {
+					'Actress\'s Diet: Hunger 10% slower',
+				},
+				negative = {
+					'Distraction: Perception 5',
+				},
+			},
+			bodygroups = {
+				['skirt'] = 'Skirt',
+			},
+		},
+		character4_6 = {
+			name = 'Li\'l Ultimate Homeroom',
+			rpname = 'Monaca Towa',
+			desc = 'A laughing puppeteer in a wheelchair. A genius sociopath with an angel\'s face, expertly pulling the strings of others\' trauma. She revels in power, aiming to become the true heir of Ultimate Despair.',
+			effects = {
+				common = {
+					'Wheelchair Bound: Run speed 180',
+					'Wheelchair Basket: Inventory capacity 12',
+				},
+				positive = {
+					'Devilish Genius: Perception 10',
+					'Sedentary Lifestyle: Hunger 15% slower',
+				},
+			},
+			bodygroups = {
+				['hairbow'] = 'Head Bow',
+				['bow'] = 'Collar Bow',
+				['logo'] = 'Emblem',
+			},
+		},
+		character5_1 = {
+			name = 'Ultimate Analyst',
+			rpname = 'Ryoko Otonashi',
+			desc = 'A girl lost in the labyrinth of her own mind. Memories slip through her fingers, leaving only emptiness. Her identity lives in the pages of a notebook, yet behind the veil of amnesia lurks a frighteningly sharp analytical mind.',
+			effects = {
+				common = {
+					'Confused Step: Run speed 190',
+					'Notebook Bag: Inventory capacity 15',
+				},
+				positive = {
+					'Subconscious Analysis: Perception 9',
+				},
+			},
+			bodygroups = {
+				['bow'] = 'Bow',
+				['skirt'] = 'Skirt',
+			},
+		},
+		character10_1 = {
+			name = 'Academy Headmaster',
+			rpname = 'Monokuma',
+			desc = 'Description placeholder.',
+		},
+		character10_2 = {
+			name = 'Monokub',
+			rpname = 'Monotaro',
+			desc = 'Description placeholder.',
+			bodygroups = {
+				['tongue'] = 'Necktie',
+				['pacifier'] = 'Button',
+				['scarf'] = 'Scarf',
+				['claw'] = 'Claws',
+			},
+		},
+		character10_3 = {
+			name = 'Monokub',
+			rpname = 'Monosuke',
+			desc = 'Description placeholder.',
+			bodygroups = {
+				['tongue'] = 'Necktie',
+				['pacifier'] = 'Button',
+				['glasses'] = 'Glasses',
+				['claw'] = 'Claws',
+			},
+		},
+		character10_4 = {
+			name = 'Monokub',
+			rpname = 'Monodam',
+			desc = 'Description placeholder.',
+			bodygroups = {
+				['pacifier'] = 'Button',
+			},
+		},
+		character10_5 = {
+			name = 'Monokub',
+			rpname = 'Monokid',
+			desc = 'Description placeholder.',
+			bodygroups = {
+				['tongue'] = 'Necktie',
+				['pacifier'] = 'Button',
+				['armor'] = 'Armor',
+				['claw'] = 'Claws',
+			},
+		},
+		character10_6 = {
+			name = 'Monokub',
+			rpname = 'Monophanie',
+			desc = 'Description placeholder.',
+			bodygroups = {
+				['tongue'] = 'Necktie',
+				['pacifier'] = 'Button',
+				['flower'] = 'Flower',
+				['claw'] = 'Claws',
+			},
+		},
+		character10_7 = {
+			name = 'Monokuma\'s Little Sister',
+			rpname = 'Monomi',
+			desc = 'Description placeholder.',
+			bodygroups = {
+				['ears'] = 'Ears',
+				['omutsu'] = 'Lower',
+				['ribbon'] = 'Bow',
+			},
+		},
+		skins = {
+			skin1_2_1 = {
+				name = 'Heir of Ultimate Order',
+				desc = 'In a world where morality buckles under despair, Byakuya Togami remains unchanged.\nHe does not fight to survive, he manages the process, treating other lives as variables in an equation, which outcome only he knows.',
+			},
+			skin_1_2_2 = {
+				name = 'Ultimate Heiress',
+				rpname = 'Kaguya Togami',
+				desc = 'The cold, flawless heiress of the Togami empire.\nShe endured the same brutal struggle for power as every other member of the family and emerged with absolute confidence in her superiority.\nTo her, this game is merely another chess match in which she has already seen every move ahead.',
+			},
+			skin_1_3_1 = {
+				name = 'Guardian of Order',
+				desc = 'A dark take on the classic uniform.\nIn this outfit Kiyotaka looks less like a hall monitor and more like a true guardian of order, ready to punish any infraction.',
+			},
+			skin1_11_1 = {
+				name = 'Surf Wave',
+				desc = 'Aoi Asahina always moved forward, never letting doubt stop her.\nLike a wave that returns to shore again and again, she keeps her strength even when the path grows harder.',
+			},
+			skin2_2_1 = {
+				name = 'Class 77-B Student',
+				desc = 'In his school uniform, the Ultimate Lucky Student looks like the model pupil who lives by the rules.\nBut behind that innocent smile hides a self-loathing idealist whose paradoxical luck can rewrite history itself.',
+			},
+			skin2_2_2 = {
+				name = 'Servant of Despair',
+				desc = 'Even after becoming a Servant of Despair, Nagito Komaeda has not lost his obsession with hope.\nFor the deeper the despair, the more dazzling the hope that can overcome it.',
+			},
+			skin2_6_1 = {
+				name = 'Emerald',
+				desc = 'One day Sonia learned of a belief that an emerald can help its owner make wise decisions.\nSince then she smiles at this symbol, who knows, maybe the ancient legends were right after all?',
+			},
+			skin2_7_1 = {
+				name = 'Borderline Reality Gamer',
+				desc = 'In a world where life feels like an endless session with no restart, Chiaki Nanami became a guide between dream and digital nightmare.\nShe guards the last save file, not data, but memories of a world that might still be saved.',
+			},
+			skin2_8_1 = {
+				name = 'Mikan Tsumiki (Cocoa)',
+				desc = 'A nurse\'s uniform in warm brown tones, like sweet cocoa.\nIt soothes patients... until the nurse trips again.',
+			},
+			skin_2_8_2 = {
+				name = 'Whisper of Confession',
+				desc = 'Mikan wore this dark monastic outfit when she voluntarily cared for the gravely ill at an orphanage.\nThe image of a sister of mercy once gave her control and purpose, it looks very different now.',
+			},
+			skin2_9_1 = {
+				name = 'Ultimate Swordsman',
+				rpname = 'Rei Pekoyama',
+				desc = 'The clan\'s strongest blade, whom the elders saw not merely as a bodyguard but as a convenient tool to control the young heir.\nThey were sure that one day Pekoyama would submit to their will, not to Fuyuko Kuzuryu\'s orders. But he never saw himself as anything but his mistress\'s blade.\nWhile others tried to turn his power against her, he rejected every authority without hesitation, keeping absolute loyalty to the one he swore to serve.\nHe does not belong to the clan. He does not belong to the elders. He belongs only to his oath.',
+			},
+			skin_1_17_1 = {
+				name = 'Desperate Gyaru',
+				desc = 'The bold gyaru outfit perfectly reflects Junko\'s love for showmanship and attention to all.\nBehind her bright smile and carefree demeanor lies the Queen of Despair, capable of turning anything into chaos.',
+			},
+			skin_2_10_1 = {
+				name = 'Summer Flash',
+				desc = 'Mahiru looks especially sunny in this outfit: a light yellow top and green skirt with matching stockings that catch the eye at once.\nShe wears it when she wants to capture the brightest moments.',
+			},
+			skin_2_13_1 = {
+				name = 'Feast of Power',
+				desc = 'The Ultimate Imposter wears this red suit with special pride. The same one the real Byakuya Togami once used to prove that will outweighs blood.\nNow he walks in it with the same royal bearing.',
+			},
+			skin_2_15_1 = {
+				name = 'Master of Taste',
+				desc = 'A black jacket with a golden apron. In this look the Ultimate Chef finally appears far more dignified and professional than his usual self.',
+			},
+			skin3_1_1 = {
+				name = 'Academy Student',
+				desc = 'Reserved and level-headed, Shuichi seems built for a world where truth is the most dangerous weapon.\nIn a strict suit and beneath his cap\'s shadow, he embodies cool reason hiding a storm of doubt.',
+			},
+			skin3_2_1 = {
+				name = 'Jester of Chaos: Hysteria',
+				desc = 'Kokichi loves his games, but in this outfit his pranks turn truly theatrical.\nDressed as a court jester, he juggles schemes and other people\'s fates with ease. His trademark smile is even more sinister now.\nBright, mad, and unpredictable.\nHis laughter is the overture to an inevitable nightmare.',
+			},
+			skin3_2_2 = {
+				name = 'Jester of Chaos: Silence',
+				desc = 'Silence is his stage; fear is his line. Kokichi Oma becomes a puppeteer of shadows.\nHe does not shout, joke, or ask for trust. He simply watches, and everything crumbles.\nHis chaos is not loud or colorful. It is silent, like the death behind your back.',
+			},
+			skin3_5_1 = {
+				name = 'Ghost of the Previous Cycle',
+				desc = 'When the world rebooted, Rantaro remained.\nHe cannot remember who he was but he knows one thing: this has happened before.\nHis presence feels like a system glitch: a reminder that the game cannot begin with a clean slate.',
+			},
+			skin3_8_1 = {
+				name = 'Dark Pianist',
+				desc = 'Her footsteps ring through the academy\'s halls like a melody of hope.\nKaede is light amid chaos. A girl whose faith in people is stronger than any lie.',
+			},
+			skin3_8_2 = {
+				name = 'First Sonata',
+				desc = 'Before the world demanded the impossible of her, her life sounded like a simple, sincere melody.\nEach new day was another chance to make someone\'s world a little brighter.',
+			},
+			skin3_11_1 = {
+				name = 'Engineer of the Future',
+				desc = 'In a world where wires replaced nerves and sparks replaced feeling, Miu Iruma became not merely an inventor but a legend of the digital streets.\nHer mind is a superconductor of genius and madness; her body adorned with devices that obey only her chaotic will.',
+			},
+			skin_3_2_3 = {
+				name = 'Scarlet Gamble',
+				desc = 'Kokichi puts on this outfit when he realizes the small jokes are over and the real game begins.\nIn it he looks especially lively and ready to wreak large-scale chaos.',
+			},
+			skin_3_4_1 = {
+				name = 'Stellar Dawn',
+				desc = 'Kaito looks especially charged up in this outfit.\nIt\'s usually the one he wears when he starts his long speeches about how anyone can reach the stars, and he looks like he\'s almost there already.',
+			},
+			skin3_4_2 = {
+				name = 'Gray Wolf',
+				desc = 'Nearby villages whisper of a fearsome Gray Wolf that roams the night.\nFew guess that behind the monster\'s guise hides an extravagant astronomer who dreamed of unraveling the secrets of the starry sky.\nNow he must solve a far harder riddle—the secret of his own curse.',
+			},
+			skin3_4_3 = {
+				name = 'Lunar Wolf',
+				desc = 'Kaito always thought he made an excellent pack leader.\nTrue, nobody asked him to take charge.\nBut is that any reason to shirk responsibility?\nHe is the first to leap to his friends\' defense and always ready to cheer them up.\nAdmitting that he needs help himself, though, is much harder.',
+			},
+			skin3_4_4 = {
+				name = 'Scarlet Wolf',
+				desc = 'Kaito desperately tried to break his curse until he met a mysterious stranger who suggested seeing things differently.\nWhy fight the beast within when you can embrace its power?\nNow, with his usual enthusiasm, he urges everyone around him to follow his example.\nOnly his words carry despair rather than hope.',
+			},
+			skin1_5_1 = {
+				name = 'Clear Sky',
+				desc = 'Even the longest storm eventually ends in a clear sky.\nPerhaps a fresh start takes only a little courage.',
+			},
+			skin1_14_1 = {
+				name = 'Hothead',
+				desc = 'Leon never had much patience.\nThe moment someone throws down a challenge, a flame ignites inside him.\nOthers may call him a hothead, but he prefers to think of himself as a guy with fire in his soul!',
+			},
+			skin4_4_1 = {
+				name = 'Perfect Student',
+				desc = 'Father always said there was nothing more important than education.\nTo this end, he forged an ideal student from his son: without sleep, without weakness and without the right to error, until he became exactly as he wanted.\nNow he is ready to teach an adult lesson that they will not survive.',
+			},
+			skin3_10_1 = {
+				name = 'Golden Sakura',
+				desc = 'The annual «Golden Sakura» tournament became for Tenko a real challenge, in which she revealed all her mastery of Neo-Aikido.\nDespite the fact that her opponents were renowned masters, this did not prevent her from becoming the youngest champion of the tournament and the first girl to make the judges recognize the superiority of technique over brute force.',
+			},
+			skin2_4_1 = {
+				name = 'Absolute Yakuza',
+				rpname = 'Fuyuko Kuzuryu',
+				desc = 'The daughter of the clan, who was seen by the yakuza world not as a boss but as a «temporary solution», until a man is found who will lead the clan in her place.\nHowever, Fuyuko Kuzuryu never wanted to be the wife of another or the servant of the elders.\nHer hot temper and sharp words are compensated by a firm will and absolute loyalty to the clan, which drives her to bite her teeth for her own and not retreat an inch.\nShe is not the daughter, the sister or the fiancée. She is the boss, who seizes her throne by blood and steel, without asking permission.',
+			},
+			skin3_15_1 = {
+				name = 'Tropics',
+				desc = 'They say inspiration comes on its own in the tropics.\nBut Angie just smiles — Atua knew this long before anyone else.',
+			},
+			skin4_3_1 = {
+				name = 'Hammerhead Shark',
+				desc = 'While the others hide under umbrellas, Masaru is already charging into the waves.\nBecause summer is another chance to prove he is faster, bolder, and louder than anyone!',
+			},
+			skin1_4_1 = {
+				name = 'Blazing Engine',
+				desc = 'Heat?! Who cares!\nWhile everyone hides in the shade, I twist the throttle all the way.\nSummer wasn\'t made for sitting still.\nThe real road starts where the asphalt melts in the sun.',
+			},
+			skin1_1_1 = {
+				name = 'Butler',
+				desc = 'Makoto doesn\'t always manage to be the perfect butler.\nHe might trip, mix up a tray, or accidentally make a bit of a mess.\nBut whenever help is needed, he\'s always right there.\nFor the one who entrusted themselves to him, Makoto is ready to do anything, even if a couple of porcelain cups inevitably shatter along the way.',
+			},
+			skin2_16_1 = {
+				name = 'Night Shift',
+				desc = 'After countless nights in the workshop, Soda has finally finished his work.\nNo one knows what exactly he was building in there, but judging by his grin, everyone\'s about to find out.',
+			},
+			skin2_12_1 = {
+				name = 'Bloom',
+				desc = 'Even the thorniest flowers bloom sometimes.\nThough Hiyoko still manages to prick someone anyway.',
+			},
+			skin3_3_1 = {
+				name = 'Paragon',
+				desc = 'K1-B0 always wanted to prove he was no less than human.\nBut perfection needs no proof.',
+			},
+			skin2_5_1 = {
+				name = 'Royal Rock',
+				desc = 'She didn\'t get quieter. Didn\'t get more serious.\nDidn\'t get more proper.\nIbuki just decided that her noise is a luxury now.',
+			},
+			skin1_15_1 = {
+				name = 'Destiny Guide',
+				desc = 'The cards are laid out. The incense is lit.\nSigns are everywhere.\nAll that remains is to understand what they are trying to say.',
+			},
+			skin1_10_1 = {
+				name = 'Silent Autumn',
+				desc = 'Sometimes the world around feels too loud, people unpredictable, and words dangerous.\nBut somewhere among the rustle of pages and the whisper of forgotten stories, there is always a place to hide.',
+			},
+			skin3_6_1 = {
+				name = 'Centipede',
+				desc = 'A centipede is a simple predator.\nIt does not pursue prey out of hatred, and it does not kill out of cruelty.\nIt is simply hungry.\nAt least it does not try to convince itself that it is doing the right thing.',
+			},
+			skin3_9_1 = {
+				name = 'Red Riding Hood',
+				desc = 'Everyone knew Little Red Riding Hood as a kind, sweet, utterly harmless girl.\nAt least, that\'s what people tell children. In truth, she was a little different.\nEspecially when it came to walks through the forest. Especially when wolves lived there.',
+			},
+			skin3_9_2 = {
+				name = 'Dark Riding Hood',
+				desc = 'Sometimes monsters appear that no hunter can defeat.\nThen they call Dark Riding Hood.\nShe always gets the job done.\nJust don\'t forget to pay her.',
+			},
+			skin3_9_3 = {
+				name = 'Twilight Riding Hood',
+				desc = 'When the work is done and silence finally falls, Maki lifts her gaze to the Moon.\nIn its cold light the tension fades, and a rare, barely noticeable smile appears on her face.\nIn that moment the world feels wonderfully calm.',
+			},
+			skin4_1_1 = {
+				name = 'Autumn Commotion',
+				desc = 'Komaru only wanted a quiet evening.\nBut in autumn it gets dark so early, and familiar streets look completely different at dusk.\nMaybe she should have headed home a little earlier after all.',
+			},
+			skin1_8_1 = {
+				name = 'The Pale Lady',
+				desc = 'They say that on the night of the blood moon, a ball is held in the old manor.\nMusic plays until dawn, laughter and the clink of glasses drift from the windows, and the hostess in a white dress dances with everyone who dares accept her invitation.\nBut no one has ever seen a single one of her guests return home.',
+			},
+			skin3_12_1 = {
+				name = 'Supreme Witch',
+				desc = 'In the end, why bother doing anything at all?\nYou can brew a potion, cast a curse, reshape the very fabric of the world...\nAnd then what?\nYou\'ll just have to do something else.\nUgh... I\'d rather sleep a little longer.',
+			},
+		},
+	},
+}
+ 

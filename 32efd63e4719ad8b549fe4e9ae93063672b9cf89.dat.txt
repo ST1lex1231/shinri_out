@@ -1,0 +1,329 @@
+local colorText = Color(255, 250, 239)
+local colorMuted = Color(255, 250, 239, 160)
+local colorBorder = Color(255, 234, 192, 20)
+local colorRed = Color(255, 66, 61)
+local colorGreen = Color(68, 168, 32)
+local colorYellow = Color(255, 210, 131)
+local colorBarBackground = Color(255, 255, 255, 15)
+local colorBarBorder = Color(255, 255, 255, 51)
+local colorBlinkBorder = Color(255, 187, 69, 255)
+local colorAnimBorder = Color(255, 255, 255, 51)
+
+local border = {
+	{ offset = 0, color = colorBorder },
+	{ offset = 1, color = colorBorder },
+}
+local progressBackground = {
+	{ offset = 0, color = Color(12, 5, 1, 0) },
+	{ offset = 0.5, color = Color(12, 5, 1, 153) },
+	{ offset = 1, color = Color(12, 5, 1, 0) },
+}
+
+local temperatureIcon = Material('dro/sprites/freetime/sauna/icon_temp_frame.png', 'smooth mips')
+local glowMaterial = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth mips')
+local effectIcon = Material('dro/sprites/freetime/sauna/icon_temp_effect.png', 'smooth mips')
+local doorIcon = Material('dro/sprites/freetime/sauna/icon_door.png', 'smooth mips')
+local bucketIcon = Material('dro/sprites/freetime/sauna/icon_bottom.png', 'smooth mips')
+local stateColors = {
+	Color(255, 210, 131),
+	Color(245, 179, 64),
+	Color(242, 140, 34),
+	Color(234, 116, 0),
+	Color(235, 68, 0),
+}
+
+local heatGradient = {
+	{ offset = 0, color = stateColors[2] },
+	{ offset = 1 / 3, color = stateColors[3] },
+	{ offset = 2 / 3, color = stateColors[4] },
+	{ offset = 1, color = stateColors[5] },
+}
+local heatGradientLine = { normalized = true, x1 = 0, y1 = 0, x2 = 1, y2 = 0 }
+
+local function scale(value)
+
+	return droSystemUI.scaleH(value)
+
+end
+
+local function text(key)
+
+	return LT('freetime.sauna.hud.' .. key)
+
+end
+
+local function icon(material, x, y, size, color, height)
+
+	surface.SetDrawColor(color or colorText)
+	surface.SetMaterial(material)
+	surface.DrawTexturedRect(scale(x), scale(y), scale(size), scale(height or size))
+
+end
+
+local function segments(panel, x, y, width, height, count, progress, colors, gradient, grow, borderColor, glowAlpha)
+
+	grow = grow or 0
+	local gap = scale(4)
+	local cellWidth = (width - gap * (count - 1)) / count
+	local segmentHeight = height + grow
+	local segmentY = y - grow * 0.5
+
+	if glowAlpha and glowAlpha > 0 then
+		surface.SetDrawColor(255, 187, 69, glowAlpha)
+		surface.SetMaterial(glowMaterial)
+		for i = 1, count do
+			local segmentWidth = cellWidth + grow
+			local left = x + (i - 1) * (cellWidth + gap) - grow * 0.5
+			local glowWidth, glowHeight = segmentWidth + 12, segmentHeight + 12
+			surface.DrawTexturedRect(left + segmentWidth * 0.5 - glowWidth * 0.5, segmentY + segmentHeight * 0.5 - glowHeight * 0.5, glowWidth, glowHeight)
+		end
+	end
+
+	droFreetime.hud.PushPanelMesh(panel)
+	for i = 1, count do
+		local segmentWidth = cellWidth + grow
+		local left = x + (i - 1) * (cellWidth + gap) - grow * 0.5
+		local fill = math.Clamp(progress * count - i + 1, 0, 1)
+		droNewUI.drawMeshRoundedBox(left, segmentY, segmentWidth, segmentHeight, segmentHeight * 0.5, colorBarBackground)
+		droNewUI.drawMeshRoundedBoxStroke(left, segmentY, segmentWidth, segmentHeight, segmentHeight * 0.5, 1, borderColor or colorBarBorder)
+		if fill > 0 then
+			local fillWidth = (segmentWidth - 2) * fill
+			local fillHeight = segmentHeight - 2
+			local fillX, fillY = left + 1, segmentY + 1
+			local radius = math.min(fillHeight, fillWidth) * 0.5
+			if gradient then
+				heatGradientLine.x1 = (x - fillX) / fillWidth
+				heatGradientLine.x2 = (x + width - fillX) / fillWidth
+				droNewUI.drawMeshGradientRoundedBox(fillX, fillY, fillWidth, fillHeight, radius, gradient, 1, nil, heatGradientLine)
+			else
+				droNewUI.drawMeshRoundedBox(fillX, fillY, fillWidth, fillHeight, radius, colors[i] or colorYellow)
+			end
+		end
+	end
+	cam.PopModelMatrix()
+
+end
+
+do
+	local PANEL = {}
+	local colorGreenBright = Color(125, 226, 102)
+
+	function PANEL:PerformLayout()
+
+		self:SetSize(scale(473), scale(78))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local data = self:GetParent().saunaData
+		droFreetime.hud.DrawPanel(self, nil, nil, progressBackground)
+
+		draw.SimpleText(text(data.progress >= 1 and 'youWarmed' or 'progress'), 'Montserrat Medium 18', w * 0.5, scale(28), colorText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+		local grow, borderColor, pulse = 0, nil, 0
+		if data.progress >= 1 then
+			if not self.progressAnimStart then
+				self.progressAnimStart = RealTime()
+				ui.SoundPlaySingle('dro/freetime/sauna/sound_heated.ogg', nil, escmenu.volume:get('effects'))
+			end
+			local t = RealTime() - self.progressAnimStart
+
+			pulse = math.sin(math.min(t / 0.8, 1) * math.pi)
+
+			grow = pulse * 1
+			colorAnimBorder.r = colorBarBorder.r + (colorBlinkBorder.r - colorBarBorder.r) * pulse
+			colorAnimBorder.g = colorBarBorder.g + (colorBlinkBorder.g - colorBarBorder.g) * pulse
+			colorAnimBorder.b = colorBarBorder.b + (colorBlinkBorder.b - colorBarBorder.b) * pulse
+			colorAnimBorder.a = colorBarBorder.a + (colorBlinkBorder.a - colorBarBorder.a) * pulse
+			borderColor = colorAnimBorder
+		else
+			self.progressAnimStart = nil
+		end
+
+		segments(self, (w - scale(308)) * 0.5, scale(48), scale(308), scale(14), 6, data.progress, {}, nil, grow, borderColor, 255 * pulse)
+
+		if data.playerCount <= 0 then return end
+
+		local countText = tostring(data.warmed)
+		local restText = (' / %d  %s'):format(data.playerCount, LT('freetime.sauna.hud.warmedLabel', { count = data.warmed }))
+		surface.SetFont('Montserrat Medium 18')
+		local countWidth = surface.GetTextSize(countText)
+		local restWidth = surface.GetTextSize(restText)
+		local x = (w - countWidth - restWidth) * 0.5
+		local y = h + scale(28)
+
+		DisableClipping(true)
+		draw.SimpleText(countText, 'Montserrat Medium 18', x, y, colorGreenBright, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(restText, 'Montserrat Medium 18', x + countWidth, y, colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		DisableClipping(false)
+
+	end
+
+	vgui.Register('DRO.Freetime.SaunaProgress', PANEL, 'DRO.Freetime.Content')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:PerformLayout()
+
+		self:SetSize(scale(360), scale(227))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local data = self:GetParent().saunaData
+		local doorColor = data.doorOpen and colorGreen or colorRed
+		droFreetime.hud.DrawPanel(self, nil, border)
+
+		icon(temperatureIcon, 12, 12, 52, nil, 36)
+
+		draw.SimpleText(text('temperature'), 'Montserrat Medium 18', scale(73), scale(30), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+		surface.SetDrawColor(colorBorder)
+		surface.DrawLine(scale(12), scale(151), w - scale(12), scale(151))
+		draw.SimpleText(text('maximum'), 'Montserrat Medium 16', scale(12), scale(85), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(text('current'), 'Montserrat Medium 16', scale(12), scale(119), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(('%.1f °C'):format(data.maxTemperature), 'Montserrat Medium 16', w - scale(12), scale(85), data.maxTemperature >= 70 and colorRed or colorText, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(('%.1f °C'):format(data.currentTemperature), 'Montserrat Medium 16', w - scale(12), scale(119), data.currentTemperature >= 70 and colorRed or colorText, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+
+		icon(doorIcon, 9, 174, 21, doorColor, 26)
+
+		local label = text('door') .. '  '
+		surface.SetFont('Montserrat Medium 16')
+		local labelWidth = surface.GetTextSize(label)
+		draw.SimpleText(label, 'Montserrat Medium 16', scale(43), scale(174), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(text(data.doorOpen and 'open' or 'closed'), 'Montserrat Medium 16', scale(43) + labelWidth, scale(174), doorColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(text(data.doorOpen and 'coolingFast' or 'coolingSlow'), 'Montserrat Medium 14', scale(43), scale(200), colorMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+	end
+
+	vgui.Register('DRO.Freetime.SaunaTemperature', PANEL, 'DRO.Freetime.Content')
+end
+
+do
+	local PANEL = {}
+	local criticalTextColor = Color(stateColors[4].r, stateColors[4].g, stateColors[4].b)
+
+	function PANEL:PerformLayout()
+
+		self:SetSize(scale(336), scale(110))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local data = self:GetParent().saunaData
+		local color = stateColors[math.Clamp(data.heatState + 1, 1, #stateColors)]
+
+		droFreetime.hud.DrawPanel(self, nil, border)
+		draw.SimpleText(text('condition'), 'Montserrat Medium 18', scale(12), scale(24), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+		icon(effectIcon, 12, 52, 25, color, 22)
+
+		local textColor = color
+		if data.heatState == 3 then
+			criticalTextColor.a = 160.5 + 94.5 * math.sin(RealTime() * math.pi * 2)
+			textColor = criticalTextColor
+		end
+
+		draw.SimpleText(text('state' .. data.heatState), 'Montserrat Medium 16', scale(44), scale(62), textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(('%.1f °C'):format(data.bodyTemperature), 'Montserrat Medium 16', w - scale(12), scale(62), colorText, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+
+		segments(self, scale(12), scale(87), w - scale(24), scale(12), 4, data.heatLevel, nil, heatGradient)
+
+	end
+
+	vgui.Register('DRO.Freetime.SaunaCondition', PANEL, 'DRO.Freetime.Content')
+end
+
+do
+	local PANEL = {}
+
+	function PANEL:PerformLayout()
+
+		surface.SetFont('Montserrat Medium 18')
+		local label = text(self:GetParent().saunaData.bucketFull and 'bucketFull' or 'bucketEmpty')
+		self:SetSize(scale(66) + surface.GetTextSize(label), scale(56))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		droFreetime.hud.DrawPanel(self, nil, border)
+		icon(bucketIcon, 12, 12, 32)
+		draw.SimpleText(text(self:GetParent().saunaData.bucketFull and 'bucketFull' or 'bucketEmpty'), 'Montserrat Medium 18', scale(50), h * 0.5, colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+	end
+
+	vgui.Register('DRO.Freetime.SaunaBottom', PANEL, 'DRO.Freetime.Bottom')
+end
+
+do
+	local PANEL = {}
+	local mouseIcon = Material('dro/sprites/freetime/reading/icon_lmb.png', 'smooth mips')
+	local rulesTextColor = Color(255, 250, 239, 189)
+	local criticalColor = Color(235, 68, 0)
+	local progressColors = {}
+	local paragraphKeys = { 'rulesHeating', 'rulesProgress', 'rulesCooling', 'rulesCompletion' }
+
+	function PANEL:PerformLayout()
+
+		self.paragraphs = {}
+		local y = scale(58)
+		for i, key in ipairs(paragraphKeys) do
+			local lines = droFreetime.hud.WrapText(text(key), scale(327), 'Montserrat Medium 16')
+			self.paragraphs[i] = { lines = lines, y = y }
+			y = y + scale(24 * #lines)
+			if i == 1 then
+				y = y + scale(6)
+			elseif i == 2 then
+				self.heatY = y + scale(8)
+				y = self.heatY + scale(56)
+			elseif i == 3 then
+				y = y + scale(12)
+			end
+		end
+
+		self.progressY = y + scale(16)
+		self.dividerY = self.progressY + scale(35)
+		self.actionY = self.dividerY + scale(14)
+		self.actionLines = droFreetime.hud.WrapText(text('rulesAction'), scale(279), 'Montserrat Medium 16')
+		local actionHeight = math.max(scale(48), scale(24 * #self.actionLines))
+		self:SetSize(scale(358), self.actionY + actionHeight + scale(14))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		self.BaseClass.Paint(self, w, h)
+		draw.SimpleText(LT('freetime.hud.rulesTitle'), 'Montserrat SemiBold 20', scale(14), scale(30), colorText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		for _, paragraph in ipairs(self.paragraphs) do
+			for i, line in ipairs(paragraph.lines) do
+				draw.SimpleText(line, 'Montserrat Medium 16', scale(14), paragraph.y + scale(24 * (i - 1)), rulesTextColor)
+			end
+		end
+
+		surface.SetDrawColor(criticalColor)
+		surface.SetMaterial(effectIcon)
+		surface.DrawTexturedRect(scale(14), self.heatY, scale(16), scale(16 * 22 / 25))
+		draw.SimpleText(text('state3'), 'Montserrat Medium 10', scale(34), self.heatY + scale(7), criticalColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		segments(self, scale(14), self.heatY + scale(22), scale(198), scale(9), 4, 3.25 / 4, nil, heatGradient)
+		segments(self, scale(14), self.progressY, scale(198), scale(9), 6, 1, progressColors)
+
+		surface.SetDrawColor(colorBorder)
+		surface.DrawLine(scale(9), self.dividerY, w - scale(15), self.dividerY)
+		surface.SetDrawColor(rulesTextColor)
+		surface.SetMaterial(mouseIcon)
+		surface.DrawTexturedRect(scale(9), self.actionY, scale(54), scale(48))
+		for i, line in ipairs(self.actionLines) do
+			draw.SimpleText(line, 'Montserrat Medium 16', scale(68), self.actionY + scale(24 * (i - 1)), rulesTextColor)
+		end
+
+	end
+
+	vgui.Register('DRO.Freetime.SaunaRules', PANEL, 'DRO.Freetime.Rules')
+end
+ 

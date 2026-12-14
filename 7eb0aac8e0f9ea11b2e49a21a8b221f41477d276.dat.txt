@@ -1,0 +1,1812 @@
+local materials = {
+	ticket_silver = Material('dro/sprites/hub/shop/ticket_silver.png', 'smooth mips'),
+	back = Material('dro/sprites/hub/shop/back.png', 'smooth'),
+	recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+	checkbox_filled = Material('dro/sprites/newui/checkbox_filled.png', 'smooth'),
+    star_outlined = Material('dro/sprites/hub/icons/star_outlined.png', 'smooth'),
+
+	char_hex_bg = Material('dro/sprites/hub/icons/char_hex_bg.png', 'smooth'),
+	char_hex_bg_hovered = Material('dro/sprites/hub/icons/char_hex_bg_hovered.png', 'smooth'),
+	char_wave = Material('dro/sprites/hub/icons/char_wave.png', 'smooth'),
+	char_bag = Material('dro/sprites/hub/icons/char_bag.png', 'smooth'),
+	char_monokuma = Material('dro/sprites/hub/icons/char_monokuma.png', 'smooth'),
+
+	pattern_red = Material('dro/sprites/newui/pattern_red.png', 'noclamp'),
+	gradient_radial = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth'),
+}
+
+local chips = {
+	new = {textKey = 'droHub.shop.new', color = dro.colors._49963A, textColor = color_white},
+	gift = {textKey = 'droHub.shop.gift', color = dro.colors.C44B17, textColor = color_white},
+	got = {textKey = 'droHub.shop.received', color = dro.colors.B0B0B0, textColor = color_black},
+	priority = {textKey = 'droHub.shop.priority', color = dro.colors.A17727, textColor = color_white, gradColor = dro.colors.D49927},
+}
+
+do
+
+	local PANEL = {}
+
+	droUI.InstallClickFunctions(PANEL)
+
+	function PANEL:Init()
+		self:SetCursor('hand')
+	end
+
+	function PANEL:IsChecked() end
+	function PANEL:OnChecked() end
+
+	function PANEL:Paint(w, h)
+		if self:IsChecked() then
+			surface.SetDrawColor(dro.colors.yellow)
+		elseif self:IsHovered() then
+			surface.SetDrawColor(dro.colors._876E3F)
+		else
+			surface.SetDrawColor(dro.colors._575757)
+		end
+
+		surface.SetMaterial(materials.star_outlined)
+		surface.DrawTexturedRect(0, 0, w, h)
+	end
+
+	function PANEL:DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:OnChecked()
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.StarButton', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.selected = false
+	PANEL.checked = false
+	PANEL.countFont = 'Montserrat Bold 20 Shop'
+
+	PANEL.nameHeight = 0
+
+	function PANEL:Init()
+
+		self:SetText('')
+		self:SetSize(droShopUI.Scale(167), droShopUI.Scale(167))
+
+		local chip = self:Add('dro_hub.ui.shop.tab.Images.Card.Chip')
+		self.chip = chip
+		chip:SetTall(droShopUI.Scale(29))
+		chip.triangleWidth = droShopUI.Scale(12)
+		chip.shrink = true
+		chip.bgColor = dro.colors.C44B17
+		chip:SetVisible(math.random() < 0.5)
+		chip.inner:DockPadding(droShopUI.Scale(10), 0, droShopUI.Scale(8), 0)
+
+		local chipLabel = chip.inner:Add('DLabel')
+		self.chipLabel = chipLabel
+		chipLabel:Dock(LEFT)
+		chipLabel:SetText(LT('droHub.shop.gift'))
+		chipLabel:SetTextColor(color_white)
+		chipLabel:SizeToContentsX()
+
+		local starButton = self:Add('dro_hub.ui.shop.tab.Images.StarButton')
+		self.starButton = starButton
+		starButton:SetSize(droShopUI.Scale(36), droShopUI.Scale(36))
+		starButton:SetVisible(false)
+		function starButton.IsChecked()
+			return droCharactersUI.IsFavorite(self.data.id)
+		end
+		function starButton.OnChecked()
+			return droCharactersUI.ToggleFavorite(self.data.id)
+		end
+
+		self.count = 1
+		self.rarity = 'legendary'
+	end
+
+
+	function PANEL:SetSizeType(sizeType)
+		self.sizeType = sizeType
+		self.nameHeight = 0
+		if sizeType == 'large' then
+			self:SetSize(droShopUI.Scale(167), droShopUI.Scale(167))
+			self.countFont = 'Montserrat Bold 20 Shop'
+		elseif sizeType == 'small' then
+			self:SetSize(droShopUI.Scale(120), droShopUI.Scale(120))
+			self.countFont = 'Montserrat Bold 16 Shop'
+			self.chip:SetVisible(false)
+		elseif sizeType == 'small_tall' then
+			self:SetSize(droShopUI.Scale(120), droShopUI.Scale(180))
+			self.countFont = 'Montserrat Bold 16 Shop'
+			self.chip:SetVisible(false)
+			self.starButton:SetVisible(true)
+		elseif sizeType == 'large_tall' then
+			self:SetSize(droShopUI.Scale(167), droShopUI.Scale(224))
+			self.countFont = 'Montserrat Bold 16 Shop'
+			self.chip:SetVisible(false)
+			self.starButton:SetVisible(false)
+			self.nameHeight = droShopUI.Scale(54)
+		end
+
+		if self.data and self.data.hideFav then
+			self.starButton:SetVisible(false)
+		end
+	end
+
+	function PANEL:Think()
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+
+
+	function PANEL:SetData(data, baseItem)
+
+		self.data = data
+
+		if data.chip then
+			local t = chips[data.chip]
+			self.chip:SetVisible(true)
+			self.chipLabel:SetFont('Montserrat Bold 14 Shop')
+			self.chipLabel:SetText(LT(t.textKey))
+			self.chipLabel:SetTextColor(t.textColor)
+			self.chipLabel:SizeToContentsX()
+			self.chip.bgColor = t.color
+			self.chip.gradColor = t.gradColor
+		else
+			self.chip:SetVisible(false)
+		end
+
+		if data.image_url then
+			self.mat = octolib.GetAdvancedMaterial(octolib.ResolveUIIconPath(data.image_url), 'UnlitGeneric', {
+				["$translucent"] = 1,
+			}, 'droShopUI2', 'smooth mips')
+		elseif data.image then
+			self.mat = octolib.GetUIIconMaterial(data.image, 'smooth mips')
+		end
+
+		self.count = data.count
+		self.rarity = data.rarity or baseItem.rarity or nil
+
+		self.titleMarkup = markup.Parse(('<font=Montserrat Bold 14>%s</font>'):format(data.cardname or data.name), self:GetWide())
+	end
+
+	function PANEL:DoClick()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		local p = self:GetParent()
+		while IsValid(p) do
+			if p.SetProductItem then
+				p:SetProductItem(self.data)
+				break
+			end
+			p = p:GetParent()
+		end
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0, 170)
+		surface.DrawRect(0, 0, w, h)
+
+		if self.mat then
+			self.mat:SetFloat('$alpha', self.data.transparent and 0.3 or 1)
+			if self.data.desaturated then
+				droNewUI.SetMaterialSaturated(self.mat, 0)
+			else
+				surface.SetMaterial(self.mat)
+			end
+			surface.GMOD_SetDrawColor(255, 255, 255)
+
+			local image_type = self.data.image_type or 'default'
+			if image_type == 'default' then
+				surface.DrawTexturedRect(0, 0, w, h)
+			elseif image_type == 'char' then
+				local mw, mh = self.mat:Width(), self.mat:Height()
+				local scale = 2
+				local realH = h * scale
+				local realW = realH / mh * mw
+				local startY = droNewUI.getMaterialStartY(self.mat) / mh * realH
+				surface.DrawTexturedRect((w - realW) / 2, -startY + droSystemUI.scaleH(21), realW, realH)
+			elseif image_type == 'skin' then
+    			surface.DrawTexturedRect(droSystemUI.fit(0, 0, w, h, self.mat:Width(), self.mat:Height(), 'out'))
+			elseif image_type == 'random' then
+				surface.SetDrawColor(dro.colors._7B7B7B)
+				local pad = droSystemUI.scaleH(14)
+    			surface.DrawTexturedRect(droSystemUI.fit(pad, pad, w - pad * 2, h - pad * 2, self.mat:Width(), self.mat:Height(), 'in'))
+			end
+		end
+
+		if self.nameHeight > 0 then
+			surface.SetDrawColor(0, 0, 0, 187)
+			surface.DrawRect(0, h - self.nameHeight, w, self.nameHeight)
+		end
+
+	end
+
+	function PANEL:PaintOver(w, h)
+
+		if self.rarity then
+			local raritySize = droShopUI.Scale(4)
+			if self.sizeType == 'large_tall' then
+				raritySize = droShopUI.Scale(7)
+			end
+			surface.SetDrawColor(droShopUI.rarity[self.rarity].color)
+			surface.DrawRect(0, h - raritySize, w, raritySize)
+		end
+
+		if self.nameHeight > 0 then
+			self.titleMarkup:Draw(w / 2, h - self.nameHeight / 2, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, nil, TEXT_ALIGN_CENTER)
+		end
+
+		if self:IsHovered() or self.selected then
+			surface.SetDrawColor(dro.colors.yellow)
+			surface.DrawOutlinedRect(0, 0, w, h)
+		end
+
+		local checked = self.checked
+		if checked == nil then
+			checked = self.data.checked
+		end
+		if checked then
+			surface.SetDrawColor(dro.colors.yellow)
+			surface.SetMaterial(materials.checkbox_filled)
+			local size = droShopUI.Scale(24)
+			surface.DrawTexturedRect(w - size, 0, size, size)
+		end
+
+		if not self.count or self.count == 1 then return end
+
+		local pad = droShopUI.Scale(8)
+		local outline = math.max(droShopUI.Scale(2), 2)
+		draw.SimpleTextOutlined('x' .. self.count, self.countFont, w - pad, h - pad, color_white, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM, outline, color_black)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Items.Item', PANEL, 'DButton')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetText('')
+		self:SetTall(droShopUI.Scale(92))
+
+		local topGroup = self:Add('EditablePanel')
+		self.topGroup = topGroup
+		topGroup:Dock(TOP)
+		topGroup:DockPadding(droShopUI.Scale(8), 0, droShopUI.Scale(8), 0)
+		topGroup:SetTall(droShopUI.Scale(28))
+
+		local leftLabel = topGroup:Add('DLabel')
+		self.leftLabel = leftLabel
+		leftLabel:Dock(LEFT)
+		leftLabel:SetText(octolib.upper(LT('droHub.shop.demo.discount')))
+		leftLabel:SetFont('Montserrat Bold 16 Shop')
+		leftLabel:SizeToContentsX()
+
+		local rightLabel = topGroup:Add('DLabel')
+		self.rightLabel = rightLabel
+		rightLabel:Dock(RIGHT)
+		rightLabel:SetText('1 дн 15 ч')
+		rightLabel:SetFont('Montserrat Bold 16 Shop')
+		rightLabel:SizeToContentsX()
+
+		local priceGroup = self:Add('EditablePanel')
+		self.priceGroup = priceGroup
+		priceGroup:Dock(TOP)
+		priceGroup:SetTall(droShopUI.Scale(64))
+
+		function priceGroup:Paint(w, h)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(materials.recipe_bg_gradient)
+			surface.DrawTexturedRect(0, 0, w, h)
+
+		end
+
+		function priceGroup.PerformLayout(_, w, h)
+
+			self.pricePanel:Center()
+
+		end
+
+		local pricePanel = priceGroup:Add('dro_hub.ui.shop.tab.Images.Card.Price')
+		self.pricePanel = pricePanel
+		pricePanel:SetTall(droShopUI.Scale(32))
+		pricePanel.showSale = false
+
+		local overButton = self:Add('DButton')
+		self.overButton = overButton
+		overButton:SetText('')
+		overButton:SetPaintBackground(false)
+		function overButton.DoClick()
+
+			local root = self:GetParent():GetParent()
+
+
+			local data = root.product
+			if not data.price_sale then
+				data = root.productItem
+			end
+
+			droShopUI.OpenItemPurchaseModal(data)
+		end
+
+	end
+
+	function PANEL:Think()
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self.overButton:SetSize(w, h)
+
+	end
+
+	function PANEL:HideSale(hide)
+
+		self.topGroup:SetVisible(not hide)
+		self:SetTall(hide and droShopUI.Scale(64) or droShopUI.Scale(92))
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.SetDrawColor(dro.colors._923030)
+		surface.DrawRect(0, 0, w, h)
+
+	end
+
+	function PANEL:PaintOver(w, h)
+
+		local color = self.overButton:IsHovered() and dro.colors.yellow or dro.colors._3E3522
+		surface.SetDrawColor(color)
+		surface.DrawOutlinedRect(0, 0, w, h)
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Items.Price', PANEL, 'DButton')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.freeRotate = false
+	PANEL.animStartedAt = CurTime()
+
+	function PANEL:Init()
+
+		self.modelAngleYaw = 0
+		self.modelAnglePitch = 0
+		self:SetFOV(10)
+
+		self.zoom = 0
+		self.offset = 0
+
+		self.SetModelOrig = self.SetModel
+		self.SetModel = self.SetModelEdited
+
+		self.previewSubmodels = {}
+
+	end
+
+	function PANEL:RemoveSubModels()
+		droAnims.RemovePreviewSubmodels(self.previewSubmodels, self:GetEntity())
+		self.previewSubmodels = {}
+	end
+
+	function PANEL:OnRemove()
+		self:RemoveSubModels()
+	end
+
+	function PANEL:SetModelEdited(model)
+		self:SetFOV(10)
+		if self.model_type == 'monopad' then
+			self:SetFOV(80)
+		end
+
+		self.modelAngleYaw = 0
+		if self.model_type == 'death_portait' then
+			self.modelAngleYaw = -90
+		end
+
+		self:SetModelOrig(model)
+
+		local ent = self:GetEntity()
+		if not IsValid(ent) then return end
+
+		local selectedPreview = self:GetParent().selectedPreview
+		if not selectedPreview then
+			return
+		end
+
+		local submaterials = selectedPreview.submaterials
+		if submaterials then
+			for i, submaterial in pairs(submaterials) do
+				local mat = octolib.GetAdvancedMaterial(submaterial, 'UnlitGeneric', {}, 'droShopUI', 'smooth'):GetName()
+				ent:SetSubMaterial(1, '!' .. mat)
+			end
+		end
+
+		if self.model_type == 'monopad' then
+			ent:SetBodygroup(1, 2)
+		end
+
+		self:RemoveSubModels()
+		self.previewSubmodels = droAnims.CreatePreviewSubmodels(ent, selectedPreview.submodels)
+
+		if selectedPreview.anim_name then
+			local parent = self:GetParent()
+			if parent.PlayAnim then
+				parent:PlayAnim(selectedPreview.anim_name, selectedPreview.music, selectedPreview.previewSound, selectedPreview.previewInterval)
+			end
+		end
+	end
+
+	function PANEL:PreDrawModel(ent)
+		render.SuppressEngineLighting(true)
+		for i = 0, 5 do
+			render.SetModelLighting(i, 0, 0, 0)
+		end
+		render.SetLocalModelLights({{},{},{},{}})
+		render.SetLocalModelLights({
+			{dir = Vector(-1, 0, -1):GetNormalized(), type = MATERIAL_LIGHT_DIRECTIONAL, color = Vector(1, 1, 1) * 1.8},
+		})
+	end
+
+	function PANEL:PostDrawModel(ent)
+		droAnims.DrawPanelBonemerges(ent)
+		droAnims.DrawPreviewSubmodels(ent, self.previewSubmodels)
+		render.SuppressEngineLighting(false)
+	end
+
+	local minCamDist, maxCamDist = 200, 1050
+
+	function PANEL:GetZoomRatio()
+
+		local dist = math.Remap(self.zoom, 0, 1, maxCamDist, minCamDist) / maxCamDist
+		return (1 / (1 - dist) - 1) * 1.2
+
+	end
+
+	function PANEL:UpdateCameraPortrait()
+		local zoomSize = 400
+		local camHeight = 63
+
+		self:SetCamPos(Vector(zoomSize, 0, camHeight))
+		self:SetLookAt(Vector(0, 0, camHeight))
+	end
+
+	function PANEL:UpdateCameraMonopad()
+		local ent = self:GetEntity()
+		local mins, maxs = ent:GetModelBounds()
+		local center = ent:LocalToWorld((mins + maxs) * 0.5)
+
+		self:SetCamPos(center + Vector(35, 0, 0))
+		self:SetLookAt(center)
+	end
+
+	function PANEL:UpdateCamera()
+
+		local ent = self:GetEntity()
+		if not IsValid(ent) then return end
+
+		if self.model_type == 'death_portait' then
+			self:UpdateCameraPortrait()
+			return
+		elseif self.model_type == 'monopad' then
+			self:UpdateCameraMonopad()
+			return
+		end
+
+		local bone = ent:LookupBone('ValveBiped.Bip01_Head1')
+		if not bone then return end
+
+		local headBoneMat = ent:GetBoneMatrix(bone)
+		if not headBoneMat then return end
+
+		local headPos = headBoneMat:GetTranslation().z
+
+		local zoomSize = math.Remap(self.zoom, 0, 1, maxCamDist, minCamDist)
+		local anim = math.ease.OutExpo(math.Clamp((CurTime() - self.animStartedAt) / 1, 0, 1))
+		zoomSize = zoomSize * (1 - 0.1 * anim)
+
+		local centerMul = 0.63
+		local camHeightTop = math.Remap(self.zoom, 0, 1, centerMul, 1)
+		local camHeightBottom = math.Remap(self.zoom, 0, 1, centerMul, 0.1)
+
+		local camHeight = math.Remap(self.offset, 0, 1, camHeightTop, camHeightBottom)
+
+		self:SetCamPos(Vector(zoomSize, 0, camHeight * headPos))
+		self:SetLookAt(Vector(0, 0, camHeight * headPos))
+
+	end
+
+	function PANEL:LayoutEntity(ent)
+
+		local x, y = gui.MouseX(), gui.MouseY()
+		local dx, dy = x - (self.mouseX or x), y - (self.mouseY or y)
+		self.mouseX, self.mouseY = x, y
+
+		local key = self.capturing
+		if key == MOUSE_LEFT or key == MOUSE_RIGHT then
+			self.modelAngleYaw = self.modelAngleYaw + dx * (1 - self.zoom * 0.4)
+			if key == MOUSE_LEFT and self.freeRotate then
+				self.modelAnglePitch = self.modelAnglePitch + dy
+			else
+				self.offset = math.Clamp(self.offset - dy / ScrH() * self:GetZoomRatio(), 0, 1)
+			end
+		end
+
+		local ang = Angle(0, self.modelAngleYaw, 0)
+		ang:RotateAroundAxis(Vector(0, 1, 0), self.modelAnglePitch)
+
+		if self.model_type == 'monopad' then
+			ang:RotateAroundAxis(ang:Right(), 30)
+		end
+
+		ent:SetAngles(ang)
+		ent:SetupBones()
+
+		self:UpdateCamera()
+		self:RunAnimation()
+
+		local preview = self:GetParent().selectedPreview
+		if preview and preview.anim_name and ent:GetCycle() >= 0.99 then
+			ent:ResetSequence(preview.anim_name)
+			ent:ResetSequenceInfo()
+			ent:SetCycle(0)
+			ent:SetPlaybackRate(1)
+		end
+
+		if preview and preview.flexes then
+			octolib.flex.ApplyToEntity(ent, preview.flexes)
+		end
+
+	end
+
+	function PANEL:Think()
+
+		if self.zoom == 0 then
+			self.offset = 0
+		end
+
+	end
+
+	function PANEL:RestartAnimation()
+
+		self.zoom = 0
+		self.offset = 0
+		self.modelAngleYaw = 0
+		self.modelAnglePitch = 0
+		self.animStartedAt = CurTime()
+
+		local ent = self:GetEntity()
+		if not IsValid(ent) then return end
+
+		if self.model_type == 'death_portait' then
+			self.modelAngleYaw = -90
+		end
+
+	end
+
+	function PANEL:OnMouseWheeled(delta)
+
+		self.zoom = math.Clamp(self.zoom + delta / 10, 0, 1)
+
+	end
+
+	function PANEL:OnMousePressed(mousecode)
+
+		self:MouseCapture(true)
+		self.capturing = mousecode
+
+	end
+
+	function PANEL:OnMouseReleased(mousecode)
+
+		self:MouseCapture(false)
+		self.capturing = false
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.Items.ModelPreview', PANEL, 'DModelPanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetTall(droSystemUI.scaleH(40))
+		self:SetContentAlignment(7)
+		self:SetFont('Montserrat Bold 20')
+	end
+
+	function PANEL:Paint(w, h)
+		surface.SetDrawColor(255, 255, 255, 40)
+		surface.DrawRect(0, h - 1, w, 1)
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.ItemsListTitle', PANEL, 'DLabel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.mat = materials.char_monokuma
+
+	function PANEL:Init()
+		self:SetWide(droSystemUI.scaleH(162))
+
+	end
+
+	function PANEL:SetData(data)
+		self.data = data
+		if data.type == 'text' then
+			self.mat = materials.char_wave
+		elseif data.type == 'items' then
+			self.mat = materials.char_bag
+		elseif data.type == 'effects' then
+			self.mat = materials.char_monokuma
+		end
+	end
+
+	function PANEL:Paint(w, h)
+		surface.SetDrawColor(255, 255, 255)
+		surface.SetMaterial(self:IsHovered() and materials.char_hex_bg_hovered or materials.char_hex_bg)
+		surface.DrawTexturedRect(0, 0, w, h)
+		surface.SetMaterial(self.mat)
+		local pad = 45 / 162 * w
+		surface.DrawTexturedRect(pad, pad, w - pad * 2, h - pad * 2)
+	end
+
+	function PANEL:Think()
+		if not self:IsHovered() or IsValid(self.tooltip) then
+			return
+		end
+
+		local parent, side
+
+		if IsValid(droHub.ui) then
+			parent = droHub.ui
+			side = 'left'
+		elseif IsValid(droCharSelectUI.panel) then
+			parent = droCharSelectUI.panel
+			side = 'right'
+		end
+
+		if not IsValid(parent) then
+			return
+		end
+
+		local tooltip = parent:Add('dro_hub.ui.shop.tab.Images.PerkTooltip')
+		self.tooltip = tooltip
+		tooltip.side = side
+		tooltip:OpenForPanel(self)
+		tooltip:MakePopup()
+		tooltip.CreationTime = CurTime()
+
+		local button = self
+		function tooltip:Think()
+			if CurTime() < self.CreationTime + .1 then return end
+
+			if not button:IsHovered() and not (self:IsHovered() or self:IsChildHovered()) then
+				self:Remove()
+			end
+		end
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.PerkButton', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.side = 'left'
+
+	function PANEL:Init()
+		self:SetSize(400, 400)
+
+		local header = self:Add('EditablePanel')
+		self.header = header
+		header:Dock(TOP)
+		header:SetTall(droSystemUI.scaleH(88))
+		function header:Paint(w, h)
+			local mat = materials.pattern_red
+			local scale = 0.6
+			local matW, matH = droSystemUI.getScaledMaterialSize(mat)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(mat)
+			surface.DrawTexturedRectUV(0, 0, w, h, 0, 0, w / matW / scale, h / matH / scale)
+
+			surface.GMOD_SetDrawColor(0, 0, 0, 255)
+			surface.SetMaterial(materials.gradient_radial)
+			surface.DrawTexturedRect(-w / 4, -h / 2, w, h * 2)
+		end
+
+		local titleGroup = header:Add('EditablePanel')
+		self.titleGroup = titleGroup
+		titleGroup:SetX(droSystemUI.scaleH(24))
+		function titleGroup:PerformLayout(w, h)
+			self:SetWide(header:GetWide())
+			self:SizeToChildren(false, true)
+			self:CenterVertical()
+		end
+
+		local titleLabel = titleGroup:Add('DLabel')
+		self.titleLabel = titleLabel
+		titleLabel:Dock(TOP)
+		titleLabel:SetFont('Montserrat Bold 20')
+		titleLabel:SetText(octolib.upper(LT('droHub.shop.perkNamePlaceholder')))
+		titleLabel:SetTall(droSystemUI.scaleH(28))
+
+		local subTitleLabel = titleGroup:Add('DLabel')
+		self.subTitleLabel = subTitleLabel
+		subTitleLabel:Dock(TOP)
+		subTitleLabel:DockMargin(0, droSystemUI.scaleH(4), 0, 0)
+		subTitleLabel:SetFont('Montserrat Bold 16')
+		subTitleLabel:SetText(LT('droHub.shop.uniqueTrait'))
+		subTitleLabel:SetTall(droSystemUI.scaleH(24))
+
+		local innerCont = self:Add('EditablePanel')
+		self.innerCont = innerCont
+		innerCont:Dock(TOP)
+		innerCont:DockPadding(droSystemUI.scaleH(24), droSystemUI.scaleH(24), droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+		function innerCont:PerformLayout(w, h)
+			self:SizeToChildren(false, true)
+		end
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self:SizeToChildren(false, true)
+	end
+
+	function PANEL:Paint(w, h)
+		surface.SetDrawColor(dro.colors._161616)
+		surface.DrawRect(0, 0, w, h)
+	end
+
+	function PANEL:PaintOver(w, h)
+		DisableClipping(true)
+		surface.SetDrawColor(dro.colors._3E3522)
+		local th = 2
+		surface.DrawOutlinedRect(-th, -th, w + th * 2, h + th * 2, th)
+		DisableClipping(false)
+	end
+
+	function PANEL:Close()
+		self:Remove()
+	end
+
+	function PANEL:PositionTooltip()
+		if not IsValid(self.buttonPanel) then
+			self:Close()
+			return
+		end
+
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+		self:InvalidateChildren(true)
+		self:InvalidateLayout(true)
+
+		local lx, ly = self.buttonPanel:LocalToScreen(0, 0)
+		local lx1, ly1 = self.buttonPanel:LocalToScreen(self.buttonPanel:GetSize())
+
+		if self.side == 'left' then
+			self:SetPos(lx - self:GetWide(), ly)
+		elseif self.side == 'right' then
+			self:SetPos(lx1, ly)
+		end
+		self:SetDrawOnTop(true)
+	end
+
+	function PANEL:OpenForPanel(pnl)
+		self.buttonPanel = pnl
+
+		if not pnl.data then
+			return
+		end
+
+		self.titleLabel:SetText(octolib.upper(pnl.data.name or ''))
+
+		if pnl.data.subname then
+			self.subTitleLabel:SetText(pnl.data.subname)
+		else
+			self.subTitleLabel:SetVisible(false)
+		end
+
+		if pnl.data.type == 'text' then
+			self:SetWide(droSystemUI.scaleH(546))
+			local descMarkup = self.innerCont:Add('DMarkup')
+			descMarkup:Dock(TOP)
+			descMarkup:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+			descMarkup:SetText(('<font=Montserrat Medium 16><color=255,255,255,140>%s</font>'):format(pnl.data.data))
+		elseif pnl.data.type == 'items' then
+			self:SetWide(droSystemUI.scaleH(374))
+			local grid = self.innerCont:Add('DGrid')
+			self.grid = grid
+			grid:Dock(TOP)
+			grid:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+			grid:SetCols(4)
+			grid:SetColWide(droSystemUI.scaleH(82))
+			grid:SetRowHeight(droSystemUI.scaleH(82))
+
+			local cellsCount = math.ceil(math.max(#pnl.data.data, 1) / 4) * 4
+			for i = 1, cellsCount do
+				local box = vgui.Create('dro.inv.gridScroll.invBox')
+				box:SetSize(droSystemUI.scaleH(80), droSystemUI.scaleH(80))
+				box:Receiver('dndInvBox', function() end)
+				box.cell = i
+				grid:AddItem(box)
+
+				local itemData = pnl.data.data[i]
+				if itemData then
+					local itemPanel = vgui.Create('dro.inv.inventoryField.invItemPanel')
+					itemPanel:SetItem(itemData, 0, '')
+					itemPanel:SetTooltipPanelOverride('dro.inv.itemTooltip')
+					itemPanel.m_DragSlot = nil
+        			box:SetItemPanel(itemPanel)
+				end
+			end
+		elseif pnl.data.type == 'effects' then
+			self:SetWide(droSystemUI.scaleH(457))
+			local bonusList = self.innerCont:Add('dro.inv.itemInfoBonusList')
+			self.bonusList = bonusList
+			bonusList:Dock(TOP)
+			bonusList:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+			for _, e in ipairs(pnl.data.data) do
+				local item = self.bonusList:Add('dro.inv.itemInfoBonusItem')
+				item:Dock(TOP)
+				item:DockMargin(0, 0, 0, droSystemUI.scaleH(6))
+				item:SetEffect(e[1], e[2])
+			end
+		end
+
+		self:PositionTooltip()
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.Images.PerkTooltip', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+PANEL.sizeType = 'large'
+
+local itemsPanel
+
+function PANEL:Init()
+
+	self.itemsPanel = itemsPanel
+
+	self.displayingPreview = false
+
+	self.showEffect = self:Add('dro_hub.ui.shop.ShowEffect')
+
+	local itemImagePreview = self:Add('EditablePanel')
+	self.itemImagePreview = itemImagePreview
+	itemImagePreview:SetPos(droShopUI.Scale(610), droShopUI.Scale(112))
+	itemImagePreview:SetSize(droShopUI.Scale(700), droShopUI.Scale(816))
+	itemImagePreview.mat = Material('dro/icons/anims-512/toothless.png')
+	itemImagePreview.animStartedAt = CurTime()
+
+	local matrix = Matrix()
+	local spriteContentFrac = 0.95
+	function itemImagePreview:Paint(w, h)
+
+		local productItem = self:GetParent().productItem
+		local product = self:GetParent().product
+		local rarity = productItem and productItem.rarity or product and product.rarity
+
+		local mat = self.mat
+		surface.SetMaterial(mat)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+
+		local pop = 1 + 0.2 * (1 - math.ease.OutExpo(math.Clamp((CurTime() - self.animStartedAt) / 1, 0, 1)))
+		local addX = droSystemUI.scaleH(self.addX or 0)
+		local addY = droSystemUI.scaleH(self.addY or 0)
+
+		local scale, pivotX, pivotY, nw, nh
+		local cx, cy, cw, ch
+		if self.charSprite then
+			local mw, mh = mat:Width(), mat:Height()
+			local layout = self.spriteLayout or droNewUI.tryGetMaterialLayout(mat)
+			local startY = layout and layout.startY or 0
+			local endY = layout and layout.endY or mh
+			local contentH = math.max(endY - startY, 1)
+
+			ch = h * spriteContentFrac * (self.scale or 1) * mh / contentH
+			cw = ch * mw / mh
+			cx = w / 2 - cw / 2 + addX
+			cy = h / 2 - (startY + endY) / 2 * ch / mh + addY
+			scale = pop
+			pivotX, pivotY = self:LocalToScreen(w / 2, h / 2)
+		else
+			scale = (self.scale or 1) * pop
+			pivotX, pivotY = self:LocalToScreen(w / 2, h / 2)
+			nw, nh = select(3, droSystemUI.fit(0, 0, w, h, mat:Width(), mat:Height(), 'in'))
+		end
+
+		matrix:Identity()
+		matrix:Translate(Vector(pivotX, pivotY, 0))
+		matrix:Scale(Vector(scale, scale, 1))
+		matrix:Translate(-Vector(pivotX, pivotY, 0))
+
+		DisableClipping(true)
+		cam.PushModelMatrix(matrix)
+		if self.charSprite then
+			surface.DrawTexturedRect(cx, cy, cw, ch)
+		else
+			draw.TexturedRectCenter(w / 2 + addX, h / 2 + addY, nw, nh, mat, color_white)
+		end
+		if self.outline and not self.charSprite then
+			surface.SetDrawColor(rarity and droShopUI.rarity[rarity].color or dro.colors.yellow)
+			surface.DrawOutlinedRect(w / 2 - nw / 2, h / 2 - nh / 2, nw, nh, 2)
+		end
+		cam.PopModelMatrix()
+		DisableClipping(false)
+
+	end
+
+	function itemImagePreview:RestartAnimation()
+
+		self.animStartedAt = CurTime()
+
+	end
+
+	local itemModelPreview = self:Add('dro_hub.ui.shop.tab.Images.Items.ModelPreview')
+	self.itemModelPreview = itemModelPreview
+	itemModelPreview:Dock(FILL)
+
+
+
+	itemModelPreview:SetModel('models/dro/player/characters1/char7/char7.mdl')
+
+	itemModelPreview:UpdateCamera()
+	itemModelPreview:DrawModel()
+	itemModelPreview:SetVisible(false)
+
+	local leftGroup = self:Add('EditablePanel')
+	self.leftGroup = leftGroup
+
+	leftGroup.baseX = droShopUI.Scale(32)
+	leftGroup:SetPos(droShopUI.Scale(32), droShopUI.Scale(112))
+	leftGroup:SetSize(droShopUI.Scale(546), droShopUI.Scale(52 + 32 + 780))
+	leftGroup.animProgress = 0
+	leftGroup.animTime = 0.1
+	leftGroup.visible = true
+
+	function leftGroup:ShowAnimation(visible)
+
+		self.visible = visible
+
+	end
+
+	function leftGroup:Think()
+
+		self.animProgress = math.Clamp(self.animProgress + FrameTime() * (self.visible and -1 or 1) / self.animTime, 0, 1)
+		self:SetAlpha((1 - self.animProgress) * 255)
+		self:SetX(self.baseX - self.animProgress * self:GetWide() * 0.2)
+
+	end
+
+
+
+
+	local titleGroup = leftGroup:Add('EditablePanel')
+	self.titleGroup = titleGroup
+	titleGroup:Dock(TOP)
+	titleGroup:DockMargin(0, 0, 0, droShopUI.Scale(32))
+	titleGroup:SetTall(droShopUI.Scale(52))
+
+	local backButton = titleGroup:Add('DButton')
+	self.backButton = backButton
+	backButton:Dock(LEFT)
+	backButton:DockMargin(0, 0, droShopUI.Scale(24), 0)
+	backButton:SetWide(droShopUI.Scale(52))
+	backButton:SetText('')
+
+	function backButton:Paint(w, h)
+
+		local color = self:IsHovered() and dro.colors.yellow or color_white
+		surface.SetDrawColor(color)
+
+		local th = math.max(droShopUI.Scale(2), 2)
+		surface.DrawOutlinedRect(0, 0, w, h, th)
+
+		surface.SetMaterial(materials.back)
+		surface.DrawTexturedRect(th, th, w - th * 2, h - th * 2)
+
+	end
+
+	function backButton:Think()
+
+		inventory.ThinkPlayHoverSound(self)
+
+	end
+
+	function backButton.DoClick()
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		local p = self:GetParent()
+		while IsValid(p) do
+			if p.GoToMain then
+				p:GoToMain()
+				break
+			end
+			p = p:GetParent()
+		end
+
+	end
+
+	local itemsTitleLabel = titleGroup:Add('DLabel')
+	self.itemsTitleLabel = itemsTitleLabel
+	itemsTitleLabel:Dock(FILL)
+	itemsTitleLabel:SetText(octolib.upper(LT('droHub.shop.itemList')))
+	itemsTitleLabel:SetFont('Montserrat Bold 32 Shop')
+
+	local tabsContainer = leftGroup:Add('EditablePanel')
+	self.tabsContainer = tabsContainer
+	tabsContainer:Dock(TOP)
+	tabsContainer:DockMargin(0, droShopUI.Scale(-8), 0, droShopUI.Scale(24))
+	tabsContainer:SetTall(droShopUI.Scale(56))
+	tabsContainer:SetVisible(false)
+	function tabsContainer:Paint(w, h)
+		surface.GMOD_SetDrawColor(0, 0, 0, 127)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, math.max(droShopUI.Scale(2), 2))
+	end
+
+	local tabsButtons = tabsContainer:Add('EditablePanel')
+	self.tabsButtons = tabsButtons
+	tabsButtons:SetTall(droShopUI.Scale(56))
+	function tabsButtons:PerformLayout(w, h)
+		self:SizeToChildren(true, false)
+		self:Center()
+	end
+
+	local allButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.allButton = allButton
+	allButton:Dock(LEFT)
+	allButton:DockMargin(0, 0, 0, 0)
+	allButton:SetText(LT('droHub.shop.allCaps'))
+	allButton:SetWide(droShopUI.Scale(176))
+	allButton:SetSelected(true)
+
+	function allButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetFilter('all')
+	end
+
+	function allButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local singleButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.singleButton = singleButton
+	singleButton:Dock(LEFT)
+	singleButton:DockMargin(0, 0, 0, 0)
+	singleButton:SetText(LT('droHub.shop.consumables'))
+	singleButton:SetWide(droShopUI.Scale(176))
+
+	function singleButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetFilter('consumable')
+	end
+
+	function singleButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local pairButton = tabsButtons:Add('DRO.Hub.PageButton')
+	self.pairButton = pairButton
+	pairButton:Dock(LEFT)
+	pairButton:DockMargin(0, 0, 0, 0)
+	pairButton:SetText(LT('droHub.shop.unique'))
+	pairButton:SetWide(droShopUI.Scale(176))
+
+	function pairButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:SetFilter('unique')
+	end
+
+	function pairButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local itemsScrollPanel = leftGroup:Add('dro.systemUI.scrollPanelThin')
+	self.itemsScrollPanel = itemsScrollPanel
+	itemsScrollPanel:Dock(FILL)
+	itemsScrollPanel:SetIsSquare(true)
+	itemsScrollPanel:SetBarColor(dro.colors.yellow)
+	itemsScrollPanel:SetRailColor(Color(0, 0, 0, 0))
+	itemsScrollPanel:SetBarWide(droShopUI.Scale(4))
+
+	local scrollInner = itemsScrollPanel:Add('EditablePanel')
+	self.scrollInner = scrollInner
+	scrollInner:Dock(TOP)
+	function scrollInner:PerformLayout(w, h)
+		self:SizeToChildren(false, true)
+	end
+
+	local descGroup = self:Add('EditablePanel')
+	self.descGroup = descGroup
+	descGroup.baseX = droShopUI.Scale(1342)
+	descGroup:SetPos(droShopUI.Scale(1342), droShopUI.Scale(112))
+	descGroup:SetSize(droShopUI.Scale(546), droShopUI.Scale(695 + 77 + 92))
+	descGroup.animProgress = 0
+	descGroup.animTime = 0.1
+	descGroup.visible = true
+
+	function descGroup:ShowAnimation(visible)
+
+		self.visible = visible
+
+	end
+
+	function descGroup:Think()
+
+		self.animProgress = math.Clamp(self.animProgress + FrameTime() * (self.visible and -1 or 1) / self.animTime, 0, 1)
+		self:SetAlpha((1 - self.animProgress) * 255)
+		self:SetX(self.baseX + self.animProgress * self:GetWide() * 0.2)
+
+	end
+
+	function descGroup:Paint() DisableClipping(true) end
+	function descGroup:PaintOver() DisableClipping(false) end
+
+	local descTitleLabel = descGroup:Add('DMarkup')
+	self.descTitleLabel = descTitleLabel
+	descTitleLabel:Dock(TOP)
+	descTitleLabel:DockMargin(0, droShopUI.Scale(10), 0, 0)
+	descTitleLabel:SetTall(droShopUI.Scale(40))
+	function descTitleLabel:SetMarkupText(text)
+		self:SetText(('<font=Montserrat Bold 28 Shop>%s</font>'):format(text))
+	end
+	descTitleLabel:SetMarkupText(octolib.upper(LT('droHub.shop.demo.perkDescTitle')))
+
+	local descSubTitleLabel = descGroup:Add('DLabel')
+	self.descSubTitleLabel = descSubTitleLabel
+	descSubTitleLabel:Dock(TOP)
+	descSubTitleLabel:DockMargin(0, droShopUI.Scale(4), 0, 0)
+	descSubTitleLabel:SetTall(droShopUI.Scale(32))
+	descSubTitleLabel:SetText(octolib.upper(LT('droHub.shop.demo.perkDescSubtitle')))
+	descSubTitleLabel:SetFont('Montserrat Bold 20 Shop')
+
+	local descRarityChip = descGroup:Add('dro_hub.ui.shop.tab.Images.Card.Chip')
+	self.descRarityChip = descRarityChip
+	descRarityChip:Dock(TOP)
+	descRarityChip:DockMargin(0, droShopUI.Scale(8), 0, 0)
+	descRarityChip:SetTall(droShopUI.Scale(24))
+	descRarityChip.triangleWidth = droShopUI.Scale(16)
+	descRarityChip.shrink = false
+	descRarityChip.bgColor = dro.colors.FFC555
+	descRarityChip.inner:DockPadding(droShopUI.Scale(10), 0, droShopUI.Scale(8), 0)
+
+	local descRarityChipLabel = descRarityChip.inner:Add('DLabel')
+	self.descRarityChipLabel = descRarityChipLabel
+	descRarityChipLabel:Dock(LEFT)
+	descRarityChipLabel:SetText(octolib.upper(droShopUI.GetRarityName('legendary')))
+	descRarityChipLabel:SetTextColor(color_black)
+	descRarityChipLabel:SetFont('Montserrat Bold 16 Shop')
+	descRarityChipLabel:SizeToContentsX()
+
+	local descTextMarkup = descGroup:Add('DMarkup')
+	self.descTextMarkup = descTextMarkup
+	descTextMarkup:Dock(TOP)
+	descTextMarkup:DockMargin(0, droShopUI.Scale(24), 0, 0)
+	function descTextMarkup:SetMarkupText(text)
+
+		self:SetText(Format('<font=Montserrat Medium 20 Shop><color=255,255,255,100>%s</color></font>', text))
+
+	end
+	descTextMarkup:SetMarkupText([[
+Кокичи обожает устраивать игры, но в этом образе его шалости становятся по-настоящему театральными.
+Облачённый в костюм шута, он ловко жонглирует интригами и чужими судьбами. Его фирменная улыбка теперь ещё более зловеща.
+Яркий, безумный и непредсказуемый.
+Его смех — это симфония неизбежного кошмара.]])
+
+	surface.SetFont('Montserrat Medium 20 Shop')
+	descTextMarkup:SetLineHeightScale(droShopUI.Scale(32) / select(2, surface.GetTextSize('A')))
+
+	local perksContainer = descGroup:Add('EditablePanel')
+	self.perksContainer = perksContainer
+	perksContainer:Dock(TOP)
+	perksContainer:DockMargin(0, droShopUI.Scale(32), 0, 0)
+	perksContainer:SetTall(droShopUI.Scale(162))
+	perksContainer:SetVisible(false)
+
+
+
+	local pricePanel = descGroup:Add('dro_hub.ui.shop.tab.Images.Items.Price')
+	self.pricePanel = pricePanel
+	pricePanel:Dock(BOTTOM)
+	pricePanel:DockMargin(0, droShopUI.Scale(24), 0, 0)
+
+	local priceTitle = descGroup:Add('DLabel')
+	self.priceTitle = priceTitle
+	priceTitle:Dock(BOTTOM)
+	priceTitle:SetText(octolib.upper(LT('droHub.shop.bundlePrice')))
+	priceTitle:SetFont('Montserrat Bold 20 Shop')
+	priceTitle:DockMargin(0, droShopUI.Scale(20), 0, 0)
+
+	local separator = descGroup:Add('dro.newUI.separator')
+	self.separator = separator
+	separator:Dock(BOTTOM)
+	separator:SetColor(Color(255, 255, 255, 22))
+
+	local applyButton = descGroup:Add('dro.inv.button')
+	self.applyButton = applyButton
+	applyButton:Dock(BOTTOM)
+	applyButton:SetTall(droSystemUI.scaleH(56))
+	applyButton:SetText(octolib.upper(LT('droHub.shop.apply')))
+	applyButton:SetFont('Montserrat Bold 20')
+	applyButton:SetSelected(true)
+	applyButton:SetVisible(false)
+	function applyButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:GetParent():DoApplyClick(self.productItem)
+	end
+	function applyButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	hook.Add('gvars.varSynced', self, function(_, key)
+		if key ~= 'st.serverType' then return end
+		self:RefreshApplyButton()
+	end)
+
+	local limitedButton = descGroup:Add('dro.inv.button')
+	self.limitedButton = limitedButton
+	limitedButton:Dock(BOTTOM)
+	limitedButton:SetTall(droSystemUI.scaleH(56))
+	limitedButton:SetText(octolib.upper(LT('droHub.shop.limitedOffer')))
+	limitedButton:SetFont('Montserrat Bold 20')
+	limitedButton:SetSelected(true)
+	limitedButton:SetVisible(false)
+	limitedButton.mainColor = Color(255, 255, 255, 5)
+	limitedButton.mainDarkColor = Color(255, 255, 255, 5)
+	limitedButton.secondColor = Color(255, 255, 255)
+	limitedButton.outlineColor = Color(255, 255, 255, 50)
+	function limitedButton.DoClick()
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+	function limitedButton:Think()
+		inventory.ThinkPlayHoverSound(self)
+	end
+
+	local scrollBar = self:Add('dro_hub.ui.shop.tab.ScrollBar')
+	self.scrollBar = scrollBar
+	scrollBar:SetPos(droShopUI.Scale(610), droShopUI.Scale(944))
+	scrollBar:SetSize(droShopUI.Scale(700), droShopUI.Scale(32))
+	scrollBar:SetType('numbers')
+	function scrollBar:OnScroll(page)
+
+		self:GetParent():SetPreview(page, true)
+
+	end
+end
+
+
+function PANEL:SetFilter(filter)
+	self.allButton:SetSelected(filter == 'all')
+	self.singleButton:SetSelected(filter == 'consumable')
+	self.pairButton:SetSelected(filter == 'unique')
+
+	self:SetProductItems(self.productItems, filter)
+end
+
+function PANEL:PerformLayout(w, h)
+
+	self.showEffect:SetSize(w, h)
+
+end
+
+
+function PANEL:SetProduct(product)
+
+	self.product = product
+
+	self:SetPrice(product.price_sale, product.price_no_sale, product.expires_at, product.isIrlMoney, product.balance_type, product.irlMoneyCurrency)
+
+end
+
+function PANEL:SetPrice(price_sale, price_no_sale, expires_at, isIrlMoney, balance_type, currency)
+
+	if not price_sale then
+		self.pricePanel:SetVisible(false)
+		self.priceTitle:SetVisible(false)
+		self.separator:SetVisible(false)
+		return
+	end
+
+	self.pricePanel:SetVisible(true)
+	self.priceTitle:SetVisible(true)
+	self.separator:SetVisible(true)
+
+	if price_no_sale then
+		local saleText = droShopUI.FormatSale(price_no_sale, price_sale)
+		saleText = saleText:sub(2)
+		self.pricePanel.leftLabel:SetText(LT('droHub.shop.discountFormat', { percent = saleText }))
+		self.pricePanel.leftLabel:SizeToContentsX()
+		self.pricePanel.pricePanel.label2:SetText(tostring(price_no_sale))
+		self.pricePanel.pricePanel.label2:SizeToContentsX()
+		self.pricePanel.pricePanel.label2:SetVisible(true)
+		self.pricePanel:HideSale(false)
+	else
+		self.pricePanel.pricePanel.label2:SetVisible(false)
+		self.pricePanel:HideSale(true)
+	end
+
+	if expires_at then
+		self.pricePanel.rightLabel:SetText(droShopUI.FormatTime(expires_at - ServerUnixTime()))
+		self.pricePanel.rightLabel:SizeToContentsX()
+	end
+
+	self.pricePanel.rightLabel:SetVisible(not not expires_at)
+
+	if isIrlMoney then
+		self.pricePanel.pricePanel.label1:SetText(droShopUI.FormatIrlPrice(price_sale, currency))
+	else
+		self.pricePanel.pricePanel.label1:SetText(droShopUI.FormatProductPrice(price_sale))
+	end
+
+	self.pricePanel.pricePanel.label1:SizeToContentsX()
+
+	self.pricePanel.pricePanel.icon:SetVisible(not isIrlMoney and price_sale ~= 0)
+	local balanceTypeMat = droShopUI.balanceTypeMaterials[balance_type or 'Monocoin']
+	if balanceTypeMat then
+		self.pricePanel.pricePanel.icon:SetMaterial(balanceTypeMat)
+	end
+
+	self.pricePanel:InvalidateChildren(true)
+	self.pricePanel:InvalidateLayout(true)
+
+end
+
+
+
+function PANEL:SetProductItemsPartial(productItems, filter, gridIndex)
+	local grid = self.grids[gridIndex]
+	grid:Clear()
+
+	for j, data in ipairs(productItems) do
+		if filter == 'consumable' and data.isUnique or filter == 'unique' and not data.isUnique then
+			continue
+		end
+		local item = vgui.Create('dro_hub.ui.shop.tab.Images.Items.Item')
+		table.insert(self.items, item)
+		grid:AddItem(item)
+		item:SetData(data, self.product)
+		item:SetSizeType(self.sizeType)
+	end
+
+	self:UpdateGridTitles()
+end
+
+function PANEL:UpdateGridTitles()
+	local children = self.scrollInner:GetChildren()
+	for i = 1, #children do
+		local c = children[i]
+		local _c = children[i - 1]
+		if c.isGrid and _c and _c.isTitle then
+			_c:SetVisible(#c:GetItems() > 0)
+		end
+	end
+end
+
+
+
+
+function PANEL:SetProductItems(productItems, filter, selectedItem)
+
+	self.productItems = productItems
+
+	local scrollInner = self.scrollInner
+	scrollInner:Clear()
+
+	local grids = {}
+	self.grids = grids
+
+	local items = {}
+	self.items = items
+
+	for _, t in ipairs(productItems) do
+		if type(t) == 'string' then
+			local title = scrollInner:Add('dro_hub.ui.shop.tab.Images.ItemsListTitle')
+			title.isTitle = true
+			title:Dock(TOP)
+			title:DockMargin(0, 0, droShopUI.Scale(8), droShopUI.Scale(16))
+			title:SetText(octolib.upper(t))
+
+		elseif type(t) == 'table' then
+			local grid = scrollInner:Add('DGrid')
+			scrollInner.grid = grid
+			table.insert(grids, grid)
+			grid.isGrid = true
+			grid:Dock(TOP)
+			grid:DockMargin(0, 0, 0, droShopUI.Scale(16))
+			grid:SetCols(3)
+			grid:SetColWide(droShopUI.Scale(167 + 16))
+			grid:SetRowHeight(droShopUI.Scale(167 + 16))
+
+			local cw, ch = droShopUI.Scale(167 + 16), droShopUI.Scale(167 + 16)
+			grid:SetCols(3)
+			if self.sizeType == 'small' then
+				cw = droShopUI.Scale(120 + 16)
+				grid:SetCols(4)
+			elseif self.sizeType == 'small_tall' then
+				cw = droShopUI.Scale(120 + 16)
+				ch = droShopUI.Scale(180 + 16)
+				grid:SetCols(4)
+			elseif self.sizeType == 'large_tall' then
+				ch = droShopUI.Scale(224 + 16)
+				grid:SetCols(4)
+			end
+			grid:SetColWide(cw)
+			grid:SetRowHeight(ch)
+
+			for j, data in ipairs(t) do
+				if filter == 'consumable' and data.isUnique or filter == 'unique' and not data.isUnique then
+					continue
+				end
+				local item = vgui.Create('dro_hub.ui.shop.tab.Images.Items.Item')
+				table.insert(items, item)
+				grid:AddItem(item)
+				item:SetData(data, self.product)
+				item:SetSizeType(self.sizeType)
+			end
+		end
+	end
+
+	self:UpdateGridTitles()
+
+	local productItem = selectedItem or (items[1] and items[1].data)
+	local hasProduct = not not productItem
+
+	self.descGroup:SetVisible(hasProduct)
+
+	if productItem then
+		self:SetProductItem(productItem)
+	else
+		self.scrollBar:SetVisible(false)
+		self.scrollBar.count = 1
+		self.itemImagePreview:SetVisible(false)
+		self.itemModelPreview:SetVisible(false)
+	end
+
+end
+
+function PANEL:RefreshApplyButton()
+
+	local productItem = self.productItem
+	if not productItem or not IsValid(self.applyButton) then
+		return
+	end
+
+	local showApply = productItem.applyType and self.isInventory
+	if showApply and productItem.applyType == 'monogames' and not droServices.AllowsClientApi() then
+		showApply = false
+	end
+
+	self.applyButton:SetVisible(not not showApply)
+	if showApply and productItem.applyText then
+		self.applyButton:SetText(octolib.upper(productItem.applyText))
+	end
+
+end
+
+
+function PANEL:SetProductItem(productItem)
+
+	if productItem == self.productItem then return end
+	self.productItem = productItem
+
+	if not self.product.price_sale then
+		self:SetPrice(productItem.price_sale, productItem.price_no_sale, productItem.expires_at, productItem.isIrlMoney, productItem.balance_type)
+	end
+
+	self.descTitleLabel:SetMarkupText(octolib.upper(productItem.name))
+
+	if productItem.subname then
+		self.descSubTitleLabel:SetText(octolib.upper(productItem.subname))
+	end
+	self.descSubTitleLabel:SetVisible(not not productItem.subname)
+	self.descSubTitleLabel:SetTextColor(productItem.subnameColored and dro.colors.yellow or color_white)
+
+	local rarity = productItem.rarity or self.product.rarity
+	if rarity then
+		self.descRarityChipLabel:SetText(octolib.upper(droShopUI.GetRarityName(rarity)))
+		self.descRarityChipLabel:SizeToContentsX()
+		self.descRarityChip.bgColor = droShopUI.rarity[rarity].color
+	end
+	self.descRarityChip:SetVisible(not not productItem.rarity)
+
+	self.descTextMarkup:SetMarkupText(productItem.desc)
+
+	self:RefreshApplyButton()
+	self.limitedButton:SetVisible(productItem.limitedOffer)
+
+	self.perksContainer:Clear()
+	if productItem.perks then
+		for _, perk in ipairs(productItem.perks) do
+			local item = self.perksContainer:Add('dro_hub.ui.shop.tab.Images.PerkButton')
+			item:Dock(LEFT)
+			item:DockMargin(i == 1 and droShopUI.Scale(12) or 0, 0, droShopUI.Scale(18), 0)
+			item:SetData(perk)
+		end
+	end
+
+	self.descGroup:InvalidateLayout()
+
+	self.scrollBar:Scroll(-math.huge)
+	self:SetPreview(1)
+
+	local preview = productItem.preview or {}
+	self.scrollBar.count = math.max(#preview, 1)
+	self:UpdatePreviewScrollBarVisibility()
+
+	for _, item in ipairs(self.items) do
+		if IsValid(item) then
+			item.selected = item.data == productItem
+		end
+	end
+
+	if self.isInventory then
+		if productItem.skinId then
+			droShopUI.SyncPurchaseBalanceHeader(productItem)
+		else
+			droShopUI.RestorePurchaseBalanceHeader()
+		end
+	end
+
+end
+
+function PANEL:SetPreview(i, noRestartAnim)
+
+	self:StopSound()
+
+	if not self.productItem then
+		return
+	end
+
+	local preview = (self.productItem.preview or {})[i] or {}
+	self.selectedPreview = preview
+
+	local ptype = preview.type
+	self.itemImagePreview:SetVisible(ptype == 'material')
+	self.itemModelPreview:SetVisible(ptype == 'model')
+
+	if ptype == 'material' then
+		self.itemImagePreview.scale = preview.scale
+		self.itemImagePreview.outline = preview.outline
+		self.itemImagePreview.addX = preview.addX
+		self.itemImagePreview.addY = preview.addY
+		self.itemImagePreview.mat = octolib.GetAdvancedMaterial(octolib.ResolveUIIconPath(preview.path), 'UnlitGeneric', {
+			["$translucent"] = 1,
+			["$vertexcolor"] = 1,
+			["$vertexalpha"] = 1,
+			["$alphatest"] = 1,
+		}, 'droShopUI', 'smooth')
+		self.itemImagePreview.charSprite = self.normalizeCharSprites and droCasebox.isCharacterSpritePath(preview.path)
+		self.itemImagePreview.spriteLayout = self.itemImagePreview.charSprite and droNewUI.getMaterialLayout(self.itemImagePreview.mat) or nil
+		if not noRestartAnim then
+			self.itemImagePreview:RestartAnimation()
+		end
+	elseif ptype == 'model' then
+		self.itemModelPreview.model_type = preview.model_type
+		self.itemModelPreview:SetModel(preview.path)
+		if not noRestartAnim then
+			self.itemModelPreview:RestartAnimation()
+		end
+		if preview.anim_name and IsValid(self.itemModelPreview:GetEntity()) then
+			self:PlayAnim(preview.anim_name, preview.music, preview.previewSound, preview.previewInterval)
+		end
+	end
+
+	if not noRestartAnim then
+		self.showEffect:Play()
+	end
+
+end
+
+local musicChannel
+local musicPlayId = 0
+
+function PANEL:PlayMusic(music, isLooped, finishCallback)
+
+	musicPlayId = musicPlayId + 1
+	local playId = musicPlayId
+
+	if IsValid(musicChannel) then
+		musicChannel:Stop()
+		musicChannel = nil
+	end
+
+	sound.PlayFile('sound/' .. music, '', function(station, errCode, errStr)
+
+		if playId ~= musicPlayId then
+			if IsValid(station) then station:Stop() end
+			return
+		end
+
+		if not IsValid(station) then
+			Msg('ShopPreview | Unable to create station (path - ', music, '): ', errStr, ' [', errCode, ']\n')
+			return
+		end
+
+		musicChannel = station
+
+		station:SetVolume(escmenu.volume:get('dances'))
+		station:EnableLooping(isLooped)
+		station:Play()
+
+		hook.Add('Think', station, function()
+
+			if playId ~= musicPlayId then return end
+
+			if station:GetTime() >= station:GetLength() then
+				if isLooped then return end
+				station:Stop()
+				if finishCallback then finishCallback() end
+			end
+
+		end)
+
+	end)
+
+end
+
+
+
+
+
+function PANEL:PlayAnim(anim_name, musicData, previewSound, previewInterval)
+
+	local ent = self.itemModelPreview:GetEntity()
+	if not IsValid(ent) then return end
+
+	ent:ResetSequence(anim_name)
+	ent:ResetSequenceInfo()
+	ent:SetCycle(0)
+	ent:SetPlaybackRate(1)
+
+	self:StopSound()
+	self:PlayPreviewSound(previewSound, previewInterval)
+
+	if not musicData or not musicData[1] then
+		return
+	end
+
+	local music, startMusic = musicData[1], musicData[2]
+	if not music then return end
+
+	if startMusic then
+		self:PlayMusic(startMusic, false, function()
+
+			self:PlayMusic(music, true)
+
+		end)
+	else
+		self:PlayMusic(music, true)
+	end
+
+end
+
+
+
+
+function PANEL:PlayPreviewSound(soundName, interval)
+	self:StopPreviewSound()
+
+	if not soundName or not interval or interval <= 0 then return end
+
+	local ply = LocalPlayer()
+
+	ply:EmitSound(soundName)
+
+	self.previewSoundTimer = 'DRO.Shop.PreviewSound.' .. tostring(self)
+	timer.Create(self.previewSoundTimer, interval, 0, function()
+		if not IsValid(self) or not IsValid(ply) then
+			timer.Remove(self.previewSoundTimer)
+			return
+		end
+
+		ply:EmitSound(soundName)
+	end)
+end
+
+function PANEL:StopPreviewSound()
+	if self.previewSoundTimer then
+		timer.Remove(self.previewSoundTimer)
+		self.previewSoundTimer = nil
+	end
+end
+
+function PANEL:StopSound()
+
+	musicPlayId = musicPlayId + 1
+
+	if IsValid(musicChannel) then
+		musicChannel:Stop()
+		musicChannel = nil
+	end
+
+	self:StopPreviewSound()
+
+end
+
+function PANEL:OnRemove()
+
+	self:StopSound()
+
+end
+
+function PANEL:UpdatePreviewScrollBarVisibility()
+
+	local previewCount = #(self.productItem and self.productItem.preview or {})
+	local show = not self.displayingPreview and previewCount > 1
+	self.scrollBar:SetVisible(show)
+
+end
+
+function PANEL:DispalyPreview(visible)
+
+	self.displayingPreview = visible
+	self:UpdatePreviewScrollBarVisibility()
+	self.descGroup:ShowAnimation(not self.displayingPreview)
+	self.leftGroup:ShowAnimation(not self.displayingPreview)
+
+end
+
+function PANEL:OnKeyCodePressed(key)
+
+	if not IsValid(DroHudShopPanel) then return end
+	if not DroHudShopPanel:IsVisible() then return end
+	if not self:IsVisible() then return end
+
+	if key == KEY_SPACE then
+		self:DispalyPreview(not self.displayingPreview)
+		if IsValid(DroHudShopPanel) then
+			DroHudShopPanel:SetButtonsPreview(self.displayingPreview)
+		end
+	elseif key == KEY_LEFT then
+		self.scrollBar:Scroll(-1)
+	elseif key == KEY_RIGHT then
+		self.scrollBar:Scroll(1)
+	end
+
+
+	local s = self.state or 0
+	if key == bit.band(bit.rshift(s >= 4 and 0x00131715 or 0x0B240F0B, s * 8 - math.floor(s / 4) * 32), 0xFF) then
+		self.state = s + 1
+	else
+		self.state = 0
+	end
+
+	if self.state == 7 then
+		self.itemModelPreview.freeRotate = not self.itemModelPreview.freeRotate
+		self.state = 0
+	end
+
+end
+
+vgui.Register('dro_hub.ui.shop.tab.Images.Items', PANEL, 'EditablePanel') 

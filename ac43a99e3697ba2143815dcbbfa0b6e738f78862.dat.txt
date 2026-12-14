@@ -1,0 +1,506 @@
+
+
+local fallbackHeaderColors = {
+	pill = Color(18, 14, 2, 255 * 0.35),
+	button = Color(18, 14, 2, 255 * 0.4),
+	pillHover = Color(255, 210, 131, 255 * 0.02),
+	pillBorder = Color(255, 210, 131, 255 * 0.24),
+	pillHoverBorder = Color(255, 210, 131, 255 * 0.42),
+	icon = Color(255, 234, 192),
+	iconHover = Color(255, 210, 131),
+	accent = Color(242, 217, 166),
+	separator = Color(255, 255, 255, 255 * 0.1),
+	text = Color(255, 234, 192),
+	textWarm = Color(255, 242, 229),
+	pageTitle = dro.colors.FFF2E5AF,
+	gradientStart = Color(42, 7, 10, 145),
+	gradientEnd = Color(18, 14, 2, 0),
+	signal = Color(255, 234, 192),
+	notificationDisabled = Color(198, 60, 62),
+	time = Color(18, 14, 2, 255 * 0.4),
+}
+
+local drawRoundedOutline = droMonopad.uiDraw.roundedOutline
+
+local function getHeaderColors()
+
+	local skin = monoui.GetSkin()
+	local colors = skin.colors and skin.colors.header or {}
+
+	return {
+		pill = colors.pill or fallbackHeaderColors.pill,
+		button = colors.button or fallbackHeaderColors.button,
+		pillHover = colors.pillHover or fallbackHeaderColors.pillHover,
+		pillBorder = colors.pillBorder or fallbackHeaderColors.pillBorder,
+		pillHoverBorder = colors.pillHoverBorder or fallbackHeaderColors.pillHoverBorder,
+		icon = colors.icon or fallbackHeaderColors.icon,
+		iconHover = colors.iconHover or fallbackHeaderColors.iconHover,
+		accent = colors.accent or fallbackHeaderColors.accent,
+		separator = colors.separator or fallbackHeaderColors.separator,
+		text = colors.text or fallbackHeaderColors.text,
+		textWarm = colors.textWarm or fallbackHeaderColors.textWarm,
+		pageTitle = colors.pageTitle or fallbackHeaderColors.pageTitle,
+		gradientStart = colors.gradientStart or fallbackHeaderColors.gradientStart,
+		gradientEnd = colors.gradientEnd or fallbackHeaderColors.gradientEnd,
+		signal = colors.signal or fallbackHeaderColors.signal,
+		notificationDisabled = colors.notificationDisabled or fallbackHeaderColors.notificationDisabled,
+		time = colors.time or fallbackHeaderColors.time,
+	}
+
+end
+
+local function getRoot(pnl)
+
+	while IsValid(pnl) do
+		if pnl.ShowTooltip and pnl.HideTooltip then
+			return pnl
+		end
+
+		pnl = pnl:GetParent()
+	end
+
+end
+
+local function drawHeaderBox(x, y, w, h, radius, bgColor, borderColor)
+
+	draw.RoundedBox(radius, x, y, w, h, borderColor)
+	draw.RoundedBox(radius, x + 1, y + 1, w - 2, h - 2, bgColor)
+
+end
+
+local MoneyPanel do
+	local PANEL = {}
+
+	PANEL.value = '14 960 923'
+
+	function PANEL:Init()
+
+		self.type = 'coins'
+		self:SetMouseInputEnabled(false)
+	end
+
+	function PANEL:Think()
+
+	end
+
+	function PANEL:Paint(w, h)
+		local skin = monoui.GetSkin()
+		local colors = getHeaderColors()
+		local radius = droSystemUI.scaleH(12)
+
+		draw.RoundedBox(radius, 0, 0, w, h, colors.pill)
+
+		surface.SetDrawColor(colors.icon)
+		surface.SetMaterial(self.type == 'coins' and skin.materials.header.coins or skin.materials.header.money)
+		surface.DrawTexturedRect(droSystemUI.scaleH(16), droSystemUI.scaleH(9), droSystemUI.scaleH(38), droSystemUI.scaleH(38))
+
+		draw.SimpleText(tostring(self.value), 'Roboto SemiBold 20', droSystemUI.scaleH(62), h / 2, colors.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+	MoneyPanel = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+local TimePanel do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self.timeText = time.GetFormatTime(nil, 'h:m')
+		self:SetMouseInputEnabled(false)
+
+	end
+
+	function PANEL:Think()
+
+		self.timeText = time.GetFormatTime(nil, 'h:m')
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local colors = getHeaderColors()
+		draw.RoundedBox(droSystemUI.scaleH(12), 0, 0, w, h, colors.time)
+		draw.SimpleText(self.timeText, 'Roboto SemiBold 20', w / 2, h / 2, colors.textWarm, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+	end
+
+	TimePanel = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+local SignalPanel do
+	local PANEL = {}
+	local signalMaterials = {
+		full = 'signalFull',
+		low = 'signalLow',
+		no = 'signalNo',
+	}
+
+	function PANEL:Init()
+
+		self.signalState = 'full'
+		self:SetMouseInputEnabled(false)
+
+	end
+
+
+
+	function PANEL:SetSignalState(signalState)
+
+		self.signalState = signalState
+
+	end
+
+	function PANEL:Think()
+
+		local signalState = droMonopad.GetDisplayedSignalState()
+		if signalState == self.signalState then return end
+
+		self:SetSignalState(signalState)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local skin = monoui.GetSkin()
+		local colors = getHeaderColors()
+		surface.SetMaterial(skin.materials.header[signalMaterials[self.signalState]])
+		surface.SetDrawColor(colors.signal)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+	end
+
+	SignalPanel = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+local StatusPanel do
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:SetMouseInputEnabled(false)
+		self.compact = true
+		self.infoVisible = false
+
+		local coinsPanel = vgui.CreateFromTable(MoneyPanel, self, 'DRO.Monopad.Coins')
+		coinsPanel.type = 'coins'
+		coinsPanel:SetVisible(false)
+		self.coinsPanel = coinsPanel
+
+		local moneyPanel = vgui.CreateFromTable(MoneyPanel, self, 'DRO.Monopad.Money')
+		moneyPanel.type = 'money'
+		moneyPanel:SetVisible(false)
+		self.moneyPanel = moneyPanel
+
+		local timePanel = vgui.CreateFromTable(TimePanel, self, 'DRO.Monopad.Time')
+		self.timePanel = timePanel
+
+		local signalPanel = vgui.CreateFromTable(SignalPanel, self, 'DRO.Monopad.Signal')
+		self.signalPanel = signalPanel
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		local timeX = self.infoVisible and 1097 or 1177
+
+		self.timePanel:SetPos(droSystemUI.scaleH(timeX), droSystemUI.scaleH(37))
+		self.timePanel:SetSize(droSystemUI.scaleH(95), droSystemUI.scaleH(56))
+		self.signalPanel:SetPos(droSystemUI.scaleH(timeX - 75), droSystemUI.scaleH(46))
+		self.signalPanel:SetSize(droSystemUI.scaleH(55), droSystemUI.scaleH(38))
+
+	end
+
+	function PANEL:SetInfoVisible(visible)
+
+		self.infoVisible = visible
+		self:InvalidateLayout(true)
+
+	end
+
+	StatusPanel = vgui.RegisterTable(PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	local function goHomeFrom(pnl)
+		local root = pnl
+
+		while IsValid(root) do
+			if root.GoHome and root.GoTab then
+				root:GoHome()
+				return
+			end
+
+			root = root:GetParent()
+		end
+	end
+
+	function PANEL:Init()
+		local backButton = self:Add('DRO.Monopad.Button')
+		self.backButton = backButton
+		backButton:SetText('')
+		backButton:SetPaintBackground(false)
+		function backButton.DoClick()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			goHomeFrom(self)
+		end
+		function backButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+
+		local titleLabel = self:Add('DLabel')
+		self.titleLabel = titleLabel
+		titleLabel:SetFont('Roboto Bold 30')
+		titleLabel:SetText(LT('monopad.menu.knowledgeBase'))
+		titleLabel:SetTextColor(getHeaderColors().pageTitle)
+		titleLabel:SetContentAlignment(4)
+	end
+
+	function PANEL:SetText(text)
+		self.titleLabel:SetText(text or '')
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.backButton:SetPos(0, 0)
+		self.backButton:SetSize(droSystemUI.scaleH(48), droSystemUI.scaleH(48))
+		self.titleLabel:SetPos(droSystemUI.scaleH(68), droSystemUI.scaleH(4))
+		self.titleLabel:SetSize(w - droSystemUI.scaleH(68), droSystemUI.scaleH(40))
+	end
+
+	function PANEL:Paint(w, h)
+		local skin = monoui.GetSkin()
+		local colors = getHeaderColors()
+		local hovered = self.backButton:IsHovered()
+		local buttonSize = droSystemUI.scaleH(48)
+		local iconSize = droSystemUI.scaleH(24)
+		local iconPos = (buttonSize - iconSize) / 2
+
+		draw.RoundedBox(droSystemUI.scaleH(12), 0, 0, buttonSize, buttonSize, colors.pill)
+		drawRoundedOutline(self, droSystemUI.scaleH(12), 0, 0, buttonSize, buttonSize, colors.pillBorder)
+
+		surface.SetMaterial(skin.materials.header.back2 or skin.materials.header.back)
+		surface.SetDrawColor(hovered and colors.iconHover or colors.icon)
+		surface.DrawTexturedRect(iconPos, iconPos, iconSize, iconSize)
+	end
+
+	vgui.Register('DRO.Monopad.Header.Title', PANEL, 'EditablePanel')
+end
+
+local HeaderIconButton do
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetText('')
+		self:SetPaintBackground(false)
+		self.iconSize = 24
+	end
+
+	function PANEL:SetMaterial(mat)
+		self.material = mat
+	end
+
+	function PANEL:SetInactiveMaterial(mat)
+		self.inactiveMaterial = mat
+	end
+
+	function PANEL:SetIconColor(color)
+		self.iconColor = color
+	end
+
+	function PANEL:SetInactiveIconColor(color)
+		self.inactiveIconColor = color
+	end
+
+
+	function PANEL:SetIdleBackgroundColor(color)
+		self.idleBackgroundColor = color
+	end
+
+	function PANEL:SetActive(active)
+
+		self.active = active and true or false
+		self:InvalidateLayout()
+
+	end
+
+	function PANEL:Paint(w, h)
+		local colors = getHeaderColors()
+		local hovered = self:IsHovered()
+		local iconSize = droSystemUI.scaleH(self.iconSize)
+		local iconPos = (w - iconSize) / 2
+		local radius = droSystemUI.scaleH(12)
+
+		local idleBackgroundColor = self.idleBackgroundColor or colors.pill
+		draw.RoundedBox(radius, 0, 0, w, h, hovered and colors.pillHover or idleBackgroundColor)
+		drawRoundedOutline(self, radius, 0, 0, w, h, hovered and colors.pillHoverBorder or colors.pillBorder)
+
+		local material = self.active == false and self.inactiveMaterial or self.material
+		if material then
+			surface.SetMaterial(material)
+			local iconColor = self.active == false
+				and (self.inactiveIconColor or colors.separator)
+				or self.iconColor
+				or colors.icon
+			surface.SetDrawColor(hovered and colors.iconHover or iconColor)
+			surface.DrawTexturedRect(iconPos, iconPos, iconSize, iconSize)
+		end
+	end
+
+	HeaderIconButton = vgui.RegisterTable(PANEL, 'DRO.Monopad.Button')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		local profile = self:Add('DRO.Monopad.Profile')
+		self.profile = profile
+
+		local title = self:Add('DRO.Monopad.Header.Title')
+		self.title = title
+		title:SetVisible(false)
+
+		local status = vgui.CreateFromTable(StatusPanel, self, 'DRO.Monopad.Status')
+		self.status = status
+		status:SetMouseInputEnabled(false)
+
+		local timeHover = self:Add('DRO.Monopad.Button')
+		self.timeHover = timeHover
+		timeHover:SetText('')
+		timeHover:SetPaintBackground(false)
+		function timeHover:OnCursorEntered()
+			local root = getRoot(self)
+			if root then
+				root:ShowTooltip(LT('monopad.tooltip.time'), self)
+			end
+		end
+		function timeHover:OnCursorExited()
+			local root = getRoot(self)
+			if root then
+				root:HideTooltip(self)
+			end
+		end
+
+		local infoButton = vgui.CreateFromTable(HeaderIconButton, self, 'DRO.Monopad.Header.Info')
+		self.infoButton = infoButton
+		infoButton:SetMaterial(monoui.GetSkin().materials.header.info)
+		infoButton.iconSize = 30
+		function infoButton:DoClick()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+			local root = self
+			while IsValid(root) do
+				if root.ToggleInfo then
+					root:ToggleInfo()
+					return
+				end
+				root = root:GetParent()
+			end
+		end
+		function infoButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+
+		local notificationButton = vgui.CreateFromTable(HeaderIconButton, self, 'DRO.Monopad.Header.Notification')
+		self.notificationButton = notificationButton
+		notificationButton:SetMaterial(monoui.GetSkin().materials.header.notification)
+		notificationButton:SetInactiveMaterial(monoui.GetSkin().materials.header.notificationDisabled)
+		notificationButton:SetIdleBackgroundColor(getHeaderColors().button)
+		notificationButton:SetIconColor(getHeaderColors().icon)
+		notificationButton:SetInactiveIconColor(getHeaderColors().notificationDisabled)
+		notificationButton.iconSize = 30
+		notificationButton:SetActive(droMonopad.userMessages.areNotificationsEnabled())
+		function notificationButton:DoClick()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			self:SetActive(droMonopad.userMessages.toggleNotifications())
+		end
+		function notificationButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+
+		hook.Add('DRO.Monopad.Messages.NotificationsChanged', notificationButton, function(button, enabled)
+
+			button:SetActive(enabled)
+
+		end)
+
+		local homeButton = vgui.CreateFromTable(HeaderIconButton, self, 'DRO.Monopad.Header.Home')
+		self.homeButton = homeButton
+		homeButton:SetVisible(false)
+		homeButton:SetMaterial(monoui.GetSkin().materials.header.home2 or monoui.GetSkin().materials.header.home)
+		function homeButton.DoClick()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			local root = self
+			while IsValid(root) do
+				if root.GoHome and root.GoTab then
+					root:GoHome()
+					return
+				end
+				root = root:GetParent()
+			end
+		end
+		function homeButton:OnCursorEntered()
+			inventory.PlayHoverSound()
+		end
+
+	end
+
+	function PANEL:SetTitle(text)
+		local hasTitle = not not text
+
+		self.profile:SetVisible(not hasTitle)
+		self.title:SetVisible(hasTitle)
+		self.notificationButton:SetVisible(true)
+		self.homeButton:SetVisible(false)
+		self.status.compact = true
+		self.infoButton:SetVisible(not hasTitle)
+		self.status:SetInfoVisible(not hasTitle)
+		if text then
+			self.title:SetText(text)
+		end
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		self.profile:SetPos(droSystemUI.scaleH(24), droSystemUI.scaleH(24))
+		self.profile:SetSize(droSystemUI.scaleH(410), droSystemUI.scaleH(82))
+		self.title:SetPos(droSystemUI.scaleH(24), droSystemUI.scaleH(37))
+		self.title:SetWide(droSystemUI.scaleH(600))
+		self.title:SetTall(droSystemUI.scaleH(48))
+		self.status:SetPos(0, 0)
+		self.status:SetSize(w, h)
+		self.timeHover:SetPos(droSystemUI.scaleH(self.status.infoVisible and 1097 or 1177), droSystemUI.scaleH(37))
+		self.timeHover:SetSize(droSystemUI.scaleH(95), droSystemUI.scaleH(56))
+		self.infoButton:SetPos(droSystemUI.scaleH(1212), droSystemUI.scaleH(37))
+		self.infoButton:SetSize(droSystemUI.scaleH(56), droSystemUI.scaleH(56))
+		self.notificationButton:SetPos(droSystemUI.scaleH(1288), droSystemUI.scaleH(37))
+		self.notificationButton:SetSize(droSystemUI.scaleH(56), droSystemUI.scaleH(56))
+		self.homeButton:SetPos(droSystemUI.scaleH(1288), droSystemUI.scaleH(37))
+		self.homeButton:SetSize(droSystemUI.scaleH(56), droSystemUI.scaleH(56))
+		self.status:MoveToBack()
+		self.profile:MoveToFront()
+		self.title:MoveToFront()
+		self.timeHover:MoveToFront()
+		self.infoButton:MoveToFront()
+		self.notificationButton:MoveToFront()
+		self.homeButton:MoveToFront()
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		local colors = getHeaderColors()
+
+		draw.SimpleLinearGradient(0, 0, w, h, colors.gradientStart, colors.gradientEnd)
+
+	end
+
+	vgui.Register('DRO.Monopad.Header', PANEL, 'EditablePanel')
+end
+
+monoui.TestUiHotReload()
+ 

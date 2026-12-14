@@ -1,0 +1,284 @@
+
+TOOL.Category = 'ST'
+TOOL.Name = 'Web Screen'
+
+TOOL.ClientConVar[ 'url' ] = 'https://i.imgur.com/Jy7qnSl.png'
+TOOL.ClientConVar[ 'scale' ] = .5
+TOOL.ClientConVar[ 'angle' ] = 0
+TOOL.ClientConVar[ 'neon' ] = 0
+TOOL.ClientConVar[ 'col_r' ] = 255
+TOOL.ClientConVar[ 'col_g' ] = 255
+TOOL.ClientConVar[ 'col_b' ] = 255
+
+TOOL.RequiresTraceHit = true
+
+TOOL.Information = {
+	{ name = 'left' },
+	{ name = 'right' },
+}
+
+if CLIENT then
+	language.Add( 'tool.webscreen.name', 'Web Screen' )
+	language.Add( 'tool.webscreen.desc', LT('gmodStools.webscreen.desc') )
+	language.Add( 'tool.webscreen.left', LT('gmodStools.webscreen.left') )
+	language.Add( 'tool.webscreen.right', LT('gmodStools.webscreen.right') )
+end
+
+function TOOL:Reload( trace )
+
+	return false
+
+end
+
+function TOOL:LeftClick( trace )
+
+	if IsValid( trace.Entity ) and trace.Entity:IsPlayer() then return false end
+	if CLIENT then return true end
+
+	local img_angle = tonumber(self:GetClientInfo( 'angle' )) or 0
+		img_angle = math.Clamp(img_angle, -180, 180)
+	local scale = tonumber(self:GetClientInfo( 'scale' )) or .5
+		scale = math.Clamp(scale, .05, 1)
+	local url = utf8.sub(self:GetClientInfo( 'url' ), 0, 255)
+	local neon = self:GetClientInfo( 'neon' ) == '1'
+	local col_r = self:GetClientNumber( 'col_r', 0 ) / 255
+	local col_g = self:GetClientNumber( 'col_g', 0 ) / 255
+	local col_b = self:GetClientNumber( 'col_b', 0 ) / 255
+	local color = Vector( col_r, col_g, col_b )
+
+	local ply = self:GetOwner()
+	if not webUrl.ToImagePath(url) then
+		ply:Notify('warning', LT('gmodStools.common.unsupportedLink'))
+		return true
+	end
+
+	local angle = trace.HitNormal:Angle()
+	angle:RotateAroundAxis(trace.HitNormal:Angle():Right(), -90)
+	angle:RotateAroundAxis(trace.HitNormal:Angle():Forward(), 90)
+	angle:RotateAroundAxis(angle:Up(), img_angle - 90)
+
+	local pos = trace.HitPos
+
+	local photo = ents.Create('webscreen')
+	photo:SetPos(pos)
+	photo:SetAngles(angle)
+	photo:SetIMGScale(scale)
+	photo:SetURL(url)
+	photo:SetNeon(neon)
+	photo:SetSprColor(color)
+	photo:Spawn()
+	photo:Activate()
+
+	undo.Create('WebScreen')
+		undo.AddEntity(photo)
+		undo.SetPlayer(ply)
+
+		if IsValid(trace.Entity) then
+			photo:PhysicsInit(SOLID_VPHYSICS)
+			photo:SetSolid(SOLID_VPHYSICS)
+			photo:SetMoveType(MOVETYPE_VPHYSICS)
+			local ph = photo:GetPhysicsObject()
+			ph:SetMass(1)
+			ph:EnableCollisions(false)
+			photo:SetCollisionGroup(COLLISION_GROUP_WORLD)
+			photo.nocollide = true
+
+			local weld = constraint.Weld(photo, trace.Entity, 0, trace.PhysicsBone, 0, true, true)
+			undo.AddEntity(weld)
+		else
+			photo:GetPhysicsObject():EnableMotion(false)
+		end
+	undo.Finish()
+
+	photo:SetPPOwner(ply)
+
+end
+
+function TOOL:RightClick( trace, bNoDelay )
+
+	if not IsValid( trace.Entity ) or trace.Entity:GetClass() ~= 'webscreen' then return false end
+	if CLIENT then return true end
+
+	local neon = self:GetClientInfo( 'neon' ) == '1'
+	local scale = tonumber(self:GetClientInfo( 'scale' )) or .5
+		scale = math.Clamp(scale, .05, 1)
+	local url = utf8.sub(self:GetClientInfo( 'url' ), 0, 255)
+	local col_r = self:GetClientNumber( 'col_r', 0 ) / 255
+	local col_g = self:GetClientNumber( 'col_g', 0 ) / 255
+	local col_b = self:GetClientNumber( 'col_b', 0 ) / 255
+	local color = Vector( col_r, col_g, col_b )
+
+	local ply = self:GetOwner()
+	url = webUrl.ToImagePath(url)
+	if not url then
+		ply:Notify('warning', LT('gmodStools.common.unsupportedLink'))
+		return true
+	end
+
+	local ply = self:GetOwner()
+	url = webUrl.ToImagePath(url)
+	if not url then
+		ply:Notify('warning', LT('gmodStools.common.unsupportedLink'))
+		return true
+	end
+
+	local photo = trace.Entity
+	photo:SetIMGScale(scale)
+	photo:SetURL(url)
+	photo:SetNeon(neon)
+	photo:SetSprColor(color)
+
+	return true
+
+end
+
+local ConVarsDefault = TOOL:BuildConVarList()
+function TOOL.BuildCPanel( CPanel )
+	CPanel:AddControl( 'Header', { Description = LT('gmodStools.webscreen.panelDesc') } )
+
+	CPanel:AddControl( 'ComboBox', { MenuButton = 1, Folder = 'webscreen', Options = { [ '#preset.default' ] = ConVarsDefault }, CVars = table.GetKeys( ConVarsDefault ) } )
+
+	CPanel:AddControl( 'TextBox', { Label = 'URL', Command = 'webscreen_url', MaxLenth = '255' } )
+	CPanel:AddControl( 'Slider', { Label = LT('gmodStools.common.scale'), Command = 'webscreen_scale', Type = 'float', Min = .05, Max = 1 } )
+	CPanel:AddControl( 'Slider', { Label = LT('gmodStools.common.angle'), Command = 'webscreen_angle', Min = -180, Max = 180 } )
+	CPanel:AddControl( 'CheckBox', { Label = LT('gmodStools.common.glowInDark'), Command = 'webscreen_neon' } )
+	local col = CPanel:ColorPicker( LT('gmodStools.common.color'), 'webscreen_col_r', 'webscreen_col_g', 'webscreen_col_b' )
+	col.Mixer:SetAlphaBar( false )
+end
+
+
+
+
+if CLIENT then
+	function TOOL:GetClientModel()
+		if IsValid(self.CModel) then return self.CModel end
+
+		self.CModel = ClientsideModel( 'models/hunter/plates/plate1x1_oneside.mdl' )
+		self.CModel:SetNoDraw(true)
+		return self.CModel
+	end
+
+	function TOOL:SetImg(url)
+		if not IsValid(self.Frame) then return end
+
+		url = url or self:GetClientInfo( 'url' )
+		url = utf8.sub(url, 0, 255)
+
+		url = webUrl.ToImagePath(url)
+		if not url then
+			octolib.notify('warning', LT('gmodStools.common.unsupportedLink'))
+			return
+		end
+
+		self.Frame:SetHTML([[<html style="background: rgba(0,0,0,0); overflow: hidden;">
+			<head></head>
+			<body style="background: rgba(0,0,0,0); margin: 0">
+				<img id="img" alt="]] .. LT('gmodStools.common.imageLoadError') .. [[" src="]] .. url .. [[" style="width: 100%; height:100%;" onload="Img.Size(this.naturalWidth, this.naturalHeight);"/>
+			</body>
+		</html>]])
+	end
+
+	function TOOL:Think()
+		if not self.HaveCallback then
+			self.HaveCallback = true
+			cvars.AddChangeCallback( 'webscreen_url', function(_, _, value)
+				self:SetImg(value)
+			end )
+		end
+
+		if IsValid(self.Frame) then return end
+		self.Frame = vgui.Create( 'DHTML' )
+		self.Frame:SetSize(16, 16)
+		self.Frame:SetAlpha(0)
+		self.Frame:SetAllowLua(false)
+		self.Frame:SetMouseInputEnabled(false)
+		self.Frame:SetKeyboardInputEnabled(false)
+
+		self.imgW = 1
+		self.imgH = 1
+
+		self.imgWPower2 = 1
+		self.imgHPower2 = 1
+
+		self.Frame:AddFunction('Img', 'Size', function(w, h)
+			self.imgW = w
+			self.imgH = h
+
+			self.imgWPower2 = math.PowerOf2(w)
+			self.imgHPower2 = math.PowerOf2(h)
+
+			self.Frame:SetSize(self.imgWPower2, self.imgHPower2)
+		end)
+
+		self:SetImg()
+
+		hook.Add('PreDrawOpaqueRenderables', 'WebScreen.ToolRender', function(bDepth, bSkybox)
+			if bSkybox then return end
+			if not IsValid(self.Frame) then return end
+
+			local htmlMat = self.Frame:GetHTMLMaterial() and self.Frame:GetHTMLMaterial():GetName()
+			if not htmlMat then return end
+
+			if not self.imgMaterial or self.imgMaterial:GetString( '$basetexture' ) ~= htmlMat then
+
+				local uid = string.Replace(htmlMat, '__vgui_texture_', '')
+				self.imgMaterial = CreateMaterial( 'webscreen_material_' .. uid, 'VertexLitGeneric', {
+					['$basetexture'] = htmlMat,
+					['$alphatest'] = '1',
+					['$model'] = '1',
+				} );
+
+				return
+
+			end
+
+			local model = self:GetClientModel()
+
+			local img_angle = tonumber(self:GetClientInfo( 'angle' )) or 0
+				img_angle = math.Clamp(img_angle, -180, 180)
+			local scale = tonumber(self:GetClientInfo( 'scale' )) or .5
+				scale = math.Clamp(scale, .05, 1)
+			local neon = self:GetClientInfo( 'neon' ) == '1'
+			local col_r = self:GetClientNumber( 'col_r', 0 ) / 255
+			local col_g = self:GetClientNumber( 'col_g', 0 ) / 255
+			local col_b = self:GetClientNumber( 'col_b', 0 ) / 255
+
+			local trace = LocalPlayer():GetEyeTraceNoCursor()
+
+			local ang = trace.HitNormal:Angle()
+			ang:RotateAroundAxis(ang:Forward(), 90)
+			ang:RotateAroundAxis(ang:Right(), -90)
+			ang:RotateAroundAxis(ang:Up(), img_angle - 90)
+
+			local pos = trace.HitPos
+
+			local matrix = Matrix()
+			matrix:Scale(Vector(self.imgH / 50 * scale, self.imgW / 50 * scale, .75))
+			model:EnableMatrix('RenderMultiply', matrix)
+
+			render.SetColorModulation( col_r, col_g, col_b )
+			render.MaterialOverrideByIndex(1, self.imgMaterial)
+			if neon then
+				render.SuppressEngineLighting(true)
+			end
+
+			model:SetPos(pos)
+			model:SetAngles(ang)
+			model:DrawModel()
+
+			render.SetColorModulation( 1, 1, 1 )
+			render.SuppressEngineLighting(false)
+			render.ModelMaterialOverride(nil)
+		end )
+	end
+
+	function TOOL:ReleaseGhostEntity()
+		if IsValid(self.Frame) then
+			self.Frame:Remove()
+		end
+
+		self.imgMaterial = nil
+
+		hook.Remove('PreDrawOpaqueRenderables', 'WebScreen.ToolRender')
+	end
+end 

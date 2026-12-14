@@ -1,0 +1,647 @@
+droWepSel = {
+	init = false,
+	hideDefault = false,
+	index = 1,
+	deltaIndex = 1,
+	alpha = 0,
+	deltaAlpha = 0,
+	fadeTime = 0,
+	fadeDelay = 5,
+	fastDelay = 0.1,
+	scrollDelay = 0.03,
+	nextScroll = 0,
+	nextScrollSound = 0,
+	nextFastSlot = 0,
+	nextNameCache = 0,
+	nameCache = {},
+	orderCache = {}
+}
+
+local fastSwitch = GetConVar('hud_fastswitch')
+
+local Pi = math.pi
+local Cos = math.cos
+local Sin = math.sin
+local Abs = math.abs
+local Max = math.max
+local Clamp = math.Clamp
+
+local drawMatrix = Matrix()
+local translateVec = Vector()
+local scaleVec = Vector()
+
+local textColBase = '255,255,255,255'
+local textColHover = '252,90,90,255'
+local textColShadow = '0,0,0,255'
+
+local textFontBase = 'DRO.WepSel'
+local textFontShadow = 'DRO.WepSel.Shadow'
+
+local soundScroll = Sound('dro/inventory/sfx_ui_hover.ogg')
+local soundClick = Sound('dro/inventory/sfx_ui_hold.ogg')
+
+local customNaming = {
+	weapon_physgun = LT('sweps.weapons.physgun.name'),
+	weapon_physcannon = LT('sweps.weapons.gravityGun.name'),
+	gmod_tool = LT('sweps.weapons.toolGun.name'),
+	gmod_camera = LT('sweps.weapons.camera.name')
+}
+
+local priorityOther = 500
+local priorityOrdering = {
+	[1] = 'hands',
+	[996] = 'weapon_physgun',
+	[997] = 'weapon_physcannon',
+	[998] = 'admin_tool',
+	[999] = 'gmod_tool'
+}
+
+local priorityMap = {}
+for index, class in pairs(priorityOrdering) do
+	priorityMap[class] = index
+end
+
+local function screenScale(x)
+	x = (x / 1920) * ScrW()
+	return math.floor(x)
+end
+
+local function createFonts()
+	surface.CreateFont(textFontBase, {
+		font = 'Montserrat Bold',
+		size = screenScale(65),
+		extended = true
+	})
+
+	surface.CreateFont(textFontShadow, {
+		font = 'Montserrat Bold',
+		blursize = 3,
+		size = screenScale(65),
+		extended = true
+	})
+
+	droWepSel.init = true
+	droWepSel.nextNameCache = 0
+	droWepSel.orderCacheToken = nil
+	droWepSel.nameCacheToken = nil
+	droWepSel.orderCache = {}
+	droWepSel.nameCache = {}
+end
+
+local function ensureFonts()
+	timer.Simple(0, createFonts)
+end
+
+local function getWeaponName(wep)
+	local name = hook.Run('DRO.WepSel.GetWeaponName', wep)
+	if name then return name end
+
+	local class = wep:GetClass()
+	name = wep:GetPrintName()
+	return customNaming[class] or name or 'unknown'
+end
+
+local function buildWeaponName(wep, selected)
+	if not IsValid(wep) then return nil end
+
+	local name = getWeaponName(wep)
+	local safe = markup.Escape(name)
+	local color = selected and textColHover or textColBase
+
+	local str = string.format('<font=%s><color=%s>%s</color></font>', textFontBase, color, safe)
+	return markup.Parse(str, ScrW())
+end
+
+local function buildWeaponShadow(wep)
+	if not IsValid(wep) then return nil end
+
+	local name = getWeaponName(wep)
+	local safe = markup.Escape(name)
+
+	local str = string.format('<font=%s><color=%s>%s</color></font>', textFontShadow, textColShadow, safe)
+	return markup.Parse(str, ScrW())
+end
+
+local function cleanupWeaponCache()
+	local newOrder do
+		newOrder = {}
+
+		for _, wep in ipairs(droWepSel.orderCache) do
+			if IsValid(wep) then
+				newOrder[#newOrder + 1] = wep
+			end
+		end
+
+		droWepSel.orderCache = newOrder
+	end
+
+	local newNameCache do
+		newNameCache = {}
+
+		for wep, data in pairs(droWepSel.nameCache) do
+			if IsValid(wep) then
+				newNameCache[wep] = data
+			end
+		end
+
+		droWepSel.nameCache = newNameCache
+	end
+end
+
+local function isOrderCacheValid()
+	for _, wep in ipairs(droWepSel.orderCache) do
+		if not IsValid(wep) then
+			return false
+		end
+	end
+
+	return true
+end
+
+local function rebuildOrderCache(ply)
+	local raw = ply:GetWeapons()
+	local weps = {}
+
+	for _, wep in ipairs(raw) do
+		if IsValid(wep) then
+			weps[#weps + 1] = wep
+		end
+	end
+
+	local count = #weps
+	if count < 2 then return weps end
+
+	table.sort(weps, function(a, b)
+		local classA = a:GetClass()
+		local classB = b:GetClass()
+
+		local prioA = priorityMap[classA] or priorityOther
+		local prioB = priorityMap[classB] or priorityOther
+
+		if prioA ~= prioB then
+			return prioA < prioB
+		end
+
+		return classA < classB
+	end)
+
+	return weps
+end
+
+local function getWeaponsCache(ply)
+	local weps = ply:GetWeapons()
+	local parts = {}
+
+	for _, wep in ipairs(weps) do
+		if IsValid(wep) then
+			parts[#parts + 1] = wep:EntIndex() .. ':' .. wep:GetClass()
+		end
+	end
+
+	local customToken = hook.Run('DRO.WepSel.GetCacheToken')
+	if customToken then
+		parts[#parts + 1] = 'custom:' .. customToken
+	end
+
+	table.sort(parts)
+	return table.concat(parts, ';')
+end
+
+local function getOrderedWeapons(ply)
+	local token = getWeaponsCache(ply)
+	if droWepSel.orderCacheToken ~= token or not isOrderCacheValid() then
+		droWepSel.orderCacheToken = token
+		droWepSel.orderCache = rebuildOrderCache(ply)
+		droWepSel.nameCacheToken = nil
+	end
+
+	return droWepSel.orderCache
+end
+
+local function ensureWeaponCache(ply)
+	cleanupWeaponCache()
+
+	local weps = getOrderedWeapons(ply)
+	local token = getWeaponsCache(ply)
+
+	if droWepSel.nameCacheToken == token then return end
+	droWepSel.nameCacheToken = token
+
+	local cache = {}
+	for _, wep in ipairs(weps) do
+		if not IsValid(wep) then continue end
+
+		cache[wep] = {
+			shadow = buildWeaponShadow(wep),
+			normal = buildWeaponName(wep, false),
+			selected = buildWeaponName(wep, true)
+		}
+	end
+
+	droWepSel.nameCache = cache
+end
+
+local function clampIndex(ply)
+	local weps = getOrderedWeapons(ply)
+	local total = #weps
+
+	if total <= 0 then
+		droWepSel.index = 1
+		return
+	end
+
+	droWepSel.index = Clamp(droWepSel.index, 1, total)
+end
+
+local function playScroll()
+	if CurTime() < droWepSel.nextScrollSound then return end
+	surface.PlaySound(soundScroll)
+	droWepSel.nextScrollSound = CurTime() + droWepSel.scrollDelay
+end
+
+local function canScroll()
+	local curTime = CurTime()
+	if curTime < droWepSel.nextScroll then
+		return false
+	end
+
+	droWepSel.nextScroll = curTime + droWepSel.scrollDelay
+	return true
+end
+
+local function restoreIndexByClass(ply)
+	local weps = getOrderedWeapons(ply)
+	local total = #weps
+
+	if total <= 0 then
+		droWepSel.index = 1
+		return
+	end
+
+	local class = droWepSel.selectedClass
+	if not class then
+		droWepSel.index = Clamp(droWepSel.index, 1, total)
+		return
+	end
+
+	for i, wep in ipairs(weps) do
+		if IsValid(wep) and wep:GetClass() == class then
+			droWepSel.index = i
+			return
+		end
+	end
+
+	droWepSel.index = Clamp(droWepSel.index, 1, total)
+end
+
+local function indexChanged(oldIndex, newIndex)
+	if oldIndex == newIndex then return end
+
+	droWepSel.alpha = 1
+	droWepSel.fadeTime = CurTime() + droWepSel.fadeDelay
+
+	local ply = LocalPlayer()
+	if not IsValid(ply) then return end
+
+	clampIndex(ply)
+	ensureWeaponCache(ply)
+
+	local weps = getOrderedWeapons(ply)
+	local wep = weps[newIndex]
+
+	if IsValid(wep) then
+		playScroll()
+		droWepSel.selectedClass = wep:GetClass()
+	end
+end
+
+local function handlePrevBind(ply)
+	local weps = getOrderedWeapons(ply)
+	if #weps <= 0 then return true end
+
+	if canScroll() then
+		local curIndex = droWepSel.index
+		local nextIndex = curIndex + 1
+
+		if nextIndex ~= #weps + 1 then
+			droWepSel.index = droWepSel.index + 1
+			indexChanged(curIndex, nextIndex)
+		end
+	end
+
+	return true
+end
+
+local function handleNextBind(ply)
+	local weps = getOrderedWeapons(ply)
+	if #weps <= 0 then return true end
+
+	if canScroll() then
+		local curIndex = droWepSel.index
+		local nextIndex = curIndex - 1
+
+		if nextIndex ~= 0 then
+			droWepSel.index = nextIndex
+			indexChanged(curIndex, nextIndex)
+		end
+	end
+
+	return true
+end
+
+local function handleSlotBind(ply, bind)
+	local weps = getOrderedWeapons(ply)
+	if #weps <= 0 then return true end
+
+	local curIndex = droWepSel.index
+	local nextIndex = tonumber(string.match(bind, 'slot(%d+)')) or 1
+
+	if nextIndex >= 1 and nextIndex <= #weps then
+		droWepSel.index = nextIndex
+		indexChanged(curIndex, nextIndex)
+	end
+
+	return true
+end
+
+local function handleFastPrevBind(ply)
+	local weps = getOrderedWeapons(ply)
+	local total = #weps
+
+	if total <= 0 then return true end
+	if CurTime() < droWepSel.nextFastSlot then return true end
+	if not canScroll() then return true end
+
+	local curIndex = droWepSel.index
+	local nextIndex = curIndex + 1
+	if nextIndex > total then
+		nextIndex = 1
+	end
+
+	local wep = weps[nextIndex]
+	if not IsValid(wep) then return true end
+
+	droWepSel.index = nextIndex
+	droWepSel.nextFastSlot = CurTime() + droWepSel.fastDelay
+
+	indexChanged(curIndex, nextIndex)
+
+	droWepSel.alpha = 0
+	droWepSel.fadeTime = -1
+
+	RunConsoleCommand('use', wep:GetClass())
+
+	return true
+end
+
+local function handleFastNextBind(ply)
+	local weps = getOrderedWeapons(ply)
+	local total = #weps
+
+	if total <= 0 then return true end
+	if CurTime() < droWepSel.nextFastSlot then return true end
+	if not canScroll() then return true end
+
+	local curIndex = droWepSel.index
+	local nextIndex = curIndex - 1
+	if nextIndex <= 0 then
+		nextIndex = total
+	end
+
+	local wep = weps[nextIndex]
+	if not IsValid(wep) then return true end
+
+	droWepSel.index = nextIndex
+	droWepSel.nextFastSlot = CurTime() + droWepSel.fastDelay
+
+	indexChanged(curIndex, nextIndex)
+
+	droWepSel.alpha = 0
+	droWepSel.fadeTime = -1
+
+	RunConsoleCommand('use', wep:GetClass())
+
+	return true
+end
+
+local function handleFastSlotBind(ply, bind)
+	local weps = getOrderedWeapons(ply)
+	if #weps <= 0 then return true end
+	if CurTime() < droWepSel.nextFastSlot then return true end
+
+	local curIndex = droWepSel.index
+	local nextIndex = tonumber(string.match(bind, 'slot(%d+)')) or 1
+
+	local wep = weps[nextIndex]
+	if not IsValid(wep) then return true end
+
+	if nextIndex >= 1 and nextIndex <= #weps then
+		droWepSel.index = nextIndex
+		droWepSel.nextFastSlot = CurTime() + droWepSel.fastDelay
+
+		indexChanged(curIndex, nextIndex)
+
+		droWepSel.alpha = 0
+		droWepSel.fadeTime = -1
+
+		RunConsoleCommand('use', wep:GetClass())
+	end
+
+	return true
+end
+
+local function handleAttackBind(ply)
+	local weps = getOrderedWeapons(ply)
+	local wep = weps[droWepSel.index]
+
+	if not IsValid(wep) then
+		droWepSel.alpha = 0
+		return true
+	end
+
+	surface.PlaySound(soundClick)
+	RunConsoleCommand('use', wep:GetClass())
+	droWepSel.alpha = 0
+
+	return true
+end
+
+local function handleCloseBind()
+	droWepSel.alpha = 0
+	return true
+end
+
+local function getWeaponAction(bind)
+	if string.find(bind, 'invprev', nil, true) ~= nil then
+		return true, 'invprev'
+	end
+
+	if string.find(bind, 'invnext', nil, true) ~= nil then
+		return true, 'invnext'
+	end
+
+	if string.match(bind, 'slot%d+') ~= nil then
+		return true, 'slot'
+	end
+
+	if string.find(bind, '+attack2', nil, true) ~= nil then
+		return true, 'attack2'
+	end
+
+	if string.find(bind, '+attack', nil, true) ~= nil then
+		return true, 'attack'
+	end
+
+	return false
+end
+
+local weaponActions = {
+	invprev = function(ply, pressed)
+		if not pressed then return end
+		return fastSwitch:GetBool() and handleFastPrevBind(ply) or handlePrevBind(ply)
+	end,
+	invnext = function(ply, pressed)
+		if not pressed then return end
+		return fastSwitch:GetBool() and handleFastNextBind(ply) or handleNextBind(ply)
+	end,
+	slot = function(ply, pressed, bind)
+		if not pressed then return end
+		return fastSwitch:GetBool() and handleFastSlotBind(ply, bind) or handleSlotBind(ply, bind)
+	end,
+	attack = function(ply, pressed, bind)
+		if not pressed then return end
+		if droWepSel.alpha <= 0 then return end
+		return handleAttackBind(ply)
+	end,
+	attack2 = function(_, pressed)
+		if not pressed then return end
+		if droWepSel.alpha <= 0 then return end
+		return handleCloseBind()
+	end
+}
+
+hook.Add('HUDPaint', 'DRO.WepSel', function()
+	if not droWepSel.init then return end
+	if hook.Run('HUDShouldDraw', 'DRO.WepSel') == false then return end
+	if droTraps.IsPlacing() then return end
+
+	local ply = LocalPlayer()
+	if not IsValid(ply) then return end
+
+	if droWepSel.alpha <= 0 then
+		local activeWeapon = ply:GetActiveWeapon()
+		droWepSel.selectedClass = IsValid(activeWeapon) and activeWeapon:GetClass() or nil
+	end
+
+	local curTime = CurTime()
+	local frameTime = FrameTime()
+
+	droWepSel.deltaAlpha = Lerp(frameTime * 15, droWepSel.deltaAlpha, droWepSel.alpha)
+
+	local fraction = droWepSel.deltaAlpha
+	if fraction <= 0.001 then return end
+
+	local weps = getOrderedWeapons(ply)
+	local total = #weps
+	if total <= 0 then return end
+
+	if droWepSel.nextNameCache < curTime then
+		ensureWeaponCache(ply)
+		droWepSel.nextNameCache = curTime + 0.1
+	end
+
+	if not weps[droWepSel.index] then
+		droWepSel.index = total
+	end
+
+	droWepSel.deltaIndex = Lerp(frameTime * 12, droWepSel.deltaIndex, droWepSel.index)
+
+	local sw = ScrW()
+	local sh = ScrH()
+
+	local x = sw / 2
+	local y = sh / 2
+
+	local spacing = Pi * 0.85
+	local radius = screenScale(240) * fraction
+	local shift = screenScale(72)
+	local shadowOffset = screenScale(2)
+
+	local curIndex = droWepSel.index
+
+	for index, wep in ipairs(weps) do
+		local theta = (index - droWepSel.deltaIndex) * 0.1
+		local textAlpha = Clamp((255 - Abs(theta * 3) * 255) * fraction, 0, 255)
+		local shadowAlpha = textAlpha * 0.75
+
+		local pair = droWepSel.nameCache[wep]
+		if not pair then continue end
+
+		local nameMarkup = (index == curIndex) and pair.selected or pair.normal
+		if not nameMarkup then continue end
+
+		local shadowMarkup = pair.shadow
+		if not shadowMarkup then continue end
+
+		local _, ty = nameMarkup:Size()
+		local scale = Max(1 - Abs(theta * 2), 0)
+
+		local drawX = shift + x + Cos(theta * spacing + Pi) * radius + radius
+		local drawY = y + Sin(theta * spacing + Pi) * radius - ty / 2
+
+		translateVec:SetUnpacked(drawX, drawY, 1)
+		scaleVec:SetUnpacked(scale, scale, 1)
+
+		drawMatrix:Identity()
+		drawMatrix:SetTranslation(translateVec)
+		drawMatrix:SetScale(scaleVec)
+
+		cam.PushModelMatrix(drawMatrix)
+			shadowMarkup:Draw(-shadowOffset, (ty / 2) - shadowOffset, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP, shadowAlpha)
+			shadowMarkup:Draw(shadowOffset, (ty / 2) + shadowOffset, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP, shadowAlpha)
+			nameMarkup:Draw(0, ty / 2, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP, textAlpha)
+		cam.PopModelMatrix()
+	end
+
+	if (droWepSel.fadeTime < curTime) and (droWepSel.alpha > 0) then
+		droWepSel.alpha = 0
+	end
+end)
+
+hook.Add('PlayerBindPress', 'DRO.WepSel', function(ply, bind, pressed)
+	if not droWepSel.init then return end
+	if not IsValid(ply) then return end
+	if hook.Run('HUDShouldDraw', 'DRO.WepSel') == false then return end
+	if droTraps.IsPlacing() then return end
+
+	local wep = ply:GetActiveWeapon()
+	if IsValid(wep) then
+		local physgun = wep:GetClass() == 'weapon_physgun'
+		local attack = ply:KeyDown(IN_ATTACK)
+		if physgun and attack then return end
+	end
+
+	local lower = string.lower(bind)
+	local shouldPress, pressAction = getWeaponAction(lower)
+	if not shouldPress then return end
+
+	local weps = getOrderedWeapons(ply)
+	if #weps <= 0 then return end
+
+	local callback = weaponActions[pressAction]
+	if not callback then return end
+
+	if not string.find(pressAction, 'attack', nil, true) then
+		restoreIndexByClass(ply)
+	end
+
+	return callback(ply, pressed, lower)
+end)
+
+hook.Add('HUDShouldDraw', 'DRO.WepSel', function(name)
+	if name == 'CHudWeaponSelection' then return false end
+end)
+
+ensureFonts()
+hook.Add('OnScreenSizeChanged', 'DRO.WepSel', ensureFonts)
+hook.Add('InitPostEntity', 'DRO.WepSel', ensureFonts) 

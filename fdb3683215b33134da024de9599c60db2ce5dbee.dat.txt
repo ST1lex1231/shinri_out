@@ -1,0 +1,285 @@
+local PANEL = {}
+
+local materials = {
+    head_frame = Material('dro/sprites/inventory/char/head_frame.png'),
+    body_frame = Material('dro/sprites/inventory/char/body_frame.png'),
+    hands_frame = Material('dro/sprites/inventory/char/hands_frame.png'),
+    feet_frame = Material('dro/sprites/inventory/char/feet_frame.png'),
+    back_frame = Material('dro/sprites/inventory/char/back_frame.png'),
+
+    left_weapon_frame = Material('dro/sprites/inventory/char/left_weapon_frame.png'),
+    right_weapon_frame = Material('dro/sprites/inventory/char/right_weapon_frame.png'),
+
+    bag_icon = Material('dro/sprites/inventory/inv/bag_icon.png'),
+    bg_overlay = Material('dro/sprites/inventory/bg_overlay.png'),
+}
+
+local colors = {
+    yellow = Color(255, 208, 117),
+    white = Color(255, 255, 255),
+    black = Color(0, 0, 0),
+    background = Color(13, 13, 13, 255),
+}
+
+local function getModelHeadPosition(s)
+    local model = ClientsideModel(s)
+    local bone = model:LookupBone('ValveBiped.Bip01_Head1')
+    if not bone then
+        model:Remove()
+        return Vector(0, 0, 0)
+    end
+    local pos, ang = model:GetBonePosition(bone)
+    model:Remove()
+    return pos
+end
+
+local screenEffectMaterial = CreateMaterial("charRenderMat" .. os.time(), "UnlitGeneric", {
+    ['$basetexture'] = render.GetScreenEffectTexture(1):GetName(),
+    ['$translucent'] = 1,
+    ['$color'] = '[1 1 1]',
+    ['$alpha'] = 1,
+})
+
+function PANEL:Init()
+    self:SetTall(droSystemUI.scaleH(272))
+
+    local charField = self
+
+    self.modelAngle = 0
+
+    local modelPanel = self:Add('DModelPanel')
+    self.modelPanel = modelPanel
+    modelPanel:Dock(FILL)
+    modelPanel:SetFOV(10)
+    modelPanel:SetAnimated(false)
+
+    local modelPanel_SetModel = modelPanel.SetModel
+    function modelPanel:SetModel(s)
+        modelPanel_SetModel(self, s)
+        local headPos = getModelHeadPosition(s)
+        local sizeNumber = 300
+        self:SetCamPos(Vector(sizeNumber, 0, headPos.z))
+        self:SetLookAt(Vector(0, 0, headPos.z))
+        self:SetSkin(0)
+    end
+
+    function modelPanel:LayoutEntity(ent) end
+
+	function modelPanel:PreDrawModel(ent)
+	    render.SuppressEngineLighting(true)
+		for i = 0, 5 do
+			render.SetModelLighting(i, 0, 0, 0)
+		end
+        render.SetLocalModelLights({{},{},{},{}})
+        render.SetLocalModelLights({
+            {dir = Vector(-1, 0, -1):GetNormalized(), type = MATERIAL_LIGHT_DIRECTIONAL, color = Vector(1, 1, 1) * 1.8},
+        })
+    end
+
+	function modelPanel:PostDrawModel(ent)
+	    render.SuppressEngineLighting(false)
+	end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    local weightFrame = self:Add('EditablePanel')
+    self.weightFrame = weightFrame
+    weightFrame:SetTall(droSystemUI.scaleH(24))
+
+    local bagIcon = weightFrame:Add('DImage')
+    bagIcon:Dock(LEFT)
+    bagIcon:DockMargin(0, droSystemUI.scaleH(4), droSystemUI.scaleH(8), droSystemUI.scaleH(4))
+    bagIcon:SetWide(droSystemUI.scaleH(16))
+    bagIcon:SetMaterial(materials.bag_icon)
+
+    local weightLabel = weightFrame:Add('DLabel')
+    self.weightLabel = weightLabel
+    weightLabel:SetText('999.9')
+    weightLabel:SetFont('Montserrat SemiBold 18')
+    weightLabel:Dock(LEFT)
+    weightLabel:SizeToContentsX()
+
+    weightFrame:InvalidateLayout(true)
+    weightFrame:SizeToChildren(true, false)
+end
+
+function PANEL:SetWeight(weight)
+    self.weightLabel:SetText(inventory.formatWeight(weight))
+    self.weightLabel:SizeToContentsX()
+    self.weightFrame:InvalidateLayout(true)
+    self.weightFrame:SizeToChildren(true, false)
+    self:InvalidateLayout()
+end
+
+function PANEL:SetModelEntity(plyEnt)
+    self.plyEnt = plyEnt
+    self.model = plyEnt:GetModel()
+
+    local bonemerges = plyEnt.GetBonemerges and plyEnt:GetBonemerges() or {}
+    self.bonemergesCount = #bonemerges
+
+    self.modelPanel:SetModel(self.model)
+    if plyEnt.GetBonemerges then
+        self.modelPanel:SetBonemerges(bonemerges)
+    end
+
+    local ent = self.modelPanel:GetEntity()
+
+    ent:SetSkin(plyEnt:GetSkin() or 0)
+    
+    ent:SetMaterial(plyEnt:GetMaterial())
+    local matsCount = #plyEnt:GetMaterials()
+    for i = 0, matsCount - 1 do
+        ent:SetSubMaterial(i, plyEnt:GetSubMaterial(i))
+    end
+
+    for k = 0, ent:GetNumBodyGroups() - 1 do
+        ent:SetBodygroup(k, plyEnt:GetBodygroup(k) or 0)
+    end
+
+    local matsCount = #plyEnt:GetMaterials()
+    for i = 0, matsCount - 1 do
+        ent:SetSubMaterial(i, plyEnt:GetSubMaterial(i))
+    end
+end
+
+function PANEL:Think()
+    local plyEnt = self.plyEnt
+    if not IsValid(plyEnt) then return end
+
+    local model = plyEnt:GetModel()
+
+    local bonemergesCount = plyEnt.GetBonemerges and #plyEnt:GetBonemerges() or 0
+    if model ~= self.model or bonemergesCount ~= self.bonemergesCount then
+        self:SetModelEntity(plyEnt)
+    end
+end
+
+function PANEL:AddItemFrames()
+    self.hasItemFrames = true
+
+    local leftBoxGroup = self:Add('EditablePanel')
+    leftBoxGroup:SetPos(droSystemUI.scaleH(24), droSystemUI.scaleH(32))
+    leftBoxGroup:SetSize(droSystemUI.scaleH(48), droSystemUI.scaleH(216))
+
+    local headFrame = leftBoxGroup:Add('dro.inv.characterField.invBox')
+    self.headFrame = headFrame
+    headFrame:Dock(TOP)
+    headFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    headFrame:SetTall(droSystemUI.scaleH(48))
+    headFrame:SetMaterial(materials.head_frame)
+    headFrame.cell = 'head'
+
+    local bodyFrame = leftBoxGroup:Add('dro.inv.characterField.invBox')
+    self.bodyFrame = bodyFrame
+    bodyFrame:Dock(TOP)
+    bodyFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    bodyFrame:SetTall(droSystemUI.scaleH(48))
+    bodyFrame:SetMaterial(materials.body_frame)
+    bodyFrame.cell = 'body'
+
+    local handsFrame = leftBoxGroup:Add('dro.inv.characterField.invBox')
+    self.handsFrame = handsFrame
+    handsFrame:Dock(TOP)
+    handsFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    handsFrame:SetTall(droSystemUI.scaleH(48))
+    handsFrame:SetMaterial(materials.hands_frame)
+    handsFrame.cell = 'hands'
+
+    local feetFrame = leftBoxGroup:Add('dro.inv.characterField.invBox')
+    self.feetFrame = feetFrame
+    feetFrame:Dock(TOP)
+    feetFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    feetFrame:SetTall(droSystemUI.scaleH(48))
+    feetFrame:SetMaterial(materials.feet_frame)
+    feetFrame.cell = 'feet'
+
+    local rightBoxGroup = self:Add('EditablePanel')
+    rightBoxGroup:SetPos(droSystemUI.scaleH(280), droSystemUI.scaleH(32))
+    rightBoxGroup:SetSize(droSystemUI.scaleH(48), droSystemUI.scaleH(216))
+
+    local backFrame = rightBoxGroup:Add('dro.inv.characterField.invBox')
+    self.backFrame = backFrame
+    backFrame:Dock(TOP)
+    backFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    backFrame:SetTall(droSystemUI.scaleH(48))
+    backFrame:SetMaterial(materials.back_frame)
+    backFrame.cell = 'back'
+
+    local lwepFrame = rightBoxGroup:Add('dro.inv.characterField.invBox')
+    self.lwepFrame = lwepFrame
+    lwepFrame:Dock(TOP)
+    lwepFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    lwepFrame:SetTall(droSystemUI.scaleH(48))
+    lwepFrame:SetMaterial(materials.left_weapon_frame)
+    lwepFrame.cell = 'lwep'
+
+    local rwepFrame = rightBoxGroup:Add('dro.inv.characterField.invBox')
+    self.rwepFrame = rwepFrame
+    rwepFrame:Dock(TOP)
+    rwepFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+    rwepFrame:SetTall(droSystemUI.scaleH(48))
+    rwepFrame:SetMaterial(materials.right_weapon_frame)
+    rwepFrame.cell = 'rwep'
+
+    self.itemBoxes = {
+        head = headFrame,
+        body = bodyFrame,
+        hands = handsFrame,
+        feet = feetFrame,
+        back = backFrame,
+        lwep = lwepFrame,
+        rwep = rwepFrame,
+    }
+end
+
+function PANEL:PerformLayout(w, h)
+    self.weightFrame:SetPos(
+        w - self.weightFrame:GetWide() - droSystemUI.scaleH(24),
+        h - self.weightFrame:GetTall() - droSystemUI.scaleH(24)
+    )
+end
+
+function PANEL:Paint(w, h)
+    surface.GMOD_SetDrawColor(255, 255, 255, 48)
+    surface.SetMaterial(materials.bg_overlay)
+    local bg_overlay_h = materials.bg_overlay:Height() / materials.bg_overlay:Width() * w
+    surface.DrawTexturedRect(0, 0, w, bg_overlay_h)
+    surface.GMOD_SetDrawColor(62, 53, 34)
+    surface.DrawOutlinedRect(0, 0, w, h)
+end
+
+vgui.Register('dro.inv.characterSmallField', PANEL, 'EditablePanel')
+ 

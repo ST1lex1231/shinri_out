@@ -1,0 +1,611 @@
+local materials = {
+	background = Material('dro/sprites/hub/daily_rewards/event_1/background.png', 'smooth'),
+	details = Material('dro/sprites/hub/daily_rewards/event_1/details.png', 'smooth'),
+	character = Material('dro/sprites/hub/daily_rewards/event_1/character.png', 'smooth'),
+	left_bg_gradient = Material('dro/sprites/hub/daily_rewards/left_bg_gradient.png', 'smooth'),
+	right_bg_gradient = Material('dro/sprites/hub/daily_rewards/right_bg_gradient.png', 'smooth'),
+
+	back = Material('dro/sprites/hub/shop/back.png', 'smooth'),
+	gradient_r = Material('vgui/gradient-r'),
+	gradient_l = Material('vgui/gradient-l'),
+	arrow_up = Material('dro/sprites/evidence_screen/arrow_up.png', 'smooth'),
+
+	icon_shapes = Material('dro/sprites/hub/shop/icons/shapes.png', 'smooth'),
+	icon_brush = Material('dro/sprites/hub/shop/icons/brush.png', 'smooth'),
+	icon_mask = Material('dro/sprites/hub/shop/icons/mask.png', 'smooth'),
+	icon_card = Material('dro/sprites/hub/shop/icons/card.png', 'smooth'),
+	icon_money = Material('dro/sprites/hub/shop/icons/money.png', 'smooth'),
+
+	gradient_radial = Material('dro/sprites/class_trial_public/gradient_radial.png', 'smooth'),
+}
+
+local rewardMats = {
+	small = {
+		letters = Material('dro/sprites/hub/daily_rewards/letter_small.png', 'smooth'),
+		hope_fragments = Material('dro/sprites/hub/daily_rewards/hope_fragment_dark_small.png', 'smooth'),
+	},
+	large = {
+		letters = Material('dro/sprites/hub/daily_rewards/letter_large.png', 'smooth'),
+		hope_fragments = Material('dro/sprites/hub/daily_rewards/hope_fragment_dark_large.png', 'smooth'),
+	},
+}
+
+local mat_numbers_gradient = {}
+for i = 1, 7 do
+	mat_numbers_gradient[i] = Material(('dro/sprites/hub/daily_rewards/numbers_gradient/0%d.png'):format(i), 'smooth')
+end
+
+local mat_numbers = {}
+for i = 1, 7 do
+	mat_numbers[i] = Material(('dro/sprites/hub/daily_rewards/numbers/0%d.png'):format(i), 'smooth')
+end
+
+local function drawNumber(x, y, num, height, with_gradient)
+	local mat = (with_gradient and mat_numbers_gradient or mat_numbers)[num]
+
+	local mw = mat:GetInt('$realwidth') or mat:Width()
+	local mh = mat:GetInt('$realheight') or mat:Height()
+	local h = height
+	local w = h / mh * mw
+
+	surface.SetMaterial(mat)
+	surface.DrawTexturedRect(x - w, y, w, h)
+end
+
+do
+	local stateToText = {
+		can_take = LT('droHub.dailyRewards.take'),
+		can_not_take = LT('droHub.dailyRewards.comingSoon'),
+		taken = LT('droHub.dailyRewards.taken'),
+	}
+
+	local stateToTextColor = {
+		can_take = color_black,
+		can_not_take = color_white,
+		taken = ColorAlpha(color_white, 70),
+	}
+
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetSize(droSystemUI.scaleH(168), droSystemUI.scaleH(208))
+
+		local imagePanel do
+			imagePanel = self:Add('EditablePanel')
+			self.imagePanel = imagePanel
+			imagePanel:Dock(FILL)
+			imagePanel.mat = rewardMats.small.hope_fragments
+			imagePanel.darkColor = Color(90, 90, 90)
+
+			function imagePanel.Paint(_, w, h)
+				local data = self.data
+				if not data then return end
+
+				local state = droDailyRewards.GetRewardState(self.eventId, data.index)
+				surface.SetDrawColor(state == 'taken' and imagePanel.darkColor or color_white)
+
+				if imagePanel.mat then
+					droSystemUI.DrawTexturedRectFit(imagePanel.mat, 0, 0, w, h, 'out')
+				end
+			end
+		end
+
+		local bottomButton do
+			bottomButton = self:Add('EditablePanel')
+			self.bottomButton = bottomButton
+			bottomButton:Dock(BOTTOM)
+			bottomButton:SetCursor('hand')
+			bottomButton:SetTall(droSystemUI.scaleH(40))
+
+			function bottomButton.OnMouseReleased()
+				local data = self.data
+				if not data then return end
+
+				local state = droDailyRewards.GetRewardState(self.eventId, data.index)
+				if state == 'can_take' then
+					ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+					droDailyRewards.TakeReward(self.eventId, data.index)
+				end
+			end
+
+			function bottomButton.Think()
+				local data = self.data
+				if not data then return end
+
+				local state = droDailyRewards.GetRewardState(self.eventId, data.index)
+				bottomButton:SetCursor(state == 'can_take' and 'hand' or 'arrow')
+
+				if state == 'can_take' then
+					inventory.ThinkPlayHoverSound(bottomButton)
+				end
+			end
+
+			function bottomButton.Paint(_, w, h)
+				local data = self.data
+				if not data then return end
+
+				local state = droDailyRewards.GetRewardState(self.eventId, data.index)
+
+				surface.SetDrawColor(state == 'can_take' and dro.colors.yellow or color_black)
+				surface.DrawRect(0, 0, w, h)
+
+				local text = ('%s x%d'):format(stateToText[state], data.count)
+				local textColor = stateToTextColor[state]
+
+				draw.SimpleText(text, 'Montserrat Bold 16', w / 2, h / 2, textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+				surface.SetDrawColor(dro.colors._3E3522)
+				surface.DrawOutlinedRect(0, 0, w, h, 2)
+			end
+		end
+	end
+
+	function PANEL:SetData(data, eventId)
+		self.data = data
+		self.eventId = eventId
+		if not data then return end
+
+		local matTbl = data.index == 7 and rewardMats.large or rewardMats.small
+		self.imagePanel.mat = matTbl[data.type]
+	end
+
+	function PANEL:PaintNumber(w, h)
+		local data = self.data
+		if not data then return end
+
+		local taken = droDailyRewards.GetRewardState(self.eventId, data.index) == 'taken'
+		surface.SetDrawColor(taken and dro.colors.gray or color_white)
+		drawNumber(w + droSystemUI.scaleH(8), -droSystemUI.scaleH(20), data.index, droSystemUI.scaleH(55), not taken)
+	end
+
+	function PANEL:PaintOver(w, h)
+		surface.SetDrawColor(dro.colors._3E3522)
+		surface.DrawOutlinedRect(0, 0, w, h, 2)
+
+		local clipping = DisableClipping(true)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		self:PaintNumber(w, h)
+		DisableClipping(clipping)
+	end
+
+	vgui.Register('dro_hub.ui.daily_rewards.DailyRewards.CardSmall', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+		self:SetSize(droSystemUI.scaleH(240), droSystemUI.scaleH(448))
+	end
+
+	function PANEL:PaintNumber(w, h)
+		local data = self.data
+		if not data then return end
+
+		local taken = droDailyRewards.GetRewardState(self.eventId, data.index) == 'taken'
+		surface.SetDrawColor(taken and dro.colors.gray or color_white)
+		drawNumber(w + droSystemUI.scaleH(11), -droSystemUI.scaleH(20), self.data.index, droSystemUI.scaleH(78), not taken)
+	end
+
+	vgui.Register('dro_hub.ui.daily_rewards.DailyRewards.CardLarge', PANEL, 'dro_hub.ui.daily_rewards.DailyRewards.CardSmall')
+end
+
+do
+
+	local PANEL = {}
+
+	PANEL.bgMat = materials.bg
+	PANEL.dtMat = materials.details
+	PANEL.chMat = materials.character
+
+	function PANEL:Init()
+		local backButtonCont = self:Add('EditablePanel')
+		self.backButtonCont = backButtonCont
+		backButtonCont:SetPos(droSystemUI.scaleH(32), droSystemUI.scaleH(110))
+		backButtonCont:SetSize(droSystemUI.scaleH(280), droSystemUI.scaleH(52))
+
+		local backButton do
+			backButton = backButtonCont:Add('DButton')
+			self.backButton = backButton
+			backButton:Dock(LEFT)
+			backButton:DockMargin(0, 0, droSystemUI.scaleH(24), 0)
+			backButton:SetWide(droSystemUI.scaleH(52))
+			backButton:SetText('')
+
+			function backButton:Paint(w, h)
+				local color = self:IsHovered() and dro.colors.yellow or color_white
+				surface.SetDrawColor(color)
+
+				local th = math.max(droSystemUI.scaleH(2), 2)
+				surface.DrawOutlinedRect(0, 0, w, h, th)
+
+				surface.SetMaterial(materials.back)
+				surface.DrawTexturedRect(th, th, w - th * 2, h - th * 2)
+			end
+
+			function backButton:Think()
+				inventory.ThinkPlayHoverSound(self)
+			end
+
+			function backButton.DoClick()
+				droHub.SwitchPage('main')
+				ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+			end
+		end
+
+		local itemsTitleLabel do
+			itemsTitleLabel = backButtonCont:Add('DLabel')
+			self.itemsTitleLabel = itemsTitleLabel
+			itemsTitleLabel:Dock(FILL)
+			itemsTitleLabel:SetText(LT('droHub.dailyRewards.back'))
+			itemsTitleLabel:SetFont('Montserrat Bold 32')
+		end
+
+		local leftMenuCont do
+			leftMenuCont = self:Add('EditablePanel')
+			self.leftMenu = leftMenuCont
+			leftMenuCont:SetPos(droSystemUI.scaleH(32), droSystemUI.scaleH(186))
+			leftMenuCont:SetSize(droSystemUI.scaleH(325), droSystemUI.scaleH(780))
+		end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+		local leftMenu do
+			leftMenu = leftMenuCont:Add('dro_hub.ui.daily_rewards.DailyMenu')
+			self.leftMenu = leftMenu
+			leftMenu:Dock(TOP)
+
+			function leftMenu.OnSelectTab(_, i, data)
+				self:SelectEvent(data)
+			end
+		end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+		local infoCont do
+			infoCont = self:Add('EditablePanel')
+			self.infoCont = infoCont
+			infoCont:SetWide(droSystemUI.scaleH(792))
+		end
+
+		local titlePanel do
+			titlePanel = infoCont:Add('EditablePanel')
+			self.titlePanel = titlePanel
+			titlePanel:Dock(TOP)
+			titlePanel:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+			titlePanel:SetTall(droSystemUI.scaleH(56))
+
+			function titlePanel:SetName(text)
+				self.name = text
+			end
+
+			function titlePanel:Paint(w, h)
+				draw.SimpleTextOutlined(self.name or LT('droHub.dailyRewards.newShipment'), 'Montserrat ExtraBold 48', w, h / 2, nil, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 2, color_black)
+			end
+		end
+
+		local expirePanel do
+			expirePanel = infoCont:Add('dro_hub.ui.monogames.MonogamesExpire')
+			self.expirePanel = expirePanel
+			expirePanel:Dock(TOP)
+			expirePanel:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+			expirePanel:SetTall(droSystemUI.scaleH(48))
+			expirePanel:SetTime(os.time() + 3600)
+		end
+
+		local detailsButtonCont do
+			detailsButtonCont = infoCont:Add('EditablePanel')
+			self.detailsButtonCont = detailsButtonCont
+			detailsButtonCont:Dock(TOP)
+			detailsButtonCont:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+			detailsButtonCont:SetTall(droSystemUI.scaleH(48))
+		end
+
+		local detailsButton do
+			detailsButton = detailsButtonCont:Add('dro_hub.ui.monogames.MonogamesDetalisButton')
+			self.detailsButton = detailsButton
+			detailsButton:Dock(RIGHT)
+			detailsButton:SetTall(droSystemUI.scaleH(48))
+			detailsButton.text = LT('droHub.dailyRewards.eventInfo')
+
+			function detailsButton.OnClick()
+				droMonogamesUI.modal = vgui.Create('dro_hub.ui.daily_rewards.InfoModal')
+				if self.data and self.data.desc then
+					droMonogamesUI.modal.detailsContent:AddData(self.data.desc)
+				end
+			end
+		end
+
+		local descPanel do
+			descPanel = infoCont:Add('EditablePanel')
+			self.descPanel = descPanel
+			descPanel:Dock(TOP)
+			descPanel:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+			descPanel:SetTall(droSystemUI.scaleH(64))
+
+			local lines = {
+				LT('droHub.dailyRewards.loginHint1'),
+				LT('droHub.dailyRewards.loginHint2'),
+			}
+
+			function descPanel:Paint(w, h)
+				for i, line in ipairs(lines) do
+					draw.SimpleTextOutlined(line, 'Montserrat SemiBold 20', w, (i - 1) * droSystemUI.scaleH(32), nil, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP, 1, color_black)
+				end
+			end
+		end
+
+		local cardsCont do
+			cardsCont = self:Add('EditablePanel')
+			self.cardsCont = cardsCont
+			cardsCont:SetSize(droSystemUI.scaleH(792), droSystemUI.scaleH(448 + 65 + 48))
+		end
+
+		local cards do
+			cards = {}
+			self.cards = cards
+
+			for i = 1, 7 do
+				cards[i] = cardsCont:Add('dro_hub.ui.daily_rewards.DailyRewards.Card' .. (i < 7 and 'Small' or 'Large'))
+			end
+		end
+
+		local separator do
+			separator = cardsCont:Add('dro.newUI.separator')
+			separator:SetColor(dro.colors.FFFFFF30)
+			separator:SetPos(0, cardsCont:GetTall() - droSystemUI.scaleH(48 + 32))
+			separator:SetSize(cardsCont:GetWide(), 1)
+		end
+
+		local takeAllButton do
+			takeAllButton = cardsCont:Add('DRO.Hub.Page.LevelRewards.TakeAllButton')
+			self.takeAllButton = takeAllButton
+			takeAllButton:SetSize(droSystemUI.scaleH(151), droSystemUI.scaleH(48))
+			takeAllButton:SetPos(cardsCont:GetWide() - takeAllButton:GetWide(), cardsCont:GetTall() - takeAllButton:GetTall())
+			takeAllButton:SetFont('Montserrat Bold 16')
+			takeAllButton:SetText(octolib.upper(LT('droHub.dailyRewards.takeAll')))
+
+			function takeAllButton.Think()
+				takeAllButton:SetEnabled(droDailyRewards.CanTakeAll(self.data.id))
+			end
+
+			function takeAllButton.DoClick()
+				ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+				droDailyRewards.TakeAll(self.data.id)
+			end
+		end
+
+		self:UpdateEvents()
+
+	end
+
+	function PANEL:UpdateEvents()
+		local leftMenu = self.leftMenu
+		leftMenu:Clear()
+
+		local events = droDailyRewards.events
+
+		for _, e in ipairs(events) do
+			leftMenu:AddItem(e.name, materials.icon_brush, e)
+		end
+
+		if #events > 0 then
+			leftMenu:SelectTab(1)
+		end
+	end
+
+	function PANEL:SelectEvent(data)
+		self.data = data
+
+		self.titlePanel:SetName(data.name)
+		self.expirePanel:SetTime(data.endDate)
+
+		self.bgMat = Material(data.background, 'smooth')
+		self.dtMat = Material(data.details, 'smooth')
+		self.chMat = Material(data.character, 'smooth')
+
+		local rewards = data.rewards
+		if rewards then
+			for i = 1, 7 do
+				self.cards[i]:SetData(rewards[i], data.id)
+			end
+		end
+
+		self:ResetAnimation()
+	end
+
+	function PANEL:DoOpen()
+		self:ResetAnimation()
+	end
+
+	function PANEL:PerformLayout(w, h)
+		self.infoCont:SetPos(w - self.infoCont:GetWide() - droSystemUI.scaleH(47), droSystemUI.scaleH(110))
+		self.infoCont:SizeToChildren(false, true)
+		self.cardsCont:SetPos(w - self.cardsCont:GetWide() - droSystemUI.scaleH(47), droSystemUI.scaleH(487))
+
+		local cw = self.cards[1]:GetWide()
+		for i = 1, 7 do
+			local card = self.cards[i]
+
+			local ox = i
+			if i >= 4 and i <= 6 then
+				card:SetY(card:GetTall() + droSystemUI.scaleH(32))
+				ox = ox - 3
+			elseif i == 7 then
+				ox = ox - 3
+			end
+			card:SetX((ox - 1) * (cw + droSystemUI.scaleH(16)))
+		end
+	end
+
+	function PANEL:ResetAnimation()
+		self.charFrac = 0
+		self.charSpeed = 0.9
+
+		self.detailsFrac = 0
+		self.detailsSpeed = 0.75
+
+		self.charSlideOffset = droSystemUI.scaleH(280)
+		self.detailsSlideOffset = droSystemUI.scaleH(220)
+	end
+
+	function PANEL:EaseOutCubic(t)
+		return 1 - (1 - t) ^ 3
+	end
+
+	function PANEL:PaintBackground(w, h)
+		local bgWidth = 1920
+		local bgHeight = 1080
+
+		local detailsWidth = bgWidth + droSystemUI.scaleH(128)
+		local detailsHeight = bgHeight + droSystemUI.scaleH(128)
+
+		local charWidth = bgWidth + droSystemUI.scaleH(64)
+		local charHeight = bgHeight + droSystemUI.scaleH(64)
+
+		local bgScale = math.max(w / bgWidth, h / bgHeight)
+		local detailsScale = math.max(w / detailsWidth, h / detailsHeight)
+		local charScale = math.max(w / charWidth, h / charHeight)
+
+		local bgW = bgWidth * bgScale
+		local bgH = bgHeight * bgScale
+
+		local detailsW = detailsWidth * detailsScale
+		local detailsH = detailsHeight * detailsScale
+
+		local charW = charWidth * charScale
+		local charH = charHeight * charScale
+
+		local bgX = (w - bgW) / 2
+		local bgY = (h - bgH) / 2
+
+		local detailsX = (w - detailsW) / 2
+		local detailsY = (h - detailsH) / 2
+
+		local charX = (w - charW) / 2
+		local charY = (h - charH) / 2
+
+		self.charFrac = math.min(self.charFrac + FrameTime() * self.charSpeed, 1)
+		self.detailsFrac = math.min(self.detailsFrac + FrameTime() * self.detailsSpeed, 1)
+
+		local charEase = self:EaseOutCubic(self.charFrac)
+		local detailsEase = self:EaseOutCubic(self.detailsFrac)
+
+		local drawCharX = Lerp(charEase, charX - self.charSlideOffset, charX)
+		local drawDetailsY = Lerp(detailsEase, detailsY + self.detailsSlideOffset, detailsY)
+
+		local charAlpha = Lerp(self:EaseOutCubic(math.min(self.charFrac * 5, 1)), 0, 255)
+		local detailsAlpha = Lerp(self:EaseOutCubic(math.min(self.detailsFrac * 5, 1)), 0, 255)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(self.bgMat)
+		surface.DrawTexturedRect(bgX, bgY, bgW, bgH)
+
+		surface.GMOD_SetDrawColor(255, 255, 255, detailsAlpha)
+		surface.SetMaterial(self.dtMat)
+		surface.DrawTexturedRect(detailsX, drawDetailsY, detailsW, detailsH)
+
+		surface.GMOD_SetDrawColor(255, 255, 255, charAlpha)
+		surface.SetMaterial(self.chMat)
+		surface.DrawTexturedRect(drawCharX, charY, charW, charH)
+	end
+
+	function PANEL:PaintOther(w, h)
+		surface.GMOD_SetDrawColor(0, 0, 0)
+		surface.SetMaterial(materials.gradient_l)
+		surface.DrawTexturedRect(0, 0, droSystemUI.scaleH(424), h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0)
+		surface.SetMaterial(materials.left_bg_gradient)
+		surface.DrawTexturedRect(0, 0, droSystemUI.scaleH(424), h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0)
+		surface.SetMaterial(materials.gradient_r)
+		surface.DrawTexturedRect(w - droSystemUI.scaleH(840), 0, droSystemUI.scaleH(840), h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0)
+		surface.SetMaterial(materials.right_bg_gradient)
+		surface.DrawTexturedRect(w - droSystemUI.scaleH(840), 0, droSystemUI.scaleH(840), h)
+
+		surface.GMOD_SetDrawColor(0, 0, 0)
+		surface.SetMaterial(materials.gradient_radial)
+		for i = 1, 4 do
+			surface.DrawTexturedRect(w - droSystemUI.scaleH(1920 - 932), droSystemUI.scaleH(387), droSystemUI.scaleH(1091), droSystemUI.scaleH(649))
+		end
+	end
+
+	function PANEL:Paint(w, h)
+		self:PaintBackground(w, h)
+		self:PaintOther(w, h)
+	end
+
+	vgui.Register('dro_hub.ui.daily_rewards.DailyRewards', PANEL, 'EditablePanel')
+end 

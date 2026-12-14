@@ -1,0 +1,1587 @@
+surface.CreateFont('octoinv.item', {
+	font = 'Arial Bold',
+	extended = true,
+	size = 18,
+	weight = 300,
+	antialias = true,
+})
+
+surface.CreateFont('octoinv.item-sh', {
+	font = 'Arial Bold',
+	extended = true,
+	size = 18,
+	weight = 300,
+	antialias = true,
+	blursize = 5,
+})
+
+surface.CreateFont('octoinv.small', {
+	font = 'Arial Bold',
+	extended = true,
+	size = 14,
+	weight = 300,
+	antialias = true,
+})
+
+surface.CreateFont('octoinv.footer', {
+	font = 'Arial Bold',
+	extended = true,
+	size = 16,
+	weight = 300,
+	antialias = true,
+})
+
+surface.CreateFont('octoinv.footer-sh', {
+	font = 'Arial Bold',
+	extended = true,
+	size = 16,
+	weight = 300,
+	blursize = 5,
+	antialias = false,
+})
+
+surface.CreateFont('octoinv.title', {
+	font = 'Calibri',
+	extended = true,
+	size = 42,
+	weight = 350,
+})
+
+surface.CreateFont('octoinv.title-sh', {
+	font = 'Calibri',
+	extended = true,
+	size = 42,
+	weight = 350,
+	blursize = 5,
+	antialias = false,
+})
+
+hook.Add('Think', '_octoinv', function()
+hook.Remove('Think', '_octoinv')
+
+local skinBG = CFG.skinColors.bg
+local icons = {
+	error = octolib.icon('error', ''),
+
+
+	craft = octolib.icon('hammer', ''),
+	wait = octolib.icon('sandwatch', ''),
+	actions = octolib.icon('hand_point', ''),
+	gestures = octolib.icon('hand_peace', ''),
+	moveAll = Material('icon16/lorry_go.png'),
+	search = Material('icon16/zoom.png'),
+	on = Material('icon16/lightbulb.png'),
+	off = Material('icon16/lightbulb_off.png'),
+}
+
+local mats = {
+	invFrame = Material('dro/sprites/hud/inventory-frame.png'),
+	invBar = Material('dro/sprites/hud/inventory-background.png'),
+}
+
+octoinv = octoinv or {}
+octoinv.invs = octoinv.invs or {}
+octoinv.guiCurInv = { pnls = {}, posCache = {} }
+octoinv.guiCurInv.posCache[LocalPlayer():EntIndex()] = octolib.getVar('octoinv.positions') or { }
+local notifyState, notifyTimeout = 0, 0
+local lastOpen, hangOpen = 0, false
+
+local function showWindow(w)
+	local pos = { w:GetPos() }
+
+	w:SetVisible(true)
+	w:MoveToFront()
+	w:MoveTo(pos[1], pos[2] - 20, 0.2, 0, 0.5)
+	w:AlphaTo(255, 0.2, 0)
+	timer.Simple(0.25, function()
+		if not IsValid(w) then return end
+		w:SetVisible(true)
+		w:SetAlpha(255)
+		w:SetPos(pos[1], pos[2] - 20)
+	end)
+end
+
+local function hideWindow(w)
+	local pos = { w:GetPos() }
+	w:MoveTo(pos[1], pos[2] + 20, 0.2, 0, 2)
+	w:AlphaTo(0, 0.2, 0)
+	timer.Simple(0.25, function()
+		if not IsValid(w) then return end
+		w:Remove()
+	end)
+end
+
+local function drawText(text, font, x, y, xal, yal, col, shCol)
+
+	draw.Text {
+		text = text,
+		font = font .. '-sh',
+		pos = {x, y+2},
+		xalign = xal,
+		yalign = yal,
+		color = shCol,
+	}
+
+	draw.Text {
+		text = text,
+		font = font,
+		pos = {x, y},
+		xalign = xal,
+		yalign = yal,
+		color = col,
+	}
+
+end
+
+hook.Add('VGUIMousePressed', 'octoinv', function(pnl, but)
+
+	if not IsValid(octoinv.mainPnl) or not octoinv.mainPnl:IsVisible() then return end
+	for p, v in pairs(octoinv.guiCurInv.pnls) do
+		if IsValid(p) and (pnl == p or p:IsOurChild(pnl)) then p:MoveToFront() end
+	end
+
+end)
+
+local cols = {
+	black35 = Color(0,0,0, 35),
+	black100 = Color(0,0,0, 100),
+	black250 = Color(0,0,0, 250),
+	white150 = Color(255,255,255, 150),
+	greyDark = Color(50,50,50, 255),
+	indicator = Color(255,255,255, 200),
+	health = Color(170,119,102),
+	armor = Color(170,187,187),
+	hunger = Color(102,170,170),
+	txt = Color(238,238,238, 255),
+	txtSh = Color(0,0,0, 255),
+}
+local skinCols = CFG.skinColors
+
+local paints = {
+	invBut = function(self, w, h)
+		local al = self:IsHovered() and 1 or 0.75
+		if IsValid(self.window) then
+			draw.RoundedBox(6, 28, 0, 8, 8, cols.indicator)
+			al = 1
+		end
+		surface.SetMaterial(self.icon)
+		surface.GMOD_SetDrawColor(255, 255, 255, al * 255)
+		surface.DrawTexturedRect((w - 64) / 2, (h - 64) / 2, 64, 64)
+	end,
+	actBut = function(self, w, h)
+		local al = self:IsHovered() and 1 or 0.75
+		surface.SetMaterial(self.icon)
+		surface.GMOD_SetDrawColor(255, 255, 255, al * 255)
+		surface.DrawTexturedRect(5, 5, 16, 16)
+	end,
+	actButSmall = function(self, w, h)
+		local al = self:IsHovered() and 1 or 0.75
+		surface.SetMaterial(self.icon)
+		surface.GMOD_SetDrawColor(255, 255, 255, al * 255)
+		surface.DrawTexturedRect((w - 32) / 2, (h - 32) / 2, 32, 32)
+	end,
+	invPnlBar = function(self, w, h)
+		draw.RoundedBox(0, 0, 0, w, h, cols.black35)
+	end,
+	canvas = function(self, w, h)
+		local al1 = math.Clamp(self.VBar:GetScroll() * 15, 0, 255)
+		local al2 = math.Clamp((self.VBar.CanvasSize - self.VBar:GetScroll()) * 15, 0, 255)
+		draw.RoundedBox(0, 0, 0, w - 13, 1, Color(50,50,50, al1))
+		draw.RoundedBox(0, 0, h - 1, w - 13, 1, Color(50,50,50, al2))
+	end,
+	canvasOver = function(self, w, h)
+		local pnls = dragndrop.GetDroppable('octoinv_items')
+		if pnls and pnls[1] then
+			for i, pnl in ipairs(pnls) do
+				if pnl.invOwner == self.invPnl.invOwner and pnl.contID == self.invPnl.contID then return end
+			end
+
+			draw.RoundedBox(4, 0, 0, w, h, cols.black250)
+			draw.RoundedBox(4, 1, 1, w-2, h-2, Color(skinBG.r, skinBG.g, skinBG.b, 150))
+			draw.Text({
+				text = LT('inventory.octoinv.moveHere'),
+				font = 'octoinv.item',
+				pos = { w / 2, h / 2 },
+				xalign = TEXT_ALIGN_CENTER,
+				yalign = TEXT_ALIGN_CENTER,
+				color = color_white
+			})
+		end
+	end,
+	item = function(self, w, h)
+		draw.RoundedBox(4, 0, 0, w, h, Color(238,238,238))
+
+		surface.SetMaterial(self.icon)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.DrawTexturedRect(16, 12, 32, 32)
+
+		local item, hint, hintW, hintH, replTable = self.item, self.hint, self.hintW, self.hintH, self.replTable
+		draw.Text({
+			text = octoinv.getItemData(item, 'name') % replTable,
+			pos = { 5, h - 10 },
+			xalign = TEXT_ALIGN_LEFT,
+			yalign = TEXT_ALIGN_CENTER,
+			color = cols.greyDark
+		})
+
+		if octoinv.getItemData(item, 'amount') ~= 1 then
+			local w2 = 16 + (string.len(octoinv.getItemData(item, 'amount')) - 1) * 6
+			draw.RoundedBoxEx(8, w - w2, 0, w2, 16, skinBG, false, false, true, false)
+			draw.Text({
+				text = octoinv.getItemData(item, 'amount'),
+				font = 'octoinv.small',
+				pos = { w - w2 / 2 + 1, 7 },
+				xalign = TEXT_ALIGN_CENTER,
+				yalign = TEXT_ALIGN_CENTER,
+				color = color_white
+			})
+		end
+
+		if self.animSt > 0 then
+			local al = 255 * self.animSt
+			surface.DisableClipping(true)
+
+			local bx, by, bw, bh = -hintW - 16, -(hintH - 64) / 2 - 4, hintW + 12, hintH + 8
+			draw.RoundedBox(4, bx, by, bw, bh, Color(skinBG.r * 0.6, skinBG.g * 0.6, skinBG.b * 0.6, al))
+			draw.NoTexture()
+			surface.DrawPoly({
+				{x = -4, y = 36},
+				{x = -4, y = 28},
+				{x = 0, y = 32},
+			})
+			draw.RoundedBox(4, bx + 1, by + 1, bw - 2, bh - 2, Color(skinBG.r, skinBG.g, skinBG.b, al))
+			draw.NoTexture()
+			surface.DrawPoly({
+				{x = -5, y = 36},
+				{x = -5, y = 28},
+				{x = -1, y = 32},
+			})
+			hint:Draw(bx + 6, by + 4, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP, al)
+
+			surface.DisableClipping(false)
+		end
+	end,
+}
+
+local function createMainPanel()
+
+	if IsValid(octoinv.mainPnl) then octoinv.mainPnl:Remove() end
+	local p = vgui.Create('DPanel', nil, 'octoinv.mainPnl')
+	octoinv.mainPnl = p
+
+	p:SetSize(ScrW(), ScrH())
+	p:SetPos(0, 0)
+	p:MakePopup()
+
+	function p:OnScreenSizeChanged(_, _, newW, newH)
+		self:SetSize(newW, newH)
+		self:SetPos(0, 0)
+	end
+
+	if IsValid(octoinv.guiInvList) then
+		if octoinv.invs then
+			octoinv.refresh()
+		end
+	else
+		local pnl = p:Add 'DPanel'
+		pnl:SetPos(0, 0)
+		pnl:SetSize(500, 83)
+		function pnl:Paint(w, h)
+			DisableClipping(true)
+
+			local y = h - 64
+
+			draw.FillMask(function()
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				draw.NoTexture()
+				surface.DrawPoly({
+					{ x = -40, y = h },
+					{ x = 10, y = h - 30 },
+					{ x = w - 10, y = h - 30 },
+					{ x = w + 40, y = h },
+				})
+			end, function()
+				surface.GMOD_SetDrawColor(255, 255, 255, 150)
+				surface.SetMaterial(mats.invBar)
+				surface.DrawTexturedRect(-140, y, 1920, 64)
+			end)
+
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(mats.invFrame)
+			surface.DrawTexturedRectUV(-140, y, 180, 64, 0, 0, 0.3515625, 1)
+			surface.DrawTexturedRectUV(40, y, w - 80, 64, 0.3515625, 0, 0.6484375, 1)
+			surface.DrawTexturedRectUV(w - 40, y, 180, 64, 0.6484375, 0, 1, 1)
+
+			DisableClipping(false)
+		end
+		pnl.invs = {}
+		octoinv.guiInvList = pnl
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	end
+	p:SetVisible(false)
+
+	function p:Paint(w, h)
+
+		local hvrPnl = vgui.GetHoveredPanel()
+		local txt = IsValid(hvrPnl) and hvrPnl.barTxt
+		if txt then
+			drawText(txt, 'octoinv.title', w / 2, h - 90, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, cols.txt, cols.txtSh)
+		end
+
+		hook.Run('octoinv.paintPnl', w, h)
+
+	end
+
+	function p:OnKeyCodeReleased(key)
+
+		if input.LookupKeyBinding(key) == '+menu' then
+			octoinv.show(false)
+		end
+
+	end
+
+	p:Receiver('octoinv_items', function(self, pnls, drop, menuID, x, y)
+		if drop then
+			local pnl = pnls[1]
+			if not pnl or pnl:GetParent():GetParent():GetParent() == self or not pnl.contID then return end
+
+			local owner, contID2 = pnl.invOwner, pnl.contID
+			if pnl.itemID then
+				local function drop(amount)
+					netstream.Start('ST.Inv.Drop', owner, contID2, pnl.itemID, amount)
+				end
+
+				if not menuID or menuID == 1 then
+					drop(pnl.amount)
+				elseif menuID == 2 then
+					local itemName = octoinv.getItemData(octoinv.invs[owner][contID2].items[pnl.itemID], 'name')
+					local contName = octoinv.invs[owner][contID2].name
+					Derma_StringRequest(LT('inventory.octoinv.dropItemsTitle'), LT('inventory.octoinv.dropItemsPromptFrom', {
+						item = itemName,
+						from = contName,
+					}), pnl.amount, function(s)
+						local amount = tonumber(s)
+						if amount and amount > 0 then drop(amount) end
+					end, nil, LT('inventory.drop.title'), LT('editors.common.cancel'))
+				end
+			else
+				for i, item in ipairs(octoinv.invs[owner][contID2].items) do
+					netstream.Start('ST.Inv.Drop', owner, contID2, i, item.amount or 1)
+				end
+			end
+		end
+	end, {
+		LT('inventory.octoinv.dropAll'),
+		LT('inventory.octoinv.dropAmount'),
+	})
+
+end
+
+local lastCursorPos = { ScrW() / 2, ScrH() / 2 }
+function octoinv.show(show, ignoreCursorPos)
+
+	if not IsValid(octoinv.mainPnl) then
+		createMainPanel()
+		return
+	end
+
+	local w = octoinv.mainPnl
+	if show then
+		w:SetVisible(true)
+		net.Start("ST.Inv.State")
+			net.WriteBool(true)
+		net.SendToServer()
+		w:MoveTo(0, 0, 0.2, 0, 2)
+		w:AlphaTo(255, 0.2, 0)
+		w:SetMouseInputEnabled(true)
+		w:SetKeyboardInputEnabled(true)
+		timer.Create('octoinv.toggle', 0.25, 1, function()
+			w:SetPos(0, 0)
+			w:SetAlpha(255)
+			w:SetVisible(true)
+			net.Start("ST.Inv.State")
+				net.WriteBool(true)
+			net.SendToServer()
+		end)
+
+		if not ignoreCursorPos then
+			gui.SetMousePos(lastCursorPos[1], lastCursorPos[2])
+		end
+	elseif not timer.Exists('octoinv.toggle') then
+		lastCursorPos[1], lastCursorPos[2] = gui.MousePos()
+
+		w:SetVisible(true)
+		net.Start("ST.Inv.State")
+			net.WriteBool(true)
+		net.SendToServer()
+		w:MoveTo(0, 20, 0.2, 0, 2)
+		w:AlphaTo(0, 0.2, 0)
+		w:SetMouseInputEnabled(false)
+		w:SetKeyboardInputEnabled(false)
+		timer.Create('octoinv.toggle', 0.25, 1, function()
+			w:SetPos(0, 20)
+			w:SetAlpha(0)
+			w:SetVisible(false)
+			net.Start("ST.Inv.State")
+				net.WriteBool(false)
+			net.SendToServer()
+		end)
+	end
+
+end
+
+function octoinv.refreshInv(owner, contID, open)
+
+	inventory.Refresh(owner, contID, open)
+
+	if owner == LocalPlayer():EntIndex() then
+		hook.Run('octoinv.refresh')
+	end
+
+	for pnl, _ in pairs(octoinv.guiCurInv.pnls) do
+		if IsValid(pnl) and pnl.invOwner == owner and pnl.contID == contID then
+			if octoinv.invs[owner] and octoinv.invs[owner][contID] then
+				pnl:Refresh()
+			else
+				hideWindow(pnl)
+			end
+			return
+		end
+	end
+
+	if open then octoinv.openInv(owner, contID, ScrW() / 2) end
+
+end
+
+function octoinv.refresh()
+
+	if not IsValid(octoinv.guiInvList) then createMainPanel() end
+
+	local pnl = octoinv.guiInvList
+	pnl.invs = pnl.invs or {}
+
+	for owner, invs in pairs(octoinv.invs) do
+		if not owner then
+			octoinv.invs[owner] = nil
+		end
+	end
+
+	for owner, invs in pairs(pnl.invs) do
+		for contID, but in pairs(invs) do
+			if not octoinv.invs[but.invOwner] or not octoinv.invs[but.invOwner][but.contID] then
+				but:Remove()
+				pnl.invs[owner][contID] = nil
+				if table.Count(pnl.invs[owner]) < 1 then
+					pnl.invs[owner] = nil
+				end
+			end
+		end
+	end
+
+	local totalW = 5
+	local function processOwner(ent)
+		local invs = octoinv.invs[ent]
+		if not invs then return end
+
+		for contID, inv in SortedPairs(invs) do
+			pnl.invs[ent] = pnl.invs[ent] or {}
+
+			local but = pnl.invs[ent][contID]
+			if not IsValid(but) then
+				but = vgui.Create('DButton', pnl)
+				but.invOwner = ent
+				but.contID = contID
+			end
+			but:SetPos(totalW, 0)
+			but:SetSize(64, 74)
+			but:SetText('')
+			but.icon = inv.icon or icons.error
+			but.barTxt = inv.name or LT('inventory.octoinv.defaultContainer')
+			but.Paint = paints.invBut
+			but.DoClick = function(self)
+				local arrowX, _ = self:LocalToScreen(32, 0)
+				self.window = octoinv.openInv(ent, contID, arrowX)
+			end
+
+			pnl.invs[ent][contID] = but
+
+			totalW = totalW + 70
+		end
+	end
+	totalW = totalW + 2
+
+	if octoinv.invs[LocalPlayer():EntIndex()] then
+		processOwner(LocalPlayer():EntIndex())
+	end
+
+	for owner, invs in pairs(octoinv.invs) do
+		if owner ~= LocalPlayer():EntIndex() then
+			processOwner(owner)
+		end
+	end
+
+	pnl:SetWide(totalW)
+
+	pnl:AlignBottom(0)
+	pnl:CenterHorizontal()
+
+end
+
+local heartMat = Material('icon16/heart.png')
+function octoinv.createItemPanel(list, item, constExpire)
+
+	local itemPnl = list:Add 'DButton'
+	itemPnl:SetSize(64, 64)
+	itemPnl:SetText('')
+
+	itemPnl.animSt = 0
+	local icon = octoinv.getItemData(item, 'icon')
+	itemPnl.icon = isstring(icon) and octolib.GetUIIconMaterial(icon) or icon
+	itemPnl.item = item
+
+	local amount = octoinv.getItemData(item, 'amount')
+	local vol, mass = octoinv.getItemData(item, 'volume'), octoinv.getItemData(item, 'mass')
+	local replTable = octoinv.getReplacementTable(item)
+	local desc = octoinv.getItemData(item, 'desc') % replTable
+
+	local containedItems = octoinv.getItemData(item, 'containedItems') or {}
+	if octoinv.getItemData(item, 'containedDesc') and #containedItems > 0 then
+		desc = desc .. '\n\n' .. LT('inventory.tooltip.containsItems')
+		for _,v in pairs(containedItems) do
+			desc = desc .. Format('\nx%s %s', octoinv.getItemData(v, 'amount'), octoinv.getItemData(v, 'name'))
+		end
+	end
+
+	local text = {
+		'<font=octoinv.item>', octoinv.getItemData(item, 'name') % replTable, '</font>\n',
+		desc, '\n\n',
+		LT('inventory.octoinv.volumeLine', { volume = vol, amount = amount, total = vol * amount }),
+		LT('inventory.octoinv.massLine', { mass = mass, amount = amount, total = mass * amount }),
+	}
+
+	if item.expire then
+		local timeLeft = item.expire
+		if not constExpire then timeLeft = timeLeft - os.time() end
+		text[#text + 1] = '\n'
+		if timeLeft <= 0 then
+			text[#text + 1] = LT('inventory.defaults.expired')
+		elseif timeLeft >= 60 then
+			text[#text + 1] = LT('inventory.defaults.timeLeft', { time = octolib.formatTime(timeLeft) })
+		else
+			text[#text + 1] = LT('inventory.defaults.lessThanMinute')
+		end
+	end
+
+	itemPnl.hint = markup.Parse(table.concat(text), 200)
+	itemPnl.replTable = replTable
+
+	itemPnl.hintW, itemPnl.hintH = itemPnl.hint:Size()
+	itemPnl.Paint = paints.item
+	itemPnl.Think = function(self)
+		local tgt = (self:IsHovered() or self:IsChildHovered()) and 1 or 0
+		self.animSt = math.Approach(self.animSt, tgt, FrameTime() * 5)
+	end
+
+	if octoinv.getItemData(item, 'wepclass') then
+		local ply = LocalPlayer()
+		local old_paint = paints.item
+		function itemPnl:Paint( w, h )
+			old_paint( self, w, h )
+
+			if self.contID == 'tradeGet' or self.contID == 'tradeGive' then return end
+			if self.invOwner ~= ply:EntIndex() then return end
+
+			local defItem = ply:GetDefaultWeapon()
+			if defItem and defItem.constId == self.item.constId then
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial( heartMat )
+				surface.DrawTexturedRect( w - 18, 2, 16, 16 )
+			end
+		end
+	end
+
+	itemPnl.amount = amount
+
+	return itemPnl
+
+end
+
+function octoinv.openInv(ent, contID, arrowX, but)
+
+	for pnl, _ in pairs(octoinv.guiCurInv.pnls) do
+		if not IsValid(pnl) then
+			octoinv.guiCurInv.pnls[pnl] = nil
+		else
+			local owner, id = pnl.invOwner, pnl.contID
+			if owner == ent and id == contID then
+				hideWindow(pnl)
+				return
+			end
+		end
+	end
+
+	if not octoinv.invs[ent] or not octoinv.invs[ent][contID] then return end
+
+	local inv = octoinv.invs[ent][contID]
+
+	local items = inv.items
+	local rh = 101 + 68 * math.max(math.ceil(table.Count(items) / 4), 1)
+	local w, h = 300, math.min(rh, 380)
+	local x = arrowX - 150
+
+	local closePanel = false
+	if not octoinv.mainPnl:IsVisible() then
+
+
+		octoinv.show(true)
+		closePanel = true
+
+		if IsValid(octoinv.mainPnl) then
+			octoinv.mainPnl:MoveToFront()
+		end
+	end
+
+	local pnl = octoinv.mainPnl:Add 'DFrame'
+	pnl:SetScreenLock(true)
+	pnl:SetSize(w, h - 30)
+	pnl:DockPadding(0, 24, 0, 0)
+	if octoinv.guiCurInv.posCache[ent] and octoinv.guiCurInv.posCache[ent][contID] then
+		local xPos, yPos = unpack(octoinv.guiCurInv.posCache[ent][contID][1])
+		if octoinv.guiCurInv.posCache[ent][contID][2][2] % 68 ~= 3 then
+			pnl:SetSize(unpack(octoinv.guiCurInv.posCache[ent][contID][2]))
+		end
+
+		xPos = math.Clamp( xPos, 0, ScrW() - pnl:GetWide() )
+		yPos = math.Clamp( yPos, 0, ScrH() - pnl:GetTall() )
+		pnl:SetPos(xPos, yPos)
+
+		pnl:InvalidateLayout()
+		timer.Simple(0.2, function() if not IsValid(pnl) then return end pnl:InvalidateChildren(true) end)
+	else
+		pnl:SetPos(x, ScrH() - h - 50)
+	end
+
+	function pnl:OnScreenSizeChanged(oldW, oldH, newW, newH)
+		local xPos, yPos = self:GetPos()
+		xPos = math.Clamp( xPos, 0, math.max(0, newW - self:GetWide()) )
+		yPos = math.Clamp( yPos, 0, math.max(0, newH - self:GetTall()) )
+		self:SetPos(xPos, yPos)
+		local wSize = math.min(self:GetWide(), newW)
+		local hSize = math.min(self:GetTall(), newH)
+		self:SetSize(wSize, hSize)
+	end
+
+	pnl:SetAlpha(0)
+	showWindow(pnl)
+	function pnl.btnClose:DoClick()
+		hideWindow(pnl)
+		if IsValid(pnl.myCraftWindow) then
+			hideWindow(pnl.myCraftWindow)
+		end
+		nethook.Start("drp.admintool.invClosing")
+			net.WriteEntity(Entity(ent))
+			net.WriteString(contID)
+		nethook.SendToServer()
+	end
+
+	pnl:SetTitle(inv.name)
+	pnl:SetSizable(true)
+	pnl:SetMinWidth(300)
+	pnl:SetMinHeight(140)
+	function pnl:PerformLayout()
+		self.btnClose:SetPos( self:GetWide() - 28, 0 )
+		self.btnClose:SetSize( 24, 24 )
+		self.lblTitle:SetPos( 8, 2 )
+		self.lblTitle:SetSize( self:GetWide() - 36, 20 )
+	end
+	pnl.btnMaxim:Remove()
+	pnl.btnMinim:Remove()
+	pnl.OnRemove = function(self)
+		if IsValid(self.myCraftWindow) then
+			self.myCraftWindow:Remove()
+		end
+		if not octoinv.guiCurInv.posCache[ent] then octoinv.guiCurInv.posCache[ent] = {} end
+		octoinv.guiCurInv.posCache[ent][contID] = { {self:GetPos()}, {self:GetSize()} }
+	end
+
+	pnl.invOwner = ent
+	pnl.contID = contID
+
+	local canvas = vgui.Create('DScrollPanel', pnl)
+
+	canvas:Dock(FILL)
+	canvas:DockMargin(5, 6, 5, 6)
+	canvas.invPnl = pnl
+	canvas.Paint = paints.canvas
+	canvas.PaintOver = paints.canvasOver
+	canvas:Receiver('octoinv_items', function(self, pnls, drop, menuID, x, y)
+		if drop then
+			local pnl = pnls[1]
+			if not pnl or pnl:GetParent():GetParent():GetParent() == self or not pnl.contID then return end
+
+			local owner, contID2 = pnl.invOwner, pnl.contID
+			if pnl.itemID then
+				local function move(amount)
+					netstream.Start('ST.Inv.Move', {[owner] = {[contID2] = {[pnl.itemID] = amount}}}, ent, contID)
+				end
+
+				if not menuID or menuID == 1 then
+					move(pnl.amount or 1)
+				elseif menuID == 2 then
+					local itemName = octoinv.getItemData(octoinv.invs[owner][contID2].items[pnl.itemID], 'name')
+					local contName = inv.name
+					Derma_StringRequest(LT('inventory.octoinv.moveItemsTitle'), LT('inventory.octoinv.moveItemsPromptTo', {
+						item = itemName,
+						to = contName,
+					}), pnl.amount, function(s)
+						local amount = tonumber(s)
+						if amount and amount > 0 then move(amount) end
+					end, nil, LT('inventory.octoinv.move'), LT('editors.common.cancel'))
+				end
+			elseif pnl.items then
+				local items = {}
+				for i, item in pairs(pnl.items) do
+					items[i] = item.amount or 1
+				end
+				netstream.Start('ST.Inv.Move', {[owner] = {[contID2] = items}}, ent, contID)
+			else
+				local items = {}
+				for i, item in ipairs(octoinv.invs[owner][contID2].items) do
+					items[i] = item.amount or 1
+				end
+				netstream.Start('ST.Inv.Move', {[owner] = {[contID2] = items}}, ent, contID)
+			end
+		end
+	end, {
+		LT('inventory.octoinv.moveAll'),
+		LT('inventory.octoinv.moveAmount'),
+	})
+
+	canvas:Receiver('octoinv_give', function(self, pnls, drop, menuID, x, y)
+		local item = drop and pnls[1] and pnls[1].item
+		if not item then return end
+		if item.icon then item.icon = isstring(item.icon) and item.icon or (item.icon:GetName() .. '.png') end
+		netstream.Start('octoinv.create', ent, contID, item)
+	end)
+
+	local list = canvas:Add 'DIconLayout'
+	list:Dock(FILL)
+	list:DockMargin(5, 0, 0, 0)
+	list:SetSpaceX(4)
+	list:SetSpaceY(4)
+
+	local bar = pnl:Add 'DPanel'
+	bar:Dock(TOP)
+	bar:SetTall(35)
+	bar:DockPadding(5,5,5,5)
+	bar.Paint = paints.invPnlBar
+
+	local pr = bar:Add 'DProgress'
+	pr:Dock(FILL)
+	pr:SetFraction(0)
+
+	local prl = pr:Add 'DLabel'
+	prl:Dock(FILL)
+	prl:SetContentAlignment(5)
+	prl:SetText('')
+
+	local moveAll, searchBut, toggleBut, craftBut
+	pnl.Refresh = function(self, search)
+		list:Clear()
+		if IsValid(moveAll) then moveAll:Remove() end
+		if IsValid(searchBut) then searchBut:Remove() end
+		if IsValid(toggleBut) then toggleBut:Remove() end
+		if IsValid(craftBut) then craftBut:Remove() end
+
+		local inv = octoinv.invs[ent][contID]
+		local items = inv.items
+		local free = octoinv.calcFreeSpace(inv)
+
+		if search then
+			search = octolib.lower(search)
+			items = table.Copy(items)
+			for k, v in pairs(items) do
+				if not octolib.lower(octoinv.getItemData(v, 'name')):find(search) then
+					items[k] = nil
+				end
+			end
+		end
+
+		prl:SetText(LT('inventory.octoinv.freeSpace', { free = free }))
+		local from, to, start = pr:GetFraction(), 1 - free / inv.volume, CurTime()
+		local delta = to - from
+		pr.Think = function(self)
+			local newVal = from + delta * octolib.quadOut(math.min(CurTime() - start, 0.5) / 0.5)
+			self:SetFraction(newVal)
+			if newVal == to then self.Think = function() end end
+		end
+
+
+		if free ~= inv.volume then
+			moveAll = bar:Add 'DButton'
+			moveAll:Dock(LEFT)
+			moveAll:SetWide(25)
+			moveAll:SetText('')
+			moveAll:Droppable('octoinv_items')
+			moveAll.items = items
+			moveAll.invOwner = ent
+			moveAll.contID = contID
+			moveAll.icon = icons.moveAll
+			moveAll:SetToolTip(LT('inventory.octoinv.moveAll'))
+			moveAll.Paint = paints.actBut
+
+			searchBut = bar:Add 'DButton'
+			searchBut:Dock(LEFT)
+			searchBut:SetWide(25)
+			searchBut:SetText('')
+			searchBut.icon = icons.search
+			searchBut.Paint = paints.actBut
+			searchBut.DoClick = function(self)
+				Derma_StringRequest(LT('inventory.octoinv.searchTitle'), LT('inventory.octoinv.searchPrompt'), '', function(q)
+					pnl:Refresh(q ~= '' and q)
+				end)
+			end
+			searchBut:SetToolTip(LT('inventory.octoinv.searchTooltip'))
+		end
+
+
+		if inv.prod then
+
+			toggleBut = bar:Add 'DButton'
+			toggleBut:Dock(RIGHT)
+			toggleBut:SetWide(25)
+			toggleBut:SetText('')
+			toggleBut.icon = inv.on and icons.on or icons.off
+			toggleBut.Paint = paints.actBut
+			toggleBut.DoClick = function(self)
+				netstream.Start('octoinv.toggle', ent, contID)
+			end
+			toggleBut:SetToolTip(LT('inventory.octoinv.toggleTooltip'))
+		end
+
+
+		if inv.craft then
+			craftBut = bar:Add 'DButton'
+			craftBut:Dock(RIGHT)
+			craftBut:SetWide(25)
+			craftBut:SetText('')
+			craftBut.icon = icons.craft
+			craftBut.invOwner = ent
+			craftBut.contID = contID
+			craftBut.Paint = paints.actBut
+			craftBut.DoClick = function()
+				local craftWindow = octoinv.DroCraftWindow(pnl, ent, contID)
+				if not IsValid(craftWindow) then return end
+
+				local titleName = inv.name
+				local stationInfo = droStation and droStation.GetTypeInfo(contID)
+				if stationInfo then
+					titleName = LT(stationInfo.name)
+				end
+				craftWindow:SetTitle(LT('inventory.octoinv.craftWindowTitle', { name = titleName }))
+				craftWindow:SetAlpha(0)
+				showWindow(craftWindow)
+				function craftWindow.btnClose:DoClick()
+					hideWindow(craftWindow)
+					nethook.Start("octoinv.closeInventory")
+						net.WriteTable({
+							ent = ent,
+							contID = contID,
+						})
+					nethook.SendToServer()
+				end
+				pnl.myCraftWindow = craftWindow
+			end
+			craftBut:SetTooltip(LT('inventory.octoinv.craftTooltip'))
+			pnl.craftBut = craftBut
+
+			craftBut:DoClick()
+		end
+
+		if table.Count(items) > 0 then
+			local i = 0
+			for itemID, item in pairs(items) do
+				local itemPnl = octoinv.createItemPanel(list, item)
+				itemPnl.itemID = itemID
+				itemPnl.invOwner = pnl.invOwner
+				itemPnl.contID = pnl.contID
+				itemPnl:Droppable('octoinv_items')
+				itemPnl.DoRightClick = function(self)
+					local m = DermaMenu()
+
+					local s, o = m:AddSubMenu(LT('inventory.drop.title'))
+					o:SetIcon('dro/icons/color-64/box3_drop.png')
+					o.m_Image:SetSize(16,16)
+					local function drop(amount)
+						netstream.Start('ST.Inv.Drop', ent, contID, itemID, amount)
+					end
+
+					local o = s:AddOption(LT('inventory.octoinv.all'), function() drop(octoinv.getItemData(item, 'amount')) end)
+					local o = s:AddOption(LT('inventory.octoinv.amountEllipsis'), function()
+						local itemName = octoinv.getItemData(octoinv.invs[ent][contID].items[itemID], 'name')
+						local contName = octoinv.invs[ent][contID].name
+						Derma_StringRequest(LT('inventory.octoinv.dropItemsTitle'), LT('inventory.octoinv.dropItemsPromptFrom', {
+							item = itemName,
+							from = contName,
+						}), octoinv.getItemData(item, 'amount'), function(s)
+							local amount = tonumber(s)
+							if amount and amount > 0 then drop(amount) end
+						end, nil, LT('inventory.drop.title'), LT('editors.common.cancel'))
+					end)
+
+					if octoinv.getItemData(item, 'canuse') then
+						local o = m:AddOption(LT('inventory.octoinv.use'), function()
+							octoinv.pendingUse = { ent, contID, itemID }
+							netstream.Start('octoinv.uselist', ent, contID, itemID)
+						end)
+						o:SetIcon('dro/icons/color-64/hand_point.png')
+						o.m_Image:SetSize(16,16)
+					end
+
+					if LocalPlayer():IsAdmin() then
+						m:AddSpacer()
+
+						m:AddOption(LT('inventory.octoinv.duplicate'), function()
+							netstream.Start('octoinv_admin_actions.DuplicateInv', ent, contID, itemID)
+						end):SetIcon('icon16/page_copy.png')
+
+						if not item.nostack then
+							m:AddOption(LT('inventory.octoinv.changeAmount'), function()
+								Derma_StringRequest(LT('inventory.octoinv.changeAmountTitle'), LT('inventory.octoinv.howMuch'), item.amount, function(s)
+									local amount = tonumber(s)
+									if not amount or amount <= 0 then return end
+									netstream.Start('octoinv_admin_actions.ChangeAmountInv', ent, contID, itemID, amount)
+								end, nil, LT('editors.common.save'), LT('editors.common.cancel'))
+							end):SetIcon('icon16/calculator_edit.png')
+						end
+
+						m:AddOption(LT('editors.common.delete'), function()
+							netstream.Start('octoinv_admin_actions.DeleteInv', ent, contID, itemID)
+						end):SetIcon('icon16/delete.png')
+					end
+
+					m:Open()
+				end
+				if octoinv.getItemData(item, 'canuse') then
+					itemPnl.DoClick = function(self)
+						octoinv.pendingUse = { ent, contID, itemID }
+						netstream.Start('octoinv.uselist', ent, contID, itemID)
+					end
+				end
+
+				i = i + 1
+			end
+
+
+			if octoinv.guiCurInv.posCache[ent] and octoinv.guiCurInv.posCache[ent][contID] and octoinv.guiCurInv.posCache[ent][contID][2][2] % 68 == 3 then
+				local rh = 101 + 68 * math.ceil(math.max(i / 4), 1)
+				pnl:SetSize(300, math.min(rh, 380) - 30)
+			end
+
+			list:InvalidateLayout(true)
+			timer.Simple(0.2, function() if not IsValid(list) then return end list:InvalidateChildren(true) end)
+		else
+			local label = list:Add 'DLabel'
+			label:SetSize(w - 15, 64)
+			label:SetFont('octoinv.item')
+			label:SetContentAlignment(5)
+			label:SetTextColor(cols.white150)
+			label:SetText(search and LT('inventory.octoinv.empty.nothingFound') or LT(table.Random({
+				'inventory.octoinv.empty.lonely',
+				'inventory.octoinv.empty.emptyCompletely',
+				'inventory.octoinv.empty.hmmEmpty',
+			})))
+		end
+	end
+	pnl:Refresh()
+
+	if closePanel then octoinv.show(false) end
+
+	octoinv.guiCurInv.pnls[pnl] = true
+	return pnl
+
+end
+
+local defaultData = {
+	amount = 1,
+	volume = 0,
+	mass = 0,
+	name = 'inventory.defaults.unknown',
+	desc = 'inventory.defaults.noDesc',
+	icon = 'icon16/exclamation.png',
+}
+
+local defaultItemTags = {
+	clear_mop = true,
+	item_timer = true,
+	item_owner = true,
+}
+
+local localeItemFields = {
+	name = true,
+	desc = true,
+	effect = true,
+}
+
+local function localizeEffects(effects)
+	if not istable(effects) then
+		return effects
+	end
+
+	local out = {}
+	for i, eff in ipairs(effects) do
+		if istable(eff) then
+			out[i] = { octoinv.LocaleField(eff[1], eff[3]), eff[2] }
+		else
+			out[i] = eff
+		end
+	end
+
+	return out
+end
+
+function octoinv.getItemData(item, field)
+	if not istable(item) then
+		return defaultData[field]
+	end
+
+	local class = item.class or item[1]
+	local classData = class and octoinv.items[class]
+	local value = item[field] or (classData and classData[field]) or defaultData[field]
+
+	if field == 'effects' then
+		return localizeEffects(value)
+	end
+
+	if localeItemFields[field] then
+		local localeData = item[field .. 'Locale']
+		return octoinv.LocaleField(value, localeData)
+	end
+
+	return value
+
+end
+
+function octoinv.getItemTag(item, tag)
+	local data = item.tags and item.tags[tag]
+	if not data then return end
+	if data.expiresAt and data.expiresAt < CurTime() then return end
+	if data.itemClassRequired and not LocalPlayer():HasItem(data.itemClassRequired) then return end
+
+	if data.name or data.desc then
+		data = table.Copy(data)
+
+		if item.class and defaultItemTags[tag] then
+            local stored = octoinv.items[item.class]
+
+			if stored.tags and stored.tags[tag] then
+				data.name = octoinv.LocaleField(stored.tags[tag].name)
+				data.desc = octoinv.LocaleField(stored.tags[tag].desc)
+			else
+				data.name = octoinv.LocaleField(data.name)
+				data.desc = octoinv.LocaleField(data.desc)
+			end
+        else
+            data.name = octoinv.LocaleField(data.name)
+            data.desc = octoinv.LocaleField(data.desc)
+        end
+	end
+
+	return data
+end
+
+function octoinv.IsItemTagInspected(item, tag)
+	local char = drp.systems.character.GetCharacter(LocalPlayer())
+	return item.tagsChars and item.tagsChars[tag] and item.tagsChars[tag][char]
+end
+
+function octoinv.SetItemTagInspected(item, tag, inspected)
+	local char = drp.systems.character.GetCharacter(LocalPlayer())
+	item.tagsChars = item.tagsChars or {}
+	item.tagsChars[tag] = item.tagsChars[tag] or {}
+	item.tagsChars[tag][char] = inspected
+
+	nethook.Start('octoinv.SetItemTagInspected')
+		net.WriteInt(item.constId, 32)
+		net.WriteString(tag)
+	net.SendToServer()
+end
+
+function octoinv.getReplacementTable(item, class)
+	if not istable(item) and not class then return {} end
+	if not class and not item.class then return {} end
+
+	local data = octoinv.items[istable(item) and item.class or class]
+	local ans = {}
+	for _, v in ipairs(istable(item) and item.toReplace or data and data.toReplace or {}) do
+		local raw = istable(item) and item[v] or data and data[v] or defaultData[v] or ''
+		ans[v] = tostring(octoinv.LocaleField(raw))
+	end
+
+	return ans
+
+end
+
+function octoinv.calcFreeSpace(inv)
+
+	local space = inv.volume
+	for id, item in pairs(inv.items) do
+		space = space - octoinv.getItemData(item, 'volume') * octoinv.getItemData(item, 'amount')
+	end
+
+	return math.Round(space, 4)
+
+end
+
+function octoinv.putItems(tgt, contID)
+
+	netstream.Start('ST.Inv.Move', octoinv.queue, tgt, contID)
+
+end
+
+function octoinv.notifyChange()
+
+	if IsValid(octoinv.mainPnl) and octoinv.mainPnl:IsVisible() then return end
+	notifyTimeout = CurTime() + 5
+
+end
+
+
+
+function octoinv.GetActiveWeaponItem()
+	local ply = LocalPlayer()
+
+	local wep = ply:GetActiveWeapon()
+	if not IsValid(wep) then
+		return
+	end
+
+	local inv = octoinv.invs[ply:EntIndex()]
+	if not inv then return end
+
+	local cont = inv.bag
+	if not cont then return end
+
+	local idItems = {}
+	for _, item in pairs(cont.items) do
+		idItems[item.constId] = item
+	end
+
+	local lwepItem = idItems[cont.cellIds.lwep]
+	if lwepItem and octoinv.getItemData(lwepItem, 'wepclass') == wep:GetClass() then
+		return lwepItem, wep
+	end
+
+	local rwepItem = idItems[cont.cellIds.rwep]
+	if rwepItem and octoinv.getItemData(rwepItem, 'wepclass') == wep:GetClass() then
+		return rwepItem, wep
+	end
+end
+
+local ignoreFields = table.Flip({
+	'amount',
+	'nontransfer',
+	'personal',
+	'unequipable',
+	'unique',
+})
+
+function octoinv.HasItemCountCont(cont, tbl)
+	local count = 0
+	local anyItem
+	for id, item in ipairs(cont.items) do
+		local data = octoinv.items[item.class]
+		local valid = true
+		for field2, value2 in pairs(tbl) do
+			if ignoreFields[field2] then continue end
+			if (item[field2] or data and data[field2]) == value2 then continue end
+
+			valid = false
+			break
+		end
+		if not valid then continue end
+		count = count + (item.amount or 1)
+		anyItem = item
+	end
+	return count, anyItem
+end
+
+function octoinv.HasItemCount(entIndex, contId, tbl)
+	local cont = octoinv.invs and octoinv.invs[entIndex] and octoinv.invs[entIndex][contId]
+	if not cont then return 0 end
+	return octoinv.HasItemCountCont(cont, tbl)
+end
+
+local notifyIcon = Material('dro/icons/color-64/arrow_down.png')
+hook.Add('HUDPaint', 'octoinv.notify', function()
+
+	if hook.Run('HUDShouldDraw', 'octoinv.notify') == false then return end
+	notifyState = math.Approach(notifyState, CurTime() >= notifyTimeout and 0 or 1, FrameTime() * 3)
+	if notifyState > 0 then
+		local st = octolib.quadOut(notifyState)
+		local x, y = math.floor((ScrW() - 130) / 2), math.floor(ScrH() - 50 * st)
+		draw.SimpleText(LT('inventory.octoinv.notify.title'), 'octoinv.item-sh', x + 5, y, color_black, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		draw.SimpleText(LT('inventory.octoinv.notify.title'), 'octoinv.item', x + 5, y, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		draw.SimpleText(LT('inventory.octoinv.notify.hint'), 'octoinv.footer-sh', x + 5, y + 18, color_black, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		draw.SimpleText(LT('inventory.octoinv.notify.hint'), 'octoinv.footer', x + 5, y + 18, color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(notifyIcon)
+		surface.DrawTexturedRect(x - 37, y, 32, 32)
+	end
+
+end)
+
+hook.Add('ShutDown', 'octoinv.save', function()
+
+	local positions = table.Copy(octoinv.guiCurInv.posCache[LocalPlayer():EntIndex()] or { })
+
+	for containerPanel, _ in pairs(octoinv.guiCurInv.pnls) do
+		if IsValid(containerPanel) then
+			positions[containerPanel.contID] = {
+				{ containerPanel:GetPos() },
+				{ containerPanel:GetSize() }
+			}
+		end
+	end
+
+	octolib.setVar('octoinv.positions', positions, true)
+
+end)
+
+netstream.Hook('octoinv.sync', function(owner, id, cont)
+
+	local open = false
+	if owner then
+
+
+
+
+		octoinv.invs[owner] = octoinv.invs[owner] or {}
+		local ownerEnt = Entity(owner)
+		if ownerEnt:IsPlayer() and ownerEnt ~= LocalPlayer() then cont.name = ownerEnt:RPName() .. ' - ' .. cont.name end
+		octoinv.invs[owner][id] = cont
+		if isstring(cont.icon) then cont.icon = Material(cont.icon) end
+	end
+
+	if cont.noRefresh then
+		return
+	end
+
+	octoinv.refreshInv(owner, id, open)
+	octoinv.refresh()
+
+end)
+
+netstream.Hook('octoinv.forget', function(owner, id)
+
+	if not octoinv.invs[owner] then return end
+	octoinv.invs[owner][id] = nil
+	if table.Count(octoinv.invs[owner]) < 1 then
+		octoinv.invs[owner] = nil
+	end
+
+	octoinv.refresh()
+	octoinv.refreshInv(owner, id)
+
+end)
+
+netstream.Hook('octoinv.sendRegistered', function(data)
+
+	octoinv.items = data.items or octoinv.items
+	octoinv.shopcats = data.cats or octoinv.shopcats
+	octoinv.crafts = data.crafts or octoinv.crafts
+	octoinv.prods = data.prods or octoinv.prods
+
+	if IsValid(octoinv.editorFrame) then
+		octoinv.editorFrame:updTree()
+	end
+
+	if data.crafts then
+		hook.Call('octoinv.refreshCrafts', data.crafts)
+		inventory.SetCrafts(data.crafts)
+	end
+	if data.prods then
+		hook.Call('octoinv.refreshProds', data.prods)
+	end
+
+end)
+
+netstream.Hook('ST.Fingerprints.InvTakeList', function(data)
+	local window = inventory.panel
+	if not IsValid(window) then
+		return
+	end
+
+	local cache = octoinv.pendingUse
+	if not cache[1] then return end
+
+		local m = vgui.Create('dro.newUI.menu', window)
+		inventory.dmenu = m
+		m:SetPos(gui.MouseX() + 10, gui.MouseY())
+		m:SetItemSize(droSystemUI.scaleH(42))
+		m:SetFont('Montserrat SemiBold 14')
+
+	for i, useData in ipairs(data) do
+		m:AddChoice(useData[1], nil, function()
+			netstream.Start('ST.Fingerprints.InvTake', data.entID, data.contID, data.itemID, useData[2], useData[3])
+		end)
+	end
+end)
+
+netstream.Hook('octoinv.uselist', function(data)
+	local window = inventory.panel
+	if not IsValid(window) then
+		return
+	end
+
+	local cache = octoinv.pendingUse
+	if not cache[1] then return end
+
+		local m = vgui.Create('dro.newUI.menu', window)
+		inventory.dmenu = m
+		m:SetPos(gui.MouseX() + 10, gui.MouseY())
+		m:SetItemSize(droSystemUI.scaleH(42))
+		m:SetFont('Montserrat SemiBold 14')
+
+	local added = 0
+	if data then
+		for i, useData in pairs(data) do
+			if useData[2] then
+				m:AddChoice(useData[2], nil, function()
+					netstream.Start('ST.Inv.Use', cache[1], cache[2], cache[3], useData[1])
+				end)
+			end
+
+			added = added + 1
+		end
+	end
+
+	local item = octoinv.pendingUseItem
+	local ent, contID, itemID = unpack(cache)
+
+	if ent == LocalPlayer():EntIndex() then
+		if not drp.IsGameStatus('scrum_debates') and drp.IsActiveClassTrialStatus() and (drp.InGame() or drp.IsMonokuma() or drp.IsHelper()) then
+			m:AddChoice(LT('inventory.octoinv.presentEvidence'), nil, function()
+				netstream.Start('ST.Evidence.PresentItem', ent, contID, itemID)
+			end)
+		end
+		if
+			LocalPlayer():HasItem('uv_flashlight') and
+			(
+				octoinv.getItemTag(item, 'fingerprints') and octoinv.IsItemTagInspected(item, 'fingerprints') or
+				octoinv.getItemTag(item, 'glove_marks') and octoinv.IsItemTagInspected(item, 'glove_marks') or
+				octoinv.getItemTag(item, 'bloody_fingerprints') and octoinv.IsItemTagInspected(item, 'bloody_fingerprints') or
+				octoinv.getItemTag(item, 'bloody_glove_marks') and octoinv.IsItemTagInspected(item, 'bloody_glove_marks') or
+				octoinv.getItemTag(item, 'tar_fingerprints') and octoinv.IsItemTagInspected(item, 'tar_fingerprints') or
+				octoinv.getItemTag(item, 'tar_glove_marks') and octoinv.IsItemTagInspected(item, 'tar_glove_marks')
+			)
+		then
+			m:AddChoice(LT('inventory.octoinv.takeFingerprints'), nil, function()
+				netstream.Start('ST.Fingerprints.InvTakeList', ent, contID, itemID)
+				m:Remove()
+			end)
+		end
+		m:AddChoice(LT('inventory.binds.inspect'), nil, function()
+			inventory.InspectItem(item)
+		end)
+		local function drop(amount)
+			netstream.Start('ST.Inv.Drop', ent, contID, itemID, amount)
+		end
+		m:AddChoice(LT('inventory.drop.title'), nil, function()
+			if (item.amount or 1) == 1 then
+				drop(1)
+				return
+			end
+			local modal = vgui.Create('dro.inv.dropModal')
+			modal:SetItem(item)
+			function modal:OnConfirm()
+				drop(self.value)
+			end
+		end)
+		if not drp.IsClassTrialStatus() then
+			m:AddChoice(LT('inventory.octoinv.place'), nil, function()
+				inventory.Close()
+
+				if item.unequipable then
+					octolib.notify('warning', LT('inventory.errors.cannotPlace'))
+					return
+				end
+
+				inventory.StartPlacing(item, ent, contID, itemID, item.amount or 1)
+			end)
+		end
+	end
+
+		if LocalPlayer():IsAdmin() then
+				m:AddChoice(LT('inventory.octoinv.duplicate'), nil, function()
+			Derma_StringRequest(LT('inventory.octoinv.duplicateAmountTitle'), LT('inventory.octoinv.howMuch'), item.amount or 1, function(s)
+				local amount = tonumber(s)
+				if not amount or amount <= 0 then return end
+				netstream.Start('octoinv_admin_actions.DuplicateInv', ent, contID, itemID, amount)
+			end, nil, LT('inventory.octoinv.duplicate'), LT('editors.common.cancel'))
+				end)
+
+		if item.ownerChar then
+			m:AddChoice(LT('inventory.octoinv.clearOwner'), nil, function()
+				item.ownerChar = nil
+				netstream.Start('octoinv_admin_actions.ClearOwnerChar', ent, contID, itemID)
+			end)
+		end
+
+				if not item.nostack then
+						m:AddChoice(LT('inventory.octoinv.changeAmount'), nil, function()
+								Derma_StringRequest(LT('inventory.octoinv.changeAmountTitle'), LT('inventory.octoinv.howMuch'), item.amount, function(s)
+										local amount = tonumber(s)
+										if not amount or amount <= 0 then return end
+										netstream.Start('octoinv_admin_actions.ChangeAmountInv', ent, contID, itemID, amount)
+								end, nil, LT('editors.common.save'), LT('editors.common.cancel'))
+						end)
+				end
+
+				m:AddChoice(LT('editors.common.delete'), nil, function()
+						netstream.Start('octoinv_admin_actions.DeleteInv', ent, contID, itemID)
+				end)
+		end
+end)
+
+concommand.Add('+menu', function()
+
+	if LocalPlayer():InBuildMode() then
+		hook.Call( "OnSpawnMenuOpen", GAMEMODE )
+	elseif input.IsControlDown() and input.IsShiftDown() and input.IsKeyDown(KEY_P) then
+		if hook.Run('octoinv.canOpenMenu') == false then
+			return
+		end
+
+		octoinv.show(true)
+
+		if IsValid(octoinv.mainPnl) then
+			octoinv.mainPnl:MoveToFront()
+		end
+
+		if CurTime() - lastOpen < 0.3 then hangOpen = true end
+		lastOpen = CurTime()
+
+		notifyTimeout = CurTime()
+		octoinv.refresh()
+	else
+		hud.show(true)
+	end
+
+end)
+
+concommand.Add('-menu', function()
+
+	if not input.IsKeyTrapping() then hook.Call( "OnSpawnMenuClose", GAMEMODE ) end
+
+	if LocalPlayer():InBuildMode() then
+		return
+	elseif input.IsControlDown() and input.IsShiftDown() and input.IsKeyDown(KEY_P) then
+		if hangOpen then hangOpen = false return end
+
+		octoinv.show(false)
+	else
+		hud.show(false)
+	end
+
+end)
+
+end)
+
+local meta = FindMetaTable 'Player'
+function meta:HasItem(class)
+	local index = self:EntIndex()
+	local inv = octoinv.invs and octoinv.invs[index]
+	if not inv then return false end
+	for _, v in pairs(inv) do
+		for _, item in ipairs(v.items) do
+			if item.class == class then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function meta:HasItemCount(value, field)
+	local count = 0
+	local index = self:EntIndex()
+	local inv = octoinv.invs and octoinv.invs[index]
+	if not inv then return 0 end
+	for _, v in pairs(inv) do
+		for id, item in ipairs(v.items) do
+			local data = octoinv.items[item.class]
+			if istable(value) then
+				local valid = true
+				for field2, value2 in pairs(value) do
+					if (item[field2] or data and data[field2]) == value2 then continue end
+
+					valid = false
+					break
+				end
+				if not valid then continue end
+				count = count + (item.amount or 1)
+			elseif (item[field] or data and data[field]) == value then
+				count = count + (item.amount or 1)
+			end
+		end
+	end
+	return count
+end
+ 

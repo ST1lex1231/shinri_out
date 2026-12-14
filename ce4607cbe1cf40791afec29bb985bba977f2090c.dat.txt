@@ -1,0 +1,977 @@
+local collectEntities = TOOL.CollectEntities
+
+local INDEX_BITS = 16
+local INDEX_MAX = 65535
+local BATCH_BITS = 6
+local BATCH_MAX = 63
+local REMOVE_LIMIT = 4096
+
+local highlightColor = Color(80, 140, 255)
+local missingColor = Color(220, 60, 60)
+local deleteColor = Color(220, 0, 0)
+local normalColor = color_white
+local ROW_HEIGHT = 26
+local ROW_FILL_BUDGET = 0.004
+local SCAN_FEEDBACK_DELAY = 1
+local rowFont = 'Montserrat Medium 18'
+
+
+local blacklist = {}
+
+
+
+
+
+
+
+
+
+local highlighted = {}
+
+
+local serverRows = {}
+
+
+local clientRows = {}
+
+
+local serverIds = {}
+
+
+local clientIds = {}
+
+
+local constrainedByIndex = {}
+
+
+local scanState
+
+
+local acceptScanId
+
+
+local nextScanFeedback = 0
+
+
+
+
+
+local frame
+
+
+local ignoredList
+
+
+
+local function asVector(value)
+	if isvector(value) then return value end
+
+	if istable(value) and isnumber(value.x) and isnumber(value.y) and isnumber(value.z) then
+		return Vector(value.x, value.y, value.z)
+	end
+end
+
+
+
+local function asAngle(value)
+	if isangle(value) then return value end
+
+	if istable(value) and isnumber(value.p) and isnumber(value.y) and isnumber(value.r) then
+		return Angle(value.p, value.y, value.r)
+	end
+
+	return angle_zero
+end
+
+local modelMissing do
+	local modelExists = {}
+
+
+
+	function modelMissing(model)
+		if model == '' or string.GetExtensionFromFilename(model) ~= 'mdl' then return false end
+
+		local exists = modelExists[model]
+		if exists == nil then
+			exists = file.Exists(model, 'GAME')
+			modelExists[model] = exists
+		end
+
+		return not exists
+	end
+end
+
+
+
+local function normalizeRow(row)
+	if not istable(row) then return end
+
+	local index = tonumber(row.index)
+	if not index then return end
+
+	index = math.floor(index)
+
+	local pos = asVector(row.pos)
+	if not pos then return end
+
+	local constrained
+	if istable(row.constrained) then
+		constrained = {}
+
+		for _, other in ipairs(row.constrained) do
+			other = tonumber(other)
+			if other and other >= 1 and other <= INDEX_MAX then
+				constrained[#constrained + 1] = math.floor(other)
+			end
+		end
+
+		if not constrained[1] then
+			constrained = nil
+		end
+	end
+
+	return {
+		index = index,
+		pos = pos,
+		angles = asAngle(row.angles),
+		normal = asVector(row.normal) or vector_up,
+		class = isstring(row.class) and row.class or '',
+		name = isstring(row.name) and row.name or '',
+		model = isstring(row.model) and row.model or '',
+		constrained = constrained,
+		missing = modelMissing(isstring(row.model) and row.model or ''),
+	}
+end
+
+
+
+local function indexRows(rows)
+	local map = {}
+
+	for _, row in ipairs(rows) do
+		map[row.index] = row
+	end
+
+	return map
+end
+
+
+
+local function indexConstraints(rows)
+	local map = {}
+
+	for _, row in ipairs(rows) do
+		if row.constrained then
+			map[row.index] = row.constrained
+		end
+	end
+
+	return map
+end
+
+
+
+local function usableIndex(index)
+	return index >= 1 and index <= INDEX_MAX
+end
+
+
+local function writeIndexes(indexes)
+	local count = math.min(#indexes, REMOVE_LIMIT)
+	net.WriteUInt(count, INDEX_BITS)
+	for i = 1, count do
+		net.WriteUInt(indexes[i], INDEX_BITS)
+	end
+end
+
+
+local function activeRows()
+	if not IsValid(frame) then return serverRows end
+
+	local _, scopeId = frame.scope:GetSelected()
+	if scopeId == 'client' then return clientRows end
+
+	return serverRows
+end
+
+
+local function paintLine(line)
+	local row = line.row
+	local color = normalColor
+
+	if row.missing then
+		color = missingColor
+	elseif highlighted[row.index] then
+		color = highlightColor
+	end
+
+	for _, label in ipairs(line:GetChildren()) do
+		label:SetFont(rowFont)
+		label:SetTextColor(color)
+
+		function label:UpdateColours()
+			self:SetTextStyleColor(color)
+		end
+	end
+end
+
+local function fillIgnored()
+	if not IsValid(ignoredList) then return end
+
+	ignoredList:Clear()
+
+	local classes = {}
+	for class in pairs(blacklist) do
+		classes[#classes + 1] = class
+	end
+
+	table.sort(classes)
+
+	for _, class in ipairs(classes) do
+		ignoredList:AddLine(class)
+	end
+end
+
+
+
+local function setBlacklist(classes, refresh)
+	local nextSet = {}
+
+	for _, class in ipairs(classes) do
+		if isstring(class) and class ~= '' then
+			nextSet[class] = true
+		end
+	end
+
+	blacklist = nextSet
+	fillIgnored()
+
+	if refresh and IsValid(frame) then
+		frame.rebuild()
+	end
+end
+
+
+
+local function sendBlacklistEdit(enable, classes)
+	if not classes[1] then return end
+
+	local count = math.min(#classes, BATCH_MAX)
+
+	nethook.Start('droStools.remover.blacklist')
+		net.WriteBool(false)
+		net.WriteBool(enable)
+		net.WriteUInt(count, BATCH_BITS)
+		for i = 1, count do
+			net.WriteString(classes[i])
+		end
+	nethook.SendToServer()
+end
+
+local function sendBlacklistReset()
+	nethook.Start('droStools.remover.blacklist')
+		net.WriteBool(true)
+	nethook.SendToServer()
+end
+
+
+
+local function sendHighlight(off, on)
+	nethook.Start('droStools.remover.highlight')
+		net.WriteBool(false)
+		writeIndexes(off)
+		writeIndexes(on)
+	nethook.SendToServer()
+end
+
+local function sendHighlightClear()
+	nethook.Start('droStools.remover.highlight')
+		net.WriteBool(true)
+	nethook.SendToServer()
+end
+
+
+local function dropIndexes(drop)
+
+
+	local function kept(rows)
+		local nextRows = {}
+		for _, row in ipairs(rows) do
+			if not drop[row.index] then
+				nextRows[#nextRows + 1] = row
+			end
+		end
+
+		return nextRows
+	end
+
+	serverRows = kept(serverRows)
+	clientRows = kept(clientRows)
+	serverIds = indexRows(serverRows)
+	clientIds = indexRows(clientRows)
+	constrainedByIndex = indexConstraints(serverRows)
+
+	if IsValid(frame) then
+		frame.rebuild()
+	end
+end
+
+
+
+local function requestRemove(lines, withGroup)
+	local indexes = {}
+
+	for _, line in ipairs(lines) do
+		local row = line.row
+		local index = row and row.index
+		if row and row.class ~= 'player' and index and usableIndex(index) then
+			indexes[#indexes + 1] = index
+		end
+	end
+
+	if not indexes[1] then return end
+
+	local count = math.min(#indexes, REMOVE_LIMIT)
+	local group = withGroup and count == 1
+
+	nethook.Start('droStools.remover.remove')
+		net.WriteBool(group)
+		writeIndexes(indexes)
+	nethook.SendToServer()
+
+	local drop = {}
+	for i = 1, count do
+		local index = indexes[i]
+		drop[index] = true
+		if group and constrainedByIndex[index] then
+			for _, other in ipairs(constrainedByIndex[index]) do
+				drop[other] = true
+			end
+		end
+	end
+
+	dropIndexes(drop)
+end
+
+
+local function toggleHighlight(lines)
+	local off = {}
+	local on = {}
+
+	for _, line in ipairs(lines) do
+		local row = line.row
+		if not row or not usableIndex(row.index) then continue end
+
+		local info = highlighted[row.index]
+		if info then
+			highlighted[row.index] = nil
+			if info.serverOnly then
+				off[#off + 1] = row.index
+			end
+		else
+			local serverOnly = serverIds[row.index] ~= nil and clientIds[row.index] == nil
+			highlighted[row.index] = {
+				index = row.index,
+				class = row.class,
+				name = row.name,
+				pos = row.pos,
+				serverOnly = serverOnly,
+			}
+			if serverOnly then
+				on[#on + 1] = row.index
+			end
+		end
+
+		paintLine(line)
+	end
+
+	if off[1] or on[1] then
+		sendHighlight(off, on)
+	end
+end
+
+local function clearHighlights()
+	local hadServer = false
+
+	for _, info in pairs(highlighted) do
+		if info.serverOnly then
+			hadServer = true
+			break
+		end
+	end
+
+	highlighted = {}
+
+	if hadServer then
+		sendHighlightClear()
+	end
+
+	if IsValid(frame) then
+		frame.rebuild()
+	end
+end
+
+
+
+
+local function selectedLines(list, line)
+	local lines = list:GetSelected()
+
+	for _, selected in ipairs(lines) do
+		if selected == line then return lines end
+	end
+
+	return { line }
+end
+
+
+
+local function openMenu(list, line)
+	local lines = selectedLines(list, line)
+
+	local row = line.row
+	if not row then return end
+
+	local menu = DermaMenu()
+
+	local removeOption = menu:AddOption(LT('droStools.remover.remove'), function()
+		requestRemove(lines, false)
+	end)
+	removeOption:SetColor(deleteColor)
+	removeOption:SetIcon('icon16/delete.png')
+
+	if #lines == 1 and constrainedByIndex[row.index] then
+		local groupOption = menu:AddOption(LT('droStools.remover.removeGroup'), function()
+			requestRemove(lines, true)
+		end)
+		groupOption:SetColor(deleteColor)
+		groupOption:SetIcon('icon16/link.png')
+	end
+
+	if usableIndex(row.index) then
+		local highlightOption = menu:AddOption(LT('droStools.remover.highlight'), function()
+			toggleHighlight(lines)
+		end)
+		highlightOption:SetColor(highlightColor)
+		highlightOption:SetIcon('icon16/wand.png')
+	end
+
+	if #lines == 1 and usableIndex(row.index) then
+		menu:AddSpacer()
+
+		menu:AddOption(LT('droStools.remover.look'), function()
+			nethook.Start('droStools.remover.look')
+				net.WriteUInt(row.index, INDEX_BITS)
+			nethook.SendToServer()
+		end):SetIcon('icon16/eye.png')
+
+		menu:AddOption(LT('droStools.remover.teleport'), function()
+			nethook.Start('droStools.remover.teleport')
+				net.WriteUInt(row.index, INDEX_BITS)
+			nethook.SendToServer()
+		end):SetIcon('icon16/arrow_down.png')
+
+		if row.class ~= '' then
+			menu:AddSpacer()
+			menu:AddOption(LT('droStools.remover.ignore'), function()
+				sendBlacklistEdit(true, { row.class })
+			end):SetIcon('icon16/tag_blue_delete.png')
+		end
+
+		local copyMenu, copyOption = menu:AddSubMenu(LT('droStools.remover.copy'))
+		copyOption:SetIcon('icon16/page_white_copy.png')
+
+		copyMenu:AddOption(LT('droStools.remover.copyIndex'), function()
+			SetClipboardText(tostring(row.index))
+		end):SetIcon('icon16/key.png')
+
+		copyMenu:AddOption(LT('droStools.remover.copyClass'), function()
+			SetClipboardText(row.class)
+		end):SetIcon('icon16/tag_blue.png')
+
+		copyMenu:AddOption(LT('droStools.remover.copyModel'), function()
+			SetClipboardText(row.model)
+		end):SetIcon('icon16/car.png')
+
+		if row.name ~= '' then
+			copyMenu:AddOption(LT('droStools.remover.copyName'), function()
+				SetClipboardText(row.name)
+			end):SetIcon('icon16/text_smallcaps.png')
+		end
+
+		copyMenu:AddOption(LT('droStools.remover.copyPos'), function()
+			SetClipboardText(tostring(row.pos))
+		end):SetIcon('icon16/anchor.png')
+
+		copyMenu:AddOption(LT('droStools.remover.copyAng'), function()
+			SetClipboardText(tostring(row.angles))
+		end):SetIcon('icon16/shape_rotate_clockwise.png')
+
+		copyMenu:AddOption(LT('droStools.remover.copyNormal'), function()
+			SetClipboardText(tostring(row.normal))
+		end):SetIcon('icon16/arrow_out.png')
+	end
+
+	menu:Open()
+end
+
+
+local function ensureFrame()
+	if IsValid(frame) then return frame end
+
+	frame = vgui.Create('DFrame')
+	frame:SetDeleteOnClose(false)
+	frame:SetSizable(true)
+	frame:SetTitle(LT('droStools.remover.found'))
+	frame:SetIcon('icon16/bin.png')
+	frame:MakePopup()
+
+	local search = frame:Add('DTextEntry')
+	search:Dock(TOP)
+	search:DockMargin(0, 0, 0, 4)
+	search:SetPlaceholderText(LT('droStools.remover.search'))
+	frame.search = search
+
+	local scope = frame:Add('DComboBox')
+	scope:Dock(TOP)
+	scope:DockMargin(0, 0, 0, 4)
+	scope:SetTall(22)
+	scope:AddChoice(LT('droStools.remover.server'), 'server', false, 'icon16/application_osx_terminal.png')
+	scope:AddChoice(LT('droStools.remover.client'), 'client', false, 'icon16/computer.png')
+	scope:ChooseOptionID(1)
+	frame.scope = scope
+
+	local list = frame:Add('DListView')
+	list:Dock(FILL)
+	list:SetMultiSelect(true)
+	list:SetDataHeight(ROW_HEIGHT)
+	list:SetHeaderHeight(ROW_HEIGHT)
+
+
+
+	local function styleColumn(column)
+		column.Header:SetFont(rowFont)
+		return column
+	end
+
+	styleColumn(list:AddColumn(LT('droStools.remover.index'))):SetMaxWidth(80)
+	styleColumn(list:AddColumn(LT('droStools.remover.class'))):SetMaxWidth(240)
+	styleColumn(list:AddColumn(LT('droStools.remover.model')))
+	frame.list = list
+
+	local waitLabel = frame:Add('DLabel')
+	waitLabel:SetFont('Montserrat Medium 24')
+	waitLabel:SetTextColor(color_white)
+	waitLabel:SetContentAlignment(5)
+	waitLabel:SetText(LT('droStools.remover.scanning'))
+	waitLabel:SetVisible(false)
+	waitLabel:SetZPos(100)
+	waitLabel:SetMouseInputEnabled(true)
+
+
+
+	function waitLabel:Paint(w, h)
+		surface.SetDrawColor(85, 68, 85, 255)
+		surface.DrawRect(0, 0, w, h)
+		draw.SimpleText(self:GetText(), self:GetFont(), w * 0.5, h * 0.5, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	frame.waitLabel = waitLabel
+	frame.fillId = 0
+
+	function frame:OnClose()
+		if not scanState then return end
+
+		scanState = nil
+		acceptScanId = nil
+		self.waiting = false
+		waitLabel:SetVisible(false)
+	end
+
+	local oldPerformLayout = frame.PerformLayout
+
+
+
+	function frame:PerformLayout(width, height)
+		oldPerformLayout(self, width, height)
+
+		if not self.waiting then return end
+
+		local x, y = list:GetPos()
+		waitLabel:SetPos(x, y)
+		waitLabel:SetSize(list:GetSize())
+	end
+
+	function frame.rebuild()
+		if not IsValid(list) then return end
+
+		local needle = string.lower(search:GetValue() or '')
+		local source = activeRows()
+		local visible = {}
+
+		for _, row in ipairs(source) do
+			if blacklist[row.class] then continue end
+
+			if needle ~= '' then
+				local model = string.lower(row.model)
+				local class = string.lower(row.class)
+				if not string.find(model, needle, 1, true) and not string.find(class, needle, 1, true) then
+					continue
+				end
+			end
+			visible[#visible + 1] = row
+		end
+
+
+
+
+		table.sort(visible, function(a, b)
+			return a.index < b.index
+		end)
+
+		frame.fillId = frame.fillId + 1
+		local fillId = frame.fillId
+		local total = #visible
+		local cursor = 1
+
+		list:Clear()
+		frame:SetTitle(LT('droStools.remover.found') .. ' (' .. total .. ')')
+
+		local function step()
+			if frame.fillId ~= fillId or not IsValid(list) then return end
+
+			local deadline = SysTime() + ROW_FILL_BUDGET
+
+			repeat
+				local row = visible[cursor]
+				local modelText = row.model
+				if row.missing then
+					modelText = '[ERROR] ' .. modelText
+				end
+
+				local line = list:AddLine(row.index, row.class, modelText)
+				line.row = row
+				paintLine(line)
+
+				cursor = cursor + 1
+			until cursor > total or SysTime() >= deadline
+
+			if cursor <= total then
+				timer.Simple(0, step)
+			end
+		end
+
+		if total > 0 then
+			step()
+		end
+	end
+
+	function search:OnEnter()
+		frame.rebuild()
+	end
+
+	function scope:OnSelect()
+		frame.rebuild()
+	end
+
+
+
+	function list:OnRowRightClick(_, line)
+		openMenu(list, line)
+	end
+
+	return frame
+end
+
+
+local function setScanWait(waiting)
+	if not IsValid(frame) then return end
+
+	frame.waiting = waiting
+	frame.waitLabel:SetVisible(waiting)
+	frame:InvalidateLayout(true)
+end
+
+
+local function placeMapWindow(window)
+	window:SetSize(ScrW() * 0.5, ScrH() * 0.7)
+	window:Center()
+	window:MakePopup()
+	window:Show()
+end
+
+function TOOL:BeginMapScan()
+	local now = RealTime()
+	if now < nextScanFeedback then return end
+
+	nextScanFeedback = now + SCAN_FEEDBACK_DELAY
+
+	local existed = IsValid(frame) and frame:IsVisible()
+	local savedTitle = existed and frame:GetTitle() or nil
+	local window = ensureFrame()
+
+	window.savedTitle = savedTitle
+	window.restoreOnReject = not existed
+	scanState = 'pending'
+	acceptScanId = nil
+
+	setScanWait(true)
+	window:SetTitle(LT('droStools.remover.scanning'))
+
+	if existed then
+		window:MakePopup()
+		window:Show()
+	else
+		placeMapWindow(window)
+	end
+end
+
+
+
+
+local function openList(kind, nextClientRows, nextServerRows)
+	clientRows = nextClientRows
+	serverRows = nextServerRows
+	clientIds = indexRows(clientRows)
+	serverIds = indexRows(serverRows)
+	constrainedByIndex = indexConstraints(serverRows)
+
+	local window = ensureFrame()
+	local keepPlace = kind ~= 'sphere' and window:IsVisible()
+
+	scanState = nil
+	setScanWait(false)
+
+	if kind == 'sphere' then
+		window:SetSize(ScrW() * 0.5, ScrH() * 0.4)
+		window:SetPos(ScrW() * 0.25, ScrH() * 0.55)
+	elseif not keepPlace then
+		placeMapWindow(window)
+	end
+
+	window:MakePopup()
+	window:Show()
+	window.rebuild()
+end
+
+
+function TOOL.BuildCPanel(panel)
+	panel:SetName(LT('droStools.remover.panelName'))
+	panel:CheckBox(LT('droStools.remover.area'), 'removeradvanced_area')
+	panel:NumSlider(LT('droStools.remover.radius'), 'removeradvanced_radius', 5, 650, 0)
+	panel:CheckBox(LT('droStools.remover.constraints'), 'removeradvanced_constraints')
+	panel:CheckBox(LT('droStools.remover.weapons'), 'removeradvanced_weapons')
+	panel:CheckBox(LT('droStools.remover.noModel'), 'removeradvanced_nomodel')
+	panel:CheckBox(LT('droStools.remover.own'), 'removeradvanced_own')
+	panel:CheckBox(LT('droStools.remover.onPlayers'), 'removeradvanced_onplayers')
+	panel:CheckBox(LT('droStools.remover.map'), 'removeradvanced_map')
+	panel:Help(LT('droStools.remover.ignored'))
+
+	ignoredList = vgui.Create('DListView')
+	ignoredList:SetTall(180)
+	ignoredList:SetMultiSelect(true)
+	ignoredList:AddColumn(LT('droStools.remover.class'))
+	panel:AddItem(ignoredList)
+	fillIgnored()
+
+	local removeButton = vgui.Create('DButton')
+	removeButton:SetText(LT('droStools.remover.removeFromList'))
+	function removeButton:DoClick()
+		local classes = {}
+		for _, line in ipairs(ignoredList:GetSelected()) do
+			local class = line:GetColumnText(1)
+			if isstring(class) and class ~= '' then
+				classes[#classes + 1] = class
+			end
+		end
+
+		sendBlacklistEdit(false, classes)
+	end
+	panel:AddItem(removeButton)
+
+	local resetButton = vgui.Create('DButton')
+	resetButton:SetText(LT('droStools.remover.reset'))
+	function resetButton:DoClick()
+		sendBlacklistReset()
+	end
+	panel:AddItem(resetButton)
+
+	local cleanupButton = vgui.Create('DButton')
+	cleanupButton:SetText(LT('droStools.remover.cleanup'))
+	function cleanupButton:DoClick()
+		clearHighlights()
+	end
+	panel:AddItem(cleanupButton)
+end
+
+do
+	local drawBase = Vector(0, 0, 0)
+	local drawAbove = Vector(0, 0, 0)
+	local drawBelow = Vector(0, 0, 0)
+	local drawUp = Vector(0, 0, 0)
+	local LABEL_LIFT = 25
+	local LABEL_DISTANCE = 700
+	local LABEL_GAP = 7
+
+	hook.Add('HUDPaint', 'droStools.remover.highlight', function()
+		if not next(highlighted) then return end
+
+		local ply = LocalPlayer()
+		if not IsValid(ply) then return end
+
+		local plyPos = ply:GetPos()
+
+		for index, info in pairs(highlighted) do
+			local basePos
+			local ent = Entity(index)
+
+			if IsValid(ent) then
+				basePos = ent:GetPos()
+			elseif info.serverOnly and isvector(info.pos) then
+				basePos = info.pos
+			else
+				highlighted[index] = nil
+				continue
+			end
+
+			drawBase:Set(basePos)
+			local distance = plyPos:Distance(drawBase)
+			drawUp.z = LABEL_LIFT * math.min(distance, LABEL_DISTANCE) / LABEL_DISTANCE
+
+			drawAbove:Set(drawBase)
+			drawAbove.z = drawAbove.z + drawUp.z
+			drawBelow:Set(drawBase)
+			drawBelow.z = drawBelow.z - drawUp.z
+			drawBase.z = drawBase.z + LABEL_GAP
+
+			local screenAbove = drawAbove:ToScreen()
+			local screenBase = drawBase:ToScreen()
+
+			if screenAbove.visible then
+				draw.SimpleText(tostring(info.index), 'Trebuchet24', screenAbove.x, screenAbove.y, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			end
+
+			if screenBase.visible then
+				draw.SimpleText(info.class, 'Trebuchet24', screenBase.x, screenBase.y, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			end
+
+			if info.name ~= '' then
+				local screenBelow = drawBelow:ToScreen()
+				if screenBelow.visible then
+					draw.SimpleText(info.name, 'Trebuchet24', screenBelow.x, screenBelow.y, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+				end
+			end
+		end
+	end)
+end
+
+hook.Add('PreCleanupMap', 'droStools.remover', function()
+	highlighted = {}
+end)
+
+nethook.Hook('droStools.remover.scan', function()
+	local started = net.ReadBool()
+	local scanId
+
+	if started then
+		scanId = net.ReadUInt(16)
+	end
+
+	if started then
+		if scanState == 'pending' then
+			scanState = 'accepted'
+			acceptScanId = scanId
+		end
+
+		return
+	end
+
+	if scanState ~= 'pending' then return end
+
+	scanState = nil
+	setScanWait(false)
+
+	if not IsValid(frame) then return end
+
+	frame:SetTitle(frame.savedTitle or LT('droStools.remover.found'))
+
+	if frame.restoreOnReject then
+		frame:Close()
+	end
+end)
+
+nethook.Hook('droStools.remover.blacklistSync', function()
+	local count = net.ReadUInt(16)
+	local classes = {}
+
+	for _ = 1, count do
+		classes[#classes + 1] = net.ReadString()
+	end
+
+	setBlacklist(classes, true)
+end)
+
+nethook.Hook('droStools.remover.highlightPos', function()
+	local count = net.ReadUInt(BATCH_BITS)
+
+	for _ = 1, count do
+		local index = net.ReadUInt(INDEX_BITS)
+		local removed = net.ReadBool()
+
+		if removed then
+			highlighted[index] = nil
+		else
+			local pos = net.ReadVector()
+			local info = highlighted[index]
+			if info then
+				info.pos = pos
+			end
+		end
+	end
+end)
+
+
+netstream.Hook('droStools.remover.list', function(payload)
+	if not istable(payload) then return end
+
+	if istable(payload.classes) then
+		setBlacklist(payload.classes, false)
+	end
+
+	if payload.kind == 'map' and payload.scanId ~= acceptScanId then return end
+
+	local origin
+	local radius
+
+	if payload.kind == 'sphere' then
+		origin = asVector(payload.center)
+		radius = tonumber(payload.radius)
+		if not origin or not radius then return end
+	end
+
+	local rows = {}
+	if istable(payload.rows) then
+		for _, row in ipairs(payload.rows) do
+			local clean = normalizeRow(row)
+			if clean then
+				rows[#rows + 1] = clean
+			end
+		end
+	end
+
+	local localRows = collectEntities(origin, radius, {
+		weapons = payload.weapons == true,
+		noModel = payload.noModel == true,
+		own = payload.own == true,
+		onPlayers = payload.onPlayers == true,
+		map = payload.map == true,
+		owner = LocalPlayer(),
+	}, blacklist)
+
+	for i, row in ipairs(localRows) do
+		localRows[i] = normalizeRow(row) or row
+	end
+
+	openList(payload.kind, localRows, rows)
+end)
+ 

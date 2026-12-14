@@ -1,0 +1,525 @@
+droNewUI = droNewUI or {}
+
+function droNewUI.drawBlurredText(text, font, x, y, color, xAlign)
+    color = color or color_white
+    local blurOffset = droSystemUI.scaleW(5)
+    local blurredTextColor = Color(color.r, color.b, color.b, color.a * 5 / 255)
+    draw.SimpleText(text, font .. '.blur', x + blurOffset, y + blurOffset, blurredTextColor, xAlign)
+    return draw.SimpleText(text, font, x, y, color, xAlign)
+end
+
+function droNewUI.drawBlurredTextExpensive(text, font, x, y, color, xAlign, blurOffset, blurColor)
+    blurOffset = blurOffset or droSystemUI.scaleW(5)
+    local blurFont = font .. '.blur'
+
+    draw.DrawText(text, blurFont, x + blurOffset, y + blurOffset, blurColor or color, xAlign)
+    draw.DrawText(text, blurFont, x - blurOffset, y - blurOffset, blurColor or color, xAlign)
+    draw.DrawText(text, blurFont, x + blurOffset, y - blurOffset, blurColor or color, xAlign)
+    draw.DrawText(text, blurFont, x - blurOffset, y + blurOffset, blurColor or color, xAlign)
+
+    return draw.DrawText(text, font, x, y, color, xAlign)
+end
+
+local defaultShadowColor = Color(0, 0, 0, 255 * 0.25)
+function droNewUI.drawShadowText(text, font, x, y, color, xa, ya, sx, sy, shadowColor)
+
+    sx = sx or droSystemUI.scaleW(5)
+    sy = sy or droSystemUI.scaleH(5)
+    draw.SimpleText(text, font, x + sx, y + sy, shadowColor or defaultShadowColor, xa, ya)
+    return draw.SimpleText(text, font, x, y, color, xa, ya)
+end
+
+do
+    local matColor = Material('color')
+    function droNewUI.SetColorMaterial()
+        surface.SetMaterial(matColor)
+    end
+end
+
+do
+
+
+
+
+
+
+
+
+
+    local mat_Downsample = Material('pp/downsample')
+    mat_Downsample:SetTexture('$fbtexture', render.GetScreenEffectTexture())
+
+    local mat_Bloom = Material('pp/bloom')
+    local tex_Bloom0 = render.GetBloomTex0()
+
+    function droNewUI.DrawScissorBloom(darken, multiply, sizex, sizey, passes, clipX, clipY, clipX2, clipY2)
+
+        if not render.SupportsPixelShaders_2_0() then return end
+
+        render.CopyRenderTargetToTexture(render.GetScreenEffectTexture())
+
+        local OldRT = render.GetRenderTarget()
+
+        mat_Downsample:SetFloat('$darken', darken)
+        mat_Downsample:SetFloat('$multiply', multiply)
+
+        render.SetRenderTarget(tex_Bloom0)
+            render.SetMaterial(mat_Downsample)
+            render.DrawScreenQuad()
+            render.BlurRenderTarget(tex_Bloom0, sizex, sizey, passes)
+        render.SetRenderTarget(OldRT)
+
+        mat_Bloom:SetFloat('$levelr', 1)
+        mat_Bloom:SetFloat('$levelg', 1)
+        mat_Bloom:SetFloat('$levelb', 1)
+        mat_Bloom:SetFloat('$colormul', 1)
+        mat_Bloom:SetTexture('$basetexture', tex_Bloom0)
+
+        render.SetScissorRect(clipX, clipY, clipX2, clipY2, true)
+            render.SetMaterial(mat_Bloom)
+            render.DrawScreenQuad()
+        render.SetScissorRect(0, 0, 0, 0, false)
+
+    end
+end
+
+do
+    local function getGradientColor(col_from, col_to, current_step, max_steps, gradientStart, gradientEnd)
+
+        local progress = current_step / max_steps
+        local ratio = math.Clamp(math.Remap(progress, gradientStart, gradientEnd, 0, 1), 0, 1)
+
+        local r = Lerp(ratio, col_from.r, col_to.r)
+        local g = Lerp(ratio, col_from.g, col_to.g)
+        local b = Lerp(ratio, col_from.b, col_to.b)
+
+
+
+        return r, g, b
+
+    end
+
+
+
+
+
+
+
+    function droNewUI.buildGradientMaterial(col_from, col_to, flip, gradientStart, gradientEnd)
+
+        gradientStart = math.Clamp(gradientStart or 0, 0, 1)
+        gradientEnd = math.Clamp(gradientEnd or 1, 0, 1)
+        assert(gradientStart < gradientEnd, 'Gradient start must be less than gradient end')
+
+        local rtName = Format(
+            'DRO_TextGradientCanvas_%i%i%i_%i%i%i_%s_%i_%i',
+            col_from.r, col_from.g, col_from.b,
+            col_to.r, col_to.g, col_to.b,
+            flip and 'v' or 'h',
+            math.Round(gradientStart * 10000),
+            math.Round(gradientEnd * 10000)
+        )
+        local gradientCanvasRT = GetRenderTarget(rtName .. '_RT', 1536, 1536)
+
+        render.PushRenderTarget(gradientCanvasRT)
+            render.Clear(0, 0, 0, 0, true, true)
+            cam.Start2D()
+                local oldAlpha = surface.GetAlphaMultiplier()
+                surface.SetAlphaMultiplier(1)
+                if flip then
+                    for i = 1, 1536 do
+                        surface.SetDrawColor(getGradientColor(col_from, col_to, i, 1536, gradientStart, gradientEnd))
+                        surface.DrawRect(1, i, 1536, 1)
+                    end
+                else
+                    for i = 1, 1536 do
+                        surface.SetDrawColor(getGradientColor(col_from, col_to, i, 1536, gradientStart, gradientEnd))
+                        surface.DrawRect(i + 1, 0, 1, 1536)
+                    end
+                end
+                surface.SetAlphaMultiplier(oldAlpha)
+            cam.End2D()
+        render.PopRenderTarget()
+
+        return CreateMaterial(rtName .. '_MAT', 'UnLitGeneric', {
+            ['$basetexture'] = rtName .. '_RT',
+            ['$model'] = 1,
+            ['$translucent'] = 1,
+        })
+
+    end
+end
+
+do
+    local textGradientDrawRT = GetRenderTarget('DRO_TextGradientDrawRT', 1536, 1536)
+
+    local finalDrawMat = CreateMaterial('DRO_TextGradient_Mat', 'UnLitGeneric', {
+        ['$basetexture'] = 'DRO_TextGradientDrawRT',
+        ['$translucent'] = 1,
+    })
+
+    function droNewUI.getSpacedTextSize(text, font, letterSpacing)
+        surface.SetFont(font)
+
+        if not letterSpacing or letterSpacing == 0 then
+            return surface.GetTextSize(text)
+        end
+
+        local width, height, count = 0, 0, 0
+        for _pos, code in utf8.codes(text) do
+            local charWidth, charHeight = surface.GetTextSize(utf8.char(code))
+            width = width + charWidth
+            height = math.max(height, charHeight)
+            count = count + 1
+        end
+
+        return width + math.max(0, count - 1) * letterSpacing, height
+    end
+
+    function droNewUI.drawSpacedText(text, font, x, y, color, letterSpacing, outlineSize, outlineColor)
+        surface.SetFont(font)
+
+        for _pos, code in utf8.codes(text) do
+            local char = utf8.char(code)
+            if outlineSize then
+                draw.SimpleTextOutlined(char, font, x, y, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP, outlineSize, outlineColor)
+            else
+                draw.SimpleText(char, font, x, y, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+            end
+
+            local charWidth = surface.GetTextSize(char)
+            x = x + charWidth + letterSpacing
+        end
+    end
+
+    function droNewUI.drawTextGradient(text, font, x, y, text_col, gradient_mat, rot, blur_x, blur_y, blur_size, letterSpacing, glyphPadding)
+        local tw, th = droNewUI.getSpacedTextSize(text, font, letterSpacing)
+
+        local padX = blur_x and math.ceil(blur_x * math.max(blur_size or 1, 1) * 4) or 0
+
+
+        glyphPadding = glyphPadding or 0
+        local padY = (blur_y and math.ceil(blur_y * math.max(blur_size or 1, 1) * 4) or 0) + glyphPadding
+
+        render.PushRenderTarget(textGradientDrawRT)
+            render.Clear(0, 0, 0, 0, true, true)
+
+            render.OverrideAlphaWriteEnable(true, true)
+            cam.Start2D()
+                local textX = rot and (15 + padX) or padX
+                if letterSpacing and letterSpacing ~= 0 then
+                    droNewUI.drawSpacedText(text, font, textX, padY, text_col, letterSpacing)
+                else
+                    draw.SimpleText(text, font, textX, padY, text_col)
+                end
+
+                if blur_x then
+                    render.BlurRenderTarget(textGradientDrawRT, blur_x, blur_y, blur_size)
+                end
+            cam.End2D()
+            render.OverrideAlphaWriteEnable(true, false)
+
+            cam.Start2D()
+                if IsColor(gradient_mat) then
+                    surface.SetDrawColor(gradient_mat)
+                    droNewUI.SetColorMaterial()
+                else
+                    surface.GMOD_SetDrawColor(255, 255, 255)
+                    surface.SetMaterial(gradient_mat)
+                end
+                surface.DrawTexturedRect(0, 0, tw + 25 + padX * 2, th + padY * 2)
+            cam.End2D()
+        render.PopRenderTarget()
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(finalDrawMat)
+
+        if rot then
+            surface.DrawTexturedRectRotated(x + 768, y + 768, 1536, 1536, rot)
+        else
+            surface.DrawTexturedRect(x - padX, y - padY, 1536, 1536)
+        end
+    end
+end
+
+do
+
+
+    local function isSpriteBackgroundPixel(r, g, b, a)
+        if a < 8 then
+            return true
+        end
+
+        if a >= 248 and (r + g + b) <= 24 then
+            return true
+        end
+
+        return false
+    end
+
+    local function readPixel(x, y)
+        local r, g, b, a = render.ReadPixel(x, y)
+        return r or 0, g or 0, b or 0, a or 0
+    end
+
+    local function isSpriteContentPixel(x, y)
+        local r, g, b, a = readPixel(x, y)
+        return not isSpriteBackgroundPixel(r, g, b, a)
+    end
+
+    local function rowHasSpriteContent(y, scrW)
+        local step = math.max(1, math.floor(scrW / 48))
+        for x = 1, scrW, step do
+            if isSpriteContentPixel(x, y) then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    local function captureMaterialLayout(mat)
+        render.PushRenderTarget(render.GetScreenEffectTexture(1))
+        render.Clear(0, 0, 0, 0, true, true)
+        cam.Start2D()
+            surface.SetAlphaMultiplier(1)
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(mat)
+            render.SuppressEngineLighting(true)
+            surface.DrawTexturedRect(0, 0, ScrW(), ScrH())
+            render.SuppressEngineLighting(false)
+            render.CapturePixels()
+
+            local scrW = ScrW()
+            local scrH = ScrH()
+
+            local startY = 1
+            local endY = scrH
+
+            while startY < endY do
+                if rowHasSpriteContent(startY, scrW) then
+                    break
+                end
+
+                startY = startY + 1
+            end
+
+            while endY > startY do
+                if rowHasSpriteContent(endY, scrW) then
+                    break
+                end
+
+                endY = endY - 1
+            end
+
+            local centerXTex = mat:Width() * 0.5
+            if endY > startY then
+                local midRow = math.floor((startY + endY) * 0.5)
+                local leftX, rightX = scrW, 1
+
+                for x = 1, scrW, 2 do
+                    if isSpriteContentPixel(x, midRow) then
+                        if x < leftX then leftX = x end
+                        if x > rightX then rightX = x end
+                    end
+                end
+
+                if rightX >= leftX then
+                    centerXTex = ((leftX + rightX) * 0.5) / scrW * mat:Width()
+                end
+            end
+        cam.End2D()
+        render.PopRenderTarget()
+
+        return {
+            startY = startY / scrH * mat:Height(),
+            endY = endY / scrH * mat:Height(),
+            centerX = centerXTex,
+        }
+    end
+
+    local cache = {}
+
+    function droNewUI.tryGetMaterialLayout(mat)
+        return cache[mat:GetName()]
+    end
+
+    function droNewUI.getMaterialLayout(mat)
+        local name = mat:GetName()
+        if cache[name] then
+            return cache[name]
+        end
+
+        local layout = captureMaterialLayout(mat)
+        if not gui.IsGameUIVisible() then
+            cache[name] = layout
+        end
+        return layout
+    end
+
+    function droNewUI.getMaterialStartY(mat)
+        return droNewUI.getMaterialLayout(mat).startY
+    end
+
+    function droNewUI.getMaterialCenterX(mat)
+        return droNewUI.getMaterialLayout(mat).centerX
+    end
+
+    function droNewUI.getMaterialContentHeight(mat)
+        local layout = droNewUI.getMaterialLayout(mat)
+        local mh = mat:Height()
+        return (layout.endY or mh) - layout.startY
+    end
+
+    function droNewUI.getMaterialContentHeightFrac(mat)
+        return droNewUI.getMaterialContentHeight(mat) / mat:Height() + 0.05
+    end
+
+    function droNewUI.getMaterialStartYToHull(mat, hullHeight)
+        return (hullHeight or 72) * droNewUI.getMaterialContentHeightFrac(mat)
+    end
+
+    function droNewUI.getCharacterSpriteDrawRect(w, h, mat, layout, scale)
+        local mw, mh = mat:Width(), mat:Height()
+        local scaleFactor = scale or 1
+
+        if not layout then
+            layout = { startY = 0, endY = mh, centerX = mw * 0.5 }
+        end
+
+        local startYPx = layout.startY
+        local endYPx = layout.endY or mh
+        local contentFrac = (endYPx - startYPx) / mh + 0.05
+
+        local hullH = h * 0.75 * scaleFactor
+        local hullW = w * 0.52 * scaleFactor
+
+        local hSpriteH = hullH / contentFrac
+        local wSpriteH = hullW * mh / mw
+        local spriteH = math.max(hSpriteH, wSpriteH)
+        local spriteW = spriteH * mw / mh
+
+        local startY = startYPx / mh * spriteH
+        local endY = endYPx / mh * spriteH
+        local centerX = layout.centerX / mw * spriteW
+
+        local x = math.Round(w * 0.5 - centerX)
+        local y = math.Round(h * 0.5 + hullH * 0.5 - endY)
+        local pivotX = x + centerX
+        local pivotY = y + startY + hullH * 0.5
+
+        return x, y, math.Round(spriteW), math.Round(spriteH), pivotX, pivotY
+    end
+end
+
+
+
+
+
+
+function droNewUI.getPartialProgress(progress, from, to)
+    if progress > from then
+        return math.Clamp((progress - from) / (to - from), 0, 1)
+    else
+        return 0
+    end
+end
+
+local screenEffectMaterial = CreateMaterial("screenEffectMaterial", "UnlitGeneric", {
+    ["$basetexture"] = render.GetScreenEffectTexture(1):GetName(),
+    ["$translucent"] = 1,
+    ["$alpha"] = 1,
+})
+
+local colorModifyMat = Material("pp/colour")
+
+function droNewUI.SetMaterialSaturated(mat, saturation)
+    colorModifyMat:SetFloat("$pp_colour_colour", saturation or 0)
+    colorModifyMat:SetTexture("$fbtexture", mat:GetTexture("$basetexture"))
+
+    render.PushRenderTarget(screenEffectMaterial:GetTexture("$basetexture"))
+    render.Clear(0, 0, 0, 0, true, true)
+
+    cam.Start2D()
+    surface.SetMaterial(colorModifyMat)
+    surface.DrawTexturedRect(0, 0, ScrW(), ScrH())
+    cam.End2D()
+
+    render.PopRenderTarget()
+
+    colorModifyMat:SetTexture('$fbtexture', render.GetScreenEffectTexture())
+
+    surface.SetMaterial(screenEffectMaterial)
+end
+
+function droNewUI.IsHoveredRecursive(pnl)
+    if pnl:IsHovered() then
+        return true
+    end
+    for _, p in ipairs(pnl:GetChildren()) do
+        if droNewUI.IsHoveredRecursive(p) then
+            return true
+        end
+    end
+end
+
+function droNewUI.CallOnHover(pnl, f, ...)
+    if not droNewUI.IsHoveredRecursive(pnl) then
+        pnl._onHoverCalled = false
+        return
+    end
+    if pnl._onHoverCalled then
+        return
+    end
+    pnl._onHoverCalled = true
+    f(...)
+end
+
+
+function droNewUI.PlaySoundOnHover(pnl, path, pitch, volume)
+    droNewUI.CallOnHover(pnl, ui.SoundPlaySingle, path, pitch, volume)
+end
+
+do
+
+    local panelMeta = FindMetaTable('Panel')
+
+
+    function panelMeta:SetXCenter(x)
+        self:SetX(x - self:GetWide() * .5)
+    end
+end
+
+local function loadFonts()
+
+
+    surface.CreateFont('dro.newUI.tileButton', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleH(42),
+        weight = 800,
+    })
+
+    dfont.Create('dro.newUI.tileButtonSmall', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(28),
+        weight = 800,
+    })
+
+    dfont.Create('dro.newUI.controlsRow', {
+        font = 'Montserrat SemiBold',
+        extended = true,
+        size = droSystemUI.scaleH(24),
+        weight = 500,
+    })
+end
+
+hook.Add('OnGamemodeLoaded', 'dro.newUI.loadFonts', loadFonts)
+hook.Add('OnScreenSizeChanged', 'dro.newUI.loadFonts', loadFonts)
+
+
+if dfont then
+    loadFonts()
+end
+ 

@@ -1,0 +1,414 @@
+local materialsList
+local sizeList
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		materialsList = droPullbox.userInterface.materialsList
+		sizeList = droPullbox.userInterface.sizeList
+
+		self.startTime = SysTime() - 0.5
+
+		self:SetSize(ScrW(), ScrH())
+		self:SetPos(0, 0)
+		self:SetAlpha(0)
+		self:AlphaTo(255, 0.2, 0)
+		self:MakePopup()
+		self:MoveToFront()
+
+		self:CreateContainer()
+		self:CreateConfirm()
+
+	end
+
+	function PANEL:WrapLines(text, font, maxW)
+
+		local lines = string.wrap(text or '', font, maxW)
+		for i, line in ipairs(lines) do
+			lines[i] = string.Trim(line)
+		end
+
+		return lines
+
+	end
+
+	function PANEL:PaintColTable(posY, layout, rows, headerColor, bodyColor)
+
+		if not layout then
+			return posY
+		end
+
+		local tableX = layout.tableX
+		local tableW = layout.tableW
+		local headerRowH = layout.headerRowH
+		local cols = layout.cols
+		local border = math.max(1, droShopUI.Scale(sizeList.info.tableLineH))
+		local tableH = headerRowH
+		rows = rows or {}
+
+		for _, row in ipairs(rows) do
+			tableH = tableH + row.rowH
+		end
+
+		surface.GMOD_SetDrawColor(ColorAlpha(headerColor, 28))
+		surface.DrawRect(tableX, posY, tableW, headerRowH)
+
+		surface.GMOD_SetDrawColor(bodyColor)
+		surface.DrawOutlinedRect(tableX, posY, tableW, tableH, border)
+
+		local colX = tableX
+		local headerY = posY + headerRowH * 0.5
+		for i, col in ipairs(cols) do
+			if i > 1 then
+				surface.DrawRect(colX, posY, border, tableH)
+			end
+
+			draw.SimpleText(col.title, 'Montserrat SemiBold 20', colX + col.w * 0.5, headerY, headerColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			colX = colX + col.w
+		end
+
+		local rowY = posY + headerRowH
+		for _, row in ipairs(rows) do
+			surface.GMOD_SetDrawColor(bodyColor)
+			surface.DrawRect(tableX, rowY, tableW, border)
+
+			colX = tableX
+			for i, col in ipairs(cols) do
+				local cell = row.cells[i]
+				local cx = colX + col.w * 0.5
+
+				if istable(cell) then
+					local color = cell.color or bodyColor
+					local rarityInfo = cell.rarity and droShopUI.rarity[cell.rarity]
+					if rarityInfo then
+						color = rarityInfo.color
+					end
+
+					local lines = cell.lines
+					local lineH = cell.lineH
+					local blockH = lineH * #lines
+					local lineY = rowY + (row.rowH - blockH) * 0.5
+
+					for _, line in ipairs(lines) do
+						draw.SimpleText(line, 'Montserrat Medium 20', cx, lineY, color, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+						lineY = lineY + lineH
+					end
+				else
+					draw.SimpleText(cell or '', 'Montserrat Medium 20', cx, rowY + row.rowH * 0.5, bodyColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+				end
+
+				colX = colX + col.w
+			end
+
+			rowY = rowY + row.rowH
+		end
+
+		return posY + tableH
+
+	end
+
+	function PANEL:CreateContainer()
+
+		local cont = self:Add('EditablePanel')
+		self.cont = cont
+
+		function cont:Paint(w, h)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(materialsList.info.background)
+			surface.DrawTexturedRect(0, 0, w, h)
+		end
+
+		local scroll = cont:Add('DScrollPanel')
+		self.scroll = scroll
+
+		local scrollBar = scroll:GetVBar()
+		scrollBar:SetWide(0)
+		scrollBar:SetHideButtons(true)
+		scrollBar.Paint = function() end
+		scrollBar.btnGrip.Paint = function() end
+
+		function cont:OnMouseWheeled(delta)
+			return scroll:OnMouseWheeled(delta)
+		end
+
+		local content = scroll:GetCanvas():Add('EditablePanel')
+		self.scrollContent = content
+
+		local infoPanel = self
+		function content:Paint(w, h)
+			local posY = droShopUI.Scale(sizeList.info.headerOffTop)
+			local textX = droShopUI.Scale(sizeList.info.textPadLeft)
+			local bodyColor = dro.colors.FFF1D5B3
+			local headerColor = dro.colors.FFF1D5
+
+			local _, headerH = draw.SimpleText(LT('droHub.pullbox.aboutEvent'), 'Montserrat SemiBold 34', textX, posY, headerColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			posY = posY + headerH + droShopUI.Scale(sizeList.info.subheaderOffTop)
+
+			for _, line in ipairs(self.infoLines or {}) do
+				local _, lineH = draw.SimpleText(line, 'Montserrat Medium 20', textX, posY, bodyColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+				posY = posY + lineH
+			end
+
+			posY = posY + droShopUI.Scale(sizeList.info.chanceHeaderPadTop)
+			local _, sectionH = draw.SimpleText(LT('droHub.pullbox.dropRates'), 'Montserrat SemiBold 34', textX, posY, headerColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			posY = posY + sectionH + droShopUI.Scale(sizeList.info.subheaderOffTop)
+
+			posY = infoPanel:PaintColTable(posY, self.tableLayout, self.chanceItems, headerColor, bodyColor)
+			if not self.tableLayout then
+				return
+			end
+
+			posY = posY + droShopUI.Scale(sizeList.info.chanceHeaderPadTop)
+			local _, costH = draw.SimpleText(LT('droHub.pullbox.openCost'), 'Montserrat SemiBold 34', textX, posY, headerColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			posY = posY + costH + droShopUI.Scale(sizeList.info.subheaderOffTop)
+			infoPanel:PaintColTable(posY, self.costLayout, self.costItems, headerColor, bodyColor)
+		end
+
+	end
+
+	function PANEL:RebuildScrollContent()
+
+		local maxW = droShopUI.Scale(sizeList.info.maxW)
+		local textX = droShopUI.Scale(sizeList.info.textPadLeft)
+		local cellPad = droShopUI.Scale(sizeList.info.tableCellPad)
+		local event = droPullbox.getActiveIngame()
+
+		local help = event and event.help and LT(event.help) or ''
+		local infoLines = {}
+		for _, part in ipairs(string.Explode('\n', help, false)) do
+			if part == '' then
+				infoLines[#infoLines + 1] = ''
+			else
+				for _, line in ipairs(self:WrapLines(part, 'Montserrat Medium 20', maxW)) do
+					infoLines[#infoLines + 1] = line
+				end
+			end
+		end
+
+		local chanceItems = {}
+		local groupTypeKeys = droPullbox.userInterface.groupTypeKeys
+		local colType = LT('droHub.pullbox.colType')
+		local colName = LT('droHub.pullbox.colName')
+		local colChance = LT('droHub.pullbox.colChance')
+
+		surface.SetFont('Montserrat SemiBold 20')
+		local typeW = surface.GetTextSize(colType)
+		local chanceW = surface.GetTextSize(colChance)
+		local _, headerLineH = surface.GetTextSize('A')
+
+		surface.SetFont('Montserrat Medium 20')
+		local _, bodyLineH = surface.GetTextSize('A')
+
+		for _, item in ipairs(event and event.items or {}) do
+			local display = droPullbox.getRewardDisplay(item)
+			local name = (display and display.name) or item.slug or ''
+			local groupKey = display and groupTypeKeys[display.group]
+			local groupText = groupKey and LT(groupKey) or ''
+			local chanceText = ('%s%%'):format(item.chance)
+
+			typeW = math.max(typeW, surface.GetTextSize(groupText))
+			chanceW = math.max(chanceW, surface.GetTextSize(chanceText))
+
+			chanceItems[#chanceItems + 1] = {
+				name = name,
+				rarity = item.rarity,
+				cells = { groupText, nil, chanceText },
+			}
+		end
+
+		typeW = typeW + cellPad * 2
+		chanceW = chanceW + cellPad * 2
+
+		local tableW = maxW
+		local nameW = math.max(tableW - typeW - chanceW, 1)
+		local nameInnerW = math.max(nameW - cellPad * 2, 1)
+		local minRowH = math.max(headerLineH, bodyLineH) + cellPad * 2
+		local tableBodyH = 0
+
+		for _, item in ipairs(chanceItems) do
+			local nameLines = self:WrapLines(item.name, 'Montserrat Medium 20', nameInnerW)
+			if #nameLines == 0 then
+				nameLines = { '' }
+			end
+
+			item.cells[2] = {
+				lines = nameLines,
+				lineH = bodyLineH,
+				rarity = item.rarity,
+			}
+			item.name = nil
+			item.rarity = nil
+			item.rowH = math.max(minRowH, #nameLines * bodyLineH + cellPad * 2)
+			tableBodyH = tableBodyH + item.rowH
+		end
+
+		local content = self.scrollContent
+		content.infoLines = infoLines
+		content.chanceItems = chanceItems
+		content.tableLayout = {
+			tableX = textX,
+			tableW = tableW,
+			headerRowH = minRowH,
+			cols = {
+				{ w = typeW, title = colType },
+				{ w = nameW, title = colName },
+				{ w = chanceW, title = colChance },
+			},
+		}
+
+		local colOpening = LT('droHub.pullbox.colOpening')
+		local colAmount = LT('droHub.pullbox.colAmount')
+		local costItems = {}
+
+		surface.SetFont('Montserrat SemiBold 20')
+		local openW = surface.GetTextSize(colOpening)
+		local amountW = surface.GetTextSize(colAmount)
+
+		surface.SetFont('Montserrat Medium 20')
+		for _, entry in ipairs(droPullbox.getRollsDistribution()) do
+			local openingText = '№' .. entry.rollNumber
+			local amountText = entry.keyCount <= 0 and LT('droHub.pullbox.free') or (entry.keyCount .. 'x')
+
+			openW = math.max(openW, surface.GetTextSize(openingText))
+			amountW = math.max(amountW, surface.GetTextSize(amountText))
+
+			costItems[#costItems + 1] = {
+				cells = { openingText, amountText },
+				rowH = minRowH,
+			}
+		end
+
+		openW = openW + cellPad * 2
+		amountW = amountW + cellPad * 2
+
+		local extra = tableW - openW - amountW
+		if extra > 0 then
+			local half = math.floor(extra * 0.5)
+			openW = openW + half
+			amountW = tableW - openW
+		end
+
+		local costBodyH = #costItems * minRowH
+
+		content.costItems = costItems
+		content.costLayout = {
+			tableX = textX,
+			tableW = tableW,
+			headerRowH = minRowH,
+			cols = {
+				{ w = openW, title = colOpening },
+				{ w = amountW, title = colAmount },
+			},
+		}
+
+		surface.SetFont('Montserrat SemiBold 34')
+		local _, aboutH = surface.GetTextSize(LT('droHub.pullbox.aboutEvent'))
+		local _, ratesH = surface.GetTextSize(LT('droHub.pullbox.dropRates'))
+		local _, costTitleH = surface.GetTextSize(LT('droHub.pullbox.openCost'))
+		local headerH = math.max(aboutH, ratesH, costTitleH)
+
+		local tall = droShopUI.Scale(sizeList.info.headerOffTop)
+			+ headerH
+			+ droShopUI.Scale(sizeList.info.subheaderOffTop)
+			+ #infoLines * bodyLineH
+			+ droShopUI.Scale(sizeList.info.chanceHeaderPadTop)
+			+ headerH
+			+ droShopUI.Scale(sizeList.info.subheaderOffTop)
+			+ minRowH
+			+ tableBodyH
+			+ droShopUI.Scale(sizeList.info.chanceHeaderPadTop)
+			+ headerH
+			+ droShopUI.Scale(sizeList.info.subheaderOffTop)
+			+ minRowH
+			+ costBodyH
+
+		content:SetWide(self.scroll:GetCanvas():GetWide())
+		content:SetTall(math.max(tall, 1))
+
+	end
+
+	function PANEL:CreateConfirm()
+
+		local btn = self:Add('DButton')
+		self.confirmBtn = btn
+		btn:SetText('')
+
+		function btn:Paint(w, h)
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(self:IsHovered() and
+				materialsList.modal.button.generalHover or
+				materialsList.modal.button.generalStatic)
+			surface.DrawTexturedRect(0, 0, w, h)
+
+			draw.SimpleText(LT('droHub.pullbox.gotIt'), 'Montserrat SemiBold 30', w * 0.5, h * 0.5, dro.colors.FFEAC0, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		function btn:Think()
+			inventory.ThinkPlayHoverSound(self)
+		end
+
+		function btn.DoClick()
+			self:Close()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		end
+
+	end
+
+	function PANEL:Close()
+
+		self:AlphaTo(0, 0.2, 0, function()
+			self:Remove()
+		end)
+
+	end
+
+	function PANEL:OnRemove()
+
+		if droPullbox.infoPanel == self then
+			droPullbox.infoPanel = nil
+		end
+
+	end
+
+	function PANEL:OnMousePressed()
+
+		self:Close()
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		local ox, oy, ow, oh = droShopUI.getOuterCont()
+		local contW = droShopUI.Scale(sizeList.info.w)
+		local contH = droShopUI.Scale(sizeList.info.h)
+		local btnW = droShopUI.Scale(sizeList.info.btnW)
+		local btnH = droShopUI.Scale(sizeList.info.btnH)
+		local contX = ox + (ow - contW) * 0.5
+		local contY = oy + (oh - contH) * 0.5 - btnH * 0.5
+
+		self.cont:SetSize(contW, contH)
+		self.cont:SetPos(contX, contY)
+
+		local scrollPadBottom = droShopUI.Scale(sizeList.info.scrollPadBottom)
+		self.scroll:SetPos(0, 0)
+		self.scroll:SetSize(contW, math.max(contH - scrollPadBottom, 1))
+		self:RebuildScrollContent()
+
+		self.confirmBtn:SetSize(btnW, btnH)
+		self.confirmBtn:SetPos(contX + (contW - btnW) * 0.5, contY + contH - btnH * 0.5)
+
+	end
+
+	function PANEL:Paint()
+
+		for _ = 1, 2 do
+			Derma_DrawBackgroundBlur(self, self.startTime)
+		end
+
+	end
+
+	vgui.Register('dro_hub.ui.shop.tab.PullboxInfo', PANEL, 'EditablePanel')
+end 

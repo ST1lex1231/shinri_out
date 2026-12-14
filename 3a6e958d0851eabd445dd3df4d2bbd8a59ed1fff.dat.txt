@@ -1,0 +1,328 @@
+local function Save(data)
+	netstream.Heavy('drp.modules.editors.whitelist.save', data)
+end
+
+
+local function EditPlayer(save, inputData)
+	local data = inputData and table.Copy(inputData) or { }
+	local curCharacter = data.character or 'spectator'
+
+	local frame = vgui.Create('DFrame')
+
+	frame:SetSize(300, 200)
+	frame:Center()
+	frame:SetTitle(LT('editors.whitelist.playerEditorTitle'))
+	frame:MakePopup()
+
+	local mainPanel = frame:Add('DPanel')
+
+	mainPanel:Dock(FILL)
+	mainPanel:DockMargin(10, 10, 10, 10)
+	mainPanel:SetPaintBackground(false)
+
+	local steamID = octolib.textEntry(mainPanel, LT('editors.whitelist.steamId'))
+
+	steamID:SetText(data.steamID or '')
+
+	local character_list = octolib.charactersComboBox(mainPanel, LT('editors.whitelist.character'))
+	character_list:ChooseOption(curCharacter)
+
+	local bottomPanel = frame:Add('DPanel')
+
+	bottomPanel:Dock(BOTTOM)
+	bottomPanel:DockMargin(10, 10, 10, 10)
+	bottomPanel:SetTall(25)
+	bottomPanel:SetPaintBackground(false)
+
+	local buttonSave = octolib.button(bottomPanel, LT('editors.common.save'), function()
+		data.steamID = steamID:GetText()
+		data.character = character_list:GetSelected()
+
+		save(data)
+
+		frame:Close()
+	end)
+
+	buttonSave:Dock(RIGHT)
+	buttonSave:DockMargin(5, 0, 0, 0)
+	buttonSave:SizeToContentsX(20)
+end
+
+
+local function fetchCharacterIDToTable(data, plyData, callback)
+	if not plyData.favoriteCharacterId then callback(false) return end
+
+	http.Fetch("https://danganronpa.online/api/characters/" .. plyData.favoriteCharacterId, function(charData)
+		charData = util.JSONToTable(charData or "") or {}
+		if not charData.gameCharacterId then callback(false) return end
+		data[#data + 1] = {
+			name = plyData.name,
+			steamID = util.SteamIDFrom64(plyData.steamId),
+			character = charData.gameCharacterId,
+		}
+
+		callback(true)
+	end, function()
+		callback(false)
+	end)
+end
+
+
+editors.whitelist = editors.whitelist or {}
+
+local function parseDate(s)
+	local date = {}
+	date.year, date.month, date.day,
+	date.hour, date.min, date.sec
+	= s:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)T(%d%d):(%d%d):(%d%d)%.%d%d%dZ$")
+
+	if not date.year then
+		return
+	end
+
+	local local_tz = os.date("%z") / 100
+	local server_tz = 0
+
+	return os.time(date) - (server_tz - local_tz) * 3600
+end
+
+function editors.whitelist.Edit(inputData)
+	local data = inputData and table.Copy(inputData) or { }
+
+	local panel = vgui.Create('DFrame')
+	panel:SetTitle(LT('editors.whitelist.accessEditorTitle'))
+	panel:SetSize(400, 700)
+	panel:Center()
+	panel:MakePopup()
+    chat.EnableVoiceChatForPanel(panel)
+
+	local listBox
+
+
+	do
+		local panel = panel:Add("DPanel")
+		panel:Dock(TOP)
+		panel:DockPadding(5, 5, 5, 5)
+		panel:DockMargin(0, 0, 0, 5)
+		panel:SetTall(36)
+		panel:SetPaintBackground(true)
+
+		local discordButton = octolib.button(panel, LT('editors.whitelist.discordExport'), function()
+			local panel = vgui.Create('DFrame')
+			panel:SetTitle(LT('editors.whitelist.discordGamesTitle'))
+			panel:SetSize(256, 106)
+			panel:Center()
+			panel:MakePopup()
+			
+			local combobox = panel:Add("DRO.ComboBox")
+			combobox:Dock(FILL)
+			combobox:DockMargin(5, 5, 5, 5)
+			combobox:SetEnabled(false)
+			combobox.PlaceHolderText = LT('editors.whitelist.selectGame')
+
+			http.Fetch("https://danganronpa.online/api/games", function(allGamesData)
+				if not IsValid(combobox) then
+					return
+				end
+				local games = util.JSONToTable(allGamesData or "") or {}
+				for _, game in pairs(games) do
+					local startTime = parseDate(game.startDate)
+					if not startTime or startTime >= os.time() then
+						combobox:AddChoice(game.name, game.id)
+					end
+				end
+				combobox:SetEnabled(true)
+			end, function(error)
+				if IsValid(panel) then
+					panel:Remove()
+				end
+				octolib.notify("warning", LT('editors.whitelist.requestError'))
+			end)
+
+
+			local loadButton = octolib.button(panel, LT('editors.whitelist.exportButton'), function()
+				panel:Remove()
+				local name, id = combobox:GetSelected()
+				http.Fetch("https://danganronpa.online/api/games/" .. id .. "/users", function(gameUsersData)
+					gameUsersData = util.JSONToTable(gameUsersData or "") or {}
+					data = {}
+					octolib.notify("oop", LT('editors.whitelist.loadingAccess', { name = name }))
+					local waiting = #gameUsersData
+					for _, plyData in ipairs(gameUsersData) do
+						fetchCharacterIDToTable(data, plyData, function(success)
+							if success then
+								listBox:Refresh()
+							end
+
+							waiting = waiting - 1
+							if waiting <= 0 then
+								Save(data)
+								octolib.notify(nil, LT('editors.whitelist.loadComplete'))
+							end
+						end)
+					end
+				end, function(error)
+					octolib.notify("warning", LT('editors.whitelist.loadError'))
+				end)
+			end)
+			loadButton:Dock(BOTTOM)
+			loadButton:DockMargin(5, 5, 5, 5)
+		end)
+	end
+
+
+	local mainPanel = panel:Add('DPanel')
+	mainPanel:Dock(FILL)
+	mainPanel:DockPadding(10, 10, 10, 20)
+	mainPanel:SetPaintBackground(true)
+
+
+	do
+		local panel = mainPanel:Add('DPanel')
+
+		panel:Dock(TOP)
+		panel:DockMargin(5, 5, 5, 5)
+		panel:SetTall(25)
+		panel:SetPaintBackground(false)
+
+		function panel:OnRemove()
+			hook.Remove('auth.whitelist.updated', 'drp.modules.editors.game')
+		end
+
+		local label = octolib.label(panel, LT('editors.whitelist.access'))
+
+		label:Dock(FILL)
+
+		local buttonAdd = octolib.button(panel, LT('editors.whitelist.add'), function()
+			EditPlayer(function(playerData)
+				if not playerData then
+					return
+				end
+
+				table.insert(data, playerData)
+
+				Save(data)
+
+				mainPanel.listBox:Refresh()
+			end)
+		end)
+
+		buttonAdd:Dock(RIGHT)
+		buttonAdd:DockMargin(10, 0, 0, 0)
+		buttonAdd:SetWide(100)
+
+		local buttonAddSome = octolib.button(panel, LT('editors.whitelist.addMultiple'), function()
+			Derma_StringRequest(LT('editors.whitelist.steamIdPrompt'), LT('editors.whitelist.steamIdPromptDesc'), '', function(steamIDs)
+				steamIDs = string.Split(steamIDs, ' ')
+
+				for _, steamID in ipairs(steamIDs) do
+					steamID = string.Trim(steamID)
+
+					if steamID == '' then
+						continue
+					end
+
+					table.insert(data, {
+						steamID = steamID,
+						character = 'spectator',
+					})
+				end
+
+				Save(data)
+
+				mainPanel.listBox:Refresh()
+			end, function(text) end, LT('editors.common.accept'), LT('editors.common.cancel'))
+		end)
+
+		buttonAddSome:Dock(RIGHT)
+		buttonAddSome:DockMargin(10, 0, 0, 0)
+		buttonAddSome:SetWide(100)
+
+		listBox = mainPanel:Add('DScrollPanel')
+
+		listBox:Dock(FILL)
+		listBox:DockMargin(5, 5, 5, 5)
+		listBox.pnlCanvas:DockPadding(5, 10, 5, 10)
+
+		mainPanel.listBox = listBox
+
+		function listBox:Refresh()
+			self:Clear()
+
+			local rows = data
+			local whitelist = auth.GetWhitelist()
+
+			for index, row in ipairs(rows) do
+				local playerRow = vgui.Create('DPanel')
+				local playerName = LT('editors.common.loading')
+				local accessData = row.steamID and table.Find(whitelist, { steamID = row.steamID }) or nil
+
+				if row.name then
+					playerName = row.name
+				end
+
+				if accessData and accessData.name then
+					playerName = accessData.name
+				end
+
+				playerRow:Dock(TOP)
+				playerRow:DockMargin(0, 0, 0, 10)
+				playerRow:SetPaintBackground(false)
+				playerRow:SetTall(25)
+
+				local character = playerRow:Add('DPanel')
+
+				character:Dock(LEFT)
+				character:SetWide(25)
+
+				function character:Paint(width, height)
+					draw.TexturedRect(0, 0, width, height, drp.systems.character.Materials(row.character or 'spectator', 'Pixel_Ico'), color_white)
+				end
+
+				local name = octolib.label(playerRow, playerName)
+
+				name:Dock(FILL)
+
+				local buttonDelete = octolib.button(playerRow, LT('editors.common.delete'), function()
+					data[index] = nil
+
+					table.Stack(data)
+
+					Save(data)
+
+					listBox:Refresh()
+				end)
+
+				buttonDelete:Dock(RIGHT)
+				buttonDelete:DockMargin(5, 0, 0, 0)
+
+				local buttonEdit = octolib.button(playerRow, LT('editors.common.edit'), function()
+					EditPlayer(function(playerData)
+						if not playerData then
+							return
+						end
+
+						data[index] = playerData
+
+						Save(data)
+
+						listBox:Refresh()
+					end, row)
+				end)
+
+				buttonEdit:Dock(RIGHT)
+				buttonEdit:DockMargin(5, 0, 0, 0)
+
+				self:AddItem(playerRow)
+			end
+		end
+
+		listBox:Refresh()
+
+		hook.Add('auth.whitelist.updated', 'drp.modules.editors.game', function()
+			listBox:Refresh()
+		end)
+	end
+
+	return panel
+end 

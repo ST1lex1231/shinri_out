@@ -1,0 +1,2266 @@
+octoinv = octoinv or {}
+
+local defaultData = {
+	amount = 1,
+	volume = 0,
+	mass = 0,
+	name = 'inventory.defaults.unknown',
+	desc = 'inventory.defaults.noDesc',
+	icon = 'dro/icons/error.png',
+	model = 'models/props_junk/garbage_bag001a.mdl',
+	modelSkin = 0,
+	nontransfer = false,
+	personal = false,
+	unequipable = false,
+	unique = false,
+}
+
+local function classData(class, field)
+	local data = octoinv.items and octoinv.items[class]
+	return data and data[field] or defaultData[field]
+end
+
+local localeItemFields = {
+	name = true,
+	desc = true,
+	effect = true,
+}
+
+local function itemData(item, field)
+	local class = item.class or item[1]
+	local data = octoinv.items and octoinv.items[class]
+	local value = istable(item[2]) and item[2][field] or item[field] or (data and data[field]) or defaultData[field]
+
+	if localeItemFields[field] then
+		local localeData = (istable(item[2]) and item[2][field .. 'Locale']) or item[field .. 'Locale']
+		return octoinv.LocaleField(value, localeData)
+	end
+
+	return value
+end
+
+local function iconPath(icon, class)
+
+	if not icon then
+		return class and classData(class, 'icon') or defaultData.icon
+	elseif isstring(icon) then
+		return icon
+	else
+		return icon:GetName() .. '.png'
+	end
+
+end
+
+surface.CreateFont('octoinv-help.subheading', {
+	font = 'Calibri',
+	extended = true,
+	size = 27,
+	weight = 350,
+})
+
+
+local function doSelectAnim(panel, text)
+	panel.selectedTime = SysTime() + 1
+	panel.selectedName = LT('inventory.itemEditor.selected', { name = text })
+	surface.PlaySound('lobby/item_active.mp3')
+end
+
+local function paintSelectAnim(panel)
+	local selectTime = panel.selectedTime
+	local selectedName = panel.selectedName
+	if selectTime and SysTime() <= selectTime then
+		local wasEnabled = DisableClipping(true)
+
+		local slideAnimFrac = 1 - math.TimeFraction(selectTime - 1, selectTime, SysTime())
+		local fadeAnimFrac = 1 - math.max( math.TimeFraction(selectTime - .75, selectTime, SysTime()), 0)
+
+		surface.SetFont('DermaDefault')
+		surface.SetTextColor(255, 255, 255, fadeAnimFrac * 255)
+
+		local mouseX, mouseY = panel:ScreenToLocal(input.GetCursorPos())
+		local textW, textH = surface.GetTextSize(selectedName)
+
+		local textX = mouseX - textW * .5
+		local textY = mouseY + textH + ((1 - slideAnimFrac ) * textH) + 5
+		surface.SetTextPos(textX, textY)
+		surface.DrawText(selectedName)
+
+		DisableClipping(wasEnabled)
+	end
+end
+
+
+local function doSelectAnim(panel, text)
+	panel.selectedTime = SysTime() + 1
+	panel.selectedName = LT('inventory.itemEditor.selected', { name = text })
+	surface.PlaySound('lobby/item_active.mp3')
+end
+
+local function paintSelectAnim(panel)
+	local selectTime = panel.selectedTime
+	local selectedName = panel.selectedName
+	if selectTime and SysTime() <= selectTime then
+		local wasEnabled = DisableClipping(true)
+
+		local slideAnimFrac = 1 - math.TimeFraction(selectTime - 1, selectTime, SysTime())
+		local fadeAnimFrac = 1 - math.max( math.TimeFraction(selectTime - .75, selectTime, SysTime()), 0)
+
+		surface.SetFont('DermaDefault')
+		surface.SetTextColor(255, 255, 255, fadeAnimFrac * 255)
+
+		local mouseX, mouseY = panel:ScreenToLocal(input.GetCursorPos())
+		local textW, textH = surface.GetTextSize(selectedName)
+
+		local textX = mouseX - textW * .5
+		local textY = mouseY + textH + ((1 - slideAnimFrac ) * textH) + 5
+		surface.SetTextPos(textX, textY)
+		surface.DrawText(selectedName)
+
+		DisableClipping(wasEnabled)
+	end
+end
+
+
+
+
+local function setupLabel(parent, text)
+
+	local l = parent:Add 'DLabel'
+	l:Dock(TOP)
+	l:DockMargin(5, 0, 5, 0)
+	l:SetTall(30)
+	l:SetFont('octoinv-help.subheading')
+	l:SetText(text)
+
+	if parent.lastZPos then
+		l:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	return l
+
+end
+
+local function setupButton(parent, text, onClick)
+
+	local l = parent:Add 'DButton'
+	l:Dock(TOP)
+	l:DockMargin(0,0,0,5)
+	l:SetTall(30)
+	l:SetFont('octoinv-help.subheading')
+	l:SetText(text)
+
+	if parent.lastZPos then
+		l:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	l.DoClick = onClick
+
+	return l
+
+end
+
+local function setupEntry(parent, text, val, onUpdate)
+
+	local label = setupLabel(parent, text)
+
+	local e = parent:Add 'DTextEntry'
+	e:Dock(TOP)
+	e:DockMargin(0,0,0,5)
+	e:SetTall(25)
+	e:SetUpdateOnType(true)
+	e:SetPlaceholderText(text)
+	e.OnValueChange = onUpdate
+	e:SetValue(val)
+
+	if parent.lastZPos then
+		e:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	return e, label
+
+end
+
+local function setupEntryWithIcon(parent, text, val, onUpdate, icon, onIconClick)
+
+	local e = setupEntry(parent, text, val, onUpdate)
+
+	local iconButton = e:Add('DButton')
+	iconButton:Dock(RIGHT)
+	iconButton:SetWide(25)
+	iconButton:SetText('')
+	iconButton:SetIcon(icon)
+	iconButton:SetTooltip(LT('inventory.itemEditor.editMode'))
+	iconButton:SetPaintBackground(false)
+	function iconButton:DoClick()
+		onIconClick(e)
+	end
+	e.iconButton = iconButton
+
+	if parent.lastZPos then
+		e:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	return e
+
+end
+
+local function setupSlider(parent, text, data, onUpdate)
+
+	local e = parent:Add 'DNumSlider'
+	e:Dock(TOP)
+	e:DockMargin(0,0,0,5)
+	e:SetTall(25)
+	e:SetText(text)
+	e:SetMin(data[1] or 0)
+	e:SetMax(data[2] or 100)
+	e:SetDecimals(data[3] or 1)
+	e.OnValueChanged = onUpdate
+	e:SetValue(data[1] or 0)
+
+	if parent.lastZPos then
+		e:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	return e
+
+end
+
+local function setupCombo(parent, text, value, opts, onUpdate)
+
+	setupLabel(parent, text)
+
+	local e = parent:Add 'DComboBox'
+	e:Dock(TOP)
+	e:DockMargin(0,0,0,5)
+	e:SetTall(25)
+	e:SetSortItems(false)
+	local selectId
+	for i, v in ipairs(opts) do
+		local name, data = unpack(v)
+		e:AddChoice(name, data)
+		if data == value then
+			selectId = i
+		end
+	end
+	e.OnSelect = onUpdate
+
+	if parent.lastZPos then
+		e:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	if selectId then
+		e:ChooseOptionID(selectId)
+	end
+
+	return e
+
+end
+
+local function setupCheckCombo(parent, text, opts, onUpdate)
+
+	setupLabel(parent, text)
+
+	local e = parent:Add 'DComboCheckBox'
+	e:Dock(TOP)
+	e:DockMargin(0,0,0,5)
+	e:SetTall(25)
+	for _, v in ipairs(opts) do e:AddOption(unpack(v)) end
+	e.OnChange = onUpdate
+
+	if parent.lastZPos then
+		e:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	return e
+
+end
+
+local wepsNames = {}
+local function setupWeapons(parent, text, onUpdate)
+
+	setupLabel(parent, text)
+
+	local e = parent:Add 'DComboBox'
+	e:Dock(TOP)
+	e:DockMargin(0,0,0,5)
+	e:SetTall(25)
+	e.OnSelect = onUpdate
+
+	function e:OpenMenu( pControlOpener )
+		if pControlOpener and pControlOpener == self.TextEntry then
+			return
+		end
+
+		extProps.WeaponSelector( function(wepClass)
+			if not IsValid(self) then return end
+
+			self:SetValue(wepsNames[wepClass] or wepClass)
+			self:OnSelect(wepClass)
+		end)
+
+	end
+
+	if parent.lastZPos then
+		e:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	return e
+
+end
+
+local function setupCheckBox(parent, text, bool, onUpdate)
+
+	local e = parent:Add 'DCheckBoxLabel'
+	e:Dock(TOP)
+	e:DockMargin(0,0,0,5)
+	e:SetTall(25)
+	e:SetText(text)
+	e.OnChange = onUpdate
+	e:SetValue(bool or false)
+
+	if parent.lastZPos then
+		e:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	return e
+end
+
+local function setupItems(parent, text, data, onUpdate)
+	setupLabel(parent, text)
+
+	local itemsPnl = parent:Add 'DIconLayout'
+	itemsPnl:Dock(TOP)
+	itemsPnl:SetWide(336)
+	itemsPnl:SetSpaceX(4)
+	itemsPnl:SetSpaceY(4)
+	itemsPnl.items = data and table.Copy(data) or {}
+
+	if parent.lastZPos then
+		itemsPnl:SetZPos(parent.lastZPos)
+		parent.lastZPos = parent.lastZPos + 1
+	end
+
+	function itemsPnl:GetValue()
+		return self.items
+	end
+
+	function itemsPnl:Rebuild()
+		self:Clear()
+
+		for id, item in pairs(self.items) do
+			local itemPnl = octoinv.createItemPanel(self, item)
+			function itemPnl:DoClick()
+				local menu = DermaMenu()
+				if not item.nostack then
+					menu:AddOption(LT('inventory.octoinv.changeAmount'), function()
+						local item = itemsPnl.items[id]
+						Derma_StringRequest(LT('inventory.octoinv.changeAmountTitle'), LT('inventory.octoinv.howMuch'), item.amount, function(s)
+							local amount = tonumber(s)
+							if amount and amount > 0 then
+								item.amount = amount
+							end
+							itemsPnl:Rebuild()
+							onUpdate(itemsPnl.items)
+						end, nil, LT('editors.common.save'), LT('editors.common.cancel'))
+					end):SetIcon('icon16/calculator_edit.png')
+				end
+
+				menu:AddOption(LT('inventory.itemEditor.delete'), function()
+					table.remove(itemsPnl.items, id)
+
+					itemsPnl:Rebuild()
+					onUpdate(itemsPnl.items)
+				end):SetIcon('icon16/delete.png')
+				menu:Open()
+			end
+			itemPnl.DoRightClick = itemPnl.DoClick
+		end
+
+		local addBtn = itemsPnl:Add 'DButton'
+		addBtn:SetSize(64, 64)
+		addBtn:SetText(LT('inventory.itemEditor.add'))
+		function addBtn:DoClick()
+			octoinv.OpenGiveWindow( function(item)
+				if not IsValid(parent) then return end
+
+				itemsPnl.items[#itemsPnl.items + 1] = item
+
+				itemsPnl:Rebuild()
+				onUpdate(itemsPnl.items)
+			end )
+		end
+
+		self:PerformLayout()
+	end
+	itemsPnl:Rebuild()
+
+	return itemsPnl
+end
+
+octoinv.keyedit = octoinv.keyedit or {}
+
+function octoinv.keyedit.enter(t, callback)
+	octoinv.keyedit.current = table.Copy(t)
+	octoinv.keyedit.old = table.Copy(t)
+	octoinv.keyedit.callback = callback
+end
+
+function octoinv.keyedit.exit(nosave)
+	if nosave then
+		octoinv.keyedit.current = octoinv.keyedit.old
+	end
+	if octoinv.keyedit.callback then
+		octoinv.keyedit.callback(octoinv.keyedit.current)
+	end
+	octoinv.keyedit.current = nil
+end
+
+function octoinv.keyedit.toggle(ent)
+	if not octoinv.keyedit.current then return end
+	local t = octoinv.keyedit.current
+
+	local isDoor = drp.systems.door.IsDoor(ent)
+	local isCont = ent:GetNetVar('lootable', false)
+	local isToggle = ent:GetClass() == 'class C_BaseToggle'
+	if not isDoor and not isCont and not isToggle then
+		octolib.notify('warning', LT('inventory.itemEditor.keyInvalidTarget'))
+		return
+	end
+
+	if isCont and not ent:GetNetVar('hasLock', false) then
+		octolib.notify('warning', LT('inventory.itemEditor.keyNoLock'))
+		return
+	end
+
+	local mapCreationID = ent:MapCreationID()
+	local isMapCreation = mapCreationID > -1
+
+	local entIndex = ent:EntIndex()
+
+	if isMapCreation then
+		t.map = t.map or {}
+		if not t.map[mapCreationID] then
+			t.map[mapCreationID] = true
+		else
+			t.map[mapCreationID] = nil
+		end
+	else
+		t.entIndex = t.entIndex or {}
+		if not t.entIndex[entIndex] then
+			t.entIndex[entIndex] = true
+		else
+			t.entIndex[entIndex] = nil
+		end
+	end
+end
+
+
+local function drawEntityAABB(ent, color, scale)
+	scale = scale or 1
+	local min, max = ent:GetRenderBounds()
+	local offset = (min + max) / 2
+	min = min - offset
+	max = max - offset
+	render.DrawWireframeBox(ent:LocalToWorld(offset), ent:GetAngles(), min * scale, max * scale, color or color_white)
+end
+
+
+local black = Color(0, 0, 0, 230)
+local iconSize = 24
+local iconAttack = Material('dro/sprites/hud/tooltips/mouse-left.png')
+local function drawTooltipAttack(x, y, inverted)
+	surface.SetMaterial(iconAttack)
+	surface.SetDrawColor(black)
+	surface.DrawTexturedRect(x - iconSize / 2 - 2, y - iconSize / 2 - 1, iconSize + 4, iconSize + 2)
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	surface.DrawTexturedRect(x - iconSize / 2, y - iconSize / 2, iconSize, iconSize)
+	draw.SimpleTextOutlined(
+		LT('inventory.itemEditor.keyToggle'),
+		'DermaDefault',
+		x + 20 * (inverted and -1 or 1), y,
+		Color(255, 221, 143, 200),
+		inverted and TEXT_ALIGN_RIGHT or TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER,
+		1, Color(0, 0, 0, 200)
+	)
+end
+
+local iconAttack2 = Material('dro/sprites/hud/tooltips/mouse-right.png')
+local function drawTooltipAttack2(x, y)
+	surface.SetMaterial(iconAttack2)
+	surface.SetDrawColor(black)
+	surface.DrawTexturedRect(x - iconSize / 2 - 2, y - iconSize / 2 - 1, iconSize + 4, iconSize + 2)
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	surface.DrawTexturedRect(x - iconSize / 2, y - iconSize / 2, iconSize, iconSize)
+	draw.SimpleTextOutlined(
+		LT('inventory.itemEditor.keySaveExit'),
+		'DermaDefault',
+		x + 20, y,
+		Color(255, 221, 143, 200),
+		TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER,
+		1, Color(0, 0, 0, 200)
+	)
+end
+
+local function drawTooltipAttack2Alt(x, y)
+	local walkButton = string.upper(input.LookupBinding('+walk'))
+		surface.SetMaterial(iconAttack2)
+		surface.SetDrawColor(black)
+		surface.DrawTexturedRect(x - iconSize / 2 - 2, y - iconSize / 2 - 1, iconSize + 4, iconSize + 2)
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.DrawTexturedRect(x - iconSize / 2, y - iconSize / 2, iconSize, iconSize)
+
+		draw.SimpleTextOutlined(
+			walkButton .. ' +',
+			'Montserrat Small',
+			x - 16, y - 2,
+			Color(255, 221, 143, 255),
+			TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER,
+			1, Color(0, 0, 0, 200)
+		)
+
+		draw.SimpleTextOutlined(
+			LT('inventory.itemEditor.keyExitNoSave'),
+			'DermaDefault',
+			x + 20, y,
+			Color(255, 221, 143, 200),
+			TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER,
+			1, Color(0, 0, 0, 200)
+		)
+end
+
+local function drawTooltipReload(x, y)
+	draw.SimpleTextOutlined(
+		string.upper(input.LookupBinding('+reload')),
+		'Montserrat Small',
+		x, y - 2,
+		Color(255, 221, 143, 255),
+		TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER,
+		1, Color(0, 0, 0, 200)
+	)
+
+	draw.SimpleTextOutlined(
+		LT('inventory.itemEditor.keyClearAll'),
+		'DermaDefault',
+		x + 20, y, Color(255, 221, 143, 200),
+		TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER,
+		1, Color(0, 0, 0, 200)
+	)
+end
+
+function octoinv.keyedit.drawhud()
+	if not octoinv.keyedit.current then return end
+
+	local w, h = ScrW(), ScrH()
+	local panelY = h / 8
+
+	drawTooltipAttack(w / 2 - 150, h / 2 + panelY, true)
+	drawTooltipAttack2(w / 2 + 150, h / 2 + panelY)
+	drawTooltipAttack2Alt(w / 2 + 150, h / 2 + panelY + 30)
+	drawTooltipReload(w / 2 + 150, h / 2 - panelY)
+end
+
+function octoinv.keyedit.draw()
+	if not octoinv.keyedit.current then return end
+
+	local walking = LocalPlayer():KeyDown(IN_WALK)
+	local t = octoinv.keyedit[walking and 'old' or 'current']
+
+	for mapCreationID in pairs(t.map or {}) do
+		local ent = ents.GetMapCreatedEntity(mapCreationID)
+		if IsValid(ent) then
+			drawEntityAABB(ent, Color(200, 255, 200))
+		end
+	end
+
+	for entIndex in pairs(t.entIndex or {}) do
+		local ent = Entity(entIndex)
+		if IsValid(ent) then
+			drawEntityAABB(ent, Color(200, 200, 255))
+		end
+	end
+
+	local aimEnt = LocalPlayer():GetEyeTrace().Entity
+	if IsValid(aimEnt) then
+		local isDoor = drp.systems.door.IsDoor(aimEnt)
+		local isCont = aimEnt:GetNetVar('lootable', false)
+		if isDoor or isCont then
+			drawEntityAABB(aimEnt, Color(255, 255, 255, 20), math.sin(SysTime() * 20) * 0.03 + 1.05)
+		end
+	end
+end
+
+hook.Add('HUDPaint', 'octoinv.keyedit', octoinv.keyedit.drawhud)
+hook.Add('PostDrawTranslucentRenderables', 'octoinv.keyedit', octoinv.keyedit.draw)
+
+
+nethook.Hook('octoinv.keyedit.request', function()
+
+	local unlockables = net.ReadTable()
+	inventory.Close()
+
+	if IsValid(octoinv.givePanel) then
+		octoinv.givePanel:Remove()
+	end
+
+	octoinv.keyedit.enter(unlockables, function(result)
+		nethook.Start('octoinv.keyedit.request')
+			net.WriteTable(result)
+		nethook.SendToServer()
+
+		inventory.OpenInventory()
+	end)
+
+end)
+
+
+
+do
+	local last = {}
+	hook.Add('CreateMove', 'octoinv.keyedit', function(cmd)
+		if not octoinv.keyedit.current then return end
+
+		local buttons = cmd:GetButtons()
+
+		local attack = bit.band(buttons, IN_ATTACK) > 0
+		local attack2 = bit.band(buttons, IN_ATTACK2) > 0
+		local reload = bit.band(buttons, IN_RELOAD) > 0
+		local walk = bit.band(buttons, IN_WALK) > 0
+
+		local attackPressed = attack and not last[IN_ATTACK]
+		local attack2Pressed = attack2 and not last[IN_ATTACK2]
+
+		if attackPressed then
+			local hitEntity = LocalPlayer():GetEyeTrace().Entity
+			if IsValid(hitEntity) then
+				octoinv.keyedit.toggle(hitEntity)
+			end
+		end
+
+		if attack2Pressed then
+			octoinv.keyedit.exit(walk)
+		end
+
+		if reload then
+			octoinv.keyedit.current = {}
+		end
+
+		last[IN_ATTACK] = attack
+		last[IN_ATTACK2] = attack2
+		buttons = bit.band(buttons, bit.bnot(IN_ATTACK))
+		buttons = bit.band(buttons, bit.bnot(IN_ATTACK2))
+		buttons = bit.band(buttons, bit.bnot(IN_RELOAD))
+		cmd:SetButtons(buttons)
+	end)
+end
+
+local bpsData = {}
+local itemSpecific = {
+	weapon = {{'weapons', LT('inventory.itemEditor.field.weapon'), function(item, class)
+		local temp = octoinv.GetItemDataFromWeapon(class) or {}
+		table.Merge(item, temp)
+	end}},
+	food = {
+		{'slider', LT('inventory.itemEditor.field.satiety'), {-100, 100, 0, 0}, function(item, val) item.energy = math.Round(val) end},
+		{'slider', LT('inventory.itemEditor.field.maxSatiety'), {0, 100, 0}, function(item, val) item.maxenergy = math.Round(val) end},
+		{'slider', LT('inventory.itemEditor.field.sleepinessRestore'), {-100, 100, 0, 0}, function(item, val) item.addSleepiness = math.Round(val) end},
+		{'slider', LT('inventory.itemEditor.field.maxSleepinessRestore'), {0, 100, 0}, function(item, val) item.maxAddSleepiness = math.Round(val) end},
+		{'checkbox', LT('inventory.itemEditor.field.isDrink'), false, function(item, val) item.drink = val end},
+		{'checkbox', LT('inventory.itemEditor.field.hasCaffeine'), false, function(item, val) item.isCaffeine = val end},
+		{'checkbox', LT('inventory.itemEditor.field.causesPoison'), false, function(item, val) item.isPoisoned = val end},
+	},
+	key = {{'entryWithIcon', LT('inventory.itemEditor.field.assignDoors'), '{}', function(item, val)
+			local unlockables = {}
+			pcall(function()
+				unlockables = pon.decode(val)
+			end)
+			item.unlockables = unlockables
+		end, 'icon16/key_add.png', function(entry)
+			local s = entry:GetValue()
+			local t
+			pcall(function()
+				t = pon.decode(s)
+			end)
+			if not t then
+				entry:SetValue(pon.encode({}))
+				t = {}
+			end
+			octoinv.givePanel:Hide()
+			octoinv.show(false)
+			octoinv.keyedit.enter(t, function(result)
+				if not result then return end
+				entry:SetValue(pon.encode(result))
+				if not IsValid(octoinv.givePanel) then
+					RunConsoleCommand('octoinv_give')
+					octolib.notify('warning', LT('inventory.itemEditor.keyEditorReopened'))
+				else
+					octoinv.givePanel:Show()
+				end
+			end)
+		end}},
+	dro_cont = {
+		{'items', LT('inventory.itemEditor.field.contents'), {}, function(item, val)
+			item.containedItems = val
+		end},
+		{'combo', LT('inventory.itemEditor.field.showContentsInDesc'), {
+			{LT('common.yes'), {true}},
+			{LT('common.no'), {false}},
+		}, function(item, _, data)
+			item.containedDesc = data[1]
+		end}
+	},
+	ammo = {{'combo', LT('inventory.itemEditor.field.ammoType'), {
+		{LT('inventory.itemEditor.ammo.pistol'), {'pistol', 24}},
+		{LT('inventory.itemEditor.ammo.revolver'), {'357', 24}},
+		{LT('inventory.itemEditor.ammo.smg'), {'smg1', 30}},
+		{LT('inventory.itemEditor.ammo.rifle'), {'ar2', 30}},
+		{LT('inventory.itemEditor.ammo.sniper'), {'sniperpenetratedround', 12}},
+		{LT('inventory.itemEditor.ammo.buckshot'), {'buckshot', 8}},
+	}, function(item, name, data)
+		item.name = name
+		item.ammotype = data[1]
+		item.ammocount = data[2]
+	end}},
+	armor = {{'combo', LT('inventory.itemEditor.field.armorClass'), {
+		{LT('inventory.itemEditor.armor.light'), 16},
+		{LT('inventory.itemEditor.armor.medium'), 28},
+		{LT('inventory.itemEditor.armor.heavy'), 40},
+	}, function(item, name, armor) item.name = name item.armor = armor end}},
+	lookable = {{'button', LT('inventory.itemEditor.editPages'), function(item, callback, root, pr)
+
+		function root:OnRemove()
+			if IsValid(root.EditFrame) then root.EditFrame:Remove() end
+			if IsValid(root.EditPagesFrame) then root.EditPagesFrame:Remove() end
+		end
+
+		local presetName
+
+		local function SaveToData(saveData)
+
+			local str = file.Read('danganronparp/tools_lookable_data.json', 'DATA')
+
+			local data = str ~= nil and util.JSONToTable(str) or {}
+
+			data = data or {}
+
+			data[presetName:GetValue()] = {
+				time = saveData.time,
+				pages = saveData.pages,
+			}
+
+			str = util.TableToJSON(data)
+
+			file.CreateDir('danganronparp')
+			file.Write('danganronparp/tools_lookable_data.json', str)
+
+		end
+
+		local function RemoveFromData(name)
+
+			local str = file.Read('danganronparp/tools_lookable_data.json', 'DATA')
+			local data = util.JSONToTable(str)
+
+			data = data or {}
+
+			data[name] = nil
+
+			str = util.TableToJSON(data)
+
+			file.CreateDir('danganronparp')
+			file.Write('danganronparp/tools_lookable_data.json', str)
+
+		end
+
+		local function LoadFromData()
+
+			local str = file.Read('danganronparp/tools_lookable_data.json', 'DATA')
+
+			if str == nil then return false end
+
+			local table = util.JSONToTable(str)
+
+			return table ~= nil and table or false
+
+		end
+
+		local function ListRefresh(savesList)
+
+			local data = LoadFromData()
+
+			if data then
+				savesList:Clear()
+
+				for name, v in pairs(data) do
+					savesList:AddLine(name, v.time, tostring(#v.pages))
+				end
+			end
+
+		end
+
+		if IsValid(root.EditFrame) then
+			root.EditFrame:Remove()
+		end
+
+		local f = vgui.Create('DFrame')
+		f:SetTitle(LT('inventory.itemEditor.lookablePagesTitle'))
+		f:SetSize(400, 350)
+		f:MakePopup()
+		f:Center()
+		root.EditFrame = f
+
+		local help = f:Add('DLabel')
+		help:SetText(LT('inventory.itemEditor.lookablePresetsHelp'))
+		help:Dock(TOP)
+		help:SizeToContents()
+		help:DockMargin(0, 0, 0, 5)
+
+		local savesList = f:Add('DListView')
+		savesList:Dock(TOP)
+		savesList:SetSize(0, 150)
+		savesList:SetMultiSelect(true)
+		savesList:AddColumn(LT('inventory.itemEditor.columnName'))
+		savesList:AddColumn(LT('inventory.itemEditor.columnCreated'))
+		savesList:AddColumn(LT('inventory.itemEditor.columnImages'))
+		savesList.PaintOver = paintSelectAnim
+		function savesList:DoDoubleClick(_, line)
+
+			if not line then return end
+
+			local name = line:GetColumnText(1)
+
+			local data = LoadFromData()
+			if not data then return end
+
+			data = data[name]
+
+			octolib.setVar('tools.lookable.pages', data.pages)
+
+			doSelectAnim(self, name)
+			callback(item, true)
+			pr:Update()
+
+		end
+
+		ListRefresh( savesList )
+
+		local function confirmBtnPaint(btn, w)
+
+			if btn.Hovered then
+				surface.GMOD_SetDrawColor(150, 150, 150)
+				surface.DrawRect(0, 2, w, w)
+			else
+				surface.GMOD_SetDrawColor(200, 200, 200)
+				surface.DrawRect(0, 2, w, w)
+			end
+
+		end
+
+		local function CreateConfirm()
+
+			local confirm = vgui.Create('DFrame')
+
+			confirm:SetSize(240, 130)
+			confirm:Center()
+			confirm:SetTitle(LT('inventory.itemEditor.deleteSavedTitle'))
+
+			confirm:SetPaintShadow(true)
+			confirm:SetVisible(true)
+			confirm:MoveToFront()
+			confirm:MakePopup()
+
+			confirm.btnMaxim:SetVisible(false)
+			confirm.btnClose:SetVisible(false)
+			confirm.btnMinim:SetVisible()
+
+			function confirm:Paint(w, h)
+
+				surface.GMOD_SetDrawColor(100, 100, 100)
+				surface.DrawRect(0, 0, w, 25)
+
+				surface.GMOD_SetDrawColor(50, 50, 50)
+				surface.DrawRect(0, 25, w, h - 25)
+
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.DrawOutlinedRect(0, 0, w, h)
+
+			end
+
+			local butClose = vgui.Create('DButton', confirm)
+			butClose:SetText('')
+			butClose:SetSize(30, 30)
+			butClose:SetPos(210, 0)
+			butClose.DoClick = function()
+				confirm:SetVisible(false)
+			end
+
+			function butClose:Paint(w, h)
+				w, h = w - 10, h - 5
+
+				if self.Hovered then
+					surface.GMOD_SetDrawColor(240, 71, 71)
+					surface.DrawRect(0, 2, w, w)
+
+					surface.GMOD_SetDrawColor(254, 232, 232)
+				else
+					surface.GMOD_SetDrawColor(149, 150, 151)
+				end
+
+				surface.DrawLine(5, 7, w - 4, w - 2)
+				surface.DrawLine(5, w - 3, w - 4, 6)
+			end
+
+			local confText = vgui.Create('DLabel', confirm)
+			confText:SetPos(10, 10)
+			confText:SetSize(220, 100)
+			confText:SetFont('evid.Time')
+			confText:SetColor(Color(255, 100, 100, 255))
+			confText:SetText(LT('inventory.itemEditor.deleteSavedConfirm'))
+
+			local yes = vgui.Create('DButton', confirm)
+			yes:SetText(LT('common.yes'))
+			yes:SetPos(15, 100)
+			yes:SetSize(70, 20)
+			yes.Paint = confirmBtnPaint
+			yes.DoClick = function()
+
+				for _, v in pairs(savesList:GetSelected()) do
+					RemoveFromData(v:GetColumnText(1))
+				end
+
+				ListRefresh(savesList)
+
+				confirm:Remove()
+
+			end
+
+			local no = vgui.Create('DButton', confirm)
+			no:SetText(LT('common.no'))
+			no:SetPos(155, 100)
+			no:SetSize(70, 20)
+			no.Paint = confirmBtnPaint
+			no.DoClick = function()
+				confirm:Remove()
+			end
+
+		end
+
+		presetName = octolib.textEntry(f, LT('inventory.itemEditor.presetName'))
+
+		local buttonSave = f:Add('DButton')
+		buttonSave:Dock(TOP)
+		buttonSave:DockMargin(0, 5, 0, 0)
+		buttonSave:SetSize(0, 20)
+		buttonSave:SetText(LT('inventory.itemEditor.save'))
+		buttonSave.DoClick = function()
+
+			local data = {
+				time = os.date('%H:%M:%S %d.%m.%Y' , os.time()),
+				pages = octolib.getVar('tools.lookable.pages'),
+			}
+
+			SaveToData(data)
+			ListRefresh(savesList)
+
+		end
+
+		local buttonDelete = f:Add('DButton')
+		buttonDelete:Dock(TOP)
+		buttonDelete:DockMargin(0, 5, 0, 0)
+		buttonDelete:SetSize(0, 20)
+		buttonDelete:SetText(LT('inventory.itemEditor.delete'))
+		function buttonDelete:DoClick()
+
+			local lines = savesList:GetSelected()
+			if #lines == 0 then return end
+
+			CreateConfirm()
+
+		end
+
+		local function overridedSaveFunc(_, _, rows)
+			octolib.setVar('tools.lookable.pages', rows)
+			callback(item, true)
+			pr:Update()
+		end
+
+		octolib.button(f, LT('inventory.itemEditor.editPages'), function()
+
+			if IsValid(root.EditPagesFrame) then
+				root.EditPagesFrame:Remove()
+			end
+
+			local oldOverride = override
+			override = { save = overridedSaveFunc }
+			local editor = octolib.openDataEditor('tool.lookable.pages')
+			override = oldOverride
+
+			root.EditPagesFrame = editor.frame
+
+		end):DockMargin(0, 5, 0, 0)
+
+		for _, pnl in ipairs(f:GetChildren()) do
+			pnl:DockPadding(10, 0, 10, 0)
+		end
+
+		function f:OnClose()
+			callback(item, true)
+			pr:Update()
+		end
+
+		callback(item)
+
+	end, function(item, rewrite)
+
+		local pages
+
+		if not rewrite and item.lookable then
+			pages = item.lookable.pages
+			octolib.setVar('tools.lookable.pages', pages)
+		else
+			pages = octolib.getVar('tools.lookable.pages')
+		end
+
+		item.lookable = { pages = pages or {} }
+
+	end}},
+	book_crafts = {{'combocheck', LT('inventory.itemEditor.field.recipe'), bpsData, function(item, data)
+		item.craftIds = data
+	end}},
+	notepad = {{'bigEntry', LT('inventory.itemEditor.field.notepadText'), '', function(item, text)
+		text = text or ''
+		if #text > clipboard.limit then
+			text = text:sub(1, clipboard.limit)
+		end
+		item.text = text
+	end}},
+	trap = {
+		{'combo', LT('inventory.itemEditor.field.trapClass'), {
+			{LT('inventory.itemEditor.traps.trap'), {'dro_trap_trap'}},
+			{LT('inventory.itemEditor.traps.explosive'), {'dro_trap_explosive'}},
+			{LT('inventory.itemEditor.traps.gas'), {'dro_trap_gas'}},
+		}, function(item, _, data)
+			item.entClass = data[1]
+		end}
+	},
+}
+
+local function importItem(code)
+	return pon.decode(string.Trim(code)) or {}
+end
+
+
+local modelSelector = {}
+modelSelector.active = modelSelector.active or false
+function modelSelector.open(callback)
+	if not LocalPlayer():InBuildMode() then
+		local physgun = LocalPlayer():GetWeapon('weapon_physgun')
+		if not IsValid(physgun) then
+			LocalPlayer():ChatPrint(LT('inventory.itemEditor.noPhysgun'))
+			return
+		end
+		input.SelectWeapon(physgun)
+	end
+
+	timer.Simple(0, function()
+		if not LocalPlayer():InBuildMode() then return end
+
+		if hook.Run('octoinv.canOpenMenu') == false then
+			return
+		end
+
+		RunConsoleCommand('+menu')
+		modelSelector.active = true
+		modelSelector.callback = callback
+		nethook.Start('octoinv.modelSelector')
+			net.WriteBool(true)
+		nethook.SendToServer()
+
+		hook.Add('PlayerButtonUp', 'modelSelector.close', function(_, key)
+			if not IsFirstTimePredicted() then return end
+			if not modelSelector.active then return end
+			if input.LookupKeyBinding(key) ~= '+menu' then return end
+			modelSelector.close()
+		end)
+
+		hook.Add('ContextMenuOpen', 'modelSelector.closeCMenu', function()
+			if not modelSelector.active then return end
+			return false
+		end)
+
+		modelSelector.keyboardInputPanel = nil
+		timer.Simple(0, function()
+			local panel = vgui.GetKeyboardFocus()
+			if IsValid(panel) then
+				panel:SetKeyboardInputEnabled(false)
+				modelSelector.keyboardInputPanel = panel
+			end
+		end)
+
+		hook.Add('OnSpawnMenuClose', 'modelSelector.close', function()
+			if not modelSelector.active then return end
+			modelSelector.close()
+		end)
+	end)
+end
+
+function modelSelector.close(result)
+	if modelSelector.callback and result then
+		modelSelector.callback(result)
+	end
+
+	RunConsoleCommand('-menu')
+	modelSelector.active = false
+	nethook.Start('octoinv.modelSelector')
+		net.WriteBool(false)
+	nethook.SendToServer()
+
+	if IsValid(modelSelector.keyboardInputPanel) then
+		modelSelector.keyboardInputPanel:SetKeyboardInputEnabled(true)
+	end
+end
+
+nethook.Hook('octoinv.modelSelector', function()
+
+	modelSelector.close(net.ReadString())
+
+end)
+
+local vector_zero = Vector()
+
+local function getModelCenter(s)
+	local model = ClientsideModel(s)
+	if not model then
+		return vector_zero
+	end
+	local min, max = model:GetRenderBounds()
+	model:Remove()
+	return (max + min) / 2
+end
+
+local function getModelSize(s)
+	local model = ClientsideModel(s)
+	if not model then
+		return vector_zero
+	end
+	local min, max = model:GetRenderBounds()
+	model:Remove()
+	return max - min
+end
+
+local function openSystemItems(callback, parentFrame)
+
+	local f = vgui.Create 'DFrame'
+	f:SetSize(300, 600)
+	if IsValid(parentFrame) then
+		local x, y = parentFrame:GetPos()
+		f:SetPos(x - 305, y)
+	else
+		f:Center()
+	end
+	f:MakePopup()
+	f:SetTitle(LT('inventory.itemEditor.systemItems'))
+
+	local tree = f:Add 'DTree'
+	tree:Dock(FILL)
+	function tree:OnNodeSelected(node)
+		if not node.item then return end
+		callback(node.item)
+	end
+
+	local function rebuildTree(query)
+		query = query and query:Trim() ~= '' and utf8.lower(query) or nil
+		tree:Clear()
+
+		local created = {}
+
+		local craftItems, processItems = {}, {}
+		for _, craft in pairs(octoinv.crafts) do
+			local item = istable(craft.finish) and craft.finish[1]
+			if istable(item) then
+				if item[1] then
+					local newItem = {class = item[1]}
+					if istable(item[2]) then
+						table.Merge(newItem, item[2])
+					elseif isnumber(item[2]) then
+						newItem.amount = item[2]
+					end
+					item = newItem
+				end
+
+				local creationID = item.class .. ':' .. octoinv.getItemData(item, 'name')
+				if not created[creationID] then
+					craftItems[#craftItems + 1] = item
+					created[creationID] = true
+				end
+			end
+		end
+
+		for _, prod in pairs(octoinv.prods) do
+			for _, process in ipairs(prod.prod) do
+				for _, items in pairs(process.out) do
+					for _, finish in ipairs(items) do
+						local chance, class, data = unpack(finish)
+						if isstring(chance) then
+							class, data = chance, class
+						end
+
+						local item = { class = class }
+						if istable(data) then
+							table.Merge(item, data)
+						elseif isnumber(data) then
+							item.amount = data
+						end
+
+						local creationID = item.class .. ':' .. octoinv.getItemData(item, 'name')
+						if not created[creationID] then
+							processItems[#processItems + 1] = item
+							created[creationID] = true
+						end
+					end
+				end
+			end
+		end
+
+		local function addNode(parent, item)
+			if query and not utf8.lower(octoinv.getItemData(item, 'name')):find(query) and not utf8.lower(item.class):find(query) then return end
+
+			local icon = iconPath(octoinv.getItemData(item, 'icon'))
+			local node = parent:AddNode(octoinv.getItemData(item, 'name'), icon)
+			if IsValid(node.Icon) and isstring(icon) then
+				node.Icon:SetMaterial(octolib.GetUIIconMaterial(icon))
+			end
+			node.item = item
+		end
+
+		local function sorter(a, b)
+			return octoinv.getItemData(a, 'name') < octoinv.getItemData(b, 'name')
+		end
+		table.sort(craftItems, sorter)
+		table.sort(processItems, sorter)
+
+		local craftNode = tree:AddNode(LT('editors.octoinv.crafts'), octolib.icon16('hammer'))
+		for _, item in ipairs(craftItems) do addNode(craftNode, item) end
+
+		local processNode = tree:AddNode(LT('editors.octoinv.processes'), octolib.icon16('time'))
+		for _, item in ipairs(processItems) do addNode(processNode, item) end
+		processNode:SetTooltip(LT('inventory.itemEditor.processesTooltip'))
+
+		if query then
+			craftNode:SetExpanded(true, true)
+			processNode:SetExpanded(true, true)
+		end
+	end
+	rebuildTree()
+
+	local search = f:Add 'DTextEntry'
+	search:Dock(TOP)
+	search:DockMargin(5,5,5,10)
+	search:SetTall(15)
+	search:SetTooltip(LT('inventory.octoinv.searchTooltip'))
+	search:SetUpdateOnType(true)
+	search.PaintOffset = 5
+	search:SetPlaceholderText(LT('inventory.octoinv.searchPrompt'))
+	search.OnValueChange = octolib.debounce(function(_, val)
+		rebuildTree(val)
+	end, 0.5)
+
+	return f
+
+end
+
+local function resultText(volume, mass)
+	return LT('inventory.itemEditor.volumeMass', { volume = volume, mass = mass })
+end
+local basicParams = {'name', 'desc', 'icon', 'model', 'volume', 'mass', 'expire'}
+
+function octoinv.OpenGiveWindow(callback, startItem)
+    local allCharacters = drp.systems.character.GetAllCharacters()
+
+	if not droAdmin.CL_HasPermission('Edit Items') then
+		octolib.notify('warning', LT('inventory.itemEditor.noAccess'))
+		return
+	end
+
+	if table.IsEmpty(wepsNames) then
+		for _, wep in SortedPairsByMemberValue(weapons.GetList(), 'PrintName') do
+			if not wep.PrintName then continue end
+			wepsNames[wep.ClassName] = ('%s (%s)'):format(wep.PrintName, wep.ClassName)
+
+
+			wepsNames[#wepsNames + 1] = wepsNames[wep.ClassName]
+		end
+	end
+
+	table.Empty(bpsData)
+	for k,v in pairs(octoinv.crafts) do
+		bpsData[#bpsData + 1] = {v.name, k}
+	end
+
+	if IsValid(f) then f:Remove() end
+	local f = vgui.Create 'DFrame'
+	f:SetSize(700, 600)
+	f:SetTitle(LT('inventory.itemEditor.giveItemTitle'))
+	f:Center()
+	f:MakePopup()
+
+	if callback then
+		f:SetTitle(LT('inventory.itemEditor.addItemTitle'))
+		f:SetBackgroundBlur(true)
+	else
+		octoinv.givePanel = f
+	end
+
+	function f:OnClose()
+		if not IsValid(f.sysPanel) then return end
+		f.sysPanel:Close()
+	end
+
+	local presetsPan = f:Add('DScrollPanel')
+	presetsPan:Dock(LEFT)
+	presetsPan:DockMargin(0, 0, 5, 0)
+	presetsPan.oldPerformLayout = presetsPan.PerformLayout
+	function presetsPan:PerformLayout(w, h)
+		self:oldPerformLayout(w, h)
+		self:SetWide(self:GetVBar():IsVisible() and 79 or 64)
+	end
+
+	octolib.label(presetsPan, LT('inventory.itemEditor.templates')):SetContentAlignment(5)
+
+	local importBtn = presetsPan:Add('DButton')
+	importBtn:Dock(TOP)
+	importBtn:SetText(LT('inventory.itemEditor.import'))
+
+	local presets = presetsPan:Add('DListLayout')
+	presets:Dock(FILL)
+	presets:MakeDroppable('octoinv_presets')
+
+	local lCont = f:Add 'DPanel'
+	lCont:Dock(LEFT)
+	lCont:DockMargin(0,0,5,0)
+	lCont:SetWide(250)
+	lCont:SetPaintBackground(false)
+
+	local lTags = lCont:Add 'DHorizontalScroller'
+	lTags:Dock( TOP )
+	lTags:SetOverlap( -4 )
+	lTags:DockMargin(5, 0, 5, 5)
+
+	local lv = lCont:Add 'DListView'
+	lv:Dock(FILL)
+	lv:AddColumn('ID'):SetFixedWidth(100)
+	lv:AddColumn(LT('inventory.itemEditor.columnName')):SetFixedWidth(150)
+
+	local noTagsBtn = vgui.Create( 'DImageButton', lTags )
+	noTagsBtn:SetImage( 'dro/icons/color-64/pages.png' )
+	noTagsBtn:SetWide( 24 )
+	noTagsBtn:SetTooltip(LT('inventory.itemEditor.allItems'))
+	function noTagsBtn:DoClick()
+		for _, line in ipairs( lv:GetLines() ) do
+			line:Show()
+		end
+
+		lv:SetDirty( true )
+		lv:InvalidateLayout()
+	end
+	lTags:AddPanel( noTagsBtn )
+
+	for _, category in pairs(inventory.categoryList) do
+		local categoryData = inventory.GetCategoryData(category)
+
+		local tagBtn = vgui.Create('DImageButton', lTags)
+		tagBtn:SetImage(categoryData.icon)
+		tagBtn:SetWide(24)
+		tagBtn:SetTooltip(categoryData.name)
+		function tagBtn:DoClick()
+
+			for _, line in ipairs(lv:GetLines()) do
+				if line.category == category then
+					line:Show()
+				else
+					line:Hide()
+				end
+			end
+
+			lv:SetDirty(true)
+			lv:InvalidateLayout()
+
+		end
+
+		lTags:AddPanel(tagBtn)
+	end
+
+	local bp = f:Add 'DPanel'
+	bp:Dock(BOTTOM)
+	bp:DockMargin(0,5,0,0)
+	bp:SetTall(25)
+	bp:SetPaintBackground(false)
+
+
+	local itemToGive, amount = {}, 1
+	local specificEntries = {}
+
+	local function getItemData()
+		local item = { class = itemToGive[1], amount = amount }
+		for k, v in pairs(itemToGive[2]) do
+			local data = octoinv.items[item.class]
+			local default = (data and data[k]) or defaultData[k]
+			if v ~= default then
+				item[k] = v
+			end
+		end
+		return item
+	end
+
+	local pr = f:Add 'DPanel'
+	pr:Dock(BOTTOM)
+	pr:DockMargin(0,5,0,0)
+	pr:DockPadding(8,5,5,5)
+	pr:SetTall(74)
+	function pr:Update()
+		self:Clear()
+
+		local item = getItemData()
+		local b = octoinv.createItemPanel(self, item, true)
+		b:Dock(RIGHT)
+		b:SetWide(64)
+		b.item = item
+		b:SetTooltip(util.TableToJSON(item, true))
+
+		local l1 = self:Add 'DLabel'
+		l1:Dock(TOP)
+		l1:SetContentAlignment(1)
+		l1:SetTall(23)
+		l1:SetFont('octoinv-help.subheading')
+		l1:SetText(LT('inventory.itemEditor.result'))
+
+		local l2 = self:Add 'DLabel'
+		l2:Dock(FILL)
+		l2:SetContentAlignment(4)
+		l2:SetText(resultText(itemData(item, 'volume') * amount, itemData(item, 'mass') * amount))
+	end
+
+	local b1 = bp:Add('DButton')
+	b1:Dock(RIGHT)
+	b1:SetWide(100)
+	b1:DockMargin(0, 0, 5, 0)
+	if callback then
+		function b1:DoClick()
+			local item = getItemData()
+			if not item then return end
+			if item.icon then item.icon = isstring(item.icon) and item.icon or (item.icon:GetName() .. '.png') end
+
+			f:Close()
+			callback(item)
+		end
+		b1:SetText(LT('inventory.itemEditor.add'))
+	else
+		local function addItem(target)
+
+			local item = getItemData()
+			if not item then return end
+
+			if not octoinv.CanAdminGiveItem(LocalPlayer(), item) then
+				return octolib.notify('warning', LT('life.noPermission'))
+			end
+
+			if item.icon and not isstring(item.icon) then
+				item.icon = item.icon:GetName() .. '.png'
+			end
+
+			if istable(target) then
+				for _, ply in pairs(target) do
+					netstream.Start('octoinv.create', ply:EntIndex(), 'bag', item)
+				end
+			else
+				netstream.Start('octoinv.create', target:EntIndex(), 'bag', item)
+
+				if target == LocalPlayer() then
+					octolib.notify('hint', 'Предмет выдан себе')
+				else
+					octolib.notify('hint', 'Предмет выдан ' .. target:DRONick())
+				end
+			end
+
+		end
+
+		function b1:DoClick()
+			if player.GetCount() == 1 then
+				addItem(LocalPlayer())
+				return
+			end
+
+			local menu = DermaMenu()
+
+			menu:AddOption(LT('inventory.itemEditor.giveSelf'), function()
+				addItem(LocalPlayer())
+			end):SetIcon('icon16/user.png')
+
+			do
+				local submenu, option = menu:AddSubMenu(LT('inventory.itemEditor.giveAll'), function()
+					Derma_Query(
+						LT('inventory.itemEditor.giveAllConfirm'),
+						LT('inventory.itemEditor.giveAllTitle'),
+						LT('common.yes'),
+						function() addItem(player.GetAll()) end,
+						LT('common.no'),
+						function() end
+					)
+				end)
+				option:SetIcon('icon16/group.png')
+
+				submenu:AddOption(LT('inventory.itemEditor.giveParticipants'), function()
+						addItem(octolib.ifilter(player.GetAll(), drp.InGame))
+					end):SetIcon('dro/icons/material rounded/people.png')
+				submenu:AddOption(LT('inventory.itemEditor.giveStoryRoles'), function()
+						addItem(octolib.ifilter(player.GetAll(), drp.IsHelper))
+					end):SetIcon('dro/icons/material rounded/evil.png')
+				submenu:AddOption(LT('inventory.itemEditor.giveHosts'), function()
+						addItem(octolib.ifilter(player.GetAll(), drp.IsMonokuma))
+					end):SetIcon('dro/icons/material rounded/agent.png')
+				submenu:AddOption(LT('inventory.itemEditor.giveSpectators'), function()
+						addItem(octolib.ifilter(player.GetAll(), drp.IsSpectator))
+					end):SetIcon('dro/icons/material rounded/eye.png')
+			end
+
+
+			menu:AddSpacer()
+
+			for _, ply in player.Iterator() do
+				if ply == LocalPlayer() then continue end
+
+				local o = menu:AddOption(Format('%s(%s)', ply:RPName(), ply:DRONick()), function() addItem(ply) end)
+				o:SetIcon('!' .. drp.systems.character.MaterialsEx(ply:Character(), ply:CharacterSkin(), 'Pixel_Ico'):GetName())
+			end
+
+			menu:Open()
+		end
+		b1:SetText(LT('inventory.itemEditor.give'))
+	end
+
+	local b2 = bp:Add('DButton')
+	b2:Dock(FILL)
+	b2:SetText(LT('inventory.itemEditor.createTemplate'))
+	b2:DockMargin(0, 0, 5, 0)
+	function b2:DoClick()
+		local item = getItemData()
+		if item.icon and not isstring(item.icon) then item.icon = item.icon:GetName() .. '.png' end
+		local specific = {}
+		for i,v in ipairs(specificEntries) do
+			if v[1] == 'checkbox' then
+				specific[i] = v[2]:GetChecked()
+			elseif v[1] == 'combo' then
+				specific[i] = v[2]:GetSelectedID()
+			else specific[i] = v[2]:GetValue() end
+		end
+		if specific[1] then item.specific = specific end
+		local items = octolib.getVar('octoinv.presets') or {}
+		items[#items + 1] = item
+		octolib.setVar('octoinv.presets', items)
+		presets:Update()
+		presetsPan:GetVBar():AnimateTo(presets:GetTall(), 0.5, 0)
+	end
+
+	local setup = f:Add 'DScrollPanel'
+	setup:Dock(FILL)
+	setup:SetPaintBackground(true)
+	setup.pnlCanvas:DockPadding(10,5,10,5)
+	function setup:Update(itemID, data)
+		self.lastZPos = 1
+		self:Clear()
+		specificEntries = {}
+
+		local class = octoinv.items[itemID]
+		if not class then return end
+
+		data = data or {}
+		itemToGive = {itemID, table.Copy(data)}
+		itemToGive[2].specific = nil
+		data.specific = data.specific or {}
+
+
+		local startAmount = data.amount or 1
+		data.amount = 1
+		itemToGive[2].amount = 1
+
+		data.nostack = class.nostack
+		if class.nostack then
+			amount = 1
+
+			setupEntry(self, LT('inventory.itemEditor.field.name'), itemData(itemToGive, 'name'), function(_, val)
+				itemToGive[2].name = tostring(val)
+				pr:Update()
+			end)
+
+			local descEntry = setupEntry(self, LT('inventory.itemEditor.field.description'), itemData(itemToGive, 'desc'), function(_, val)
+				itemToGive[2].desc = tostring(val)
+				pr:Update()
+			end)
+			descEntry:SetMultiline(true)
+			descEntry:SetHeight(100)
+			descEntry:SetDrawLanguageID(false)
+			descEntry:SetVerticalScrollbarEnabled(true)
+
+			local rarityData = {}
+			for i, key in ipairs(inventory.rarityList) do
+				rarityData[i] = {inventory.rarity[key].name, key}
+			end
+
+			setupCombo(self, LT('inventory.itemEditor.field.rarity'), itemData(itemToGive, 'rarity') or 'common', rarityData, function(self)
+				local _, data = self:GetSelected()
+				itemToGive[2].rarity = data
+				pr:Update()
+			end)
+
+			local categoryData = {}
+			for i, category in ipairs(inventory.categoryList) do
+				local data = inventory.GetCategoryData(category)
+				categoryData[i] = {data.name, key}
+			end
+
+			setupCombo(self, LT('inventory.itemEditor.field.category'), itemData(itemToGive, 'category') or 'other', categoryData, function(self)
+				local _, data = self:GetSelected()
+				itemToGive[2].category = data
+				pr:Update()
+			end)
+
+			local typeData = {}
+			for i, key in ipairs(inventory.typeList) do
+				typeData[i] = {inventory.type[key], key}
+			end
+
+			setupCombo(self, LT('inventory.itemEditor.field.type'), itemData(itemToGive, 'type'), typeData, function(self)
+				local _, data = self:GetSelected()
+				itemToGive[2].type = data
+				pr:Update()
+			end)
+
+			setupCheckBox(self, LT('inventory.itemEditor.field.unique'), itemData(itemToGive, 'unique'), function(_, val)
+				itemToGive[2].unique = val
+				pr:Update()
+			end)
+
+			setupCheckBox(self, LT('inventory.itemEditor.field.unequipable'), itemData(itemToGive, 'unequipable'), function(_, val)
+				itemToGive[2].unequipable = val
+				pr:Update()
+			end)
+
+			setupCheckBox(self, LT('inventory.itemEditor.field.nontransfer'), itemData(itemToGive, 'nontransfer'), function(_, val)
+				itemToGive[2].nontransfer = val
+				pr:Update()
+			end)
+
+			setupCheckBox(self, LT('inventory.itemEditor.field.personal'), itemData(itemToGive, 'personal'), function(_, val)
+				itemToGive[2].personal = val
+				pr:Update()
+			end)
+
+			local _, ownerLabel
+			_, ownerLabel = setupEntry(self, LT('inventory.itemEditor.owner'), itemData(itemToGive, 'ownerChar') or '', function(_, val)
+				if not ownerLabel then
+					return
+				end
+				val = octolib.lower(val)
+				local found = false
+				if val ~= '' then
+					for _, charData in SortedPairsByMemberValue(allCharacters, "rpname", false) do
+						local rpname = drp.systems.character.GetRPName(charData.index)
+						if octolib.lower(rpname):find(val) or charData.index:find(val) then
+							itemToGive[2].ownerChar = charData.index
+							ownerLabel:SetText(LT('inventory.itemEditor.ownerNamed', { name = rpname }))
+							found = true
+							break
+						end
+					end
+				end
+				if not found then
+					itemToGive[2].ownerChar = nil
+					ownerLabel:SetText(LT('inventory.itemEditor.owner'))
+				end
+				pr:Update()
+			end)
+
+			setupCombo(self, LT('inventory.itemEditor.field.equipType'), itemData(itemToGive, 'equipType'), {
+				{LT('inventory.itemEditor.equipSlots.head'), 'head'},
+				{LT('inventory.itemEditor.equipSlots.body'), 'body'},
+				{LT('inventory.itemEditor.equipSlots.hands'), 'hands'},
+				{LT('inventory.itemEditor.equipSlots.feet'), 'feet'},
+				{LT('inventory.itemEditor.equipSlots.back'), 'back'},
+			}, function(self)
+				local _, data = self:GetSelected()
+				itemToGive[2].equipType = data
+				pr:Update()
+			end)
+
+			setupEntry(self, LT('inventory.itemEditor.field.healthBonus'), itemData(itemToGive, 'health') or 0, function(_, val)
+				local val = tonumber(val)
+				itemToGive[2].health = val
+				if val == 0 then
+					itemToGive[2].health = nil
+				end
+				pr:Update()
+			end)
+			setupEntry(self, LT('inventory.itemEditor.field.staminaBonus'), itemData(itemToGive, 'stamina') or 0, function(_, val)
+				local val = tonumber(val)
+				itemToGive[2].stamina = val
+				if val == 0 then
+					itemToGive[2].stamina = nil
+				end
+				pr:Update()
+			end)
+			setupEntry(self, LT('inventory.itemEditor.field.hungerBonus'), itemData(itemToGive, 'hunger') or 0, function(_, val)
+				local val = tonumber(val)
+				itemToGive[2].hunger = val
+				if val == 0 then
+					itemToGive[2].hunger = nil
+				end
+				pr:Update()
+			end)
+			setupEntry(self, LT('inventory.itemEditor.field.sleepinessBonus'), itemData(itemToGive, 'sleepiness') or 0, function(_, val)
+				local val = tonumber(val)
+				itemToGive[2].sleepiness = val
+				if val == 0 then
+					itemToGive[2].sleepiness = nil
+				end
+				pr:Update()
+			end)
+
+			local icon = setupEntry(self, LT('inventory.itemEditor.field.icon'), iconPath(itemData(itemToGive, 'icon')), function(_, val)
+				itemToGive[2].icon = tostring(val)
+				pr:Update()
+			end)
+
+			function icon:OnCursorEntered()
+				if IsValid(self.viewer) then return end
+				local viewer = vgui.Create('DFrame')
+				self.viewer = viewer
+				self.viewer:SetSize(64 + 6, 90 + 6)
+				self.viewer:SetTitle(LT('inventory.itemEditor.preview'))
+				self.viewer:ShowCloseButton(false)
+				self.viewer:SetDrawOnTop(true)
+				local iconPanel = self.viewer:Add('Panel')
+				self.iconViewer = iconPanel
+				iconPanel:Dock(FILL)
+
+				iconPanel.materialCache = {}
+				function iconPanel:getCachedMaterial(s)
+					local mat = iconPanel.materialCache[s]
+					if not mat then
+						mat = Material(s)
+						iconPanel.materialCache[s] = mat
+					end
+					return mat
+				end
+
+				function iconPanel:Paint(w, h)
+					local s = icon:GetValue()
+					surface.SetMaterial(self:getCachedMaterial(s))
+					surface.GMOD_SetDrawColor(255, 255, 255)
+					surface.DrawTexturedRect(2, 2, w - 4, h - 4)
+				end
+
+				local previewOffset = 16
+				function viewer:Think()
+					local x, y = input.GetCursorPos()
+					self:SetPos(x + previewOffset, y - 64 - previewOffset)
+					self:SetZPos(32767)
+				end
+			end
+
+			local icon_OnValueChange = icon.OnValueChange
+			function icon:OnValueChange(...)
+				if IsValid(self.iconViewer) then
+					self.iconViewer:SetModel(self:GetValue())
+				end
+				icon_OnValueChange(self, ...)
+			end
+
+			function icon:OnCursorExited()
+				if IsValid(self.viewer) then
+					self.viewer:Remove()
+				end
+			end
+
+			function icon:OnRemove()
+				if IsValid(self.viewer) then
+					self.viewer:Remove()
+				end
+			end
+
+
+			local b = icon:Add 'DButton'
+			b:Dock(RIGHT)
+			b:SetWide(25)
+			b:SetText('')
+			b:SetIcon('icon16/color_swatch.png')
+			b:SetPaintBackground(false)
+			function b:DoClick()
+				DROIconSelector(function(val)
+					icon:SetValue(val)
+				end)
+			end
+
+			local skinDroplist
+			local modelSkins = (NumModelSkins(itemData(itemToGive, 'model')) - 1) or 0
+			local model = setupEntry(self, LT('inventory.itemEditor.field.model'), itemData(itemToGive, 'model'), function(_, val)
+				itemToGive[2].model = tostring(val)
+				modelSkins = NumModelSkins(itemToGive[2].model) - 1
+
+				if IsValid(skinDroplist) then
+					skinDroplist:UpdOpts()
+				end
+
+				pr:Update()
+			end)
+
+			function model:OnCursorEntered()
+				if IsValid(self.viewer) then return end
+				local viewer = vgui.Create('DFrame')
+				self.viewer = viewer
+				self.viewer:SetSize(256, 256)
+				self.viewer:SetTitle(LT('inventory.itemEditor.preview'))
+				self.viewer:ShowCloseButton(false)
+				self.viewer:SetDrawOnTop(true)
+				local modelPanel = self.viewer:Add('DModelPanel')
+				self.modelViewer = modelPanel
+				modelPanel:Dock(FILL)
+
+				local modelPanel_SetModel = modelPanel.SetModel
+				function modelPanel:SetModel(s)
+					modelPanel_SetModel(self, s)
+					local size = getModelSize(s)
+					local offset = getModelCenter(s)
+					local sizeNumber = size:Length()
+					sizeNumber = sizeNumber * 0.33 + 10
+					self:SetCamPos(offset + Vector(sizeNumber * 2, 0, sizeNumber))
+					self:SetLookAt(offset)
+					self:SetSkin(0)
+				end
+
+				local modelValue = model:GetValue()
+				if not modelValue:find('%.mdl$') then
+					modelValue = modelValue .. '.mdl'
+				end
+				modelPanel:SetModel(modelValue)
+				modelPanel.Entity:SetSkin(itemToGive[2].modelSkin)
+
+				local previewOffset = 16
+				function viewer:Think()
+					local x, y = input.GetCursorPos()
+					self:SetPos(x + previewOffset, y - 256 - previewOffset)
+					self:SetZPos(32767)
+				end
+			end
+
+			local model_OnValueChange = model.OnValueChange
+			function model:OnValueChange(...)
+				if IsValid(self.modelViewer) then
+					self.modelViewer:SetModel(self:GetValue())
+				end
+				model_OnValueChange(self, ...)
+			end
+
+			function model:OnCursorExited()
+				if IsValid(self.viewer) then
+					self.viewer:Remove()
+				end
+			end
+
+			function model:OnRemove()
+				if IsValid(self.viewer) then
+					self.viewer:Remove()
+				end
+			end
+
+			local qmenuButton = model:Add 'DButton'
+			qmenuButton:Dock(RIGHT)
+			qmenuButton:SetWide(25)
+			qmenuButton:SetText('')
+			qmenuButton:SetIcon('icon16/color_swatch.png')
+			qmenuButton:SetPaintBackground(false)
+			function qmenuButton:DoClick()
+				local callback = function(result)
+					if not IsValid(model) then return end
+					model:SetValue(result)
+
+					f:MoveToFront()
+				end
+				modelSelector.open(callback)
+			end
+
+			local selectedSkin = itemData(itemToGive, 'modelSkin') or 0
+			skinDroplist = setupCombo(self, LT('inventory.itemEditor.field.skin'), selectedSkin + 1, {{'0'}}, function(_, val)
+				itemToGive[2].modelSkin = tonumber(val) - 1
+				pr:Update()
+			end)
+			function skinDroplist:UpdOpts()
+				self:Clear()
+				for i = 0, modelSkins do
+					self:AddChoice(i)
+				end
+				self:SetEnabled(modelSkins > 0)
+
+				skinDroplist:ChooseOption(tostring(selectedSkin), selectedSkin)
+				itemToGive[2].modelSkin = selectedSkin
+			end
+			skinDroplist:UpdOpts()
+
+			function skinDroplist:OnCursorEntered()
+				if IsValid(self.viewer) then return end
+				local viewer = vgui.Create('DFrame')
+				self.viewer = viewer
+				self.viewer:SetSize(256, 256)
+				self.viewer:SetTitle(LT('inventory.itemEditor.preview'))
+				self.viewer:ShowCloseButton(false)
+				self.viewer:SetDrawOnTop(true)
+				local modelPanel = self.viewer:Add('DModelPanel')
+				self.modelViewer = modelPanel
+				modelPanel:Dock(FILL)
+
+				local modelPanel_SetModel = modelPanel.SetModel
+				function modelPanel:SetModel(s)
+					modelPanel_SetModel(self, s)
+					local size = getModelSize(s)
+					local offset = getModelCenter(s)
+					local sizeNumber = size:Length()
+					sizeNumber = sizeNumber * 0.33 + 10
+					self:SetCamPos(offset + Vector(sizeNumber * 2, 0, sizeNumber))
+					self:SetLookAt(offset)
+					self.Entity:SetSkin(itemToGive[2].modelSkin)
+				end
+
+				local modelValue = itemToGive[2].model
+				if not modelValue:find('%.mdl$') then
+					modelValue = modelValue .. '.mdl'
+				end
+				modelPanel:SetModel(modelValue)
+
+				local previewOffset = 16
+				function viewer:Think()
+					local x, y = input.GetCursorPos()
+					self:SetPos(x + previewOffset, y - 256 - previewOffset)
+					self:SetZPos(32767)
+				end
+			end
+			function skinDroplist:OnCursorExited()
+				if IsValid(self.viewer) then
+					self.viewer:Remove()
+				end
+			end
+
+			function skinDroplist:OnRemove()
+				if IsValid(self.viewer) then
+					self.viewer:Remove()
+				end
+			end
+
+			local curSkin = tonumber(itemData(itemToGive, 'modelSkin')) or 0
+			skinDroplist:ChooseOption(curSkin, curSkin + 1)
+
+			setupEntry(self, LT('inventory.itemEditor.field.volume'), tostring(itemData(itemToGive, 'volume') or 1), function(_, val)
+				local val = tonumber(val)
+				if not val then return end
+
+				itemToGive[2].volume = val
+				pr:Update()
+			end)
+
+			setupEntry(self, LT('inventory.itemEditor.field.mass'), tostring(itemData(itemToGive, 'mass') or 1), function(_, val)
+				local val = tonumber(val)
+				if not val then return end
+
+				itemToGive[2].mass = val
+				pr:Update()
+			end)
+
+			setupEntry(self, LT('inventory.itemEditor.field.expire'), tostring(itemData(itemToGive, 'expire') or 0), function(_, val)
+				local expire = tonumber(val)
+				if expire and expire <= 0 then expire = nil end
+				itemToGive[2].expire = expire
+				pr:Update()
+			end)
+
+			local specific = itemSpecific[itemID]
+			if specific then
+				for i, v in ipairs(specific) do
+					local spData = {v[1]}
+					if v[1] == 'bigEntry' then
+						spData[2] = setupEntry(self, v[2], data.specific[i] or v[3], function(_, val)
+							v[4](itemToGive[2], val)
+							pr:Update()
+						end)
+
+						spData[2]:SetMultiline(true)
+						spData[2]:SetHeight(100)
+						spData[2]:SetDrawLanguageID(false)
+					elseif v[1] == 'entry' then
+						spData[2] = setupEntry(self, v[2], data.specific[i] or v[3], function(_, val)
+							v[4](itemToGive[2], val)
+							pr:Update()
+						end)
+					elseif v[1] == 'entryWithIcon' then
+						spData[2] = setupEntryWithIcon(self, v[2], data.specific[i] or v[3], function(_, val)
+							v[4](itemToGive[2], val)
+							pr:Update()
+						end, v[5], v[6])
+					elseif v[1] == 'combo' then
+						spData[2] = setupCombo(self, v[2], nil, v[3], function(_, __, val, data)
+							v[4](itemToGive[2], val, data)
+							pr:Update()
+						end)
+						spData[2]:ChooseOptionID(data.specific[i] or 1)
+					elseif v[1] == 'combocheck' then
+						spData[2] = setupCheckCombo(self, v[2], v[3], function(_, values)
+							v[4](itemToGive[2], values)
+							pr:Update()
+						end)
+						spData[2].Values = data.specific[i] or {}
+					elseif v[1] == 'slider' then
+						spData[2] = setupSlider(self, v[2], v[3], function(_, val)
+							v[4](itemToGive[2], val)
+							pr:Update()
+						end)
+						spData[2]:SetValue(data.specific[i] or v[3][4] or v[3][1] or 0)
+					elseif v[1] == 'checkbox' then
+						spData[2] = setupCheckBox(self, v[2], data.specific[i] or v[3], function(_, val)
+							v[4](itemToGive[2], val)
+							pr:Update()
+						end)
+					elseif v[1] == 'items' then
+						spData[2] = setupItems(self, v[2], data.specific[i] or v[3], function(val)
+							v[4](itemToGive[2], val)
+							pr:Update()
+						end)
+					elseif v[1] == 'weapons' then
+						spData[2] = setupWeapons(self, v[2], function(_, wepClass)
+							v[3](itemToGive[2], wepClass)
+
+							itemToGive[2].specific = { wepsNames[wepClass] }
+							setup:Update(itemID, itemToGive[2])
+						end)
+
+						local printName = data.specific[i] or data.wepclass
+						printName = wepsNames[printName] or printName
+						spData[2]:SetValue(printName or LT('inventory.itemEditor.selectWeapon'))
+					elseif v[1] == 'button' then
+						local item = itemToGive[2]
+						spData[2] = setupButton(self, v[2], function()
+							v[3](item, v[4], self, pr)
+							pr:Update()
+						end)
+						v[4](item)
+					end
+					specificEntries[#specificEntries + 1] = spData
+				end
+
+
+				if data.amount and itemToGive[2].amount ~= data.amount and amount ~= 1 then
+					itemToGive[2].amount = data.amount
+				end
+				local function restoreCustomBasic(param)
+					if data[param] and itemToGive[2][param] ~= data[param] and data[param] ~= classData(class, param) then
+						itemToGive[2][param] = data[param]
+					end
+				end
+				for _,v in ipairs(basicParams) do
+					restoreCustomBasic(v)
+				end
+
+				data.specific = nil
+				pr:Update()
+			end
+		else
+			setupEntry(self, LT('inventory.itemEditor.field.amount'), tostring(startAmount), function(self, val)
+
+				val = tonumber(val)
+
+				if not val then
+					self:SetValue(1)
+					amount = 1
+				else
+					amount = math.ceil(val)
+				end
+
+				pr:Update()
+
+			end)
+		end
+	end
+
+	local function rebuildList(query)
+		lv:Clear()
+		if query then query = utf8.lower(query) end
+
+		for id, item in pairs(octoinv.items) do
+			local itemName = itemData(item, 'name')
+			if not query or string.Trim(query) == ''
+			or utf8.lower(id):find(query, 1, true) or utf8.lower(itemName):find(query, 1, true) then
+				local l = lv:AddLine(id, itemName)
+				l.itemID = id
+				l.itemTag = itemData(item, 'tag')
+					or (string.StartsWith(id, 'ing_') and 'ing')
+					or (string.StartsWith(id, 'tool_') and 'tool')
+					or 'other'
+				l.category = itemData(item, 'category') or 'other'
+			end
+		end
+		lv:SortByColumn(1)
+	end
+	rebuildList()
+
+	local search = lCont:Add 'DTextEntry'
+	search:Dock(TOP)
+	search:SetZPos(-2)
+	search:DockMargin(5, 5, 5, 10)
+	search:SetTall(15)
+	search:SetTooltip(LT('inventory.octoinv.searchTooltip'))
+	search:SetUpdateOnType(true)
+	search.PaintOffset = 5
+	search:SetPlaceholderText(LT('inventory.octoinv.searchPrompt'))
+	function search:OnValueChange(val)
+		rebuildList(val)
+	end
+
+	function lv:OnRowSelected(_, l)
+		if not self.justSelect then
+			setup:Update(l.itemID)
+		end
+	end
+	lv:SelectFirstItem()
+
+	local function silentSelect(class)
+		for i,v in ipairs(lv.Sorted) do
+			if v:GetValue(1) == class then
+				lv:ClearSelection()
+				v:SetSelected(true)
+				lv.VBar:AnimateTo(i * lv:GetDataHeight() - 2 * lv:GetHeaderHeight(), 0.5, 0)
+			end
+		end
+	end
+
+	local function doRightClick(self)
+		local menu = DermaMenu()
+		menu:AddOption(LT('inventory.itemEditor.open'), function()
+			silentSelect(self.item.class)
+			setup:Update(self.item.class, table.Copy(self.item))
+		end):SetIcon('dro/icons/color-16/arrow_right.png')
+		menu:AddOption(LT('inventory.itemEditor.export'), function()
+			SetClipboardText(pon.encode(self.item))
+			octolib.notify(LT('inventory.itemEditor.templateCopied'))
+		end):SetIcon('icon16/page_go.png')
+		menu:AddOption(LT('inventory.itemEditor.delete'), function()
+			local items = octolib.getVar('octoinv.presets') or {}
+			table.remove(items, self.index)
+			octolib.setVar('octoinv.presets', items)
+			self:Remove()
+			for i,v in ipairs(presets:GetChildren()) do
+				v.index = i
+			end
+			timer.Simple(0, function() presetsPan:InvalidateLayout() end)
+		end):SetIcon('dro/icons/color-16/cancel.png')
+		menu:Open()
+	end
+
+	local function doClick(self)
+		silentSelect(self.item.class)
+		setup:Update(self.item.class, table.Copy(self.item))
+	end
+
+	function presets:AddPreset(index, item, noInvalidates)
+		local b = octoinv.createItemPanel(self, item, true)
+		b:DockMargin(0, 5, 0, 0)
+		b:SetTall(64)
+		b.item = item
+		b.index = index
+		b:SetTooltip(util.TableToJSON(item, true))
+		b.DoRightClick = doRightClick
+		b.DoClick = doClick
+
+		if not noInvalidates then
+			timer.Simple(0, function()
+				presetsPan:InvalidateLayout()
+			end)
+		end
+	end
+	function presets:Update()
+		self:Clear()
+		local savedItems = octolib.getVar('octoinv.presets') or {}
+		for index, item in ipairs(savedItems) do
+			self:AddPreset(index, item, true)
+		end
+		timer.Simple(0, function()
+			presetsPan:InvalidateLayout()
+		end)
+	end
+	presets:Update()
+
+	function presets:OnModified()
+		local newVar = {}
+		for i,data in ipairs(self:GetChildren()) do
+			newVar[i] = data.item
+		end
+		octolib.setVar('octoinv.presets', newVar)
+		self:Update()
+	end
+
+	function importBtn:DoClick()
+		octolib.guiRequest({
+			{
+				name = LT('inventory.itemEditor.templateImportCode'),
+				desc = LT('inventory.itemEditor.templateImportDesc'),
+				type = 'strShort',
+			}
+		}, function(data)
+			if not istable(data) or not isstring(data[1]) then return end
+
+			local succ, item = pcall(importItem, data[1])
+			if not succ then
+				return octolib.notify('warning', LT('inventory.itemEditor.templateImportFailed'))
+			end
+			if not item.class or not octoinv.items[item.class] then
+				return octolib.notify('warning', LT('inventory.itemEditor.classNotFound'))
+			end
+
+			local items = octolib.getVar('octoinv.presets') or {}
+			items[#items + 1] = item
+			octolib.setVar('octoinv.presets', items)
+			presets:Update()
+			octolib.notify(LT('inventory.itemEditor.templateImported'))
+		end)
+	end
+
+	local b3 = bp:Add('DButton')
+	b3:Dock(LEFT)
+	b3:SetText(LT('inventory.itemEditor.systemItems'))
+	b3:SetWide(130)
+	b3:DockMargin(0, 0, 5, 0)
+	function b3:DoClick()
+		if IsValid(f.sysPanel) then
+			f.sysPanel:Remove()
+		end
+
+		f.sysPanel = openSystemItems(function(item)
+			if not IsValid(f) then return end
+
+			silentSelect(item.class)
+			setup:Update(item.class, table.Copy(item))
+		end, f)
+	end
+
+	if startItem then
+		silentSelect(startItem.class)
+		setup:Update(startItem.class, table.Copy(startItem))
+	end
+
+end
+
+concommand.Add('octoinv_give', function()
+	octoinv.OpenGiveWindow()
+end) 

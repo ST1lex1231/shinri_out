@@ -1,0 +1,451 @@
+
+local materials = {
+    bg_gradient_light = Material('dro/sprites/inventory/bg_gradient_light.png', 'smooth'),
+    button_times = Material('dro/sprites/newui/button_times.png', 'smooth'),
+    task_icon = Material('dro/sprites/newui/dot24.png', 'smooth'),
+    bonus_icon = Material('dro/sprites/hud2/quests/quest_icon_bg_white.png', 'smooth'),
+}
+
+do
+
+    local PANEL = {}
+
+    PANEL.lineSize = 20
+
+    function PANEL:Init()
+        local color = math.random(0, 1) == 1 and dro.colors._66AD61 or dro.colors.EC4D50
+
+        self:SetTall(droSystemUI.scaleH(self.lineSize))
+
+        local iconBox = self:Add('EditablePanel')
+        self.iconBox = iconBox
+        iconBox:Dock(LEFT)
+        iconBox:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+        iconBox:SetWide(droSystemUI.scaleH(8))
+
+        local bonusIcon = iconBox:Add('DImage')
+        self.bonusIcon = bonusIcon
+        bonusIcon:SetSize(droSystemUI.scaleH(8), droSystemUI.scaleH(8))
+        bonusIcon:SetMaterial(materials.bonus_icon)
+        bonusIcon:SetImageColor(color)
+        function bonusIcon:PerformLayout(w, h)
+            self:Center()
+        end
+
+        local titlePanel = self:Add('DMarkup')
+        self.titlePanel = titlePanel
+        titlePanel:Dock(FILL)
+        function titlePanel:SetMarkupText(text, color)
+            self:SetText(('<font=Montserrat SemiBold 14><color=%s>%s</color></font>'):format(color or colors.gray, text))
+        end
+
+        self:SetTall(math.max(titlePanel:GetTall(), droSystemUI.scaleH(self.lineSize)))
+    end
+
+    function PANEL:PerformLayout(w, h)
+        if self.text then
+            self:SetEffect(self.text, self.isPositive)
+        end
+    end
+
+    function PANEL:SetEffect(text, isPositive)
+        self.text, self.isPositive = text, isPositive
+
+        local color = isPositive and dro.colors._66AD61 or dro.colors.EC4D50
+        if IsColor(isPositive) then
+            color = isPositive
+        end
+        self.titlePanel:SetMarkupText(text, color)
+        self.bonusIcon:SetImageColor(color)
+        self:SetTall(math.max(self.titlePanel:GetTall(), droSystemUI.scaleH(self.lineSize)))
+    end
+
+    vgui.Register('dro.inv.itemInfoBonusItem', PANEL, 'EditablePanel')
+end
+
+do
+
+    local PANEL = {}
+
+    function PANEL:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    vgui.Register('dro.inv.itemInfoBonusList', PANEL, 'EditablePanel')
+end
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:DockPadding(droSystemUI.scaleH(8), 0, droSystemUI.scaleH(8), 0)
+
+        local color = dro.colors.yellow
+
+        self:SetTall(droSystemUI.scaleH(28))
+
+        local icon = self:Add('DImage')
+        self.icon = icon
+        icon:Dock(LEFT)
+        icon:DockMargin(0, droSystemUI.scaleH(11), droSystemUI.scaleH(8), droSystemUI.scaleH(11))
+        icon:SetWide(droSystemUI.scaleH(6))
+        icon:SetMaterial(materials.task_icon)
+        icon:SetImageColor(color)
+
+        local label = self:Add('DLabel')
+        self.label = label
+        label:Dock(LEFT)
+        label:SetText('Text')
+        label:SetFont('Montserrat SemiBold 14')
+        label:SetColor(color_white)
+
+        self.progress = 0
+    end
+
+    function PANEL:UpdateTag()
+        self.tagInspected = octoinv.IsItemTagInspected(self.item, self.tag)
+
+        local tagData = self.tagData
+        if tagData.noInspect then
+            if not self.tagInspected then
+                octoinv.SetItemTagInspected(self.item, self.tag, true)
+                self.tagInspected = true
+            end
+        end
+
+        local name = '???'
+        if self.tagInspected and not tagData.isTimer then
+            name = octoinv.LocaleField(self.tagData.name)
+        end
+
+        if tagData.isTimer then
+            local tagTime = tagData.time
+            local tagTimeLeft = tagTime - CurTime()
+
+            if CurTime() >= tagTime then
+                name = LT('freetime.reading.temporaryItem.expired')
+                tagData.expired = true
+                self.icon:SetImageColor(dro.colors.red)
+            else
+                name = time.GetFormatTime(tagTimeLeft, 'm:s')
+            end
+        end
+
+        self.text = name
+        self.label:SetText(self.text)
+        self.label:SizeToContents()
+        self:InvalidateLayout()
+        self:InvalidateLayout(true)
+
+        if IsValid(self.tooltipPanel) then
+            self.tooltipPanel:UpdateText()
+        end
+    end
+
+    function PANEL:SetHovered(hovered)
+        local tagData = self.tagData
+
+        self.hovered = hovered
+        if not octoinv.IsItemTagInspected(self.item, self.tag) then
+            self.icon:SetImageColor(dro.colors._7F7F7F9F)
+        else
+            self.icon:SetImageColor((hovered and not tagData.noTooltip) and dro.colors._7F7F7F9F or (tagData.expired and dro.colors.red or dro.colors.yellow))
+        end
+        self.label:SetColor((hovered and not tagData.noTooltip) and color_black or color_white)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self:SizeToChildren(true, false)
+    end
+
+    function PANEL:Paint(w, h)
+        local tagData = self.tagData
+        local hovered = self:IsHovered()
+        if self.hovered ~= hovered then
+            self.hovered = hovered
+            self:SetHovered(hovered)
+        end
+
+        if not hovered or tagData.noTooltip then
+            draw.RoundedBox(droSystemUI.scaleH(8), 0, 0, w, h, dro.colors._202020)
+            return
+        end
+
+        if octoinv.IsItemTagInspected(self.item, self.tag) then
+            draw.RoundedBox(droSystemUI.scaleH(8), 0, 0, w, h, dro.colors.yellow)
+            return
+        end
+
+        local oldProgress = self.progress
+        self.progress = math.min(self.progress + FrameTime() / 5, 1)
+        if self.progress == 1 and self.progress ~= oldProgress then
+            octoinv.SetItemTagInspected(self.item, self.tag, true)
+            self:UpdateTag()
+        end
+
+        draw.RoundedBox(droSystemUI.scaleH(8), 0, 0, w, h, dro.colors._202020)
+        draw.RoundedBox(droSystemUI.scaleH(8), 0, 0, (w - droSystemUI.scaleH(8) * 2) * self.progress + droSystemUI.scaleH(8) * 2, h, dro.colors.yellow)
+    end
+
+    function PANEL:Think()
+        local tagData = self.tagData
+
+        if tagData.isTimer and not tagData.expired then
+            self:UpdateTag()
+        end
+    end
+
+    vgui.Register('dro.inv.itemInfoPropertyItem', PANEL, 'EditablePanel')
+end
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+	    self:SetDrawOnTop(true)
+        self:DockPadding(droSystemUI.scaleH(12), droSystemUI.scaleH(8), droSystemUI.scaleH(12), droSystemUI.scaleH(8))
+
+        local descText = self:Add('DMarkup')
+        self.descText = descText
+        descText:Dock(TOP)
+
+        self.descText:SetText(
+            ('<font=Montserrat Medium 14>%s</font>'):format(LT('hud.inventory.hiddenProperty'))
+        )
+    end
+
+    function PANEL:PositionTooltip()
+        if not IsValid(self.itemPanel) then
+            self:Close()
+            return
+        end
+
+        self:InvalidateChildren(true)
+        self:InvalidateLayout(true)
+
+        local par = self.itemPanel:GetParent()
+
+        local w, h = par:GetSize()
+        local lx, ly = par:LocalToScreen(0, 0)
+
+        local x, y = lx, ly + par:GetTall() + droSystemUI.scaleH(8)
+
+        self:SetPos(x, y)
+        self:SetWide(w)
+
+        self:InvalidateLayout(true)
+        self.descText:InvalidateLayout(true)
+
+        self:SizeToChildren(false, true)
+    end
+
+    function PANEL:UpdateText()
+        local pnl = self.itemPanel
+
+        local text = LT('hud.inventory.hiddenProperty')
+        if octoinv.IsItemTagInspected(pnl.item, pnl.tag) then
+            text = octoinv.LocaleField(pnl.tagData.desc)
+        end
+
+        self.descText:SetText(
+            ('<font=Montserrat Medium 14>%s</font>'):format(text)
+        )
+
+        self:PositionTooltip()
+    end
+
+    function PANEL:OpenForPanel(pnl)
+        if not pnl.tagData.desc or pnl.tagData.desc == '' then
+            self:Remove()
+            return
+        end
+
+        self.itemPanel = pnl
+        pnl.tooltipPanel = self
+
+        self:UpdateText()
+    end
+
+    function PANEL:Close()
+        self:Remove()
+    end
+
+    function PANEL:Paint(w, h)
+        local rad = math.floor(droSystemUI.scaleH(8))
+        draw.RoundedBox(rad, 0, 0, w, h, dro.colors.yellow)
+        draw.RoundedBox(rad - 2, 1, 1, w - 2, h - 2, dro.colors._202020)
+    end
+
+    vgui.Register('dro.inv.itemInfoPropertyItemTooltip', PANEL, 'EditablePanel')
+end
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetTall(droSystemUI.scaleH(28))
+    end
+
+    vgui.Register('dro.inv.itemInfoPropertyItemRow', PANEL, 'EditablePanel')
+end
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+    end
+
+    function PANEL:NewRow()
+        local row = self:Add('dro.inv.itemInfoPropertyItemRow')
+        row:Dock(TOP)
+        row:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+        return row
+    end
+
+    function PANEL:SetItem(item)
+        local tags = octoinv.getItemData(item, 'tags') or {}
+
+        for _, p in ipairs(self:GetChildren()) do
+            p:Remove()
+        end
+
+        local anyTag = false
+        for tag in pairs(tags) do
+            if octoinv.getItemTag(item, tag) then
+                anyTag = true
+                break
+            end
+        end
+        if not anyTag then
+            return
+        end
+
+        local row = self:NewRow()
+
+        local w = droSystemUI.scaleH(323)
+
+        local sum = 0
+        for tag, data in pairs(tags) do
+            local data = octoinv.getItemTag(item, tag)
+            if not data then
+                continue
+            end
+
+            local itemPanel = vgui.Create('dro.inv.itemInfoPropertyItem')
+            itemPanel:Dock(LEFT)
+            itemPanel:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+            itemPanel.item = item
+            itemPanel.tag = tag
+            itemPanel.tagData = data
+            itemPanel:UpdateTag()
+            local tagData = itemPanel.tagData
+            local addW = itemPanel:GetWide() + droSystemUI.scaleH(12)
+            if (sum + addW >= w) then
+                row = self:NewRow()
+                sum = addW
+            else
+                sum = sum + addW
+            end
+
+            row:SetTall(droSystemUI.scaleH(28))
+
+            if not tagData.noTooltip then
+                itemPanel:SetTooltipPanelOverride('dro.inv.itemInfoPropertyItemTooltip')
+            end
+
+            itemPanel:SetParent(row)
+        end
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    function PANEL:Paint(w, h)
+
+
+    end
+
+    vgui.Register('dro.inv.itemInfoPropertiesList', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+    local header = self:Add('EditablePanel')
+    self.header = header
+    header:Dock(TOP)
+    header:DockPadding(droSystemUI.scaleH(16), 0, droSystemUI.scaleH(4), 0)
+    header:SetTall(droSystemUI.scaleH(48))
+    function header:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.bg_gradient_light)
+        surface.DrawTexturedRect(0, 0, w, h)
+        surface.GMOD_SetDrawColor(62, 53, 34)
+        surface.DrawOutlinedRect(0, 0, w, h)
+    end
+
+    local headerLabel = header:Add('DLabel')
+    self.headerLabel = headerLabel
+    headerLabel:Dock(LEFT)
+    headerLabel:SetText(LT('hud.inventory.aboutItem'))
+    headerLabel:SetFont('Montserrat SemiBold 16')
+    headerLabel:SizeToContentsX()
+
+    local closeButton = header:Add('DImageButton')
+    self.closeButton = closeButton
+    closeButton:Dock(RIGHT)
+    closeButton:SetWide(droSystemUI.scaleH(48))
+    closeButton:SetMaterial(materials.button_times)
+    function closeButton.DoClick()
+        inventory.InspectItem()
+    end
+
+    local scroll = self:Add('dro.systemUI.scrollPanelThin')
+    self.scroll = scroll
+    scroll:Dock(FILL)
+    scroll:SetIsSquare(true)
+    scroll:SetBarColor(Color(255, 208, 117))
+    scroll:SetRailColor(Color(0, 0, 0, 0))
+    scroll:SetBarWide(droSystemUI.scaleH(4))
+    scroll:DockMargin(droSystemUI.scaleH(16), droSystemUI.scaleH(12), droSystemUI.scaleH(8), droSystemUI.scaleH(12))
+
+
+
+    local scrollContent = scroll:Add('EditablePanel')
+    self.scrollContent = scrollContent
+    scrollContent:Dock(FILL)
+    scrollContent:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    function scrollContent:PerformLayout()
+        self:SizeToChildren(false, true)
+        scroll:InvalidateLayout()
+    end
+
+    local itemTooltipInner = scrollContent:Add('dro.inv.itemTooltipInner')
+    self.itemTooltipInner = itemTooltipInner
+    itemTooltipInner:Dock(TOP)
+    itemTooltipInner:SetInfoVisible(true)
+end
+
+function PANEL:SetItem(item)
+    self.itemTooltipInner:Remove()
+
+    local itemTooltipInner = self.scrollContent:Add('dro.inv.itemTooltipInner')
+    self.itemTooltipInner = itemTooltipInner
+    itemTooltipInner:Dock(TOP)
+    itemTooltipInner:SetItem(item)
+    itemTooltipInner:SetInfoVisible(true)
+end
+
+function PANEL:Paint(w, h)
+    surface.GMOD_SetDrawColor(62, 53, 34)
+    surface.DrawOutlinedRect(0, 0, w, h)
+end
+
+vgui.Register('dro.inv.itemInfo', PANEL, 'EditablePanel')
+ 

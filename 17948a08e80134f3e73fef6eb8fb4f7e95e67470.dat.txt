@@ -1,0 +1,470 @@
+local materials = {
+	fill = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+	check = Material('dro/sprites/hub/achievements/check.png', 'smooth'),
+	marker = Material('dro/sprites/newui/dot24.png', 'smooth'),
+	reward = Material('dro/sprites/inventory/inv/inventory_box.png', 'smooth'),
+	backgrounds = {
+		Material('dro/sprites/hub/achievements/stages/bg1.png', 'smooth'),
+		Material('dro/sprites/hub/achievements/stages/bg2.png', 'smooth'),
+		Material('dro/sprites/hub/achievements/stages/bg3.png', 'smooth'),
+		Material('dro/sprites/hub/achievements/stages/bg4.png', 'smooth')
+	},
+	medals = {
+		Material('dro/sprites/hub/achievements/stages/md1.png', 'smooth'),
+		Material('dro/sprites/hub/achievements/stages/md2.png', 'smooth'),
+		Material('dro/sprites/hub/achievements/stages/md3.png', 'smooth'),
+		Material('dro/sprites/hub/achievements/stages/md4.png', 'smooth')
+	}
+}
+
+local colors = {
+	border = dro.colors._3E3522,
+	name = dro.colors._FFFFFF,
+	description = dro.colors._FFFFFF66,
+	marker = dro.colors._CB2327,
+	claims = {
+		count = dro.colors._FFFFFF,
+		progress = dro.colors._FFFFFF08,
+		progressBar = dro.colors._49963A,
+		progressText = dro.colors._FFFFFF,
+		claimable = dro.colors._FFD075,
+		claimableHover = dro.colors._FFD07599,
+		claimableText = dro.colors._000000,
+		claimed = dro.colors._49963A52,
+		claimedText = dro.colors._5ECF48
+	}
+}
+
+
+local PANEL = {}
+
+function PANEL:Init()
+
+	self:Dock(TOP)
+	self:DockMargin(0, 0, 0, droShopUI.Scale(16))
+	self:SetTall(droShopUI.Scale(136))
+
+	self:AddStage()
+	self:AddInfo()
+	self:AddClaims()
+
+	hook.Add('droAchievements.userDataUpdated', self, self.Update)
+
+end
+
+function PANEL:AddStage()
+
+	local stage = self:Add('EditablePanel')
+	self.stage = stage
+	stage:SetWide(droShopUI.Scale(180))
+	stage:Dock(LEFT)
+
+	function stage:Paint(w, h)
+		local parent = self:GetParent()
+		if not IsValid(parent) then return end
+		if not parent.dataInit then return end
+
+		local num = parent.stage or 1
+		local ms = droShopUI.Scale(140)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.backgrounds[num])
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.medals[num])
+		surface.DrawTexturedRect((w - ms) * 0.5, (h - ms) * 0.5, ms, ms)
+
+		surface.SetDrawColor(colors.border)
+		surface.DrawRect(w - 2, 0, 2, h)
+	end
+
+end
+
+function PANEL:AddInfo()
+
+	local info = self:Add('EditablePanel')
+	self.info = info
+	info:Dock(FILL)
+
+	function info:Paint(w, h)
+		local parent = self:GetParent()
+		if not IsValid(parent) then return end
+		if not parent.id then return end
+
+		local stored = parent.stored
+		if not stored then return end
+
+		local name = LT(stored:GetName())
+		local description = LT(stored:GetDescription())
+
+		local pad = droShopUI.Scale(24)
+		local x = pad
+		local y = pad
+		local wrapWidth = w - pad
+
+		if parent.descriptionText ~= description or parent.descriptionWrapWidth ~= wrapWidth then
+			parent.descriptionText = description
+			parent.descriptionWrapWidth = wrapWidth
+			parent.descriptionLines = string.wrap(description, 'Montserrat Medium 16 Shop', wrapWidth)
+		end
+
+		local lines = parent.descriptionLines or {}
+
+		local _, th = draw.SimpleText(name, 'Montserrat Bold 20 Shop', x, y, colors.name, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		y = y + th + droShopUI.Scale(8)
+
+		for _, text in ipairs(lines) do
+			local _, ph = draw.SimpleText(text, 'Montserrat Medium 16 Shop', x, y, colors.description, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			y = y + ph
+		end
+	end
+
+end
+
+function PANEL:AddClaims()
+
+	local claims = self:Add('EditablePanel')
+	self.claims = claims
+	claims:SetWide(droShopUI.Scale(384))
+	claims:Dock(RIGHT)
+
+	self:AddClaimsButton()
+	self:AddClaimsMarker()
+	self:AddClaimsReward(1)
+	self:AddClaimsReward(2)
+
+end
+
+function PANEL:AddClaimsButton()
+
+	local claims = self.claims
+	if not IsValid(claims) then return end
+
+	local btn = claims:Add('DButton')
+	claims.btn = btn
+	btn:SetText('')
+	btn:SetWide(droShopUI.Scale(160))
+	btn:Dock(RIGHT)
+	btn:DockMargin(droShopUI.Scale(8), droShopUI.Scale(44), droShopUI.Scale(32), droShopUI.Scale(44))
+
+	function btn:Think()
+		local parent = claims:GetParent()
+		if not IsValid(parent) then return end
+		if not parent.dataInit then return end
+
+		if parent.isClaimable then
+			self:SetCursor('hand')
+			inventory.ThinkPlayHoverSound(self)
+		else
+			self:SetCursor('arrow')
+		end
+	end
+
+	function btn:Paint(w, h)
+		local parent = claims:GetParent()
+		if not IsValid(parent) then return end
+		if not parent.dataInit then return end
+
+		local cx = w * 0.5
+		local cy = h * 0.5
+		local font = 'Montserrat Bold 16 Shop'
+
+		if parent.isProgress then
+			local progress = parent.displayProgress
+			local goal = parent.displayGoal
+
+			local bar = droShopUI.Scale(6)
+			local frac = math.Clamp(progress / goal, 0, 1)
+
+			surface.SetDrawColor(colors.claims.progress)
+			surface.DrawRect(0, 0, w, h)
+
+			surface.SetDrawColor(colors.claims.progressBar)
+			surface.DrawRect(0, h - bar, w * frac, bar)
+
+			draw.SimpleText(progress .. '/' .. goal, font, cx, cy, colors.claims.progressText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		if parent.isClaimable then
+			local col = self:IsHovered() and
+				colors.claims.claimableHover or
+				colors.claims.claimable
+
+			surface.SetDrawColor(col)
+			surface.DrawRect(0, 0, w, h)
+
+			draw.SimpleText(octolib.upper(LT('achievements.ui.claim')), font, cx, cy, colors.claims.claimableText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		if parent.isClaimed then
+			local is = droShopUI.Scale(24)
+			local gap = droShopUI.Scale(8)
+			local label = os.date('%d/%m/%Y', parent.time)
+
+			surface.SetDrawColor(colors.claims.claimed)
+			surface.DrawRect(0, 0, w, h)
+
+			surface.SetFont(font)
+			local textW = surface.GetTextSize(label)
+			local totalW = is + gap + textW
+			local startX = (w - totalW) * 0.5
+
+			surface.SetDrawColor(colors.claims.claimedText)
+			surface.SetMaterial(materials.check)
+			surface.DrawTexturedRect(startX, (h - is) * 0.5, is, is)
+
+			draw.SimpleText(label, font, startX + is + gap, cy, colors.claims.claimedText, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
+	end
+
+	function btn:DoClick()
+		local parent = claims:GetParent()
+		if not IsValid(parent) then return end
+		if not parent.dataInit then return end
+		if not parent.isClaimable then return end
+
+		local id = parent.id
+		if not id then return end
+
+		droAchievements.claimReward(id)
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	end
+
+	return btn
+
+end
+
+function PANEL:AddClaimsMarker()
+
+	local claims = self.claims
+	if not IsValid(claims) then return end
+
+	local btn = claims.btn
+	if not IsValid(btn) then return end
+
+	local marker = claims:Add('EditablePanel')
+	btn.marker = marker
+	marker:SetSize(droShopUI.Scale(20), droShopUI.Scale(20))
+
+	function marker:PerformLayout(w, h)
+		local x = btn:GetX() + btn:GetWide() - (w * 0.5)
+		local y = btn:GetY() - (h * 0.5)
+
+		self:SetPos(x, y)
+	end
+
+	function marker:Paint(w, h)
+		local parent = claims:GetParent()
+		if not IsValid(parent) then return end
+		if not parent.dataInit then return end
+		if not parent.isClaimable then return end
+
+		surface.SetDrawColor(colors.marker)
+		surface.SetMaterial(materials.marker)
+		surface.DrawTexturedRect(0, 0, w, h)
+	end
+
+	return marker
+
+end
+
+function PANEL:AddClaimsReward(index)
+
+	local claims = self.claims
+	if not IsValid(claims) then return end
+
+	local btn = claims.btn
+	if not IsValid(btn) then return end
+
+	local reward = claims:Add('EditablePanel')
+	reward:Dock(RIGHT)
+	reward:DockMargin(0, droShopUI.Scale(34), droShopUI.Scale(8), droShopUI.Scale(34))
+
+	function reward:PerformLayout(w, h)
+		self:SetWide(h)
+	end
+
+	function reward:GetRewardData(stage)
+		local parent = claims:GetParent()
+		if not IsValid(parent) then return nil end
+
+		local data = parent.rewards[stage]
+		if not data then return nil end
+
+		local info = data[index]
+		if not info then return nil end
+
+		local kind = info.kind
+		local amount = info.amount
+		local icon = droAchievements.icons[kind]
+		local rarity = droAchievements.rarity[kind]
+		local params = droShopUI.rarity[rarity]
+		local color = params.color
+
+		return {
+			kind = kind,
+			rarity = rarity,
+			color = color,
+			icon = icon,
+			amount = amount
+		}
+	end
+
+	function reward:Paint(w, h)
+		local parent = claims:GetParent()
+		if not IsValid(parent) then return end
+		if not parent.dataInit then return end
+
+		local rewardData
+		local unclaimedStageFrom = parent.unclaimedStageFrom
+		local unclaimedStageTo = parent.unclaimedStageTo
+
+		if not (unclaimedStageFrom and unclaimedStageTo) then
+			rewardData = self:GetRewardData(parent.stage)
+		else
+			for i = unclaimedStageFrom, unclaimedStageTo do
+				local data = self:GetRewardData(i)
+				if not data then continue end
+
+				if not rewardData then
+					rewardData = table.Copy(data)
+					rewardData.amount = 0
+				end
+
+				if rewardData.kind == data.kind then
+					rewardData.amount = rewardData.amount + data.amount
+				end
+			end
+		end
+
+		if not rewardData then
+			return
+		end
+
+		local iconPath = rewardData.icon
+		local color = rewardData.color
+		local amount = rewardData.amount
+
+		if not self.iconMat or self.iconPath ~= iconPath then
+			self.iconPath = iconPath
+			self.iconMat = Material(iconPath, 'smooth')
+		end
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		surface.SetMaterial(materials.reward)
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		if self.iconMat then
+			surface.GMOD_SetDrawColor(255, 255, 255)
+			surface.SetMaterial(self.iconMat)
+			surface.DrawTexturedRect(0, 0, w, h)
+		end
+
+		local ls = droShopUI.Scale(4)
+		local mg = droShopUI.Scale(8)
+
+		surface.SetDrawColor(color)
+		surface.DrawRect(0, h - ls - 1, w, ls)
+
+		surface.SetDrawColor(colors.border)
+		surface.DrawOutlinedRect(0, 0, w, h)
+
+		draw.SimpleTextOutlined(amount, 'Montserrat Bold 16 Shop', w - mg, h - mg, colors.claims.count, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM, 2, color_black)
+	end
+
+	return reward
+
+end
+
+function PANEL:GetDisplayProgress()
+
+	local total = 0
+	local goal = 0
+
+	for i = 1, self.stage - 1 do
+		total = total + (self.stages[i] or 0)
+	end
+
+	for i = 1, self.stage do
+		goal = goal + (self.stages[i] or 0)
+	end
+
+	if not (self.completed and self.claimed) then
+		total = total + self.progress
+	end
+
+	return total, goal
+
+end
+
+function PANEL:Update()
+
+	local id = self.id
+	if not id then return end
+
+	local stored = self.stored
+	if not stored then return end
+
+	self.stages = stored:GetStages()
+	self.rewards = stored:GetRewards()
+	self.descriptionLines = nil
+
+	local data = droAchievements.userData[id] or {}
+	local curStage = data.stage or 1
+	local maxStage = #self.stages
+
+	do
+		self.completed = data.completed or false
+		self.claimed = data.claimed or false
+		self.time = data.claimedAtUnix or 0
+		self.progress = data.progress or 0
+		self.unclaimedStageFrom = data.unclaimedStageFrom
+		self.unclaimedStageTo = data.unclaimedStageTo
+
+		if self.unclaimedStageFrom then
+			self.stage = self.unclaimedStageFrom
+		elseif self.completed and not self.claimed then
+			self.stage = curStage
+		else
+			self.stage = math.min((self.completed and not self.unclaimedStageFrom and not self.unclaimedStageTo) and curStage + 1 or curStage, maxStage)
+		end
+
+		self.hasNextStage = curStage < maxStage
+		self.displayProgress, self.displayGoal = self:GetDisplayProgress()
+	end
+
+	do
+		self.isProgress = (not self.completed) or (self.claimed and self.hasNextStage)
+		self.isClaimable = self.completed and not self.claimed
+		self.isClaimed = self.claimed and not self.hasNextStage
+	end
+
+	self.dataInit = true
+
+end
+
+function PANEL:Think()
+
+	if not self.dataInit then
+		self:Update()
+	end
+
+end
+
+function PANEL:Paint(w, h)
+
+	surface.GMOD_SetDrawColor(255, 255, 255)
+	surface.SetMaterial(materials.fill)
+	surface.DrawTexturedRect(0, 0, w, h)
+
+end
+
+function PANEL:PaintOver(w, h)
+
+	surface.SetDrawColor(colors.border)
+	surface.DrawOutlinedRect(0, 0, w, h, 2)
+
+end
+
+vgui.Register('dro_hub.ui.achievements.Item', PANEL, 'EditablePanel') 

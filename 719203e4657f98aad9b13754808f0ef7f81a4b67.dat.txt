@@ -1,0 +1,1668 @@
+return droLocale.TypeText, {
+	characters = {
+		unknown = 'Inconnu',
+		undefined = {
+			rpname = 'Inconnu',
+		},
+		collections = {
+			hosts = 'Hôtes',
+			custom = 'Personnages personnalisés',
+		},
+		traits = {
+			slowRestraintEscape = 'Libération lente : Le personnage met plus de temps à se libérer des serflex et des menottes',
+			fastRestraintEscape = 'Libération rapide : Le personnage se libère habilement des serflex et des menottes',
+		},
+		spectator = {
+			name = 'Observateur Ultime',
+			rpname = 'Observateur',
+			desc = 'Description provisoire.',
+		},
+		character1_1 = {
+			bodygroups = {
+				['body'] = 'Corps',
+			},
+			name = 'Espoir Ultime',
+			rpname = 'Makoto Naegi',
+			desc =
+			'Un lycéen ordinaire qui a gagné sa place à l\'académie à la loterie. Sa plus grande force est un optimisme inébranlable et sa foi en ses amis.',
+			effects = {
+				common = {
+					'Rythme ordinaire : Vitesse de course 190',
+					'Poches d\'étudiant : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Intuition chanceuse : Vigilance 7',
+				},
+			},
+		},
+		character1_2 = {
+			name = 'Héritier Ultime',
+			rpname = 'Byakuya Togami',
+			desc =
+			'Héritier du puissant empire financier Togami, forgé dans la plus cruelle lutte familiale pour le leadership. Il traite ce jeu de mort comme un concours intellectuel — et tous les autres comme de simples pions.',
+			effects = {
+				common = {
+					'Entraînement d\'élite : Vitesse de course 200',
+					'Mallette coûteuse : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Calcul froid : Vigilance 9',
+					'Discipline de fer : Somnolence 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Lunettes',
+				['emblem'] = 'Emblème',
+				['chain'] = 'Chaîne',
+			},
+			perk = {
+				name = 'Avantage sympa',
+				subname = 'Avantage vraiment sympa',
+			},
+		},
+		character1_3 = {
+			bodygroups = {
+				['suit'] = 'Costume',
+			},
+			name = 'Préfet Ultime',
+			rpname = 'Kiyotaka Ishimaru',
+			desc =
+			'Petit-fils d\'un ancien premier ministre, il a consacré sa vie à restaurer l\'honneur de sa famille par une dévotion fanatique aux règles. Kiyotaka méprise la paresse et insiste que le travail acharné surpasse le talent. Il est toujours en mouvement, maintenant une discipline parfaite, mais sa franchise l\'empêche de remarquer ce qui se cache dans l\'ombre.',
+			effects = {
+				common = {
+					'Marche réglementaire : Vitesse de course 205',
+					'Sac du délégué : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Infatigabilité : Somnolence 20% plus lente',
+				},
+				negative = {
+					'Franchise : Vigilance 5',
+				},
+			},
+			skinName = 'Couleur des cheveux',
+		},
+		character1_4 = {
+			bodygroups = {
+				['body'] = 'Corps',
+				['clothes'] = 'Vêtements',
+				['hand_band'] = 'Bandeau de main',
+			},
+			name = 'Biker Ultime',
+			rpname = 'Mondo Owada',
+			desc =
+			'Second du plus grand gang de motards du Japon, Crazy Diamonds. Mondo cache sa vulnérabilité derrière la force brute et un caractère impulsif. Des années de bagarres de rue l\'ont rendu extraordinairement robuste, capable de porter de lourdes charges — mais son régime et son mode de vie sont loin d\'être idéaux.',
+			effects = {
+				common = {
+					'Ruée du motard : Vitesse de course 205',
+					'Larges épaules : Capacité d\'inventaire 22',
+				},
+				negative = {
+					'Appétit de loup : Faim 15% plus rapide',
+					'Caractère impulsif : Vigilance 3',
+				},
+			},
+		},
+		character1_5 = {
+			name = 'Programmeur Ultime',
+			rpname = 'Chihiro Fujisaki',
+			desc =
+			'Un programmeur de génie qui a créé une IA de pointe. Un garçon fragile et timide qui veut désespérément devenir plus fort et surmonter les peurs enfouies en lui.',
+			effects = {
+				common = {
+					'Corps fragile : Vitesse de course 180',
+					'Petit sac : Capacité d\'inventaire 13',
+				},
+				positive = {
+					'Esprit cybernétique : Vigilance 9',
+					'Consommation économique : Faim 20% plus lente',
+				},
+				negative = {
+					'Fragilité : Somnolence 10% plus rapide',
+				},
+			},
+			bodygroups = {
+				['ribbon'] = 'Nœud',
+				['skirt'] = 'Jupe',
+			},
+		},
+		character1_6 = {
+			name = 'Détective Ultime',
+			rpname = 'Kyoko Kirigiri',
+			desc =
+			'Une fille mystérieuse dont le passé est un secret même pour elle. Elle possède une observation et une déduction phénoménales héritées d\'une longue lignée de détectives. Kyoko a appris à enterrer ses émotions — ce qui lui donne un avantage colossal quand la survie est en jeu.',
+			effects = {
+				common = {
+					'Pas léger : Vitesse de course 200',
+					'Poches cachées : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Détective Ultime : Vigilance 10 (Max)',
+					'Sang-froid professionnel : Somnolence 20% plus lente',
+					'Maîtrise du corps : Faim 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['ribbon'] = 'Barrette',
+				['emblem'] = 'Emblème',
+			},
+		},
+		character1_7 = {
+			name = 'Idole Ultime',
+			rpname = 'Sayaka Maizono',
+			desc =
+			'L\'Idole Ultime et leader d\'un groupe d\'idoles au sommet des charts. Derrière son sourire éblouissant sur scène se cache une détermination farouche — et la volonté de tout faire pour protéger son rêve.',
+			effects = {
+				common = {
+					'Grâce de danseuse : Vitesse de course 205',
+					'Sac à main d\'idole : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Sensibilité : Vigilance 7',
+					'Endurance scénique : Faim 10% plus lente',
+					'Énergie : Somnolence 5% plus lente',
+				},
+			},
+			bodygroups = {
+				['hair accessories'] = 'Barrette',
+				['logo'] = 'Logo',
+				['ribbon'] = 'Nœud',
+				['skirt'] = 'Jupe',
+			},
+		},
+		character1_8 = {
+			name = 'Parieuse Ultime',
+			rpname = 'Celestia Ludenberg',
+			desc =
+			'Reine des mensonges gothiques, tissant une toile d\'illusions. Elle a abandonné son vrai nom pour un idéal aristocratique fabriqué. Son poker face est irréprochable ; les vies des autres ne sont que des jetons sur une table de roulette.',
+			effects = {
+				common = {
+					'Pas élégant : Vitesse de course 190',
+					'Corset gothique : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Analyse du bluff : Vigilance 8',
+					'Poker face parfait : Somnolence 10% plus lente',
+					'Régime royal : Faim 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['hair 2'] = 'Cheveux',
+				['hair bando'] = 'Coiffe',
+				['head ribbon'] = 'Nœuds de tête',
+				['neck ribbon'] = 'Nœud de cou',
+				['earrings'] = 'Boucles d\'oreilles',
+				['tie'] = 'Cravate',
+				['hand ribbon'] = 'Nœuds de bras',
+				['skirt'] = 'Jupe',
+				['leg ribbon'] = 'Nœuds de jambes',
+			},
+		},
+		character1_9 = {
+			name = 'Fashionista Ultime',
+			rpname = 'Junko Enoshima',
+			desc =
+			'Le soldat parfait, cachant sa ligne de mire derrière un objectif d\'appareil photo. Sous le masque de mannequin capricieux se cachent des réflexes de mercenaire qui ne connaissent ni merci ni peur de la mort.',
+			effects = {
+				common = {
+					'Réflexes cachés : Vitesse de course 210',
+					'Sac à la mode : Capacité d\'inventaire 20',
+				},
+				positive = {
+					'Vision tactique : Vigilance 9',
+					'Endurcissement au combat : Somnolence 30% plus lente',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Lunettes',
+				['tie'] = 'Cravate',
+				['skirt'] = 'Jupe',
+			},
+		},
+		character1_10 = {
+			name = 'Écrivaine Ultime',
+			rpname = 'Toko Fukawa',
+			desc =
+			'Une muse tourmentée dont les mots coupent plus que des ciseaux. Une marginale piégée dans une cage de paranoïa et de complexes. Ses romans brillants naissent de la douleur — et quelque chose de bien plus sombre et incontrôlable dort dans les profondeurs de son esprit fracturé.',
+			effects = {
+				common = {
+					'Pas nerveux : Vitesse de course 195',
+					'Sac d\'écrivaine : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Insomnie : Somnolence 10% plus lente',
+				},
+				negative = {
+					'Nature renfermée : Vigilance 6',
+				},
+			},
+			skinName = 'Pupilles',
+			bodygroups = {
+				['glasses'] = 'Lunettes',
+				['scissors'] = 'Ciseaux',
+			},
+		},
+		character1_11 = {
+			name = 'Nageuse Ultime',
+			rpname = 'Aoi Asahina',
+			desc =
+			'Un torrent d\'émotion sincère. Une nageuse d\'une gaieté éblouissante dont l\'énergie déborde à chaque instant. Elle ne peut cacher ce qu\'elle ressent — et se lancera dans n\'importe quelle tempête pour protéger ceux qu\'elle appelle ses amis.',
+			effects = {
+				common = {
+					'Sprint olympique : Vitesse de course 220',
+					'Sac de sport : Capacité d\'inventaire 17',
+				},
+				positive = {
+					'Vigueur athlétique : Somnolence 15% plus lente',
+				},
+				negative = {
+					'Combustion de calories : Faim 30% plus rapide',
+					'Naïveté : Vigilance 4',
+				},
+			},
+			bodygroups = {
+				['hairclip'] = 'Barrette',
+				['bandaid'] = 'Pansement',
+			},
+		},
+		character1_12 = {
+			name = 'Combattante Ultime',
+			rpname = 'Sakura Ogami',
+			desc =
+			'Une falaise inébranlable avec l\'âme d\'une noble guerrière. La personne la plus forte de la planète, dont le pouvoir terrifiant n\'existe que comme bouclier pour les innocents. Une combattante qui a consacré sa vie à l\'entraînement et à la recherche de la véritable sérénité.',
+			effects = {
+				common = {
+					'Pas lourd : Vitesse de course 215',
+					'Titan : Capacité d\'inventaire 40',
+				},
+				positive = {
+					'Endurance améliorée : Consommation d\'endurance 75% moins',
+					'Esprit de guerrière : Somnolence 30% plus lente',
+					'Concentration au combat : Vigilance 6',
+				},
+				negative = {
+					'Métabolisme de combattante : Faim 40% plus rapide',
+				},
+			},
+			bodygroups = {
+				['shirt'] = 'Jupe',
+				['tie'] = 'Cravate',
+			},
+		},
+		character1_13 = {
+			name = 'Auteur de Doujin Ultime',
+			rpname = 'Hifumi Yamada',
+			desc =
+			'Un créateur d\'illusions 2D, perdu dans la réalité. Il a rejeté le monde humain cruel pour le confort du manga et de l\'anime — et est devenu le souverain absolu des mondes et intrigues fictifs.',
+			effects = {
+				common = {
+					'Course maladroite : Vitesse de course 180',
+					'Sac à dos de doujinshi : Capacité d\'inventaire 20',
+				},
+				negative = {
+					'Fatigue rapide : Somnolence 10% plus rapide',
+					'Métabolisme glucidique : Faim 20% plus rapide',
+					'Immersion dans la 2D : Vigilance 4',
+				},
+			},
+			bodygroups = {
+				['bag'] = 'Sac à dos',
+				['glasses'] = 'Lunettes',
+				['tie'] = 'Cravate',
+			},
+		},
+		character1_14 = {
+			name = 'Baseballeur Ultime',
+			rpname = 'Leon Kuwata',
+			desc =
+			'Une âme rebelle déchirée entre une batte de baseball et une guitare électrique. Impulsif et fougueux, il est habitué à gagner par instinct sans réfléchir aux conséquences.',
+			effects = {
+				common = {
+					'Ruée de star du baseball : Vitesse de course 215',
+					'Sac de batte : Capacité d\'inventaire 16',
+				},
+				positive = {
+					'Énergie juvénile : Somnolence 5% plus lente',
+				},
+				negative = {
+					'Activité : Faim 5% plus rapide',
+					'Négligence : Vigilance 4',
+				},
+			},
+			bodygroups = {
+				['pin'] = 'Épingle',
+				['chain'] = 'Chaîne',
+				['earring'] = 'Piercing',
+				['foorwear'] = 'Chaussures',
+				['footwear'] = 'Chaussures',
+			},
+		},
+		character1_15 = {
+			name = 'Voyant Ultime',
+			rpname = 'Yasuhiro Hagakure',
+			desc =
+			'Un vagabond insouciant sur les lignes de la probabilité. Lâche, paresseux et absurdement naïf. Ses prédictions se réalisent seulement un tiers du temps — mais son don pour surfer sur le courant de l\'absurde le rend étonnamment difficile à tuer.',
+			effects = {
+				common = {
+					'Pas du voyant : Vitesse de course 195',
+					'Talismans dans les poches : Capacité d\'inventaire 15',
+				},
+				negative = {
+					'Terrible intuition : Vigilance 2',
+				},
+			},
+			bodygroups = {
+				['clothes'] = 'Veste',
+				['hand accessories'] = 'Bracelet',
+				['belt'] = 'Ceinture',
+				['sandals left'] = 'Chaussures #1',
+				['sandals right'] = 'Chaussures #2',
+			},
+		},
+		character1_16 = {
+			name = 'Soldate Ultime',
+			rpname = 'Mukuro Ikusaba',
+			desc =
+			'Une lame sans nom sans désirs propres. Une opérative d\'élite de Fenrir dont la vie est l\'obéissance aux ordres. Une arme vivante dépourvue d\'empathie — mais loyale aveuglément envers la seule personne qui compte.',
+			effects = {
+				common = {
+					'Pas de mercenaire : Vitesse de course 210',
+					'Gilet porte-charges : Capacité d\'inventaire 20',
+				},
+				positive = {
+					'Réflexes de soldats : Vigilance 9',
+					'Endurcissement au combat : Somnolence 30% plus lente',
+					'Rations militaires : Faim 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['tattoo'] = 'Tatouage',
+				['skirt2'] = 'Jupe',
+				['body'] = 'Corps',
+				['skirt'] = 'Jupe',
+				['ribbon'] = 'Nœud',
+			},
+		},
+		character1_17 = {
+			name = 'Désespoir Ultime',
+			rpname = 'Junko Enoshima',
+			desc =
+			'La cheffe d\'orchestre mortelle du Désespoir Ultime. Un génie pour qui la prévisibilité du monde est devenue une torture insupportable. Elle aspire à la destruction pour savourer la douleur brute et non filtrée de l\'humanité.',
+			effects = {
+				common = {
+					'Pas du désespoir : Vitesse de course 195',
+					'Sac à main élégant : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Analyste de génie : Vigilance 10 (Max)',
+					'Ennui : Somnolence 20% plus lente',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Lunettes',
+				['tie'] = 'Cravate',
+				['skirt'] = 'Jupe',
+				['earrings'] = 'Boucles d\'oreilles',
+			},
+		},
+		character2_1 = {
+			name = '???? Ultime',
+			rpname = 'Hajime Hinata',
+			desc =
+			'Une toile vierge parmi des couleurs vives. Un garçon dont l\'ordinaire même est devenu à la fois malédiction et arme. Rejeté par un système fondé sur le talent, il cherche obstinément la vérité — refusant de plier sous le poids du génie des autres.',
+			effects = {
+				common = {
+					'Course ordinaire : Vitesse de course 200',
+					'Poches d\'étudiant : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Potentiel caché : Vigilance 7',
+					'Équilibre : Métabolisme standard',
+				},
+			},
+			bodygroups = {
+				['tie'] = 'Cravate',
+				['trinket'] = 'Breloque',
+				['shoes'] = 'Chaussures',
+			},
+		},
+		character2_2 = {
+			name = 'Chanceux Ultime',
+			rpname = 'Nagito Komaeda',
+			desc =
+			'Un fanatique de l\'Espoir Ultime. Il se maintient sur le fil du rasoir entre brillance et folie. Un cycle de chance impossible et de tragédie cruelle a fracturé son esprit — et son auto-sacrifice ne connaît aucune limite.',
+			effects = {
+				common = {
+					'Pas faible : Vitesse de course 190',
+					'Poches de manteau : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Chance absolue : Vigilance 10 (Max)',
+					'Ascétisme : Faim 20% plus lente',
+				},
+				negative = {
+					'Fragilité : Somnolence 20% plus rapide',
+				},
+			},
+			bodygroups = {
+				['tie'] = 'Lacets',
+				['chains'] = 'Chaînes',
+				['jacket'] = 'Veste',
+				['Цепь'] = 'Chaîne',
+				['Варежка'] = 'Gant',
+			},
+		},
+		character2_3 = {
+			name = 'Éleveur Ultime',
+			rpname = 'Gundham Tanaka',
+			desc =
+			'Un seigneur solitaire d\'illusions. Derrière le mysticisme théâtral et les récits de démons se cache une âme douce qui parle à n\'importe quelle bête — mais reste infiniment distant pour comprendre les gens.',
+			effects = {
+				common = {
+					'Vitesse démoniaque : Vitesse de course 200',
+					'Cape du Seigneur des Ténèbres : Capacité d\'inventaire 18',
+				},
+				positive = {
+					'Magie interdite : Somnolence et faim 10% plus lentes',
+				},
+				negative = {
+					'Détaché de la réalité : Vigilance 6',
+				},
+			},
+			bodygroups = {
+				['earring'] = 'Boucle d\'oreille',
+				['syal front'] = 'Écharpe (devant)',
+				['syal back'] = 'Écharpe (derrière)',
+				['tie'] = 'Aiguilles',
+				['ring'] = 'Bague',
+			},
+		},
+		character2_4 = {
+			name = 'Yakuza Ultime',
+			rpname = 'Fuyuhiko Kuzuryu',
+			desc =
+			'Héritier d\'un trône criminel, piégé dans le corps d\'un adolescent. Sous son regard farouche et sa langue rugueuse brûle un besoin désespéré de prouver sa force sans s\'appuyer sur le statut et la portée létale de sa famille.',
+			effects = {
+				common = {
+					'Démarche yakuza : Vitesse de course 195',
+					'Poches cachées : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Instinct d\'autorité : Vigilance 7',
+				},
+			},
+			skinName = 'Pupilles',
+			bodygroups = {
+				['tie'] = 'Cravate',
+				['shirt'] = 'Chemise',
+				['jacket'] = 'Veste',
+				['badge'] = 'Accessoire',
+				['shoes'] = 'Chaussures',
+			},
+		},
+		character2_5 = {
+			name = 'Musicienne Ultime',
+			rpname = 'Ibuki Mioda',
+			desc =
+			'Un accord qui brise le silence. Une fille qui vit à plein volume — transformant chaque seconde en représentation et chargeant ceux qui l\'entourent d\'une énergie rock primitive et incontrôlable.',
+			effects = {
+				common = {
+					'Sprint rock \'n\' roll : Vitesse de course 210',
+					'Nombreuses sangles : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Oreille absolue : Vigilance 8',
+					'Énergie frénétique : Somnolence 20% plus lente',
+				},
+				negative = {
+					'Combustion de calories : Faim 10% plus rapide',
+				},
+			},
+			skinName = 'Pupilles',
+			bodygroups = {
+				['hair 1'] = 'Cheveux #1',
+				['hair 2'] = 'Cheveux #2',
+				['hair 3'] = 'Cheveux #3',
+				['hair 4'] = 'Cheveux #4',
+				['hair 5'] = 'Oreilles',
+				['necklace'] = 'Bracelet de cou',
+				['ribbon'] = 'Cravates',
+				['bracelet left'] = 'Bracelet #1',
+				['bracelet right'] = 'Bracelet #2',
+				['skirt'] = 'Jupe',
+				['shoes'] = 'Chaussures',
+			},
+		},
+		character2_6 = {
+			name = 'Princesse Ultime',
+			rpname = 'Sonia Nevermind',
+			desc =
+			'La grâce royale incarnée. Une princesse impeccable formée à la guerre et au leadership. Derrière son sourire radieux se cache une fascination terrifiante mais sincère pour les tueurs en série et l\'occultisme japonais.',
+			effects = {
+				common = {
+					'Pas royal : Vitesse de course 190',
+					'Sac à main élégant : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Éducation : Vigilance 7',
+					'Étiquette de Novoselic : Somnolence 5% plus lente',
+					'Petites portions : Faim 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['neko ears'] = 'Oreilles',
+				['ribbon'] = 'Nœud #1',
+				['ribbon2'] = 'Nœud #2',
+				['badge'] = 'Breloque',
+				['bracelet'] = 'Bracelet',
+				['skirt'] = 'Jupe',
+			},
+		},
+		character2_7 = {
+			name = 'Gameuse Ultime',
+			rpname = 'Chiaki Nanami',
+			skinName = 'Skin',
+			desc =
+			'Une stratège endormie des mondes numériques. La Gameuse Ultime qui peut calculer n\'importe quel algorithme et sortir de n\'importe quelle impasse. Dans la réalité elle est lente et somnolente — mais quand le jeu devient sérieux, sa logique ne faillit jamais.',
+			effects = {
+				common = {
+					'Lenteur : Vitesse de course 185',
+					'Sac à dos de gameuse : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Œil de diamant : Vigilance 9',
+					'Mode de vie sédentaire : Faim 10% plus lente',
+				},
+				negative = {
+					'Narcolepsie : Somnolence 50% plus rapide',
+				},
+			},
+			bodygroups = {
+				['hair accessories'] = 'Barrette',
+				['ribbon'] = 'Nœud',
+				['hoodie'] = 'Capuche',
+				['hair'] = 'Cheveux',
+				['mask'] = 'Masque',
+				['hairpin'] = 'Barrette',
+				['bag'] = 'Sac à dos',
+				['skirt'] = 'Jupe',
+				['shoes'] = 'Chaussures',
+			},
+		},
+		character2_8 = {
+			name = 'Infirmière Ultime',
+			rpname = 'Mikan Tsumiki',
+			desc =
+			'Un ange de miséricorde brisé. Une fille dont le corps et l\'âme portent les cicatrices de la cruauté des autres. Elle supplie l\'attention, s\'abaissant devant tout le monde — mais dans la salle d\'opération son talent chirurgical frôle l\'intervention divine.',
+			effects = {
+				common = {
+					'Course maladroite : Vitesse de course 190',
+					'Poches de tablier : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Examen médical : Vigilance 9',
+				},
+				negative = {
+					'Nerfs fragiles : Somnolence 10% plus rapide',
+				},
+			},
+			bodygroups = {
+				['apron'] = 'Tablier',
+				['skirt'] = 'Jupe',
+				['ribbon'] = 'Nœud',
+				['bandage'] = 'Bandage',
+				['socks'] = 'Bas',
+				['shoes'] = 'Chaussures',
+			},
+		},
+		character2_9 = {
+			name = 'Kendoka Ultime',
+			rpname = 'Peko Pekoyama',
+			desc =
+			'Une lame vivante du clan Kuzuryu. Une fille qui a volontairement effacé son humanité pour devenir l\'arme parfaite de son maître. Sa loyauté est absolue — et ses coups sont la foudre.',
+			effects = {
+				common = {
+					'Pas d\'assassin : Vitesse de course 215',
+					'Étui de katana : Capacité d\'inventaire 16',
+				},
+				positive = {
+					'Regard froid : Vigilance 7',
+					'Vigilance : Somnolence 20% plus lente',
+				},
+			},
+			bodygroups = {
+				['ribbon hair'] = 'Nœuds',
+				['glasses'] = 'Lunettes',
+				['tie'] = 'Cravate',
+				['logo'] = 'Emblème',
+				['sword bag'] = 'Fourreau de katana',
+				['skirt'] = 'Jupe',
+			},
+		},
+		character2_10 = {
+			name = 'Photographe Ultime',
+			rpname = 'Mahiru Koizumi',
+			desc =
+			'Un objectif implacable de justice. Une photographe dont les clichés existent pour préserver les sourires. Piquante et intolérante à l\'irresponsabilité, elle place toujours le bien du groupe au-dessus de ses propres ambitions.',
+			effects = {
+				common = {
+					'Course ordinaire : Vitesse de course 190',
+					'Sac d\'appareil photo : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Œil de photographe : Vigilance 8',
+				},
+			},
+			bodygroups = {
+				['tie'] = 'Cravate',
+				['camera'] = 'Appareil photo',
+			},
+		},
+		character2_11 = {
+			name = 'Gymnaste Ultime',
+			rpname = 'Akane Owari',
+			desc =
+			'Un instinct animal indomptable enfermé dans un corps humain. Une enfant des bidonvilles qui survit avec ses poings et sa vitesse. Elle ne s\'attarde pas sur la complexité — elle résout les problèmes par la bagarre ou à table.',
+			effects = {
+				common = {
+					'Ruée de panthère : Vitesse de course 225',
+					'Sac de sport : Capacité d\'inventaire 18',
+				},
+				positive = {
+					'Instincts sauvages : Somnolence 20% plus lente',
+				},
+				negative = {
+					'Agitation : Vigilance 3',
+					'Estomac sans fond : Faim 80% plus rapide',
+				},
+			},
+			bodygroups = {
+				['skirt'] = 'Jupe',
+				['pocket'] = 'Poche',
+				['badge'] = 'Badge',
+			},
+		},
+		character2_12 = {
+			name = 'Danseuse Traditionnelle Ultime',
+			rpname = 'Hiyoko Saionji',
+			desc =
+			'Une fleur venimeuse de la danse traditionnelle. Derrière l\'innocence d\'un ange se cache une brute cruelle qui prend plaisir à humilier les faibles. Son venin n\'est qu\'un bouclier pour l\'enfant effrayée et fragile qui se cache à l\'intérieur.',
+			effects = {
+				common = {
+					'Pas de danse : Vitesse de course 185',
+					'Manches de kimono : Capacité d\'inventaire 12',
+				},
+				positive = {
+					'Petit corps : La faim s\'épuise à peine',
+				},
+				negative = {
+					'Caprice : Vigilance 5',
+				},
+			},
+			skinName = 'Skin des vêtements',
+			bodygroups = {
+				['cloth'] = 'Courte veste',
+				['sandal l'] = 'Chaussures #1',
+				['sandal r'] = 'Chaussures #2',
+				['sock'] = 'Chaussettes',
+			},
+		},
+		character2_13 = {
+			name = 'Imposteur Ultime',
+			rpname = 'Byakuya Togami',
+			desc =
+			'Une ombre sans visage ni nom. Le caméléon parfait qui peut porter la vie d\'un autre mieux que l\'original. Malgré toute sa tromperie, il porte une vraie noblesse — et défendra ceux qui ont fait confiance à sa fausse identité.',
+			effects = {
+				common = {
+					'Pas lourd : Vitesse de course 195',
+					'Larges poches : Capacité d\'inventaire 22',
+				},
+				positive = {
+					'Mimétisme de personnalité : Vigilance 9',
+					'Maintien de l\'image : Somnolence 10% plus lente',
+				},
+				negative = {
+					'Appétit gigantesque : Faim 50% plus rapide',
+				},
+			},
+			bodygroups = {
+				['badge'] = 'Badge',
+				['glasses'] = 'Lunettes',
+				['tie'] = 'Cravate',
+			},
+		},
+		character2_14 = {
+			name = 'Coach Ultime',
+			rpname = 'Nekomaru Nidai',
+			desc =
+			'Une flamme rugissante d\'esprit d\'équipe. Un manager dont l\'énergie bouillonnante et la puissance physique terrifiante pourraient réveiller les morts. Il se sacrifierait pour que ses protégés atteignent le sommet.',
+			effects = {
+				common = {
+					'Course d\'obstacles : Vitesse de course 210',
+					'Sac de sport : Capacité d\'inventaire 45',
+				},
+				positive = {
+					'Endurance améliorée : Consommation d\'endurance 75% moins',
+					'Motivation : Somnolence 25% plus lente',
+				},
+				negative = {
+					'Énorme dépense énergétique : Faim 30% plus rapide',
+					'Force brute : Vigilance 6',
+				},
+			},
+			bodygroups = {
+				['badge'] = 'Badge',
+				['chain'] = 'Chaîne',
+				['towel'] = 'Serviette',
+				['geta'] = 'Chaussures',
+			},
+		},
+		character2_15 = {
+			name = 'Cuisinier Ultime',
+			rpname = 'Teruteru Hanamura',
+			desc =
+			'Un virtuose du goût aux appétits peccamineux. Un cuisinier qui cache ses origines provinciales derrière le masque d\'un gourmet métropolitain. Absurdement libidineux — mais dévoué de toute son âme à sa mère et à l\'art culinaire.',
+			effects = {
+				common = {
+					'Sprints de cuisine : Vitesse de course 180',
+					'Ceinture de chef : Capacité d\'inventaire 16',
+				},
+				negative = {
+					'Vision étroite : Vigilance 5',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Toque de chef',
+				['scalf'] = 'Cravate',
+				['apron'] = 'Tablier',
+			},
+		},
+		character2_16 = {
+			name = 'Mécanicien Ultime',
+			rpname = 'Kazuichi Soda',
+			desc =
+			'Un constructeur de machines aux mains éternellement tremblantes. Un mécanicien de génie qui peut assembler une navette de sauvetage à partir de ferraille. Paranoïaque et lâche — la peur l\'emporte constamment sur la logique.',
+			effects = {
+				common = {
+					'Course paniquée : Vitesse de course 205',
+					'Boîte à outils : Capacité d\'inventaire 18',
+				},
+				positive = {
+					'Concentration métallique : Vigilance 6',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Chapeau',
+				['hair'] = 'Cheveux',
+				['badge'] = 'Badge',
+				['tack1'] = 'Breloque #1',
+				['tack2'] = 'Breloque #2',
+				['trinket'] = 'Breloque #3',
+				['shoes'] = 'Chaussures',
+			},
+		},
+		character3_1 = {
+			name = 'Détective Ultime',
+			rpname = 'Shuichi Saihara',
+			desc =
+			'Un détective qui cache son regard de la dure vérité sous la visière de sa casquette. Il possède une déduction de génie mais redoute la souffrance que ses révélations infligent. Il est contraint de surmonter sa peur si quelqu\'un doit survivre.',
+			effects = {
+				common = {
+					'Pas prudent : Vitesse de course 195',
+					'Sac de détective : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Détective Ultime : Vigilance 10',
+					'Sang-froid : Tous les besoins 10% plus lents',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Casquette',
+				['tie'] = 'Cravate',
+			},
+		},
+		character3_2 = {
+			name = 'Despote Ultime',
+			rpname = 'Kokichi Oma',
+			desc =
+			'Un menteur dansant sur des ossements. Un maestro du chaos dont les vraies motivations se cachent derrière mille masques qui pleurent et rient. Il transforme toute tragédie en farce — toujours plusieurs longueurs d\'avance sur ses victimes.',
+			effects = {
+				common = {
+					'Course vive : Vitesse de course 205',
+					'Poches du menteur : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'À la recherche d\'un piège : Vigilance 9',
+					'Paranoïa : Somnolence 10% plus lente',
+					'Petits snacks : Faim 15% plus lente',
+					'Mains agiles : Crochetage plus facile avec des crochets',
+				},
+			},
+			skinName = 'Pupilles',
+			bodygroups = {
+				['shoes'] = 'Chaussures',
+				['shirt'] = 'Cape',
+				['pants'] = 'Pantalon',
+				['leg straps'] = 'Sangles',
+				['scarf'] = 'Écharpe',
+				['hat'] = 'Casquette à visière',
+				['cape'] = 'Manteau',
+				['mask'] = 'Masque',
+				['hair shadow'] = 'Ombre des cheveux',
+				['upper_buttons'] = 'Boutons sous l\'écharpe',
+				['righthand_glove'] = 'Gant de la main droite',
+				['leftarm_sleeve'] = 'Manche gauche',
+				['necktutu'] = 'Col',
+				['poncho'] = 'Poncho',
+				['cloak'] = 'Manteau',
+			},
+		},
+		character3_3 = {
+			name = 'Robot Ultime',
+			rpname = 'K1-B0',
+			desc =
+			'Un corps d\'acier avec un cœur humain. Un robot doté d\'une IA complexe qui s\'efforce de comprendre la chaleur de l\'âme humaine. Il recule devant les préjugés — et essaie désespérément de prouver qu\'il est plus qu\'une machine.',
+			effects = {
+				common = {
+					'Pas mécanique : Vitesse de course 200',
+					'Compartiments internes : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Scanners intégrés : Vigilance 8',
+					'Synthétique : Pas besoin de nourriture',
+				},
+			},
+			skinName = 'Masque',
+			bodygroups = {
+				['ahoge'] = 'Ahoge',
+				['jetpack'] = 'Jetpack',
+				['gun'] = 'Arme',
+				['earmuffs'] = 'Casque',
+				['upper armor'] = 'Armure supérieure',
+				['lower armor'] = 'Armure inférieure',
+				['pop-up collar'] = 'Col',
+			},
+			items = {
+				nightvision = {
+					name = 'Yeux de Keebo',
+					desc = 'Permet de voir dans l\'obscurité totale. Portée de vision augmentée.',
+				},
+			},
+		},
+		character3_4 = {
+			name = 'Astronaute Ultime',
+			rpname = 'Kaito Momota',
+			desc =
+			'Un météore flamboyant perçant l\'obscurité de la logique. Un astronaute pour qui l\'émotion et la foi en ses amis surpassent toute preuve. Naïf mais follement charismatique — un leader qui peut allumer l\'espoir dans les cœurs les plus désespérés.',
+			effects = {
+				common = {
+					'Marche assurée : Vitesse de course 200',
+					'Poches de veste : Capacité d\'inventaire 17',
+				},
+				negative = {
+					'Épuisement émotionnel : Somnolence 10% plus rapide',
+					'Rêveur : Vigilance 5',
+				},
+			},
+			bodygroups = {
+				['sandal'] = 'Chaussures',
+				['Пальто'] = 'Veste',
+				['Уши'] = 'Oreilles',
+				['Хвост'] = 'Queue',
+			},
+		},
+		character3_5 = {
+			name = 'Aventurier Ultime',
+			rpname = 'Rantaro Amami',
+			desc =
+			'Un port calme dans l\'œil de la tempête. Un garçon qui a oublié son talent mais pas son calme. Un survivant aguerri qui sourit face au danger — et joue secrètement son propre jeu contre le système.',
+			effects = {
+				common = {
+					'Démarche du survivant : Vitesse de course 200',
+					'Sac à dos d\'aventurier : Capacité d\'inventaire 18',
+				},
+				positive = {
+					'Compétences de survie : Tous les besoins 15% plus lents',
+					'Expérience de voyage : Vigilance 9',
+				},
+			},
+			bodygroups = {
+				['necklace'] = 'Pendentif',
+				['bracelet left'] = 'Bracelet #1',
+				['bracelet right'] = 'Bracelet #2',
+				['pants_ribbon'] = 'Ruban de pantalon',
+				['legstraps'] = 'Sangles de jambe',
+			},
+		},
+		character3_6 = {
+			name = 'Anthropologue Ultime',
+			rpname = 'Korekiyo Shinguji',
+			desc =
+			'Un connaisseur raffiné de la tragédie humaine. Un anthropologue dont la connaissance des cultures mondiales frôle l\'obsession douloureuse. Sous ses bandages se cache un esprit tordu enchanté par la beauté de la mort et de la souffrance.',
+			effects = {
+				common = {
+					'Pas silencieux : Vitesse de course 195',
+					'Ceinture d\'anthropologue : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Analyse environnementale : Vigilance 8',
+					'Méditation : Somnolence et faim 10% plus lentes',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Coiffe',
+				['chain'] = 'Chaîne',
+				['badge'] = 'Bandeau',
+				['chaincap'] = 'Chaîne sur la casquette',
+			},
+		},
+		character3_7 = {
+			name = 'Entomologiste Ultime',
+			rpname = 'Gonta Gokuhara',
+			desc =
+			'Une âme innocente de géant des forêts. Immense et d\'une force terrifiante, élevé dans la nature sauvage. Il rêve de devenir un vrai gentleman — toujours prêt à aider, mais complètement démuni face à la ruse et aux mensonges.',
+			effects = {
+				common = {
+					'Sprint de Tarzan : Vitesse de course 215',
+					'Boîte à insectes : Capacité d\'inventaire 45',
+				},
+				positive = {
+					'Traqueur : Somnolence 20% plus lente',
+				},
+				negative = {
+					'Métabolisme sauvage : Faim 20% plus rapide',
+					'Naïveté : Vigilance 3',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Lunettes',
+				['bag'] = 'Sac',
+			},
+		},
+		character3_8 = {
+			name = 'Pianiste Ultime',
+			rpname = 'Kaede Akamatsu',
+			desc =
+			'Une mélodie d\'unité qui sonne en défi à la peur. Une pianiste douce et résolue qui peut transformer une foule dispersée en un seul orchestre. Elle sacrifierait tout pour que ses amis entendent l\'accord final de la liberté.',
+			effects = {
+				common = {
+					'Pas rythmique : Vitesse de course 190',
+					'Sac à dos scolaire : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Oreille musicale : Vigilance 7',
+					'Élan émotionnel : Faim 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['shoes'] = 'Chaussures',
+				['backpack'] = 'Sac',
+				['hairclips'] = 'Barrettes',
+				['tie'] = 'Cravate',
+			},
+		},
+		character3_9 = {
+			name = 'Assassin Ultime',
+			rpname = 'Maki Harukawa',
+			desc =
+			'Une fleur cramoisie cultivée sur un champ de bataille. La tueuse parfaite, cachant son métier sanglant sous le masque d\'une gardienne recluse. Elle s\'est emmurée dans la glace — terrifiée à l\'idée de s\'attacher à quiconque.',
+			effects = {
+				common = {
+					'Dash silencieux : Vitesse de course 230',
+					'Pochettes cachées : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Instinct de tueur : Vigilance 8',
+					'Entraînement militaire : Somnolence 30% plus lente',
+					'Régime strict : Faim 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['long hair'] = 'Nattes',
+				['flower'] = 'Broche',
+				['ribbon'] = 'Nœuds',
+				['bracelet'] = 'Bracelet',
+				['boots'] = 'Chaussures',
+				['[hood]'] = 'Capuche',
+				['[bag]'] = 'Sac',
+			},
+		},
+		character3_10 = {
+			name = 'Aïkidoka Ultime',
+			rpname = 'Tenko Chabashira',
+			desc =
+			'Un tourbillon irrésistible de Néo-Aïkido. Émotionnelle, bruyante et infiniment naïve. Elle verse toute son énergie à protéger les autres filles — et à mener la guerre contre la menace imaginaire des "garçons dégénérés".',
+			effects = {
+				common = {
+					'Pas de Néo-Aïkido : Vitesse de course 220',
+					'Sac de sport : Capacité d\'inventaire 17',
+				},
+				positive = {
+					'Transe de combat : Somnolence 15% plus lente',
+				},
+				negative = {
+					'Combustion de calories : Faim 10% plus rapide',
+					'Confiance excessive : Vigilance 4',
+				},
+			},
+			bodygroups = {
+				['bando'] = 'Barrette',
+				['shuriken'] = 'Nœud de tête',
+				['necklace'] = 'Accessoire',
+				['bow'] = 'Nœud de poitrine',
+				['skirt'] = 'Jupe',
+				['sandal'] = 'Chaussures',
+				['bando_ref'] = 'Barrette',
+				['shuriken_ref'] = 'Nœud de tête',
+				['necklace_ref'] = 'Accessoire',
+				['bow_ref'] = 'Nœud de poitrine',
+				['skirt_ref'] = 'Jupe',
+				['sandal_ref'] = 'Chaussures',
+			},
+		},
+		character3_11 = {
+			name = 'Inventrice Ultime',
+			rpname = 'Miu Iruma',
+			desc =
+			'Un esprit d\'or enchaîné par ses propres complexes. Une inventrice de génie dont l\'arrogance et la vulgarité ne sont que des armures bruyantes. Sous la moindre pression elle se rétrécit — révélant une nature timide et profondément insécurisée.',
+			effects = {
+				common = {
+					'Pas audacieux : Vitesse de course 190',
+					'Ceinture à outils : Capacité d\'inventaire 16',
+				},
+				positive = {
+					'Analyse d\'ingénierie : Vigilance 8',
+				},
+			},
+			bodygroups = {
+				['goggles'] = 'Lunettes',
+				['necklace'] = 'Accessoire',
+				['bow'] = 'Nœud papillon',
+				['belts'] = 'Ceintures',
+				['pants'] = 'Pantalon',
+				['kneecaps'] = 'Genouillères',
+			},
+		},
+		character3_12 = {
+			name = 'Magicienne Ultime',
+			rpname = 'Himiko Yumeno',
+			desc =
+			'Une magicienne fatiguée cachant ses larmes derrière ses tours. Une illusionniste qui fait obstinément passer ses tours de passe-passe pour de la vraie magie. Chroniquement paresseuse et apathique, elle s\'abrite d\'une réalité cruelle dans une somnolence éternelle.',
+			effects = {
+				common = {
+					'Traîner des pieds : Vitesse de course 180',
+					'Chapeau de mage : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Faible activité : Faim 15% plus lente',
+				},
+				negative = {
+					'Déficit de mana : Somnolence 40% plus rapide',
+					'Dans les nuages : Vigilance 4',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Chapeau',
+				['glasses'] = 'Lunettes',
+				['hair pin'] = 'Barrette',
+				['cape'] = 'Manteau',
+				['skirt'] = 'Jupe',
+			},
+		},
+		character3_13 = {
+			name = 'Gouvernante Ultime',
+			rpname = 'Kirumi Tojo',
+			desc =
+			'Le mécanisme parfait d\'auto-sacrifice en dentelle de gouvernante. Sa dévotion au devoir est absolue ; ses compétences infinies. Elle ne voit sa propre vie que comme un instrument pour servir la société et son maître.',
+			effects = {
+				common = {
+					'Pas gracieux : Vitesse de course 205',
+					'Poches de tablier : Capacité d\'inventaire 16',
+				},
+				positive = {
+					'Devoir de la gouvernante : Vigilance 9',
+					'Abnégation : Somnolence 25% plus lente',
+					'Régime idéal : Faim 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['neck'] = 'Col',
+				['tie'] = 'Cravate',
+				['hand ring'] = 'Bague',
+			},
+		},
+		character3_14 = {
+			name = 'Cosplayeuse Ultime',
+			rpname = 'Tsumugi Shirogane',
+			skinName = 'Skin',
+			desc =
+			'Une spectatrice sans visage essayant les destins des autres. Une cosplayeuse qui se qualifie elle-même de "complètement ordinaire". Elle se fond dans la foule — observant le drame qui se déroule avec une étincelle fanatique dans les yeux.',
+			effects = {
+				common = {
+					'Rythme ordinaire : Vitesse de course 190',
+					'Sac de cosplay : Capacité d\'inventaire 16',
+				},
+				positive = {
+					'Analyse de personnage : Vigilance 8',
+					'Discrétion : Faim 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['glasses'] = 'Lunettes',
+				['bow'] = 'Nœud papillon',
+			},
+		},
+		character3_15 = {
+			name = 'Artiste Ultime',
+			rpname = 'Angie Yonaga',
+			desc =
+			'Un vase serein de la volonté d\'un autre, pinceau en main. Une prêtresse exotique du dieu Atua. Derrière sa douce voix et son sourire naïf se cache un don terrifiant pour plier les gens dans une dévotion fanatique.',
+			effects = {
+				common = {
+					'Pas sautillant : Vitesse de course 200',
+					'Ceinture de peinture : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Inspiration divine : Vigilance 7',
+					'Bénédiction d\'Atua : Tous les besoins 10% plus lents',
+				},
+			},
+			bodygroups = {
+				['skirt'] = 'Jupe',
+				['neck accessories'] = 'Collier',
+				['hand accessories'] = 'Bracelet',
+				['leg accessories'] = 'Bracelet de cheville',
+				['coat'] = 'Manteau',
+				['belt'] = 'Ceinture',
+				['shoes'] = 'Chaussures',
+			},
+		},
+		character3_16 = {
+			name = 'Tennisman Ultime',
+			rpname = 'Ryoma Hoshi',
+			desc =
+			'Une étoile fanée errant dans l\'obscurité de son propre passé. Un ancien pro de tennis aux mains ensanglantées jusqu\'aux coudes par la mafia. Il a volontairement abandonné son avenir — convaincu que sa vie était un gaspillage d\'oxygène.',
+			effects = {
+				common = {
+					'Dash dans l\'ombre : Vitesse de course 220',
+					'Poches de veste : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Instinct de survie : Vigilance 7',
+					'Endurcissement en prison : Somnolence 15% plus lente',
+					'Dernier repas : Faim 20% plus lente',
+				},
+			},
+			bodygroups = {
+				['hat'] = 'Chapeau',
+				['chain'] = 'Chaîne',
+			},
+		},
+		character4_1 = {
+			name = 'Petite Sœur de l\'Espoir Ultime',
+			rpname = 'Komaru Naegi',
+			desc =
+			'Une fille qui a dépassé ses propres limites ordinaires. Plongée dans la folie sans aucun talent particulier, elle doit serrer les poings pour surmonter la peur et trouver des rayons d\'espoir.',
+			effects = {
+				common = {
+					'Pas précipité : Vitesse de course 200',
+					'Sac scolaire : Capacité d\'inventaire 15',
+				},
+				negative = {
+					'Intuition ordinaire : Vigilance 6',
+				},
+			},
+			bodygroups = {
+				['bracelet'] = 'Bracelet',
+				['skirt'] = 'Jupe',
+				['shirt'] = 'Vêtements extérieurs',
+			},
+		},
+		character4_2 = {
+			name = 'P\'tit Artiste Ultime',
+			rpname = 'Jataro Kemuri',
+			desc =
+			'Un créateur effrayé de beauté laide. Un enfant masqué qui croit sincèrement en sa propre répugnance. Il trouve un réconfort tordu dans des dioramas horrifiants — et dans l\'acceptation humble de la haine des autres.',
+			effects = {
+				common = {
+					'Pas incertain : Vitesse de course 180',
+					'Sac à dos d\'enfant : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Métabolisme lent : Faim 15% plus lente',
+				},
+				negative = {
+					'Manque de concentration : Vigilance 5',
+				},
+			},
+			bodygroups = {
+				['backpack'] = 'Sac à dos',
+				['tools'] = 'Tablier',
+			},
+		},
+		character4_3 = {
+			name = 'P\'tit Athlète Ultime',
+			rpname = 'Masaru Daimon',
+			desc =
+			'Un champion brisé qui clame sa supériorité. Un garçon dont la vantardise ostentatoire et l\'hyperactivité cachent de profondes cicatrices de la cruauté des adultes. Leader des Guerriers de l\'Espoir, cherchant désespérément la reconnaissance.',
+			effects = {
+				common = {
+					'Ruée du héros : Vitesse de course 200',
+					'Poches d\'enfant : Capacité d\'inventaire 14',
+				},
+				positive = {
+					'Énergie sans fin : Somnolence 10% plus lente',
+				},
+				negative = {
+					'Combustion de calories : Faim 10% plus rapide',
+					'Inattention : Vigilance 4',
+				},
+			},
+			skinName = 'Bleus',
+			bodygroups = {
+				['headphones'] = 'Casque',
+				['bracelete'] = 'Bracelet',
+				['bracelet'] = 'Bracelet',
+			},
+		},
+		character4_4 = {
+			name = 'P\'tit Sociologue Ultime',
+			rpname = 'Nagisa Shingetsu',
+			desc =
+			'Un génie de verre écrasé par les ambitions des autres. Un enfant à l\'intellect de scientifique dont la psyché a été brisée par les expériences de ses parents. Il rêve de construire un paradis pour les enfants — sacrifiant sa propre enfance sur l\'autel de la logique.',
+			effects = {
+				common = {
+					'Pas calculé : Vitesse de course 180',
+					'Sac de livres : Capacité d\'inventaire 12',
+				},
+				positive = {
+					'Intellect adulte : Vigilance 9',
+					'Épuisement émotionnel : Somnolence 10% plus lente',
+					'Mangeur léger : Faim 10% plus lente',
+				},
+			},
+			bodygroups = {
+				['scarf'] = 'Écharpe',
+			},
+		},
+		character4_5 = {
+			name = 'P\'tite Comédienne Ultime',
+			rpname = 'Kotoko Utsugi',
+			desc =
+			'Une poupée de porcelaine montrant ses crocs. Derrière une obsession pour tout ce qui est "mignon" et un rire tintant se cache une actrice ravagée qui a transformé sa douleur en cruauté sadique envers tous les adultes.',
+			effects = {
+				common = {
+					'Pas élégant : Vitesse de course 185',
+					'Mignon sac à main : Capacité d\'inventaire 12',
+				},
+				positive = {
+					'Régime d\'actrice : Faim 10% plus lente',
+				},
+				negative = {
+					'Distraction : Vigilance 5',
+				},
+			},
+			bodygroups = {
+				['skirt'] = 'Jupe',
+			},
+		},
+		character4_6 = {
+			name = 'P\'tite Déléguée Ultime',
+			rpname = 'Monaca Towa',
+			desc =
+			'Une marionnettiste riante en fauteuil roulant. Un génie sociopathe au visage d\'ange, tirant habilement les ficelles du traumatisme des autres. Elle se délecte du pouvoir — visant à devenir la véritable héritière du Désespoir Ultime.',
+			effects = {
+				common = {
+					'Fauteuil roulant : Vitesse de course 180',
+					'Panier du fauteuil roulant : Capacité d\'inventaire 12',
+				},
+				positive = {
+					'Génie diabolique : Vigilance 10',
+					'Mode de vie sédentaire : Faim 15% plus lente',
+				},
+			},
+			bodygroups = {
+				['hairbow'] = 'Nœud de tête',
+				['bow'] = 'Nœud de col',
+				['logo'] = 'Emblème',
+			},
+		},
+		character5_1 = {
+			name = 'Analyste Ultime',
+			rpname = 'Ryoko Otonashi',
+			desc =
+			'Une fille perdue dans le labyrinthe de son propre esprit. Les souvenirs lui glissent entre les doigts, ne laissant que le vide. Son identité vit dans les pages d\'un carnet — mais derrière le voile de l\'amnésie se cache un esprit analytique d\'une acuité terrifiante.',
+			effects = {
+				common = {
+					'Pas confus : Vitesse de course 190',
+					'Sac de carnet : Capacité d\'inventaire 15',
+				},
+				positive = {
+					'Analyse subconsciente : Vigilance 9',
+				},
+			},
+			bodygroups = {
+				['bow'] = 'Nœud',
+				['skirt'] = 'Jupe',
+			},
+		},
+		character10_1 = {
+			name = 'Directeur de l\'Académie',
+			rpname = 'Monokuma',
+			desc = 'Description provisoire.',
+		},
+		character10_2 = {
+			name = 'Monokub',
+			rpname = 'Monotaro',
+			desc = 'Description provisoire.',
+			bodygroups = {
+				['tongue'] = 'Cravate',
+				['pacifier'] = 'Bouton',
+				['scarf'] = 'Écharpe',
+				['claw'] = 'Griffes',
+			},
+		},
+		character10_3 = {
+			name = 'Monokub',
+			rpname = 'Monosuke',
+			desc = 'Description provisoire.',
+			bodygroups = {
+				['tongue'] = 'Cravate',
+				['pacifier'] = 'Bouton',
+				['glasses'] = 'Lunettes',
+				['claw'] = 'Griffes',
+			},
+		},
+		character10_4 = {
+			name = 'Monokub',
+			rpname = 'Monodam',
+			desc = 'Description provisoire.',
+			bodygroups = {
+				['pacifier'] = 'Bouton',
+			},
+		},
+		character10_5 = {
+			name = 'Monokub',
+			rpname = 'Monokid',
+			desc = 'Description provisoire.',
+			bodygroups = {
+				['tongue'] = 'Cravate',
+				['pacifier'] = 'Bouton',
+				['armor'] = 'Armure',
+				['claw'] = 'Griffes',
+			},
+		},
+		character10_6 = {
+			name = 'Monokub',
+			rpname = 'Monophanie',
+			desc = 'Description provisoire.',
+			bodygroups = {
+				['tongue'] = 'Cravate',
+				['pacifier'] = 'Bouton',
+				['flower'] = 'Fleur',
+				['claw'] = 'Griffes',
+			},
+		},
+		character10_7 = {
+			name = 'Petite Sœur de Monokuma',
+			rpname = 'Monomi',
+			desc = 'Description provisoire.',
+			bodygroups = {
+				['ears'] = 'Oreilles',
+				['omutsu'] = 'Bas',
+				['ribbon'] = 'Nœud',
+			},
+		},
+		skins = {
+			skin1_2_1 = {
+				name = 'Héritier de l\'Ordre Ultime',
+				desc =
+				'Dans un monde où la moralité s\'effondre sous le désespoir, Byakuya Togami reste inchangé.\nIl ne se bat pas pour survivre — il gère le processus, traitant les autres vies comme des variables dans une équation dont seul lui connaît le résultat.',
+			},
+			skin_1_2_2 = {
+				name = 'Héritière Ultime',
+				rpname = 'Kaguya Togami',
+				desc =
+				'La froide et parfaite héritière de l\'empire Togami.\nElle a enduré la même lutte brutale pour le pouvoir que chaque autre membre de la famille — et en est sortie avec une confiance absolue en sa supériorité.\nPour elle, ce jeu n\'est qu\'une autre partie d\'échecs dans laquelle elle a déjà vu chaque coup à l\'avance.',
+			},
+			skin_1_3_1 = {
+				name = 'Gardien de l\'Ordre',
+				desc =
+				'Une interprétation sombre de l\'uniforme classique.\nDans cette tenue Kiyotaka ressemble moins à un délégué de classe et plus à un véritable gardien de l\'ordre — prêt à punir toute infraction.',
+			},
+			skin1_11_1 = {
+				name = 'Vague déferlante',
+				desc =
+				'Aoi Asahina avançait toujours, sans laisser le doute l\'arrêter.\nComme une vague qui revient encore et encore sur le rivage, elle conserve sa force même lorsque le chemin devient plus difficile.',
+			},
+			skin2_2_1 = {
+				name = 'Étudiant de la Classe 77-B',
+				desc =
+				'Dans son uniforme scolaire, le Chanceux Ultime ressemble à l\'élève modèle qui vit selon les règles.\nMais derrière ce sourire innocent se cache un idéaliste qui se hait lui-même, dont la chance paradoxale peut réécrire l\'histoire elle-même.',
+			},
+			skin2_2_2 = {
+				name = 'Serviteur du Désespoir',
+				desc =
+				'Même devenu Serviteur du Désespoir, Nagito Komaeda n\'a pas perdu son obsession pour l\'espoir.\nCar plus le désespoir est profond, plus l\'espoir capable de le surmonter est éblouissant.',
+			},
+			skin2_6_1 = {
+				name = 'Émeraude',
+				desc =
+				'Un jour, Sonia apprit qu\'une légende disait qu\'une émeraude aide son propriétaire à prendre de sages décisions.\nDepuis, elle sourit à ce symbole — qui sait, peut-être que les anciennes légendes avaient raison ?',
+			},
+			skin2_7_1 = {
+				name = 'Gameuse en Réalité Limite',
+				desc =
+				'Dans un monde où la vie ressemble à une session infinie sans redémarrage, Chiaki Nanami est devenue un guide entre le rêve et le cauchemar numérique.\nElle garde la dernière sauvegarde — pas des données, mais des souvenirs d\'un monde qui pourrait encore être sauvé.',
+			},
+			skin2_8_1 = {
+				name = 'Mikan Tsumiki (Cacao)',
+				desc =
+				'Un uniforme d\'infirmière dans des tons brun chaud, comme du doux cacao.\nIl apaise les patients... jusqu\'à ce que l\'infirmière trébuche à nouveau.',
+			},
+			skin_2_8_2 = {
+				name = 'Murmure de Confession',
+				desc =
+				'Mikan portait cette tenue monastique sombre lorsqu\'elle prenait volontairement soin des gravement malades dans un orphelinat.\nL\'image d\'une sœur de miséricorde lui donnait autrefois le contrôle et un but — elle semble très différente maintenant.',
+			},
+			skin2_9_1 = {
+				name = 'Épéiste Ultime',
+				rpname = 'Rei Pekoyama',
+				desc =
+				'La lame la plus forte du clan, que les aînés voyaient non seulement comme un garde du corps, mais comme un outil pratique pour contrôler le jeune héritier.\nIls étaient convaincus qu\'un jour Pekoyama se soumettrait à leur volonté, et non aux ordres de Fuyuhiko Kuzuryu. Mais il ne s\'est jamais vu autrement que comme la lame de sa maîtresse.\nTandis que d\'autres tentaient de retourner sa force contre elle, il rejetait sans hésiter toute autorité, gardant une loyauté absolue envers celle à qui il avait juré de servir.\nIl n\'appartient pas au clan. Il n\'appartient pas aux aînés. Il n\'appartient qu\'à son serment.',
+			},
+			skin_1_17_1 = {
+				name = 'Gura Désespérée',
+				desc =
+				'Le costume gura audacieux reflète parfaitement l\'amour de Junko pour le spectacle et l\'attention à tous.\nDerrière son sourire lumineux et son comportement détendu se cache la Reine du Désespoir, capable de transformer tout en chaos.',
+			},
+			skin_2_10_1 = {
+				name = 'Éclair d\'Été',
+				desc =
+				'Mahiru est particulièrement rayonnante dans cette tenue — un haut jaune clair et une jupe verte avec des bas assortis qui attirent l\'œil immédiatement.\nElle la porte quand elle veut capturer les moments les plus lumineux.',
+			},
+			skin_2_13_1 = {
+				name = 'Festin de Pouvoir',
+				desc =
+				'L\'Imposteur Ultime porte ce costume rouge avec une fierté particulière — le même que le vrai Byakuya Togami utilisait autrefois pour prouver que la volonté surpasse le sang.\nMaintenant il marche avec la même prestance royale.',
+			},
+			skin_2_15_1 = {
+				name = 'Maître du Goût',
+				desc =
+				'Une veste noire avec un tablier doré. Dans ce look le Cuisinier Ultime apparaît enfin bien plus digne et professionnel qu\'à son habitude.',
+			},
+			skin3_1_1 = {
+				name = 'Étudiant de l\'Académie',
+				desc =
+				'Réservé et posé, Shuichi semble fait pour un monde où la vérité est l\'arme la plus dangereuse.\nDans un costume strict et sous l\'ombre de sa casquette, il incarne la raison froide cachant une tempête de doutes.',
+			},
+			skin3_2_1 = {
+				name = 'Bouffon du Chaos : Hystérie',
+				desc =
+				'Kokichi adore ses jeux — mais dans cette tenue ses farces deviennent vraiment théâtrales.\nHabillé en bouffon de cour, il jongle avec des intrigues et les destins des autres avec aisance. Son sourire caractéristique est encore plus sinistre maintenant.\nÉclatant, fou et imprévisible.\nSon rire est l\'ouverture d\'un cauchemar inévitable.',
+			},
+			skin3_2_2 = {
+				name = 'Bouffon du Chaos : Silence',
+				desc =
+				'Le silence est sa scène ; la peur est sa réplique. Kokichi Oma devient un marionnettiste des ombres.\nIl ne crie pas, ne plaisante pas, ne demande pas la confiance. Il observe simplement — et tout s\'effondre.\nSon chaos n\'est pas bruyant ni coloré. Il est silencieux, comme la mort dans votre dos.',
+			},
+			skin3_5_1 = {
+				name = 'Fantôme du Cycle Précédent',
+				desc =
+				'Quand le monde a redémarré, Rantaro est resté.\nIl ne se souvient pas qui il était — mais il sait une chose : cela s\'est passé avant.\nSa présence ressemble à un bug du système — un rappel que le jeu ne peut pas commencer avec une ardoise vierge.',
+			},
+			skin3_8_1 = {
+				name = 'Pianiste des Ténèbres',
+				desc =
+				'Ses pas résonnent dans les couloirs de l\'académie comme une mélodie d\'espoir.\nKaede est la lumière dans le chaos — une fille dont la foi en les gens est plus forte que n\'importe quel mensonge.',
+			},
+			skin3_8_2 = {
+				name = 'Première sonate',
+				desc =
+				'Avant que le monde n\'exige d\'elle l\'impossible, sa vie résonnait comme une mélodie simple et sincère.\nChaque nouveau jour était une nouvelle occasion de rendre le monde de quelqu\'un un peu plus lumineux.',
+			},
+			skin3_11_1 = {
+				name = 'Ingénieure du Futur',
+				desc =
+				'Dans un monde où les fils ont remplacé les nerfs et les étincelles remplacé le sentiment, Miu Iruma n\'est pas devenue simplement une inventrice mais une légende des rues numériques.\nSon esprit est un superconducteur de génie et de folie ; son corps orné d\'appareils qui n\'obéissent qu\'à sa volonté chaotique.',
+			},
+			skin_3_2_3 = {
+				name = 'Pari Écarlate',
+				desc =
+				'Kokichi enfile cette tenue quand il comprend que les petites blagues sont terminées et que le vrai jeu commence.\nDans celle-ci il paraît particulièrement vivant et prêt à semer le chaos à grande échelle.',
+			},
+			skin_3_4_1 = {
+				name = 'Aube Stellaire',
+				desc =
+				'Kaito est particulièrement énergique dans cette tenue.\nC\'est celle qu\'il porte habituellement lorsqu\'il commence ses longs discours sur le fait que n\'importe qui peut toucher les étoiles — et il a l\'air d\'y être presque déjà.',
+			},
+			skin3_4_2 = {
+				name = 'Loup Gris',
+				desc =
+				'Dans les villages alentour, on murmure qu\'un terrible Loup Gris rôde la nuit.\nPeu devinent que sous l\'apparence du monstre se cache un astronome extravagant qui rêvait de percer les secrets du ciel étoilé.\nIl lui reste à résoudre une énigme bien plus difficile — celle de sa propre malédiction.',
+			},
+			skin3_4_3 = {
+				name = 'Loup Lunaire',
+				desc =
+				'Kaito s\'est toujours considéré comme un excellent chef de meute.\nEn vérité, personne ne lui a demandé de prendre les rênes.\nMais est-ce une raison pour refuser ses responsabilités ?\nIl est le premier à bondir pour défendre ses amis et toujours prêt à les remonter.\nAvouer qu\'il a lui-même besoin d\'aide s\'avère bien plus difficile.',
+			},
+			skin3_4_4 = {
+				name = 'Loup Écarlate',
+				desc =
+				'Kaito a désespérément tenté de se débarrasser de sa malédiction, jusqu\'à rencontrer une étrangère mystérieuse qui lui a proposé de tout voir autrement.\nPourquoi combattre la bête en soi quand on peut accepter sa force ?\nDésormais, avec son enthousiasme habituel, il pousse son entourage à suivre son exemple.\nSeulement ses paroles portent le désespoir plutôt que l\'espoir.',
+			},
+			skin1_5_1 = {
+				name = 'Ciel Dégage',
+				desc =
+				'Même la plus longue tempête finit un jour par un ciel dégagé.\nPeut-être qu\'un nouveau départ ne demande qu\'un peu de courage.',
+			},
+			skin1_14_1 = {
+				name = 'Tête Brûlée',
+				desc =
+				'Leon n\'a jamais été patient.\nDès que quelqu\'un lui lance un défi, une flamme s\'allume en lui.\nLes autres peuvent le traiter de tête brûlée, mais lui se voit comme un gars plein de feu !',
+			},
+			skin4_4_1 = {
+				name = 'Étudiant Parfait',
+				desc =
+				'Père a toujours dit qu\'il n\'y avait rien de plus important que l\'éducation.\nPour cela, il a forgé un fils idéal : sans sommeil, sans faiblesse et sans droit à l\'erreur, jusqu\'à ce qu\'il devienne exactement comme il le souhaitait.\nMaintenant il est prêt à enseigner un cours aux adultes qu\'ils ne survivront pas.',
+			},
+			skin3_10_1 = {
+				name = 'Sakura Dorée',
+				desc =
+				'Le tournoi annuel «Sakura Dorée» a été pour Tenko un véritable défi, dans lequel elle a révélé tout son maîtrise du ne-aikido.\nMalgré le fait que ses adversaires furent des maîtres renommés, cela n\'a pas empêché qu\'elle devienne la plus jeune championne du tournoi et la première fille à faire reconnaître le supériorité de la technique sur la force brute.',
+			},
+			skin2_4_1 = {
+				name = 'Absolue Yakuza',
+				rpname = 'Fuyuko Kuzuryu',
+				desc =
+				'La fille de la famille, qui a été vue par le monde des yakuza non comme un chef mais comme une «solution provisoire», jusqu\'à ce qu\'on trouve un homme qui dirigera la famille à la place d\'elle.\nPourtant, Fuyuko Kuzuryu n\'a jamais voulu être la femme d\'un autre ou la servante des anciens.\nSa colère et ses mots brusques sont compensés par une volonté ferreuse et une fidélité absolue à la famille, qui la pousse à mordre les dents pour ses propres et à ne pas reculer d\'un pas.\nElle n\'est pas la fille, la sœur ou la fiancée. Elle est la chef, qui s\'empare de son trône par le sang et la ferraille, sans demander de permission.',
+			},
+			skin3_15_1 = {
+				name = 'Tropiques',
+				desc =
+				'On dit qu\'aux tropiques l\'inspiration vient d\'elle-même.\nMais Angie se contente de sourire — Atua le savait bien avant tous les autres.',
+			},
+			skin4_3_1 = {
+				name = 'Requin-marteau',
+				desc =
+				'Pendant que les autres se cachent sous les parapluies, Masaru fonce déjà vers les vagues.\nParce que l\'été est encore une chance de prouver qu\'il est plus rapide, plus audacieux et plus bruyant que tous les autres !',
+			},
+			skin1_4_1 = {
+				name = 'Moteur flamboyant',
+				desc =
+				'La chaleur ?! J\'en ai rien à faire !\nPendant que tout le monde se cache à l\'ombre, j\'ouvre les gaz à fond.\nL\'été n\'est pas fait pour rester assis.\nLa vraie route commence là où l\'asphalte fond sous le soleil.',
+			},
+			skin1_1_1 = {
+				name = 'Majordome',
+				desc =
+				'Makoto ne parvient pas toujours à être le majordome parfait.\nIl lui arrive de trébucher, de confondre un plateau ou de semer un peu de désordre par mégarde.\nMais dès qu\'on a besoin d\'aide, il est toujours là.\nPour celui qui s\'en est remis à lui, Makoto est prêt à tout, même si quelques tasses en porcelaine finissent inévitablement en morceaux.',
+			},
+			skin2_16_1 = {
+				name = 'Équipe de nuit',
+				desc =
+				'Après d\'innombrables nuits passées à l\'atelier, Soda a enfin terminé son travail.\nPersonne ne sait ce qu\'il fabriquait là-dedans, mais à en juger par son sourire, tout le monde va bientôt le découvrir.',
+			},
+			skin2_12_1 = {
+				name = 'Floraison',
+				desc =
+				'Même les fleurs les plus épineuses finissent par éclore.\nCela dit, Hiyoko trouve toujours le moyen de piquer quelqu\'un.',
+			},
+			skin3_3_1 = {
+				name = 'Parangon',
+				desc =
+				'K1-B0 a toujours voulu prouver qu\'il n\'avait rien à envier aux humains.\nMais la perfection n\'a pas besoin de preuves.',
+			},
+			skin2_5_1 = {
+				name = 'Rock royal',
+				desc =
+				'Elle n\'est pas devenue plus silencieuse. Ni plus sérieuse.\nNi plus convenable.\nIbuki a simplement décidé que son bruit était désormais un luxe.',
+			},
+			skin1_15_1 = {
+				name = 'Guide du Destin',
+				desc =
+				'Les cartes sont étalées. L\'encens est allumé.\nLes signes sont partout.\nIl ne reste plus qu\'à comprendre ce qu\'ils essaient de dire.',
+			},
+			skin1_10_1 = {
+				name = 'Automne Silencieux',
+				desc =
+				'Parfois, le monde autour semble trop bruyant, les gens imprévisibles, et les mots dangereux.\nMais quelque part, parmi le froissement des pages et le murmure des histoires oubliées, il y a toujours un endroit où se cacher.',
+			},
+			skin3_6_1 = {
+				name = 'Scolopendre',
+				desc =
+				'La scolopendre est un prédateur simple.\nElle ne poursuit pas sa proie par haine et ne tue pas par cruauté.\nElle a simplement faim.\nAu moins, elle n\'essaie pas de se convaincre qu\'elle agit correctement.',
+			},
+			skin3_9_1 = {
+				name = 'Chaperon Rouge',
+				desc =
+				'On connaissait le Petit Chaperon Rouge comme une fille gentille, mignonne et parfaitement inoffensive.\nDu moins, c\'est ce qu\'on raconte aux enfants. En réalité, elle était un peu différente.\nSurtout lors des promenades en forêt. Surtout quand des loups y rôdaient.',
+			},
+			skin3_9_2 = {
+				name = 'Chaperon Sombre',
+				desc =
+				'Parfois apparaissent des monstres qu\'aucun chasseur ne peut vaincre.\nAlors on appelle le Chaperon Sombre.\nElle accomplit toujours son travail.\nL\'essentiel est de ne pas oublier de la payer.',
+			},
+			skin3_9_3 = {
+				name = 'Chaperon Crépusculaire',
+				desc =
+				'Quand le travail est terminé et que le silence revient enfin, Maki lève les yeux vers la Lune.\nDans sa lumière froide la tension s\'évanouit, et un sourire rare, presque imperceptible, apparaît sur son visage.\nÀ cet instant, le monde semble d\'une paix surprenante.',
+			},
+			skin4_1_1 = {
+				name = 'Tumulte d\'automne',
+				desc =
+				'Komaru voulait seulement passer une soirée tranquille.\nMais en automne la nuit tombe si tôt, et les rues familières ont l\'air tout autres au crépuscule.\nPeut-être aurait-elle mieux fait de rentrer plus tôt.',
+			},
+			skin1_8_1 = {
+				name = 'La Dame Pâle',
+				desc =
+				'On dit que la nuit de la lune de sang, un bal se tient dans le vieux manoir.\nLa musique joue jusqu\'à l\'aube, des rires et le tintement des verres s\'échappent des fenêtres, et la maîtresse de maison en robe blanche danse avec quiconque ose accepter son invitation.\nSauf que personne n\'a jamais vu un seul de ses invités rentrer chez lui.',
+			},
+			skin3_12_1 = {
+				name = 'Sorcière Suprême',
+				desc =
+				'Au fond, pourquoi faire quoi que ce soit ?\nOn peut préparer une potion, lancer une malédiction, changer le tissu même du monde...\nEt après ?\nIl faudra encore faire autre chose.\nHaa... je préfère encore dormir un peu.',
+			},
+		},
+	},
+}
+ 

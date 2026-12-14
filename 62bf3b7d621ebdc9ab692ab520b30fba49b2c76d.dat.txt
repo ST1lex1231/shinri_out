@@ -1,0 +1,256 @@
+
+local key = drp.systems.key
+
+
+drp.systems.key.display = drp.systems.key.display or {}
+drp.systems.key.display.data = drp.systems.key.display.data or {}
+drp.systems.key.display.dataInverted = drp.systems.key.display.dataInverted or {}
+
+function drp.systems.key.display.IsEnabled()
+    return LocalPlayer():GetNetVar("drp.systems.key.display", false)
+end
+
+local green = Color(100, 255, 100)
+local blue = Color(100, 100, 255)
+local function getEntityColor(ent)
+    return (ent:MapCreationID() > -1) and green or blue
+end
+
+local function drawEntityAABB(ent, color, scale)
+
+	scale = scale or 1
+	local min, max = ent:GetRenderBounds()
+	local offset = (min + max) / 2
+	local pos = ent:GetPos()
+	min = min - offset
+	max = max - offset
+
+	render.DrawWireframeBox(ent:LocalToWorld(offset), ent:GetAngles(), min * scale, max * scale, color or color_white)
+end
+
+local white = Color(255, 255, 255, 255)
+local black = Color(0, 0, 0, 255)
+local function drawUnlockablesEntry(entry, entEntryIndex)
+    local ent = entry.ent
+    local id = entry.itemID
+    local ply = entry.owner
+    local name = octoinv.LocaleField(entry.name or entry.data and entry.data.name, entry.data and entry.data.nameLocale) or LT('key.display.defaultName')
+    local icon = entry.icon
+    local data = entry.data
+    local keyEnt = entry.keyEnt
+
+    local pos = ent:WorldSpaceCenter() - ent:GetAngles():Up() * (entEntryIndex - 1) * 6
+
+    local angle = EyeAngles()
+    angle = angle + Angle(-90, 0, 0)
+    angle:RotateAroundAxis(EyeAngles():Forward(), 90)
+    
+    local distance = pos:Distance(EyePos())
+    local scale = 0.01 * (distance)^0.7
+
+    local color = getEntityColor(ent)
+    surface.SetDrawColor(color)
+    local oldClipping = DisableClipping(true)
+    cam.IgnoreZ(true)
+    cam.Start3D2D(pos, angle, scale)
+        surface.SetFont("DermaDefault")
+        
+        if IsValid(ply) then
+            local textName = name .. LT('key.display.ownerOpen')
+            local textOwnerName = ply:RPName() .. LT('key.display.ownerClose')
+
+            local textNameWidth = surface.GetTextSize(textName)
+            local totalWidth = 16 + 2 + textNameWidth + 4 + surface.GetTextSize(textOwnerName)
+            local lineStart = -totalWidth / 2
+
+            draw.TexturedRectCenter(
+                lineStart + 9, 1,
+                16, 16,
+                entry.icon,
+                white
+            )
+
+            draw.SimpleTextOutlined(textName, "DermaDefault", lineStart + 18, 0, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 1, black)
+
+            local characterID = drp.systems.character.GetCharacter(ply)
+            local ownerIconPos = lineStart + 18 + textNameWidth + 10
+            draw.TexturedRectCenter(
+                ownerIconPos, 1,
+                24, 24,
+                drp.systems.character.Materials(characterID, "Pixel_Ico"),
+                black
+            )
+            draw.TexturedRectCenter(
+                ownerIconPos, 1,
+                22, 22,
+                drp.systems.character.Materials(characterID, "Pixel_Ico"),
+                white
+            )
+            draw.SimpleTextOutlined(textOwnerName, "DermaDefault", ownerIconPos + 12, 0, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 1, black)
+        elseif IsValid(keyEnt) then
+            local pos = keyEnt:GetPos()
+            local textName = name .. LT('key.display.onMap', {
+                x = math.Round(pos[1]),
+                y = math.Round(pos[2]),
+                z = math.Round(pos[3]),
+            })
+
+            local textNameWidth = surface.GetTextSize(textName)
+            local totalWidth = 16 + 2 + textNameWidth
+            local lineStart = -totalWidth / 2
+
+            draw.TexturedRectCenter(
+                lineStart + 9, 1,
+                16, 16,
+                entry.icon,
+                white
+            )
+
+            draw.SimpleTextOutlined(textName, "DermaDefault", lineStart + 18, 0, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 1, black)
+        end
+
+    cam.End3D2D()
+    DisableClipping(oldClipping)
+    cam.IgnoreZ(false)
+end
+
+function drp.systems.key.display.Draw()
+    if not drp.systems.key.display.IsEnabled() then return end
+    if not drp.systems.key.display.data then return end
+    local data = drp.systems.key.display.data
+    local dataInverted = drp.systems.key.display.dataInverted
+
+    if not octoinv.keyedit.current then
+        for ent, isMapCreation in pairs(dataInverted.marked or {}) do
+            if IsValid(ent) then
+                drawEntityAABB(ent, getEntityColor(ent))
+            end
+        end
+    end
+
+    local entEntryCountTable = {}
+    for _, entry in pairs(dataInverted.unlockables or {}) do
+        local ent = entry.ent
+        if IsValid(ent) then
+            entEntryCountTable[ent] = entEntryCountTable[ent] or 0
+            entEntryCountTable[ent] = entEntryCountTable[ent] + 1
+            drawUnlockablesEntry(entry, entEntryCountTable[ent])
+        end
+    end
+end
+
+
+local function GetAllObjectsFromUnlockables(unlockables)
+    local all = {}
+    for mapCreationID in pairs(unlockables.map or {}) do
+        ent = ents.GetMapCreatedEntity(mapCreationID)
+        if IsValid(ent) then
+            all[#all + 1] = ent
+        end
+    end
+
+    for entIndex in pairs(unlockables.entIndex or {}) do
+        local ent = Entity(entIndex)
+        if IsValid(ent) then
+            all[#all + 1] = ent
+        end
+    end
+    return all
+end
+
+function drp.systems.key.display.UpdateInvertedData()
+    local data = drp.systems.key.display.data
+    local dataInverted = {
+        unlockables = {},
+        marked = {},
+    }
+
+    local players = data.players
+    for ply, playerKeyData in pairs(players) do
+        local keys = playerKeyData.keys
+        for itemID, keyData in pairs(keys) do
+            local name = octoinv.LocaleField(keyData.name, keyData.nameLocale)
+            local icon = Material(keyData.icon or "dro/icons/key_2.png")
+            local unlockables = keyData.unlockables
+
+            local all = GetAllObjectsFromUnlockables(unlockables)
+            for _, ent in ipairs(all) do
+                dataInverted.unlockables[#dataInverted.unlockables + 1] = {
+                    ent = ent,
+                    name = name,
+                    owner = ply,
+                    icon = icon,
+                    data = keyData
+                }
+
+                dataInverted.marked[ent] = ent:MapCreationID() > -1
+            end
+        end
+    end
+
+    local floor = data.floor
+    for keyEnt, keyData in pairs(floor) do
+        local name = octoinv.LocaleField(keyData.name, keyData.nameLocale)
+        local icon = Material(keyData.icon or "dro/icons/key_2.png")
+        local unlockables = keyData.unlockables
+        local all = GetAllObjectsFromUnlockables(unlockables)
+
+        for _, ent in ipairs(all) do
+            dataInverted.unlockables[#dataInverted.unlockables + 1] = {
+                ent = ent,
+                name = name,
+                icon = icon,
+                keyEnt = keyEnt,
+                data = keyData
+            }
+
+            dataInverted.marked[ent] = ent:MapCreationID() > -1
+        end
+    end
+
+    drp.systems.key.display.dataInverted = dataInverted
+end
+
+
+function drp.systems.key.display.Teleport(ent)
+    local dataInverted = drp.systems.key.display.dataInverted
+
+    for _, t in ipairs(dataInverted.unlockables) do
+        if t.ent ~= ent then continue end
+        local target = IsValid(t.keyEnt) and t.keyEnt or IsValid(t.owner) and t.owner or nil
+        
+        if target then
+            nethook.Start("drp.systems.key.display.teleport")
+                net.WriteEntity(t.ent)
+                net.WriteEntity(target)
+            nethook.SendToServer()
+            return
+        end
+    end
+end
+
+function drp.systems.key.display.TeleportationSubMenu(menu, ent)
+    local dataInverted = drp.systems.key.display.dataInverted
+
+    for _, t in ipairs(dataInverted.unlockables) do
+        if t.ent ~= ent then continue end
+        local target = IsValid(t.keyEnt) and t.keyEnt or IsValid(t.owner) and t.owner or nil
+        if not target then continue end
+        menu:AddOption(t.name, function()
+            nethook.Start("drp.systems.key.display.teleport")
+                net.WriteEntity(t.ent)
+                net.WriteEntity(target)
+            nethook.SendToServer()
+        end)
+    end
+end
+
+
+hook.Add("PostDrawTranslucentRenderables", "drp.systems.key.display", drp.systems.key.display.Draw)
+
+net.Receive("drp.systems.key.display", function()
+    drp.systems.key.display.data = net.ReadTable()
+    drp.systems.key.display.UpdateInvertedData()
+end)
+
+ 

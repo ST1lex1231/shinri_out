@@ -1,0 +1,703 @@
+if SERVER then
+	AddCSLuaFile()
+	include('sv_dro_cmdinternal.lua')
+else
+	droCommands = {}
+end
+
+local addCmd do
+	local cmdRegisty = {}
+
+	function addCmd(cmd)
+
+		table.insert(cmdRegisty, cmd)
+
+	end
+
+	local function registerCommands()
+
+		sam.command.set_category('DRO')
+
+		for _, cmd in ipairs(cmdRegisty) do
+			local samCommand = sam.command.new(cmd.command)
+
+			if cmd.aliases then
+				samCommand:Aliases(unpack(cmd.aliases))
+			end
+
+			if cmd.noconsole then
+				samCommand:DisallowConsole()
+			end
+
+			if cmd.permission then
+				samCommand:SetPermission(cmd.permission, 'admin')
+			else
+				samCommand:SetPermission(cmd.command, cmd.founderOnly and 'founder' or 'user')
+			end
+
+			if cmd.arguments then
+				for _, arg in ipairs(cmd.arguments) do
+					samCommand:AddArg(arg.type, arg.options)
+				end
+			end
+
+			if cmd.restArgs then
+				samCommand:GetRestArgs()
+			end
+
+			samCommand:Help(cmd.help)
+			:OnExecute(cmd.execute)
+			:End()
+		end
+
+	end
+
+	hook.Add('PostGamemodeLoaded', 'DRO.RegisterCommands', registerCommands)
+	if sam and FrameNumber() ~= 0 then timer.Simple(0, registerCommands) end
+end
+
+local function notEmpty(str)
+
+	return str:match('%S')
+
+end
+
+do
+	addCmd({
+		command = 'announce',
+		aliases = { 'advert' },
+		permission = 'Announce',
+		help = LT('droCommands.help.announce'),
+		arguments = {{
+			type = 'text',
+			options = {
+				hint = 'message',
+				check = notEmpty,
+			},
+		}},
+		restArgs = true,
+		execute = droCommands.announce,
+	})
+end
+
+do
+	addCmd({
+		command = 'time',
+		help = LT('droCommands.help.time'),
+		execute = droCommands.time,
+	})
+end
+
+do
+	addCmd({
+		command = 'monomenu',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.monomenu'),
+		execute = droCommands.monomenu,
+	})
+end
+
+do
+	addCmd({
+		command = 'settime',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.settime'),
+		arguments = {{
+			type = 'text',
+			options = {
+				hint = 'time',
+				check = notEmpty,
+			},
+		}},
+		execute = droCommands.settime,
+	})
+end
+
+do
+	addCmd({
+		command = 'setgamestatus',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.setgamestatus'),
+		arguments = {{
+			type = 'text',
+			options = {
+				hint = 'status',
+				check = notEmpty,
+			},
+		}},
+		execute = droCommands.setgamestatus,
+	})
+end
+
+do
+	addCmd({
+		command = 'reestablish',
+		permission = 'Reestablish',
+		help = LT('droCommands.help.reestablish'),
+		arguments = {{
+			type = 'player',
+			options = {
+				hint = 'target',
+			},
+		}},
+		execute = droCommands.reestablish,
+	})
+end
+
+do
+	addCmd({
+		command = 'addtogame',
+		permission = 'Add To Game',
+		help = LT('droCommands.help.addtogame'),
+		arguments = {{
+			type = 'player',
+			options = {
+				hint = 'target',
+				single_target = true,
+				allow_higher_target = true,
+			},
+		}},
+		execute = droCommands.addtogame,
+	})
+end
+
+do
+	addCmd({
+		command = 'rettogame',
+		permission = 'Return To Game',
+		help = LT('droCommands.help.rettogame'),
+		arguments = {{
+			type = 'player',
+			options = {
+				hint = 'target',
+				single_target = true,
+				allow_higher_target = true,
+			},
+		}},
+		execute = droCommands.rettogame,
+	})
+end
+
+do
+	addCmd({
+		command = 'setchar',
+		permission = 'Set Character',
+		help = LT('droCommands.help.setchar'),
+		arguments = {
+			{
+				type = 'player',
+				options = {
+					hint = 'target',
+					single_target = true,
+					allow_higher_target = true,
+				},
+			},
+			{
+				type = 'text',
+				options = {
+					hint = 'new character',
+					optional = true,
+					default = 'spectator',
+				},
+			},
+		},
+		execute = droCommands.setchar,
+	})
+end
+
+do
+	addCmd({
+		command = 'bot',
+		permission = 'Bots',
+		help = LT('droCommands.help.bot'),
+		arguments = {{
+			type = 'text',
+			options = {
+				hint = 'name',
+				check = notEmpty,
+			},
+		}},
+		restArgs = true,
+		execute = droCommands.bot,
+	})
+end
+
+do
+	addCmd({
+		command = 'bots',
+		permission = 'Bots',
+		help = LT('droCommands.help.bots'),
+		arguments = {
+			{
+				type = 'number',
+				options = {
+					hint = 'count',
+					min = 1,
+					max = game.MaxPlayers(),
+					round = true,
+				},
+			},
+			{
+				type = 'number',
+				options = {
+					hint = 'collection',
+					optional = true,
+					default = 0,
+				},
+			},
+		},
+		execute = droCommands.bots,
+	})
+end
+
+do
+	addCmd({
+		command = 'kickbots',
+		permission = 'Bots',
+		help = LT('droCommands.help.kickbots'),
+		execute = droCommands.kickbots,
+	})
+end
+
+do
+	addCmd({
+		command = 'controlbot',
+		noconsole = true,
+		permission = 'Bots',
+		help = LT('droCommands.help.controlbot'),
+		arguments = {{
+			type = 'player',
+			options = {
+				hint = 'bot',
+				single_target = true,
+				optional = true,
+			},
+		}},
+		execute = droCommands.controlbot,
+	})
+end
+
+
+
+
+
+
+
+
+
+do
+	addCmd({
+		command = 'setupct',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.setupct'),
+		execute = droCommands.setupct,
+	})
+end
+
+do
+	addCmd({
+		command = 'skip_ct_tutorial',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.skip_ct_tutorial'),
+		execute = droCommands.skip_ct_tutorial,
+	})
+end
+
+do
+	addCmd({
+		command = 'skip_roulette_tutorial',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.skip_roulette_tutorial'),
+		execute = droCommands.skip_roulette_tutorial,
+	})
+end
+
+do
+	addCmd({
+		command = 'setctenergy',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.setctenergy'),
+		arguments = {
+			{
+				type = 'player',
+				options = {
+					hint = 'target',
+					single_target = true,
+					allow_higher_target = true,
+				},
+			},
+			{
+				type = 'number',
+				options = {
+					hint = 'energy',
+					min = 0,
+					max = 100,
+					round = true,
+				},
+			},
+		},
+		execute = droCommands.setctenergy,
+	})
+end
+
+do
+	addCmd({
+		command = 'getctenergy',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.getctenergy'),
+		arguments = {{
+			type = 'player',
+			options = {
+				hint = 'target',
+				allow_higher_target = true,
+			},
+		}},
+		execute = droCommands.getctenergy,
+	})
+end
+
+do
+	addCmd({
+		command = 'giveeffect',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.giveeffect'),
+		arguments = {
+			{
+				type = 'player',
+				options = {
+					hint = 'target',
+				},
+			},
+			{
+				type = 'text',
+				options = {
+					hint = 'effect',
+					check = notEmpty,
+				},
+			},
+			{
+				type = 'number',
+				options = {
+					hint = 'length',
+					optional = true,
+					round = true,
+					default = 30,
+				},
+			},
+		},
+		execute = droCommands.giveeffect,
+	})
+end
+
+do
+	addCmd({
+		command = 'stopeffect',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.stopeffect'),
+		arguments = {
+			{
+				type = 'player',
+				options = {
+					hint = 'target',
+				},
+			},
+			{
+				type = 'text',
+				options = {
+					hint = 'effect',
+					check = notEmpty,
+				},
+			},
+		},
+		execute = droCommands.stopeffect,
+	})
+end
+
+do
+	addCmd({
+		command = 'knockdown',
+		aliases = { 'kd' },
+		permission = 'Ragdoll',
+		help = LT('droCommands.help.knockdown'),
+		arguments = {{
+			type = 'player',
+			options = {
+				hint = 'target',
+			},
+		}},
+		execute = droCommands.knockdown,
+	})
+end
+
+do
+	addCmd({
+		command = 'unknockdown',
+		aliases = { 'unkd' },
+		permission = 'Ragdoll',
+		help = LT('droCommands.help.unknockdown'),
+		arguments = {{
+			type = 'player',
+			options = {
+				hint = 'target',
+			},
+		}},
+		execute = droCommands.unknockdown,
+	})
+end
+
+do
+	addCmd({
+		command = 'stun',
+		permission = 'Ragdoll',
+		help = LT('droCommands.help.stun'),
+		arguments = {
+			{
+				type = 'player',
+				options = {
+					hint = 'target',
+				},
+			},
+			{
+				type = 'number',
+				options = {
+					hint = 'length',
+					optional = true,
+					round = true,
+					default = 60,
+				},
+			},
+		},
+		execute = droCommands.stun,
+	})
+end
+
+do
+	addCmd({
+		command = 'unstun',
+		permission = 'Ragdoll',
+		help = LT('droCommands.help.unstun'),
+		arguments = {{
+			type = 'player',
+			options = {
+				hint = 'target',
+			},
+		}},
+		execute = droCommands.unstun,
+	})
+end
+
+do
+	addCmd({
+		command = 'ragdoll',
+		permission = 'Ragdoll',
+		help = LT('droCommands.help.ragdoll'),
+		arguments = {{
+			type = 'player',
+			options = {
+				hint = 'target',
+				single_target = true,
+			},
+		}},
+		execute = droCommands.ragdoll,
+	})
+end
+
+do
+	addCmd({
+		command = 'lobbymode',
+		founderOnly = true,
+		help = LT('droCommands.help.lobbymode'),
+		execute = droCommands.lobbymode,
+	})
+end
+
+
+do
+	addCmd({
+		command = 'autogame',
+		founderOnly = true,
+		help = LT('droCommands.help.autogame'),
+		execute = droCommands.autogame,
+	})
+end
+
+
+do
+	addCmd({
+		command = 'autogameevents',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.autogameevents'),
+		arguments = {
+			{
+				type = 'text',
+				options = {
+					hint = 'command',
+					check = notEmpty,
+				},
+			},
+		},
+		restArgs = true,
+		execute = droCommands.autogameevents,
+	})
+end
+
+
+do
+	addCmd({
+		command = 'autogameevent',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.autogameevent'),
+		arguments = {
+			{
+				type = 'text',
+				options = {
+					hint = 'command',
+					check = notEmpty,
+				},
+			},
+		},
+		execute = droCommands.autogameevent,
+	})
+end
+
+
+do
+	addCmd({
+		command = 'roulettetarget',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.roulettetarget'),
+		arguments = {
+			{
+				type = 'number',
+				options = {
+					hint = '0/1/2',
+					min = 0,
+					max = 2,
+					round = true,
+				},
+			},
+		},
+		execute = droCommands.roulettetarget,
+	})
+end
+
+
+if CLIENT or CFG.devServer then
+	addCmd({
+		command = 'drolevels',
+		founderOnly = true,
+		help = LT('droCommands.help.drolevels'),
+		arguments = {
+			{
+				type = 'text',
+				options = {
+					hint = 'on/off/print',
+					check = notEmpty,
+				},
+			},
+		},
+		execute = droCommands.drolevels,
+	})
+
+	addCmd({
+		command = 'drolevelstime',
+		founderOnly = true,
+		help = LT('droCommands.help.drolevelstime'),
+		arguments = {
+			{
+				type = 'text',
+				options = {
+					hint = 'time',
+				},
+			},
+		},
+		execute = droCommands.drolevelstime,
+	})
+end
+
+
+do
+	addCmd({
+		command = 'reply',
+		noconsole = true,
+		aliases = { 'r' },
+		help = LT('droCommands.help.reply'),
+		arguments = {
+			{
+				type = 'text',
+				options = {
+					hint = 'message',
+					check = notEmpty,
+				},
+			},
+		},
+		restArgs = true,
+		execute = droCommands.reply,
+	})
+end
+
+
+do
+	addCmd({
+		command = 'runanim',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.runanim'),
+		arguments = {
+			{
+				type = 'player',
+				options = {
+					hint = 'target',
+					single_target = true,
+				},
+			},
+			{
+				type = 'text',
+				options = {
+					hint = 'anim_name/anim_seq',
+					check = notEmpty,
+				},
+			},
+		},
+		restArgs = true,
+		execute = droCommands.runanim,
+	})
+end
+
+
+do
+	addCmd({
+		command = 'damage',
+		permission = drolib.MONOMENU_PERM_NAME,
+		help = LT('droCommands.help.damage'),
+		arguments = {
+			{
+				type = 'player',
+				options = {
+					hint = 'attacker',
+					single_target = true,
+					allow_higher_target = true,
+				},
+			},
+			{
+				type = 'player',
+				options = {
+					hint = 'inflictor',
+					single_target = true,
+					allow_higher_target = true,
+				},
+			},
+			{
+				type = 'number',
+				options = {
+					hint = 'damage',
+					optional = true,
+					round = true,
+					default = 100,
+				},
+			},
+		},
+		restArgs = true,
+		execute = droCommands.damage,
+	})
+end
+ 

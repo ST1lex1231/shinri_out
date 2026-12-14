@@ -1,0 +1,311 @@
+local color_149 = Color(149, 149, 149)
+
+local function HasPermission()
+	return droAdmin.CL_HasPermission('Edit Music')
+end
+
+local function OpenAdmin()
+	local fr = vgui.Create('DFrame')
+	fr:SetSize(375, 555)
+	fr:SetTitle(LT('music_player.title'))
+	fr:Center()
+	fr:MakePopup()
+	chat.EnableVoiceChatForPanel(fr)
+	fr.isAdmin = true
+
+	if IsValid(droMusicPlayer.Frame) then
+		fr:SetPos(droMusicPlayer.Frame:GetPos())
+		droMusicPlayer.Frame:Remove()
+	end
+	droMusicPlayer.Frame = fr
+	function fr:OnClose() hook.Run("droMusicPlayer.closed") end
+
+	local title = fr:Add('DLabel')
+	title:SetText(LT('music_player.title'))
+	title:SetFont('droMusicPlayer.Title')
+	title:SetHeight(42)
+	title:Dock(TOP)
+	title:DockMargin(24, 24, 24, 0)
+	title:SetZPos(-2)
+
+	local search = fr:Add('droMusicPlayer.TextEntry')
+	search:SetFont('droMusicPlayer.Text16')
+	search:SetHeight(36)
+	search:Dock(TOP)
+	search:DockMargin(24, 24, 24, 0)
+	search:SetPlaceholderText(LT('music_player.name'))
+	search:SetPlaceholderColor(color_149)
+	search:SetZPos(-1)
+
+	local add_btn = fr:Add('droMusicPlayer.Button')
+	add_btn:SetFont('droMusicPlayer.Text18')
+	add_btn:SetImage('dro/sprites/music_player/add.png')
+	add_btn:SetHeight(48)
+	add_btn:Dock(TOP)
+	add_btn:DockMargin(24, 24, 24, 0)
+	add_btn:SetText(LT('music_player.createPlaylist'))
+	function add_btn:DoClick()
+		local data = {
+			tracks = {},
+			sounds = {},
+			custom_albums = {},
+			durations = {},
+			url_names = {},
+		}
+		for k in pairs(droMusicPlayer.defaultAlbumNames) do
+			data.tracks[k] = {}
+		end
+		for k in pairs(droMusicPlayer.defaultSoundAlbums) do
+			data.sounds[k] = {}
+		end
+		droMusicPlayer.OpenCreatePlaylistUI(-1, data)
+	end
+
+	local reset_btn = fr:Add('droMusicPlayer.Button')
+	reset_btn:SetFont('droMusicPlayer.Text18')
+	reset_btn:SetImage('dro/sprites/music_player/remove.png')
+	reset_btn:SetHeight(48)
+	reset_btn:Dock(TOP)
+	reset_btn:DockMargin(24, 12, 24, 0)
+	reset_btn:SetText(LT('music_player.resetPlaylists'))
+	function reset_btn:DoClick()
+		Derma_Query(
+			LT('music_player.resetPlaylistsConfirm'),
+			LT('music_player.confirm'),
+			LT('music_player.ok'),
+			function()
+				netstream.Start('droMusicPlayer.ResetPlaylists')
+			end,
+			LT('music_player.cancel')
+		)
+	end
+
+	local playlist_top = fr:Add('DPanel')
+	playlist_top:SetHeight(22)
+	playlist_top:Dock(TOP)
+	playlist_top:DockMargin(24, 24, 24, 0)
+	playlist_top.m_bBackground = false
+
+	local playlist_txt = playlist_top:Add('DLabel')
+	playlist_txt:Dock(LEFT)
+	playlist_txt:SetWide(200)
+	playlist_txt:SetFont('droMusicPlayer.Text18')
+	playlist_txt:SetText(LT('music_player.playlists'))
+
+	local playlist_combo = playlist_top:Add('DComboBox')
+	playlist_combo:SetWide(125)
+	playlist_combo:Dock(RIGHT)
+	playlist_combo:SetValue(LT('music_player.filter.all'))
+	playlist_combo:AddChoice(LT('music_player.filter.all'), 'all')
+	playlist_combo:AddChoice(LT('music_player.filter.default'), 'default')
+	playlist_combo:AddChoice(LT('music_player.filter.custom'), 'custom')
+	playlist_combo.OnSelect = function(self, index, value, data)
+		if data == 'all' then
+			fr.sort()
+		else
+			fr.sort(data == 'default')
+		end
+	end
+
+	local scroll = fr:Add('DScrollPanel')
+	scroll:Dock(FILL)
+	scroll:DockMargin(24, 11, 4, 0)
+
+	local grid = scroll:Add('DGrid')
+	grid:SetPos(0, 0)
+	grid:SetCols(3)
+	grid:SetColWide(110.5)
+	grid:SetRowHeight(135 + 15)
+
+	function fr.sort(arg)
+		grid:Clear()
+		for i, playlist in pairs(droMusicPlayer.playlists) do
+			if arg ~= nil then
+				if arg and not playlist.default then continue
+				elseif not arg and playlist.default then continue end
+			end
+
+			local but = vgui.Create('droMusicPlayer.Playlist')
+			but.pl_id = i
+			but.default = playlist.default
+			but.pl_name = playlist.name
+			but:SetTitle(playlist.name)
+			but:SetAuthor(playlist.author)
+			but:SetAvatar(playlist.icon)
+			but:SetTrackCount(playlist.track_count)
+			grid:AddItem(but)
+
+			function but:DoClick()
+				droMusicPlayer.OpenPlaylistUI(i)
+			end
+			function but:DoRightClick()
+				if
+					but.default and
+					not droAdmin.CL_HasPermission('Music: Edit Default Playlists')
+				then
+					return
+				end
+
+				local menu = DermaMenu()
+				menu:AddOption(LT('music_player.remove'), function()
+					Derma_Query(
+						LT('music_player.deletePlaylistConfirm'),
+						LT('music_player.confirm'),
+						LT('music_player.ok'),
+						function()
+							netstream.Start('droMusicPlayer.RemovePlaylist', i)
+						end,
+						LT('music_player.cancel')
+					)
+				end)
+				menu:Open()
+			end
+		end
+		search:OnChange()
+	end
+	fr.sort()
+
+	function search:OnChange()
+		local value = self:GetValue()
+		for k,v in pairs(grid.Items) do
+			local isFinded = utf8.find(utf8.lower(v.pl_name), utf8.lower(value), 1, true)
+			v:SetVisible(isFinded)
+		end
+		grid:InvalidateLayout(true)
+	end
+end
+
+hook.Add("droMusicPlayer.closed", "droMusicPlayer.EnableScreenClicker", function()
+	gui.EnableScreenClicker(false)
+end)
+
+function droMusicPlayer.OpenAdminUI()
+	if not droMusicPlayer.plyLoaded then return end
+	if not HasPermission() then return end
+
+	local fr = vgui.Create('DFrame')
+	fr:SetSize(375, 555)
+	fr:SetTitle(LT('music_player.title'))
+	fr:Center()
+	fr:MakePopup()
+	chat.EnableVoiceChatForPanel(fr)
+	fr.isAdmin = true
+
+	if IsValid(droMusicPlayer.Frame) then
+		fr:SetPos(droMusicPlayer.Frame:GetPos())
+		droMusicPlayer.Frame:Remove()
+	else
+		local curPlID = droMusicPlayer.GetPlaylistID()
+		if curPlID and curPlID ~= -1 and curPlID ~= 0 then
+			fr:Remove()
+			gui.EnableScreenClicker(true)
+			droMusicPlayer.OpenPlaylistUI(curPlID)
+			return
+		end
+	end
+	droMusicPlayer.Frame = fr
+	function fr:OnClose() hook.Run("") end
+
+	local title = fr:Add('DLabel')
+	title:SetText(LT('music_player.loading'))
+	title:SetFont('droMusicPlayer.Title')
+	title:SetHeight(42)
+	title:Dock(TOP)
+	title:DockMargin(24, 24, 24, 0)
+
+	return netstream.Request('droMusicPlayer.GetPlaylists'):Then(function(playlists)
+		if not IsValid(fr) then return end
+
+		droMusicPlayer.playlists = playlists
+		OpenAdmin()
+	end)
+end
+
+netstream.Hook( 'droMusicPlayer.OpenPlaylist', function(id, ply)
+	if not HasPermission() then return end
+
+	local fr = droMusicPlayer.Frame
+	if not IsValid(fr) or (not fr.UpdPlaying and LocalPlayer() ~= ply) then return end
+
+	if id == -1 then
+		droMusicPlayer.OpenAdminUI()
+		return
+	end
+
+	if id ~= fr.curPlaylist then
+		droMusicPlayer.OpenPlaylistUI(id, true)
+		return
+	end
+
+	fr.isCurPlaylist = true
+	droMusicPlayer.playlistData = fr.playlistData
+end )
+
+netstream.Hook( 'droMusicPlayer.RefreshAdmin', function()
+	if not HasPermission() then return end
+
+	local fr = droMusicPlayer.Frame
+	if not IsValid(fr) or not fr.isAdmin then return end
+
+	droMusicPlayer.OpenAdminUI()
+end )
+
+droMusicPlayer.plyLoaded = droMusicPlayer.plyLoaded or false
+hook.Add( 'PlayerFinishedLoading', 'droMusicPlayer.allow', function()
+	droMusicPlayer.plyLoaded = true
+end )
+
+local isPressed = false
+hook.Add('CustomKeyPress', 'droMusicPlayer.bind', function( ply, cmd )
+	if cmd ~= 'dro_music_player' then return end
+	if isPressed then return end
+
+	isPressed = true
+
+	if not HasPermission() then return end
+	if IsValid(droMusicPlayer.Frame) then
+		if IsValid(droMusicPlayer.Frame.miniPlayer) and droMusicPlayer.Frame.minimized then
+			droMusicPlayer.Frame.miniPlayer:DoClick()
+		end
+		return
+	end
+	droMusicPlayer.OpenAdminUI()
+end)
+
+hook.Add('CustomKeyRelease', 'droMusicPlayer.bind', function( ply, cmd )
+	if cmd ~= 'dro_music_player' then return end
+	isPressed = false
+end)
+
+hook.Add('InitPostEntity', 'droMusicPlayer.bind', function()
+	custombinds.new(1, 'dro_music_player', 'm', LT('music_player.bindName'), HasPermission)
+end)
+
+do
+	local openMusicEditorOption = {
+		check = HasPermission,
+		text = 'cmenu.openMusicPlayer',
+		icon = 'dro/icons/color/Music.png',
+		action = function()
+
+			if IsValid(droMusicPlayer.Frame) then
+				if IsValid(droMusicPlayer.Frame.miniPlayer) and droMusicPlayer.Frame.minimized then
+					droMusicPlayer.Frame.miniPlayer:DoClick()
+				end
+
+				return
+			end
+
+			droMusicPlayer.OpenAdminUI()
+
+		end,
+		order = 6,
+	}
+
+	hook.Add('DRO.CMenu.AddOptions', 'DRO.MusicPlayer.AdminUI.Open', function(options)
+
+		table.insert(options, openMusicEditorOption)
+
+	end)
+end
+ 

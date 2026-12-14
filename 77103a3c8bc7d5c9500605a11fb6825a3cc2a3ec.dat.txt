@@ -1,0 +1,377 @@
+local function roleDisplayName(role)
+	return LT('buildMode.roles.' .. role)
+end
+
+function ENT:GetFrontSprite(characterId, skinId)
+	characterId = characterId == 'spectator' and 'character3_7' or characterId
+	return drp.systems.character.MaterialsEx(characterId, skinId, 'CT_Sprite_' .. self:GetCharEmote())
+end
+
+function ENT:GetBackSprite(characterId, skinId)
+	characterId = characterId == 'spectator' and 'character3_7' or characterId
+	return drp.systems.character.MaterialsEx(characterId, skinId, 'CT_Sprite_Black_' .. self:GetCharEmote())
+end
+
+local entGetFrontSprite = ENT.GetFrontSprite
+local entGetBackSprite = ENT.GetBackSprite
+
+
+
+
+
+local placeStandMat = Material('dro/sprites/class_trial/place_stand.png', 'smooth')
+
+local grayscaleColorModify = {
+	['$pp_colour_addr'] = 0,
+	['$pp_colour_addg'] = 0,
+	['$pp_colour_addb'] = 0,
+	['$pp_colour_brightness'] = 0,
+	['$pp_colour_contrast'] = 1,
+	['$pp_colour_colour'] = 0,
+	['$pp_colour_mulr'] = 0,
+	['$pp_colour_mulg'] = 0,
+	['$pp_colour_mulb'] = 0,
+}
+
+local function resolveColorModulation(place, characterId)
+	local mod = hook.Run('dro_ct_place.GetDrawColorModulation', place, characterId)
+	if mod == nil then
+		local mul = hook.Run('dro_ct_place.GetDrawColorMul', place, characterId) or 1
+		return mul, mul, mul
+	end
+
+	if isnumber(mod) then
+		return mod, mod, mod
+	end
+
+	if isvector(mod) then
+		return mod.x, mod.y, mod.z
+	end
+
+	if IsColor(mod) then
+		return mod.r / 255, mod.g / 255, mod.b / 255
+	end
+
+	if istable(mod) then
+		local r = mod.r or mod[1] or 1
+		local g = mod.g or mod[2] or r
+		local b = mod.b or mod[3] or g
+		if r > 1 or g > 1 or b > 1 then
+			r, g, b = r / 255, g / 255, b / 255
+		end
+		return r, g, b
+	end
+
+	return 1, 1, 1
+end
+
+local function resolveColorModify(place, characterId)
+	local grayscale = hook.Run('dro_ct_place.GetDrawGrayscale', place, characterId)
+	if grayscale == true then
+		return grayscaleColorModify
+	end
+
+	local mod = hook.Run('dro_ct_place.GetDrawColorModify', place, characterId)
+	if mod == nil and istable(grayscale) then
+		mod = grayscale
+	end
+
+	if not istable(mod) then
+		return
+	end
+
+	if mod['$pp_colour_contrast'] ~= nil or mod['$pp_colour_brightness'] ~= nil or mod['$pp_colour_colour'] ~= nil then
+		return mod
+	end
+
+	local colour = mod.colour
+	if colour == nil then
+		colour = mod.saturation
+	end
+	if colour == nil then
+		colour = 1
+	end
+
+	return {
+		['$pp_colour_addr'] = mod.addr or 0,
+		['$pp_colour_addg'] = mod.addg or 0,
+		['$pp_colour_addb'] = mod.addb or 0,
+		['$pp_colour_brightness'] = mod.brightness or 0,
+		['$pp_colour_contrast'] = mod.contrast or 1,
+		['$pp_colour_colour'] = colour,
+		['$pp_colour_mulr'] = mod.mulr or 0,
+		['$pp_colour_mulg'] = mod.mulg or 0,
+		['$pp_colour_mulb'] = mod.mulb or 0,
+	}
+end
+
+local function drawStand(standPos, standAng, zOffset)
+
+
+	local standW, standH = 512, 447
+
+	cam.Start3D2D(standPos, standAng, 0.1)
+		draw.FillMask(function()
+			surface.DrawRect(-standW * .5, zOffset, standW, -zOffset)
+		end, function()
+			surface.SetMaterial(placeStandMat)
+			surface.DrawTexturedRect(-standW * .5, zOffset, standW, standH)
+		end)
+	cam.End3D2D()
+
+end
+
+function ENT:DrawCharacter(characterId, pos, ang, skinIdOverride)
+	local tab = self:GetTable()
+	local spriteEntity = tab.spriteEntity
+	if not IsValid(spriteEntity) then
+		spriteEntity = self:GetSpriteEntity()
+	end
+
+	local zOffset = self:GetZOffset(characterId)
+
+	pos = pos or self:GetBottomPos(nil, zOffset)
+	ang = ang or self:GetAngles()
+
+	characterId = characterId or self:GetCharacter()
+	local skinId = skinIdOverride == nil and self:GetCharSkin() or skinIdOverride
+	skinId = skinId ~= '' and skinId or false
+
+	local sprite = entGetFrontSprite(self, characterId, skinId)
+	local spriteMaterial = '!' .. sprite:GetName()
+	local backSpriteMaterial = '!' .. entGetBackSprite(self, characterId, skinId):GetName()
+	local modR, modG, modB = resolveColorModulation(self, characterId)
+	local colorModify = resolveColorModify(self, characterId)
+	local drawScale = hook.Run('dro_ct_place.GetDrawScaleMul', self, characterId) or 1
+	local posOffset = hook.Run('dro_ct_place.GetDrawPosOffset', self, characterId)
+
+	if posOffset then
+		pos = pos + posOffset
+	end
+
+	if spriteEntity:GetMaterial() ~= spriteMaterial or tab._lastDrawScale ~= drawScale then
+		tab._lastDrawScale = drawScale
+		spriteEntity:SetMaterial(spriteMaterial)
+
+		local matrix = Matrix()
+		matrix:Scale(Vector(drawScale, sprite:Width() / sprite:Height() * drawScale, drawScale))
+		spriteEntity:EnableMatrix('RenderMultiply', matrix)
+	end
+
+	if colorModify then
+		render.ClearStencil()
+		render.SetStencilEnable(true)
+		render.SetStencilTestMask(0xFF)
+		render.SetStencilWriteMask(0xFF)
+		render.SetStencilReferenceValue(1)
+		render.SetStencilCompareFunction(STENCIL_ALWAYS)
+		render.SetStencilFailOperation(STENCIL_KEEP)
+		render.SetStencilZFailOperation(STENCIL_KEEP)
+		render.SetStencilPassOperation(STENCIL_KEEP)
+	end
+
+	render.SetColorModulation(modR, modG, modB)
+	render.SetBlend(1)
+	render.SuppressEngineLighting(true)
+		for i = 0, 5 do
+			render.SetModelLighting(i, 0, 0, 0)
+		end
+		spriteEntity:SetMaterial(backSpriteMaterial)
+		spriteEntity:SetPos(pos - ang:Forward() * 0.1)
+		spriteEntity:SetAngles(ang)
+		spriteEntity:SetupBones()
+		spriteEntity:DrawModel()
+	render.SuppressEngineLighting(false)
+
+	if colorModify then
+		render.SetStencilPassOperation(STENCIL_REPLACE)
+	end
+
+	local a, b = 4, 0.707
+	for i = 0, 5 do
+		if i == BOX_TOP then
+			render.SetModelLighting(i, a, a, a)
+		else
+			render.SetModelLighting(i, b, b, b)
+		end
+	end
+	spriteEntity:SetMaterial(spriteMaterial)
+	spriteEntity:SetPos(pos)
+	spriteEntity:SetAngles(ang)
+	spriteEntity:SetupBones()
+	spriteEntity:DrawModel()
+	render.SetColorModulation(1, 1, 1)
+	render.SetBlend(1)
+
+	if colorModify then
+		render.SetStencilCompareFunction(STENCIL_EQUAL)
+		render.SetStencilPassOperation(STENCIL_KEEP)
+		DrawColorModify(colorModify)
+		render.SetStencilEnable(false)
+	end
+
+	if zOffset > 0 then
+		zOffset = -(zOffset * 4)
+		local standPos = self:GetBottomPos(nil, 0)
+
+		local standAng = ang * 1
+		standAng:RotateAroundAxis(standAng:Up(), 90)
+		standAng:RotateAroundAxis(standAng:Forward(), 90)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+		drawStand(standPos, standAng, zOffset)
+
+		standAng:RotateAroundAxis(standAng:Right(), 180)
+
+		surface.GMOD_SetDrawColor(0, 0, 0)
+		drawStand(standPos, standAng, zOffset)
+	end
+end
+
+function ENT:DrawMonument()
+	if not gvars.Get('drp.systems.life.deathPortraits', true) then return end
+	if not self:GetMonumentEnabled() then return end
+
+	local pos = self:GetBottomPos(3.1)
+	local ang = self:GetAngles()
+
+	local characterId = self:GetCharacter()
+	local skinId = self:GetCharSkin()
+	local monumentEntity = self:GetMonumentEntity()
+
+	local deadMaterial = '!' .. drp.systems.character.MaterialsEx(characterId, skinId ~= '' and skinId or false, 'Dead'):GetName()
+	if monumentEntity:GetSubMaterial(1) ~= deadMaterial then
+		monumentEntity:SetSubMaterial(1, deadMaterial)
+	end
+
+	render.SetBlend(1)
+	monumentEntity:SetPos(pos)
+	ang:RotateAroundAxis(ang:Up(), -90)
+	monumentEntity:SetAngles(ang)
+	monumentEntity:DrawModel()
+end
+
+
+
+
+function ENT:DrawBuildMode()
+	local pos = self:GetBottomPos()
+	local spritePos = self:GetBottomPos(nil, self:GetZOffset())
+	local ang = self:GetAngles()
+
+	local col = self:CollisionTest()
+
+	cam.Start3D2D(pos, ang, 1)
+		if col then
+			surface.GMOD_SetDrawColor(255, 0, 0)
+		else
+			surface.GMOD_SetDrawColor(0, 255, 0)
+		end
+		surface.DrawRect( -16, -16, 32, 32 )
+	cam.End3D2D()
+
+	self:DrawModel()
+
+	local characterId = self:GetCharacter()
+	characterId = characterId == 'spectator' and 'character3_7' or characterId
+	if self:GetPlaceEnabled() then
+		self:DrawCharacter(characterId, spritePos, ang)
+	else
+		render.SetColorModulation(.5, .3, .3)
+		self:DrawCharacter(characterId, spritePos, ang)
+		render.SetColorModulation(1, 1, 1)
+	end
+
+	do
+		ang = self:GetAngles()
+		ang:RotateAroundAxis(ang:Up(), 90)
+		ang:RotateAroundAxis(ang:Forward(), 90)
+		local offset = ang:Right()
+		offset:Mul(-90)
+		spritePos:Add(offset)
+		cam.Start3D2D(spritePos, ang, .1)
+			surface.SetFont( 'octoinv.title' )
+			surface.SetTextColor( 255, 255, 255 )
+
+			local txt
+			local disabled_txt = self:GetPlaceEnabled() and '' or LT('buildMode.disabledParen')
+			local role = self:GetCharRole()
+			if role ~= 'host' then
+				local char = self:GetCharacter()
+				if char == 'spectator' then
+					txt = LT('buildMode.roleWithRandom', {
+						role = roleDisplayName(role),
+						random = LT('buildMode.random'),
+						disabled = disabled_txt,
+					})
+				else
+					txt = LT('buildMode.roleWithCharacter', {
+						role = roleDisplayName(role),
+						character = drp.systems.character.GetRPName(char) or char,
+						disabled = disabled_txt,
+					})
+				end
+			else
+				txt = LT('buildMode.roleOnly', {
+					role = roleDisplayName(role),
+					disabled = disabled_txt,
+				})
+			end
+			local w = surface.GetTextSize( txt )
+			surface.SetTextPos( -w / 2, -50 )
+			surface.DrawText( txt )
+		cam.End3D2D()
+	end
+end
+
+
+
+
+function ENT:DrawTranslucent()
+	local charIdOverride, skinIdOverride = hook.Run('dro_ct_place.GetDrawCharacter', self)
+	if charIdOverride == false then return end
+
+	charIdOverride = charIdOverride or self:GetCharacterOverride()
+	if charIdOverride then
+		self:DrawCharacter(charIdOverride, nil, nil, skinIdOverride)
+		return
+	end
+
+	local localPlayer = LocalPlayer()
+	if localPlayer:InBuildMode() or DROCamera.InDebugMode() then
+		return self:DrawBuildMode()
+	end
+
+	if not self:GetPlaceEnabled() then return end
+
+	local characterId = self:GetCharacter()
+	if characterId == 'spectator' then return end
+
+	if not drp.InGame(characterId) and not drp.IsMonokuma(characterId) and not drp.IsHelper(characterId) then
+		if droGameEvents.IsActive('roulette') and self:GetShowSprite() and dro.GetDropCause(characterId) == 'disconnect' then
+			self:DrawCharacter(characterId)
+			return
+		end
+		self:DrawMonument()
+		return
+	end
+
+	if self:GetShowSprite() then
+		self:DrawCharacter(characterId)
+		return
+	end
+
+	if drp.systems.character.GetCharacter(localPlayer) == characterId then
+		local pos = self:GetPos()
+		local distance = pos:Distance(localPlayer:GetPos())
+		local distanceValue = math.Clamp((distance - 50) / 50, 0, 1)
+
+		local scale = 0.33
+
+		cam.Start3D2D(pos, Angle(0, RenderAngles().y - 90, 90), scale)
+			draw.CentreRoundedBox(2 / scale, 0, (-50 - 10 * distanceValue) / scale, 30 / scale, 10 / scale, Color(10, 10, 10, distanceValue * 255))
+			draw.SimpleText(LT('buildMode.yourPlace'), 'DermaDefault', 0, (-50 - 10 * distanceValue) / scale, ui.LerpColor(1 - distanceValue, Color(255, 100, 100), Color(255, 255, 255, 0)), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		cam.End3D2D()
+	end
+end
+ 

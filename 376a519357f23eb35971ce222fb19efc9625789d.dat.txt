@@ -1,0 +1,512 @@
+local defaultMaterials = {
+	close = Material('dro/sprites/inventory/back_button.png', 'smooth mips'),
+	itemsAccent = Material('dro/sprites/hub/popup/items_accent.png', 'smooth mips'),
+	itemsBlock = {
+		ultimate = Material('dro/sprites/hub/caseboxgames/rarity/block/ultimate.png', 'smooth mips'),
+		legendary = Material('dro/sprites/hub/caseboxgames/rarity/block/legendary.png', 'smooth mips'),
+		epic = Material('dro/sprites/hub/caseboxgames/rarity/block/epic.png', 'smooth mips'),
+		rare = Material('dro/sprites/hub/caseboxgames/rarity/block/rare.png', 'smooth mips')
+	}
+}
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self:Dock(FILL)
+		self:SetMouseInputEnabled(false)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		surface.SetDrawColor(0, 0, 0, 220)
+		surface.DrawRect(0, 0, w, h)
+
+	end
+
+	vgui.Register('DRO.Hub.PopupBackdrop', PANEL, 'EditablePanel')
+end
+
+do
+
+	local PANEL = {}
+
+	function PANEL:Init()
+
+		self.contentAnimStartedAt = SysTime()
+		self.contentAnimDuration = 0.2
+		self.contentAnimSpeed = 0.5
+
+		self:SetText('')
+		self:SetCursor('arrow')
+		self:Dock(FILL)
+		self:MakePopup()
+
+		self:CreateWindow()
+		self:CreateClose()
+		self:CreateTextPanel()
+		self:CreateItemsPanel()
+		self:CreateOpenButton()
+		self:CreateCheck()
+
+	end
+
+	function PANEL:SetPopup(popup)
+
+		self.popup = popup
+
+	end
+
+	function PANEL:CreateWindow()
+
+		local popupPanel = self
+
+		local window = self:Add('EditablePanel')
+		self.window = window
+
+		function window:Paint(w, h)
+			local parent = self:GetParent()
+			local mat = parent.popup.background
+
+			if mat and not mat:IsError() then
+				surface.GMOD_SetDrawColor(255, 255, 255)
+				surface.SetMaterial(mat)
+				surface.DrawTexturedRect(0, 0, w, h)
+			end
+
+			surface.GMOD_SetDrawColor(dro.colors.yellow)
+			surface.DrawOutlinedRect(0, 0, w, h, 1)
+		end
+
+		function window:PerformLayout(w, h)
+			popupPanel:LayoutWindow(w, h)
+		end
+
+	end
+
+	function PANEL:CreateClose()
+
+		local popupPanel = self
+
+		local close = self:Add('DButton')
+		self.close = close
+		close:SetText('')
+		close:SetZPos(10)
+
+		function close:Paint(w, h)
+			DisableClipping(true)
+				surface.SetDrawColor(self:IsHovered() and dro.colors.dark_yellow or dro.colors.yellow)
+				surface.SetMaterial(defaultMaterials.close)
+				surface.DrawTexturedRect(0, 0, w, h)
+			DisableClipping(false)
+		end
+
+		function close.DoClick()
+			popupPanel:ClosePopup()
+		end
+
+		function close:Think()
+			inventory.ThinkPlayHoverSound(self)
+		end
+
+	end
+
+	function PANEL:MeasureTextPanelHeight(contentW)
+
+		local popup = self.popup
+		if not popup then
+			return 0
+		end
+
+		local h = droSystemUI.scaleH(popup.titleLine2 and 120 or 60)
+
+		if popup.body then
+			h = h + droSystemUI.scaleH(30)
+
+			surface.SetFont('Montserrat Medium 18')
+			local lines = string.wrap(LT(popup.body), 'Montserrat Medium 18', contentW)
+
+			for _, line in ipairs(lines) do
+				local _, lineH = surface.GetTextSize(line)
+				h = h + lineH
+			end
+		end
+
+		return h
+
+	end
+
+	function PANEL:HasItemsBlock()
+
+		local popup = self.popup
+		return popup and popup.items and #popup.items > 0 or false
+
+	end
+
+	function PANEL:GetContentAnimFrac(delay)
+
+		return math.ease.OutCubic(
+			math.Clamp((SysTime() - self.contentAnimStartedAt - delay) / self.contentAnimSpeed, 0, 1)
+		)
+
+	end
+
+	function PANEL:CreateTextPanel()
+
+		local popupPanel = self
+
+		local textPanel = self.window:Add('EditablePanel')
+		self.textPanel = textPanel
+
+		function textPanel:Paint(w, _h)
+			local popup = popupPanel.popup
+			if not popup then return end
+
+			local frac = popupPanel:GetContentAnimFrac(popupPanel.contentAnimDuration)
+			local offset = droSystemUI.scaleH(Lerp(frac, -80, 0))
+
+			local gapCommon = droSystemUI.scaleH(30)
+			local gapTitle = droSystemUI.scaleH(60)
+
+			local x = w * 0.5 + offset
+			local y = 0
+
+			local titleColor = Color(255, 255, 255, 255 * frac)
+			local bodyColor = Color(255, 255, 255, 130 * frac)
+
+			draw.SimpleText(octolib.upper(LT(popup.titleLine1)), 'Montserrat ExtraBold 50', x, y, titleColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+			y = y + gapTitle
+
+			if popup.titleLine2 then
+				draw.SimpleText(octolib.upper(LT(popup.titleLine2)), 'Montserrat ExtraBold 50', x, y, titleColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+				y = y + gapTitle
+			end
+
+			y = y + gapCommon
+
+			local lines = string.wrap(LT(popup.body), 'Montserrat Medium 18', w)
+			for _, line in ipairs(lines) do
+				local _, height = draw.SimpleText(line, 'Montserrat Medium 18', x, y, bodyColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+				y = y + height
+			end
+		end
+
+	end
+
+	function PANEL:CreateItemsPanel()
+
+		local popupPanel = self
+
+		local panel = self.window:Add('EditablePanel')
+		self.itemsPanel = panel
+		panel:SetVisible(false)
+
+		function panel:Paint(w, h)
+			local popup = popupPanel.popup
+			local items = popup and popup.items
+			if not items then return end
+			if #items == 0 then return end
+
+			local frac = popupPanel:GetContentAnimFrac(popupPanel.contentAnimDuration)
+			local alpha = 100 * frac
+
+			surface.GMOD_SetDrawColor(255, 255, 255, alpha)
+			surface.SetMaterial(defaultMaterials.itemsAccent)
+			surface.DrawTexturedRect(0, 0, w, h)
+
+			local countPad = droSystemUI.scaleH(8)
+			local iconPad = droSystemUI.scaleH(14)
+			local slotSize = droSystemUI.scaleH(100)
+			local padV = droSystemUI.scaleH(24)
+			local gap = droSystemUI.scaleH(6)
+
+			local count = #items
+			local rowW = count * slotSize + math.max(count - 1, 0) * gap
+			local startX = (w - rowW) * 0.5
+			local slotY = padV
+
+			local colorBase = Color(255, 255, 255, 255 * frac)
+			local colorOutline = Color(0, 0, 0, 200 * frac)
+
+			for index, item in ipairs(items) do
+				local x = startX + (index - 1) * (slotSize + gap)
+				local rarityMat = defaultMaterials.itemsBlock[item.rarity]
+
+				if rarityMat and not rarityMat:IsError() then
+					surface.GMOD_SetDrawColor(colorBase)
+					surface.SetMaterial(rarityMat)
+					surface.DrawTexturedRect(x, slotY, slotSize, slotSize)
+				end
+
+				local icon = item.icon
+				if icon and not icon:IsError() then
+					local iconSize = slotSize - (iconPad * 2)
+					local iconX, iconY = x + iconPad, slotY + iconPad
+
+					draw.FillMask(
+						function()
+							local radius = math.Round(droSystemUI.scaleH(8))
+							draw.RoundedBox2(radius, iconX, iconY, iconSize, iconSize, color_white)
+						end,
+						function()
+							surface.GMOD_SetDrawColor(colorBase)
+							surface.SetMaterial(icon)
+							surface.DrawTexturedRect(iconX, iconY, iconSize, iconSize)
+						end
+					)
+				end
+
+				if item.count then
+					draw.SimpleTextOutlined('x' .. item.count, 'Montserrat Bold 18', x + slotSize * 0.5, slotY + slotSize - countPad, colorBase, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, colorOutline)
+				end
+			end
+		end
+
+	end
+
+	function PANEL:CreateOpenButton()
+
+		local popupPanel = self
+
+		local button = self.window:Add('DButton')
+		self.openButton = button
+		button:SetText('')
+
+		function button:Paint(w, h)
+			local popup = popupPanel.popup
+			if not popup then return end
+
+			local frac = popupPanel:GetContentAnimFrac(popupPanel.contentAnimDuration)
+			local x = droSystemUI.scaleH(Lerp(frac, -80, 0))
+			local alpha = self:IsHovered() and 190 or 255
+
+			local screenX, screenY = self:LocalToScreen(0, 0)
+			draw.LinearGradient(screenX, screenY, w, h, {
+				{ offset = 0, color = Color(dro.colors.C5903F.r, dro.colors.C5903F.g, dro.colors.C5903F.b, alpha) },
+				{ offset = 0.48, color = Color(dro.colors.FCCD6C.r, dro.colors.FCCD6C.g, dro.colors.FCCD6C.b, alpha) },
+				{ offset = 1, color = Color(dro.colors.C5903F.r, dro.colors.C5903F.g, dro.colors.C5903F.b, alpha) },
+			}, true)
+
+			local color = Color(0, 0, 0, alpha)
+			draw.SimpleText(octolib.upper(LT('droHub.popup.go')), 'Montserrat Bold 32', x + w * 0.5, h * 0.5, color, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		function button:Think()
+			inventory.ThinkPlayHoverSound(self)
+		end
+
+		function button.DoClick()
+			local popup = popupPanel.popup
+			droHub.MarkPopupChainSessionComplete()
+
+			if popup and popup.callback then
+				popup.callback(popupPanel)
+			end
+
+			popupPanel:ClosePopup(true)
+		end
+
+	end
+
+	function PANEL:CreateCheck()
+
+		local check = self.window:Add('EditablePanel')
+		self.check = check
+
+		local container = check:Add('EditablePanel')
+		self.checkContainer = container
+
+		local checkbox = container:Add('dro.newUI.checkbox')
+		self.checkbox = checkbox
+
+		local text = container:Add('EditablePanel')
+		self.checkLabel = text
+
+		function text:Paint(w, h)
+			draw.SimpleText(LT('droHub.popup.dontShowAgain'), 'Montserrat SemiBold 16', 0, h * 0.5, dro.colors.FFFFFF60, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
+
+	end
+
+	function PANEL:LayoutCheckRow(contentW)
+
+		local rowH = droSystemUI.scaleH(24)
+		local checkboxW = droSystemUI.scaleH(24)
+		local gap = droSystemUI.scaleH(12)
+
+		self.checkContainer:SetSize(contentW, rowH)
+		self.checkContainer:SetPos(0, 0)
+
+		surface.SetFont('Montserrat SemiBold 16')
+		local textW = surface.GetTextSize(LT('droHub.popup.dontShowAgain'))
+		local totalW = checkboxW + gap + textW
+		local offsetX = (contentW - totalW) * 0.5
+
+		self.checkbox:SetSize(checkboxW, rowH)
+		self.checkbox:SetPos(offsetX, 0)
+
+		self.checkLabel:SetSize(textW, rowH)
+		self.checkLabel:SetPos(offsetX + checkboxW + gap, 0)
+
+	end
+
+	function PANEL:Think()
+
+		if SysTime() - self.contentAnimStartedAt <= (self.contentAnimDuration + self.contentAnimSpeed) then
+			self.window:InvalidateLayout()
+		end
+
+	end
+
+	function PANEL:PerformLayout(w, h)
+
+		if not IsValid(self.window) then
+			return
+		end
+
+		local windowW = droSystemUI.scaleH(1200)
+		local windowH = droSystemUI.scaleH(640)
+		local targetX = (w - windowW) * 0.5
+		local targetY = (h - windowH) * 0.5
+
+		self.window:SetSize(windowW, windowH)
+
+		if self.skipEnterAnim then
+			self.windowAnimStarted = true
+			self.windowAnimDone = true
+			self.window:SetPos(targetX, targetY)
+		elseif not self.windowAnimStarted then
+			self.windowAnimStarted = true
+			self.window:SetPos(targetX, targetY - droSystemUI.scaleH(256))
+			self.window:MoveTo(targetX, targetY, 0.7, 0, 0.3, function()
+				self.windowAnimDone = true
+			end)
+		elseif self.windowAnimDone then
+			self.window:SetPos(targetX, targetY)
+		end
+
+	end
+
+	function PANEL:LayoutWindow(w)
+
+		local contentW = droSystemUI.scaleH(550)
+		local contentX = droSystemUI.scaleH(600)
+		local top = droSystemUI.scaleH(35)
+		local buttonH = droSystemUI.scaleH(72)
+		local checkH = droSystemUI.scaleH(24)
+		local buttonGap = droSystemUI.scaleH(28)
+		local checkGap = droSystemUI.scaleH(28)
+		local windowH = droSystemUI.scaleH(640)
+		local bottomPad = droSystemUI.scaleH(20)
+
+		local hasItems = self:HasItemsBlock()
+		local itemsH = droSystemUI.scaleH(148)
+		local itemsGap = droSystemUI.scaleH(20)
+		local itemsBlock = hasItems and (itemsGap + itemsH) or 0
+
+		local reservedBottom = buttonH + buttonGap + checkH + checkGap + bottomPad
+		local textH = self:MeasureTextPanelHeight(contentW)
+		local maxTextH = windowH - top - reservedBottom - itemsBlock
+		textH = math.min(textH, math.max(maxTextH, droSystemUI.scaleH(120)))
+
+		local closeW = droSystemUI.scaleH(40)
+		local closeH = droSystemUI.scaleH(28)
+		local windowX, windowY = self.window:GetPos()
+
+		self.close:SetSize(closeW, closeH)
+		self.close:SetPos(windowX + w - droSystemUI.scaleH(20), windowY - droSystemUI.scaleH(14))
+
+		local y = top
+		self.textPanel:SetPos(contentX, y)
+		self.textPanel:SetSize(contentW, textH)
+		y = y + textH
+
+		if hasItems then
+			local itemsFrac = self:GetContentAnimFrac(self.contentAnimDuration)
+			self.itemsPanel:SetVisible(true)
+			self.itemsPanel:SetAlpha(255 * itemsFrac)
+
+			y = y + itemsGap
+
+			self.itemsPanel:SetPos(contentX + droSystemUI.scaleH(Lerp(itemsFrac, -80, 0)), y)
+			self.itemsPanel:SetSize(contentW, itemsH)
+			y = y + itemsH
+		elseif IsValid(self.itemsPanel) then
+			self.itemsPanel:SetVisible(false)
+		end
+
+		y = y + buttonGap
+
+		local buttonFrac = self:GetContentAnimFrac(self.contentAnimDuration)
+		self.openButton:SetAlpha(255 * buttonFrac)
+		self.openButton:SetSize(contentW, buttonH)
+		self.openButton:SetPos(contentX + droSystemUI.scaleH(Lerp(buttonFrac, -80, 0)), y)
+
+		y = y + buttonH + checkGap
+
+		local checkboxFrac = self:GetContentAnimFrac(self.contentAnimDuration)
+		self.check:SetAlpha(255 * checkboxFrac)
+		self.check:SetSize(contentW, checkH)
+		self.check:SetPos(contentX + droSystemUI.scaleH(Lerp(checkboxFrac, -80, 0)), y)
+
+		self:LayoutCheckRow(contentW)
+
+	end
+
+	function PANEL:Paint(w, h)
+
+		if not IsValid(droHub.popupBackdrop) then
+			surface.SetDrawColor(0, 0, 0, 220)
+			surface.DrawRect(0, 0, w, h)
+		end
+
+	end
+
+	function PANEL:ClosePopup(fromAction)
+
+		ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+		self:Remove()
+
+	end
+
+	function PANEL:OnRemove()
+
+		local popup = self.popup
+		if popup and IsValid(self.checkbox) and self.checkbox.checked then
+			droHub.HidePopupByCookie(popup.id)
+		end
+
+		if droHub.activePopup == self then
+			droHub.activePopup = nil
+		end
+
+		if self.suppressChainOnRemove then
+			return
+		end
+
+		if droHub.suppressPromoPopupChain then
+			droHub.ReleasePopupBackdrop()
+			return
+		end
+
+		local nextId = droHub.GetNextPopupId()
+		if nextId then
+			droHub.ShowPopup(nextId)
+			return
+		end
+
+		droHub.ReleasePopupBackdrop()
+
+	end
+
+	function PANEL:DoClick()
+
+		self:ClosePopup()
+
+	end
+
+	vgui.Register('DRO.Hub.Popup', PANEL, 'DButton')
+end 

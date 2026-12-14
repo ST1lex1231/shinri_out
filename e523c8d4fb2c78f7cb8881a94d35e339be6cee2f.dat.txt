@@ -1,0 +1,286 @@
+do
+    dfont.Create('dro.classTrial.nd.voteLabel', {
+        font = 'Montserrat SemiBold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(21),
+        weight = 600,
+        antialias = true,
+    })
+
+    dfont.Create('dro.classTrial.nd.voteCountLabel', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(23),
+        weight = 600,
+        antialias = true,
+    })
+
+    dfont.Create('dro.classTrial.nd.voteInitiator', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(33),
+        weight = 600,
+        antialias = true,
+    })
+
+    dfont.Create('dro.classTrial.nd.voteButton', {
+        font = 'Montserrat Bold',
+        extended = true,
+        size = droSystemUI.scaleHGetter(26),
+        weight = 600,
+        antialias = true,
+    })
+
+    local PANEL = {}
+
+    AccessorFunc(PANEL, 'endTime', 'EndTime')
+
+    function PANEL:Init()
+        self.countLayout = vgui.Create('EditablePanel', self)
+        self.countLayout.Paint = self.PaintCountLayout
+
+        self.countLayout.voters = vgui.Create('DLabel', self.countLayout)
+        self.countLayout.voters:SetFont('dro.classTrial.nd.voteLabel')
+        self.countLayout.voters:SetText(LT('classTrial.vote.voted'))
+        self.countLayout.voters:SetTextColor(color_black)
+
+        self.countLayout.counter = vgui.Create('DLabel', self.countLayout)
+        self.countLayout.counter:SetFont('dro.classTrial.nd.voteCountLabel')
+        self.countLayout.counter:SetText('0/0')
+        self.countLayout.counter:SetTextColor(color_white)
+        self.countLayout.counter:SetContentAlignment(5)
+        self.countLayout.counter.Paint = function(counter, w, h)
+            surface.GMOD_SetDrawColor(0, 0, 0)
+            surface.DrawRect(0, 0, w, h)
+        end
+
+        self.mainContents = vgui.Create('EditablePanel', self)
+        self.mainContents.Paint = self.PaintMainContents
+        local declineButton = vgui.Create('dro.newUI.tileCheckButton', self.mainContents)
+        declineButton:SetText(LT('classTrial.vote.decline'))
+        declineButton:SetFont('dro.classTrial.nd.voteButton')
+        declineButton:SetBackgroundMaterial(declineButton.BG_RED)
+        declineButton.DoClick = function()
+            self:DoVoteAnswer(false)
+            ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        end
+        self.mainContents.declineButton = declineButton
+
+        local acceptButton = vgui.Create('dro.newUI.tileCheckButton', self.mainContents)
+        acceptButton:SetText(LT('classTrial.vote.accept'))
+        acceptButton:SetFont('dro.classTrial.nd.voteButton')
+        acceptButton:SetBackgroundMaterial(acceptButton.BG_RED)
+        acceptButton.DoClick = function()
+            self:DoVoteAnswer(true)
+            ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        end
+        self.mainContents.acceptButton = acceptButton
+
+        self:SetEndTime(0)
+    end
+
+    function PANEL:Think()
+        local hide =
+            IsValid(crossDebate.uiRebuttalMenu) or
+            IsValid(crossDebate.rebuttalAnimUI) or
+            IsValid(classTrial.rebuttalAnimUI) or
+            IsValid(crossDebate.uiPanel)
+
+        self:SetAlpha(hide and 0 or 255)
+    end
+
+    function PANEL:UpdateVoters(votedCount)
+        local total = classTrial.getParticipantCount(true)
+        self.countLayout.counter:SetText(('%d/%d'):format(votedCount, total))
+    end
+
+    function PANEL:UpdateInitiatorText(initiatorPly)
+        self.initiatorName = utf8.upper(initiatorPly:RPName())
+    end
+
+    function PANEL:PerformLayout(w, h)
+        local countOffset = droSystemUI.scaleH(12)
+        local dbCountOffset = countOffset * 2
+        self.countLayout.voters:SizeToContents()
+        self.countLayout.voters:SetPos(dbCountOffset, countOffset)
+
+        self.countLayout.counter:SizeToContentsY(0)
+        self.countLayout.counter:SizeToContentsX(droSystemUI.scaleH(16))
+        self.countLayout.counter:SetPos(
+            self.countLayout.voters.x + self.countLayout.voters:GetWide() + countOffset,
+            countOffset
+        )
+        self.countLayout:SetSize(
+            self.countLayout.counter:GetWide() +
+            self.countLayout.voters:GetWide() +
+            dbCountOffset * 2 + countOffset,
+            droSystemUI.scaleH(44))
+        self.countLayout:SetPos((w - self.countLayout:GetWide()) / 2, 0)
+
+        local mainContentsH = h - self.countLayout:GetTall()
+        self.mainContents:SetPos(0, self.countLayout:GetTall())
+        self.mainContents:SetSize(w, mainContentsH)
+
+        local buttonW, buttonH = droSystemUI.scaleH(258), droSystemUI.scaleH(60)
+        local buttonOffset = droSystemUI.scaleH(32)
+
+        self.mainContents.declineButton:SetSize(buttonW, buttonH)
+        self.mainContents.declineButton:SetPos(buttonOffset, mainContentsH - buttonOffset - buttonH)
+
+        self.mainContents.acceptButton:SetSize(buttonW, buttonH)
+        self.mainContents.acceptButton:SetPos(w - buttonW - buttonOffset, mainContentsH - buttonOffset - buttonH)
+    end
+
+    local fgColor = Color(255, 208, 117)
+    local bgColor = Color(0, 0, 0, 255 * 0.8)
+    local progressBgColor = Color(255, 255, 255, 255 * 0.4)
+
+
+    function PANEL:PaintCountLayout(w, h)
+        surface.SetDrawColor(fgColor)
+        surface.DrawRect(0, 0, w, h)
+    end
+
+
+    function PANEL:PaintMainContents(w, h)
+        surface.SetDrawColor(bgColor)
+        surface.DrawRect(0, 0, w, h)
+
+        local progressH = droSystemUI.scaleH(8)
+        surface.SetDrawColor(progressBgColor)
+        surface.DrawRect(0, h - progressH, w, progressH)
+
+        local progress = math.Clamp((self:GetParent():GetEndTime() - CurTime()) / classTrial.durations.vote, 0, 1)
+        surface.SetDrawColor(fgColor)
+        surface.DrawRect(0, h - progressH, w * progress, progressH)
+
+        local initiatorName = self:GetParent().initiatorName
+        local proposesSuffix = LT('classTrial.nonstopUi.proposes')
+        local totalLine1 = initiatorName .. proposesSuffix
+        surface.SetFont('dro.classTrial.nd.voteInitiator')
+        local line1W, line1H = surface.GetTextSize(totalLine1)
+        local yOffset = droSystemUI.scaleH(18)
+
+        surface.SetTextColor(fgColor)
+        surface.SetTextPos((w - line1W) / 2, yOffset)
+        surface.DrawText(initiatorName)
+
+        surface.SetTextColor(color_white)
+        surface.DrawText(LT('classTrial.nonstopUi.proposes'))
+
+        local line2W = surface.GetTextSize(LT('classTrial.nonstopUi.startVote'))
+        surface.SetTextPos((w - line2W) / 2, yOffset + line1H)
+        surface.DrawText(LT('classTrial.nonstopUi.startVote'))
+
+        draw.OutlineBox(0, 0, w, h, droSystemUI.scaleH(2, true), fgColor)
+    end
+
+    function PANEL:DoVoteAnswer(answer)
+        local declineButton = self.mainContents.declineButton
+        local acceptButton = self.mainContents.acceptButton
+
+        if answer then
+            acceptButton:SetBackgroundMaterial(acceptButton.BG_YELLOW)
+            declineButton:SetBackgroundMaterial(declineButton.BG_RED)
+        else
+            declineButton:SetBackgroundMaterial(declineButton.BG_YELLOW)
+            acceptButton:SetBackgroundMaterial(acceptButton.BG_RED)
+        end
+
+        if answer ~= self.lastAnswer then
+            nethook.Start('ST.Statuses.ClassTrial.VoteProgress')
+            net.WriteBool(answer)
+            nethook.SendToServer()
+            self.lastAnswer = answer
+        end
+
+        ui.SoundPlaySingle('lobby/button_click.mp3', nil, settings.GetParameter('soundVolume'))
+    end
+
+    vgui.Register('dro.classTrial.nonstopDebates.voting', PANEL, 'EditablePanel')
+end
+
+local function removeVoteProgressPanel()
+    if IsValid(classTrial.voteProgressPanel) then
+        classTrial.voteProgressPanel:Remove()
+        classTrial.voteProgressPanel = nil
+    end
+end
+
+local function checkAccess(ply)
+    if not drp.IsGameStatus('class_trial') then
+        return false
+    end
+
+    if not classTrial.canParticipate(ply) or not drp.InGame(ply) then
+        return false
+    end
+
+    return true
+end
+
+local function createVoteProgressPanel(initiatorPly)
+    removeVoteProgressPanel()
+
+    local panel = vgui.Create('dro.classTrial.nonstopDebates.voting')
+    panel:SetSize(
+        droSystemUI.scaleH(596),
+        droSystemUI.scaleH(238))
+
+    panel:SetPos(
+        (ScrW() - panel:GetWide()) / 2,
+        ScrH() - panel:GetTall() - droSystemUI.scaleH(27))
+
+    panel:SetEndTime(CurTime() + classTrial.durations.vote)
+    panel:UpdateVoters(0)
+    panel:UpdateInitiatorText(initiatorPly)
+
+    local me = LocalPlayer()
+
+    if initiatorPly == me then
+        panel:DoVoteAnswer(true)
+    elseif not checkAccess(me) then
+        local GRAY = panel.mainContents.acceptButton.BG_GRAY
+        panel.mainContents.acceptButton:SetBackgroundMaterial(GRAY)
+        panel.mainContents.declineButton:SetBackgroundMaterial(GRAY)
+
+        panel.mainContents.acceptButton:SetEnabled(false)
+        panel.mainContents.declineButton:SetEnabled(false)
+    end
+
+    classTrial.voteProgressPanel = panel
+end
+
+local VOTE_STOP = 0
+local VOTE_START = 1
+local VOTE_UPDATE_COUNT = 2
+
+local strategies = {
+    [VOTE_STOP] = function()
+        local success = net.ReadBool()
+        removeVoteProgressPanel()
+
+        if not success then
+            chat.AddText(Color(255, 0, 0), LT('classTrial.nonstopUi.voteFailed'))
+        end
+    end,
+
+    [VOTE_START] = function()
+        createVoteProgressPanel(net.ReadEntity())
+    end,
+
+    [VOTE_UPDATE_COUNT] = function()
+        local votersCount = net.ReadUInt(7)
+        local votePanel = classTrial.voteProgressPanel
+        if IsValid(votePanel) then
+            votePanel:UpdateVoters(votersCount)
+        end
+    end,
+}
+
+nethook.Hook('ST.Statuses.ClassTrial.VoteProgress', function()
+
+    strategies[net.ReadUInt(2)]()
+
+end)
+ 

@@ -1,0 +1,404 @@
+
+local materials = {
+    bg_gradient_light = Material('dro/sprites/inventory/bg_gradient_light.png', 'smooth'),
+    bg_overlay = Material('dro/sprites/inventory/bg_overlay.png', 'smooth'),
+    title_frame = Material('dro/sprites/inventory/title_frame.png'),
+    repair = Material('dro/sprites/inventory/repair.png', 'smooth'),
+    gradient_d = Material('vgui/gradient-d', 'smooth'),
+    pin_icon = Material('dro/sprites/inventory/craft/pin_icon.png', 'smooth'),
+}
+
+do
+
+    local PANEL = {}
+
+    PANEL.count = 1
+    PANEL.total = 10
+
+    function PANEL:Init()
+        self:SetSize(droSystemUI.scaleH(102), droSystemUI.scaleH(68))
+
+        local resourceFrame = self:Add('dro.inv.gridScroll.invBox')
+        self.resourceFrame = resourceFrame
+        resourceFrame:Dock(LEFT)
+        resourceFrame:SetWide(droSystemUI.scaleH(68))
+        resourceFrame:SetOutlineColor(Color(61, 61, 61, 255))
+    end
+
+    function PANEL:SetItem(item, ent, contID, cell)
+        local itemPanel = vgui.Create('dro.inv.inventoryField.invItemPanel')
+        itemPanel:SetItem(item, ent, contID)
+        itemPanel:SetTooltipPanelOverride('dro.inv.itemTooltip')
+        itemPanel:EnableAmount(false)
+        itemPanel:EnableActions(self.count > 0)
+        itemPanel:SetFilter(self.count == 0 and '' or nil)
+        self.resourceFrame:SetItemPanel(itemPanel)
+        self.resourceFrame:SetOwner(ent)
+        self.resourceFrame:SetContId(contID)
+        self.resourceFrame.cell = cell
+        self.resourceFrame.checked = self.count == self.total
+        self.resourceFrame.checkedSize = 16 / 68
+    end
+
+    function PANEL:Paint(w, h)
+        draw.SimpleText(tostring(self.count), 'Montserrat SemiBold 20', h + droSystemUI.scaleH(8), droSystemUI.scaleH(9))
+        draw.SimpleText(tostring(self.total), 'Montserrat SemiBold 20', h + droSystemUI.scaleH(8), droSystemUI.scaleH(32), dro.colors.FFFFFF2F)
+    end
+
+    vgui.Register('dro.inv.repair.IngrCell', PANEL, 'EditablePanel')
+end
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:DockPadding(droSystemUI.scaleH(16), droSystemUI.scaleH(16), droSystemUI.scaleH(16), droSystemUI.scaleH(16))
+
+        local toolInner = self:Add('dro.inv.itemTooltipInner')
+        self.toolInner = toolInner
+        toolInner:Dock(TOP)
+        toolInner:DockMargin(0, 0, 0, droSystemUI.scaleH(8))
+        toolInner:SetItem({class = 'uv_flashlight'})
+        toolInner:SetInfoVisible(false)
+        toolInner.resourceFrameBox:SetVisible(false)
+        function toolInner:PerformLayout(w, h)
+            self:SetTall(droSystemUI.scaleH(68))
+        end
+
+        local toolMessage = self:Add('DLabel')
+        self.toolMessage = toolMessage
+        toolMessage:Dock(TOP)
+        toolMessage:SetTall(droSystemUI.scaleH(24))
+        toolMessage:SetText(LT('inventory.repair.toolMissing'))
+        toolMessage:SetFont('Montserrat Bold 14')
+        toolMessage:SetTextColor(dro.colors._0A0A0A)
+        toolMessage:SetContentAlignment(5)
+        function toolMessage:Paint(w, h)
+            surface.SetDrawColor(dro.colors.EC4D50)
+            surface.DrawRect(0, 0, w, h)
+        end
+        toolMessage:SetVisible(false)
+    end
+
+    function PANEL:SetItem(item)
+        self.toolInner:SetItem(item)
+        self.toolInner:SetInfoVisible(false)
+        self.toolInner.resourceFrameBox:SetVisible(false)
+    end
+
+    function PANEL:Paint(w, h)
+        surface.GMOD_SetDrawColor(0, 0, 0, 100)
+        surface.SetMaterial(materials.gradient_d)
+        surface.DrawTexturedRect(0, 0, w, h)
+        surface.SetDrawColor(dro.colors._3E3522)
+        surface.DrawOutlinedRect(0, 0, w, h)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    vgui.Register('dro.inv.repair.ToolFrame', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:Init()
+    self:SetSize(droSystemUI.scaleH(914 + 40), droSystemUI.scaleH(660 + 24))
+
+    local window = self
+    local header = self.header
+    local content = self.content
+
+    content:DockPadding(0, 0, 0, 0)
+
+    function content:Paint(w, h)
+        local leftW = droSystemUI.scaleH(418)
+        local rightW = droSystemUI.scaleH(480)
+
+        surface.GMOD_SetDrawColor(21, 21, 21)
+        surface.DrawRect(0, 0, leftW, h)
+        surface.GMOD_SetDrawColor(255, 208, 117)
+        surface.DrawOutlinedRect(0, 0, leftW, h, 1)
+
+        surface.GMOD_SetDrawColor(21, 21, 21)
+        surface.DrawRect(w - rightW, 0, rightW, h)
+        surface.GMOD_SetDrawColor(255, 208, 117)
+        surface.DrawOutlinedRect(w - rightW, 0, rightW, h, 1)
+
+        surface.GMOD_SetDrawColor(127, 127, 127, 111)
+        surface.SetMaterial(materials.bg_overlay)
+        local bg_overlay_h = materials.bg_overlay:Height() / materials.bg_overlay:Width() * rightW
+        surface.DrawTexturedRect(w - rightW, 0, rightW, bg_overlay_h)
+
+        DisableClipping(true)
+
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.title_frame)
+        local sw = droSystemUI.scaleH(432 / 2)
+        surface.DrawTexturedRect((leftW - sw) / 2, droSystemUI.scaleH(-20), sw, droSystemUI.scaleH(40))
+        surface.DrawTexturedRect(w - rightW + (rightW - sw) / 2, droSystemUI.scaleH(-20), sw, droSystemUI.scaleH(40))
+
+        draw.SimpleText(LT('inventory.search.inventory'), 'Montserrat Bold 16', leftW / 2, 0, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        draw.SimpleText(LT('inventory.repair.title'), 'Montserrat Bold 16', w - rightW / 2, 0, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+        DisableClipping(false)
+    end
+
+    header:SetVisible(false)
+
+    local leftFrame = content:Add('EditablePanel')
+    self.leftFrame = leftFrame
+    leftFrame:Dock(LEFT)
+    leftFrame:SetWide(droSystemUI.scaleH(418))
+    leftFrame:DockPadding(droSystemUI.scaleH(32), droSystemUI.scaleH(48), droSystemUI.scaleH(32), droSystemUI.scaleH(32))
+
+    local inventoryField = leftFrame:Add('dro.inv.inventoryField')
+    self.inventoryField = inventoryField
+    inventoryField:Dock(FILL)
+
+
+    local rightFrame = content:Add('EditablePanel')
+    self.rightFrame = rightFrame
+    rightFrame:Dock(RIGHT)
+    rightFrame:SetWide(droSystemUI.scaleH(480))
+    rightFrame:DockPadding(droSystemUI.scaleH(32), droSystemUI.scaleH(48), droSystemUI.scaleH(32), droSystemUI.scaleH(32))
+
+    local titleGroup = rightFrame:Add('EditablePanel')
+    self.titleGroup = titleGroup
+    titleGroup:Dock(TOP)
+    titleGroup:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+    titleGroup:SetTall(droSystemUI.scaleH(32))
+
+    local titleBox = titleGroup:Add('EditablePanel')
+    self.titleBox = titleBox
+    titleBox:SetTall(droSystemUI.scaleH(32))
+    function titleBox:PerformLayout(w, h)
+        self:SizeToChildren(true, false)
+        self:Center()
+    end
+
+    local repairIcon = titleBox:Add('DImage')
+    self.repairIcon = repairIcon
+    repairIcon:Dock(LEFT)
+    repairIcon:DockMargin(0, 0, droSystemUI.scaleH(12), 0)
+    repairIcon:SetWide(droSystemUI.scaleH(32))
+    repairIcon:SetMaterial(materials.repair)
+
+    local titleLabel = titleBox:Add('DLabel')
+    self.titleLabel = titleLabel
+    titleLabel:Dock(LEFT)
+    titleLabel:SetFont('Montserrat Bold 26')
+    titleLabel:SetText('Дверь')
+    titleLabel:SizeToContentsX()
+
+    local subTitleLabel = rightFrame:Add('DLabel')
+    self.subTitleLabel = subTitleLabel
+    subTitleLabel:Dock(TOP)
+    subTitleLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+    subTitleLabel:SetFont('Montserrat SemiBold 16')
+    subTitleLabel:SetText(LT('inventory.repair.canStart'))
+    subTitleLabel:SetTextColor(dro.colors._66AD61)
+    subTitleLabel:SetContentAlignment(5)
+
+    local rightScroll = rightFrame:Add('dro.systemUI.scrollPanelThin')
+    self.rightScroll = rightScroll
+    rightScroll:Dock(FILL)
+    rightScroll:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+    rightScroll:SetIsSquare(true)
+    rightScroll:SetBarColor(Color(255, 208, 117))
+    rightScroll:SetRailColor(Color(32, 32, 32, 255))
+    rightScroll:SetBarWide(droSystemUI.scaleH(4))
+
+    local rightScrollInner = rightScroll:Add('EditablePanel')
+    self.rightScrollInner = rightScrollInner
+    rightScrollInner:Dock(TOP)
+    rightScrollInner:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    function rightScrollInner:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    local ingrGrid = rightScrollInner:Add('DGrid')
+    self.ingrGrid = ingrGrid
+    ingrGrid:Dock(TOP)
+    ingrGrid:DockMargin(droSystemUI.scaleH(5), 0, 0, droSystemUI.scaleH(32 - 18))
+	ingrGrid:SetCols(3)
+	ingrGrid:SetColWide(droSystemUI.scaleH(102 + 50))
+	ingrGrid:SetRowHeight(droSystemUI.scaleH(68 + 18))
+
+    local dashedSeparator = rightScrollInner:Add('dro.systemUI.dashedSeparator')
+    self.dashedSeparator = dashedSeparator
+    dashedSeparator:Dock(TOP)
+    dashedSeparator:DockMargin(0, 0, 0, droSystemUI.scaleH(22))
+    dashedSeparator:SetTall(1)
+
+    local toolLabel = rightScrollInner:Add('DLabel')
+    self.toolLabel = toolLabel
+    toolLabel:Dock(TOP)
+    toolLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+    toolLabel:SetFont('Montserrat Bold 18')
+    toolLabel:SetText(LT('inventory.repair.needTools'))
+    toolLabel:SetContentAlignment(5)
+
+    local toolsFrame = rightScrollInner:Add('EditablePanel')
+    self.toolsFrame = toolsFrame
+    toolsFrame:Dock(TOP)
+    function toolsFrame:PerformLayout(w, h)
+        self:SizeToChildren(false, true)
+    end
+
+    local repairContainer = rightFrame:Add('EditablePanel')
+    self.repairContainer = repairContainer
+    repairContainer:Dock(BOTTOM)
+    repairContainer:SetTall(droSystemUI.scaleH(48))
+
+    local repairButton = repairContainer:Add('dro.inv.button')
+    self.repairButton = repairButton
+    repairButton:Dock(FILL)
+    repairButton:SetText(LT('inventory.repair.start'))
+    repairButton:SetFont('Montserrat Bold 16')
+    function repairButton:DoClick()
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        nethook.Start('ST.RepairEnt')
+            net.WriteEntity(Entity(window.ent))
+        net.SendToServer()
+    end
+    function repairButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    local pinButton = repairContainer:Add('dro.inv.iconButton')
+    self.pinButton = pinButton
+    pinButton:Dock(RIGHT)
+    pinButton:DockMargin(droSystemUI.scaleH(15), 0, 0, 0)
+    pinButton:SetWide(droSystemUI.scaleH(48))
+    pinButton:SetSelected(true)
+    pinButton:SetIconMat(materials.pin_icon)
+    function pinButton:DoClick()
+        if inventory.IsRepairPinned(self.repair) then
+            inventory.UnpinRepair(self.repair)
+        else
+            inventory.PinRepair(self.repair, window.ent)
+        end
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function pinButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+        self.isSelected = inventory.IsRepairPinned(self.repair)
+    end
+end
+
+function PANEL:SetOwnCont(ent, contID)
+    self.ownEnt = ent
+    self.ownContID = contID
+    self.inventoryField:SetCont(ent, contID)
+end
+
+local function getItemTable(item)
+    if item.class then
+        return item
+    end
+    return {
+        class = item[1],
+        amount = item[2],
+    }
+end
+
+function PANEL:SetCont(ent, contID)
+    local cont = octoinv.invs[ent] and octoinv.invs[ent][contID]
+    if not cont then
+        return
+    end
+
+    self.ent, self.contID = ent, contID
+
+    self.titleLabel:SetText(droQuests.LocaleField(cont.repair.name))
+    self.titleLabel:SizeToContentsX()
+
+    for _, item in ipairs(self.ingrGrid:GetItems()) do
+        item:Remove()
+    end
+
+    local complete = true
+    for i, _ing in ipairs(inventory.mergeIngs(cont.repair.ings)) do
+        _ing = inventory.toObjItem(_ing)
+        local count, invItem = octoinv.HasItemCount(ent, contID, _ing)
+
+        local item = vgui.Create('dro.inv.repair.IngrCell')
+        item.total = _ing.amount or 1
+        item.count = count
+
+        complete = complete and (item.total == item.count)
+
+        _ing.amount = nil
+        item:SetItem(invItem or _ing, ent, contID, cell)
+        self.ingrGrid:AddItem(item)
+    end
+
+    self.toolsFrame:Clear()
+    for _, tool in ipairs(cont.repair.tools) do
+        local toolFrame = self.toolsFrame:Add('dro.inv.repair.ToolFrame')
+        toolFrame:Dock(TOP)
+        toolFrame:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+        local item = getItemTable(tool)
+        toolFrame:SetItem(item)
+
+        local hasTool = octoinv.HasItemCount(self.ownEnt, self.ownContID, item) > 0
+        toolFrame.toolMessage:SetVisible(not hasTool)
+        complete = complete and hasTool
+    end
+    self.dashedSeparator:SetVisible(#cont.repair.tools > 0)
+    self.toolLabel:SetVisible(#cont.repair.tools > 0)
+
+    self.repairButton:SetEnabled(complete)
+    self.pinButton.repair = cont.repair
+    self.pinButton.isSelected = inventory.IsRepairPinned(cont.repair)
+
+    if complete then
+        self.subTitleLabel:SetText(LT('inventory.repair.canStart'))
+        self.subTitleLabel:SetTextColor(dro.colors._66AD61)
+    else
+        self.subTitleLabel:SetText(LT('inventory.repair.insufficientResources'))
+        self.subTitleLabel:SetTextColor(dro.colors.EC4D50)
+    end
+end
+
+function PANEL:GetCont()
+    return self.ent, self.contID
+end
+
+function PANEL:RefreshContainer(ent, contID)
+
+    self:SetOwnCont(LocalPlayer():EntIndex(), "bag")
+    local _ent, _contID = self:GetCont()
+    local needRemove = false
+    if ent == _ent and contID == _contID or ent == self.ownEnt and contID == self.ownContID then
+        if octoinv.invs[_ent] and octoinv.invs[_ent][_contID] then
+            self:SetCont(_ent, _contID)
+        else
+            needRemove = true
+        end
+    end
+    if needRemove then
+        local repair = self.pinButton and self.pinButton.repair
+        local entity = Entity(self.ent)
+        if repair and (not IsValid(entity) or not droEntRepair.IsBroken(entity)) then
+            inventory.UnpinRepair(repair)
+        end
+
+        self:Remove()
+    end
+end
+
+function PANEL:PerformLayout(w, h)
+    self.header:SetPos(0, 0)
+    self.header:SetSize(w, droSystemUI.scaleH(48))
+
+    self.closeButton:SetSize(droSystemUI.scaleH(40), droSystemUI.scaleH(28))
+    self.closeButton:SetPos(w - droSystemUI.scaleH(40), droSystemUI.scaleH(10))
+end
+
+vgui.Register('dro.inv.repair', PANEL, 'dro.inv.window')
+ 

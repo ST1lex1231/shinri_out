@@ -1,0 +1,302 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DEFINE_BASECLASS("tfa_gun_base")
+SWEP.Secondary.BashDamage = 25
+SWEP.Secondary.BashSound = Sound("TFA.Bash")
+SWEP.Secondary.BashHitSound = Sound("TFA.BashWall")
+SWEP.Secondary.BashHitSound_Flesh = Sound("TFA.BashFlesh")
+SWEP.Secondary.BashLength = 54
+SWEP.Secondary.BashDelay = 0.2
+SWEP.Secondary.BashDamageType = DMG_SLASH
+SWEP.Secondary.BashEnd = nil
+SWEP.Secondary.BashInterrupt = false
+SWEP.BashBase = true
+
+
+function SWEP:BashForce(ent, force, pos, now)
+	if not IsValid(ent) or not ent.GetPhysicsObjectNum then return end
+
+	if now then
+		if ent.GetRagdollEntity then
+			ent = ent:GetRagdollEntity() or ent
+		end
+
+		local phys = IsValid(ent) and ent:GetPhysicsObjectNum(0)
+		if IsValid(phys) then
+			if ent:IsPlayer() or ent:IsNPC() then
+				ent:SetVelocity( force * 0.1)
+				phys:SetVelocity(phys:GetVelocity() + force * 0.1)
+			else
+				phys:ApplyForceOffset(force, pos)
+			end
+		end
+	else
+		timer.Simple(0, function()
+			if IsValid(self) and self:OwnerIsValid() and IsValid(ent) then
+				self:BashForce(ent, force, pos, true)
+			end
+		end)
+	end
+end
+
+local function bashcallback(a, b, c, wep, pain)
+	if not IsValid(wep) then return end
+
+	c:SetInflictor(wep)
+
+	if c then
+		c:SetDamageType(wep:GetStat("Secondary.BashDamageType"))
+	end
+
+	if IsValid(b.Entity) and b.Entity.TakeDamageInfo then
+		wep:BashForce(b.Entity, wep:GetOwner():GetAimVector() * math.sqrt(pain / 80) * 32 * 80, b.HitPos)
+	end
+end
+
+local cv_doordestruction = GetConVar("sv_tfa_bullet_doordestruction")
+
+function SWEP:HandleDoor(slashtrace)
+	local ent = slashtrace.Entity
+
+	if CLIENT or not IsValid(ent) then return end
+	if not drp.systems.door.IsDoor(ent) then return end
+	if not drp.systems.door.CanBash(ent) then return end
+
+
+	if droAutoGames.IsAutoGame() and self:GetClass() ~= 'tfa_nmrih_crowbar' then
+		return
+	end
+
+	if ent:GetClass() == "func_door_rotating" or ent:GetClass() == "prop_door_rotating" or (drp and drp.systems.door.room.IsRoomDoor(ent)) then
+		ent:EmitSound("ambient/materials/door_hit1.wav", 100, math.random(80, 120))
+
+		local newname = "TFABash" .. self:EntIndex()
+		self.PreBashName = self:GetName()
+		self:SetName(newname)
+
+		local strength = math.max(ent:GetNetVar('lock_strength', 1) - 1, 0)
+		ent:SetNetVar('lock_strength', strength)
+
+		if strength == 0 then
+			slashtrace.Entity:SetKeyValue("Speed", "500")
+			slashtrace.Entity:SetKeyValue("Open Direction", "Both directions")
+			slashtrace.Entity:SetKeyValue("opendir", "0")
+			slashtrace.Entity:Fire("Unlock", nil, .01)
+			slashtrace.Entity:Fire("OpenAwayFrom", newname, .01)
+			slashtrace.Entity:Fire("Open", nil, .01)
+		end
+
+		ent:SetNetVar('lock_strength', 1)
+
+		timer.Simple(0.02, function()
+			if not IsValid(self) or self:GetName() ~= newname then return end
+
+			self:SetName(self.PreBashName)
+		end)
+
+		timer.Simple(0.3, function()
+			if IsValid(slashtrace.Entity) then
+				slashtrace.Entity:SetKeyValue("Speed", "100")
+			end
+		end)
+	end
+end
+
+local l_CT = CurTime
+local sp = game.SinglePlayer()
+
+function SWEP:AltAttack(noDrainStamina)
+	noDrainStamina = noDrainStamina and type(noDrainStamina) == 'boolean' or false
+	if self:GetStat("Secondary.CanBash") == false then return end
+	if not self:OwnerIsValid() then return end
+	if l_CT() < self:GetNextSecondaryFire() then return end
+	local stat = self:GetStatus()
+	if ( not TFA.Enum.ReadyStatus[stat] ) and not self.Secondary.BashInterrupt then return end
+	if ( stat == TFA.Enum.STATUS_BASHING ) and self.Secondary.BashInterrupt then return end
+	if self:IsSafety() then return end
+	if self:GetHolding() then return end
+	local ex = self.DROStaminaExhaustion or 1
+
+	local enabled, act = self:ChooseBashAnim()
+
+	if not enabled then return end
+
+	if self:GetOwner().Vox then
+		self:GetOwner():Vox("bash", 0)
+	end
+	self.unpredbash = true
+
+	timer.Simple(0.1, function()
+		if IsValid(self) then
+			self.unpredbash = false
+		end
+	end)
+
+	self:BashAnim()
+	if sp and SERVER then self:CallOnClient("BashAnim","") end
+
+	local delayMul = 1 + droEffects.getParamTotalDelta(self:GetOwner(), 'attackSpeedMul')
+
+	self.tmptoggle = not self.tmptoggle
+	self:SetNextPrimaryFire(l_CT() + (self:GetStat("Secondary.BashEnd") or self:GetActivityLength(act, false) ) / delayMul)
+	self:SetNextSecondaryFire(l_CT() + (self:GetStat("Secondary.BashEnd") or self:GetActivityLength(act, true) ) / delayMul)
+
+	self:EmitSoundNet(self:GetStat("Secondary.BashSound"))
+
+	self:SetStatus(TFA.Enum.STATUS_BASHING)
+	self:SetStatusEnd( l_CT() + (self:GetStat("Secondary.BashEnd") or self:GetActivityLength(act, true) ) / delayMul)
+
+	self:SetNW2Float("BashTTime", l_CT() + self:GetStat("Secondary.BashDelay") / delayMul)
+end
+
+function SWEP:BashAnim()
+
+	local ht = self.DefaultHoldType or self.HoldType
+	local altanim = false
+
+	if ht == "ar2" or ht == "shotgun" or ht == "crossbow" or ht == "physgun" then
+		altanim = true
+	end
+
+	self:GetOwner():AnimRestartGesture(0, altanim and ACT_GMOD_GESTURE_MELEE_SHOVE_2HAND or ACT_HL2MP_GESTURE_RANGE_ATTACK_MELEE2, true)
+end
+
+local ttime = -1
+
+function SWEP:Think2()
+	ttime = self:GetNW2Float("BashTTime", -1)
+
+	if ttime ~= -1 and l_CT() > ttime then
+		self:SetNW2Float("BashTTime", -1)
+
+		if SERVER then
+			local owner = self:GetOwner()
+			local pos = owner:GetShootPos()
+			local av = owner:EyeAngles():Forward()
+			local slash = {}
+			slash.start = pos
+			slash.endpos = pos + (av * self:GetStat("Secondary.BashLength"))
+			slash.filter = owner
+			slash.mins = Vector(-10, -5, 0)
+			slash.maxs = Vector(10, 5, 5)
+			local pain = self:GetStat("Secondary.BashDamage")
+
+			local dmgmul = math.max(1 + droEffects.getParamTotalDelta(owner, 'attackerDamageMul'), 0)
+			pain = pain * dmgmul
+
+			owner:LagCompensation(true)
+
+			local stopThink = false
+			local ok, err = xpcall(function()
+
+				local slashtrace = util.TraceHull(slash)
+				if not slashtrace.Hit then return end
+
+				self:HandleDoor(slashtrace)
+				self:EmitSound((slashtrace.MatType == MAT_FLESH or slashtrace.MatType == MAT_ALIENFLESH) and self:GetStat("Secondary.BashHitSound_Flesh") or self:GetStat("Secondary.BashHitSound"))
+
+				if game.GetTimeScale() > 0.99 then
+					owner:FireBullets({
+						Attacker = owner,
+						Inflictor = self,
+						Damage = 1,
+						Force = 1,
+						Distance = self:GetStat("Secondary.BashLength") + 10,
+						HullSize = 10,
+						Tracer = 0,
+						Src = owner:GetShootPos(),
+						Dir = slashtrace.Normal,
+						Callback = function(a, b, c)
+							bashcallback(a, b, c, self, pain)
+						end
+					})
+				else
+					local dmg = DamageInfo()
+					dmg:SetAttacker(owner)
+					dmg:SetInflictor(self)
+					dmg:SetDamagePosition(owner:GetShootPos())
+					dmg:SetDamageForce(owner:GetAimVector() * pain)
+					dmg:SetDamage(pain)
+					dmg:SetDamageType(self:GetStat("Secondary.BashDamageType"))
+
+					if IsValid(slashtrace.Entity) and slashtrace.Entity.TakeDamageInfo then
+						slashtrace.Entity:TakeDamageInfo(dmg)
+					end
+				end
+
+				local ent = slashtrace.Entity
+				if not IsValid(ent) or not ent.GetPhysicsObject then
+					stopThink = true
+					return
+				end
+				local phys
+
+				if ent:IsRagdoll() then
+					phys = ent:GetPhysicsObjectNum(slashtrace.PhysicsBone or 0)
+				else
+					phys = ent:GetPhysicsObject()
+				end
+
+				if IsValid(phys) then
+					if ent:IsPlayer() or ent:IsNPC() then
+						ent:SetVelocity( owner:GetAimVector() * self:GetStat("Secondary.BashDamage") * 0.5 )
+						phys:SetVelocity(phys:GetVelocity() + owner:GetAimVector() * self:GetStat("Secondary.BashDamage") * 0.5 )
+					else
+						phys:ApplyForceOffset(owner:GetAimVector() * self:GetStat("Secondary.BashDamage") * 0.5, slashtrace.HitPos)
+					end
+				end
+
+			end, debug.traceback)
+
+			owner:LagCompensation(false)
+
+			if not ok then
+				error(err)
+			end
+
+			if stopThink then return end
+		end
+	end
+
+	BaseClass.Think2(self)
+end
+
+function SWEP:SecondaryAttack()
+	if self:GetStat("data.ironsights", 0) == 0 then
+		if hook.Run("TFA_SecondaryAttack", self) == false then
+			return
+		end
+
+		self:AltAttack()
+		return
+	end
+
+	BaseClass.SecondaryAttack(self)
+end
+
+function SWEP:GetBashing()
+	if not self:VMIV() or not IsValid(self.OwnerViewModel) then return false end
+
+	local stat = self:GetStatus()
+
+	return ((stat == TFA.Enum.STATUS_BASHING) and self.OwnerViewModel:GetCycle() > 0 and self.OwnerViewModel:GetCycle() < 0.65) or self.unpredbash
+end 

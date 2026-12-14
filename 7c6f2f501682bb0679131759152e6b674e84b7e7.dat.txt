@@ -1,0 +1,531 @@
+AddCSLuaFile()
+
+TOOL.Category = "Construction"
+TOOL.Name = "#tool.sign.name"
+
+TOOL.Information = {
+	{ name = "left" },
+	{ name = "right" },
+}
+
+TOOL.ClientConVar[ "url" ] = "www.google.com"
+TOOL.ClientConVar[ "width" ] = 512
+TOOL.ClientConVar[ "height" ] = 512
+
+TOOL.ClientConVar[ "region" ] = 0
+TOOL.ClientConVar[ "w" ] = 120
+TOOL.ClientConVar[ "h" ] = 120
+TOOL.ClientConVar[ "x" ] = 20
+TOOL.ClientConVar[ "y" ] = 20
+
+TOOL.ClientConVar[ "max_width" ] = 2048
+TOOL.ClientConVar[ "max_height" ] = 2048
+TOOL.ClientConVar[ "render_distance" ] = 2000
+
+cleanup.Register( "signs" )
+
+SIGNS = {}
+
+if SERVER then
+	CreateConVar( "sign_max_width", 2048, { FCVAR_ARCHIVE, FCVAR_REPLICATED } )
+	CreateConVar( "sign_max_height", 2048, { FCVAR_ARCHIVE, FCVAR_REPLICATED } )
+	CreateConVar( "sign_load_delay", 1, { FCVAR_ARCHIVE }, "Delay between loading each sign, make it higher if having problems loading" )
+	CreateConVar( "sbox_maxsigns", 2, { FCVAR_ARCHIVE, FCVAR_REPLICATED } )
+end
+
+if CLIENT then
+	language.Add( "tool.sign.name", "Sign" )
+	language.Add( "tool.sign.desc", "Creates a 3D Online Sign" )
+	language.Add( "tool.sign.left", "Place Sign" )
+	language.Add( "tool.sign.right", "Edit Sign" )
+	language.Add( "tool.sign.reload", "Delete all owned signs" )
+
+	language.Add( "tool.sign.header", [[
+This tool allows you to create sign's from urls
+and options to save the sign.
+	]] )
+
+	language.Add( "tool.sign.url", "Webpage URL" )
+	language.Add( "tool.sign.view", "Open Live Webpage" )
+	language.Add( "tool.sign.clear", "Clear URL" )
+	language.Add( "tool.sign.region", "Enable Region" )
+
+	language.Add( "tool.sign.width", "Width" )
+	language.Add( "tool.sign.height", "Height" )
+
+	language.Add( "tool.sign.save", "Permanently Save Signs" )
+	language.Add( "tool.sign.load", "Load Saved Signs" )
+
+	language.Add( "tool.sign.regionbtn", "Select Region" )
+	language.Add( "tool.sign.regiontip", "Open/Close Region Frame" )
+	language.Add( "tool.sign.closebtn", "Close" )
+	language.Add( "tool.sign.closetip", "Closes the Live view" )
+
+	language.Add( "tool.sign.transform", "Transform Region" )
+	language.Add( "tool.sign.transformchange", "Change the" )
+	language.Add( "tool.sign.transformto", "to:" )
+
+	language.Add( "tool.sign.manually", "Change the region size manually" )
+	language.Add( "tool.sign.swidth", "Scale Width" )
+	language.Add( "tool.sign.sheight", "Scale Height" )
+	language.Add( "tool.sign.x", "Position X" )
+	language.Add( "tool.sign.y", "Position Y" )
+
+	language.Add( "tool.sign.tool", "Sign Tool" )
+	language.Add( "tool.sign.saved", " Successful saved your signs!" )
+	language.Add( "tool.sign.loaded", " Successful load all signs!" )
+
+	language.Add( "tool.sign.download", " Successful downloaded image" )
+	language.Add( "tool.sign.error", " Error downloading image" )
+
+	language.Add( "Undone.signs", "Undone Sign" )
+	language.Add( "Undone_signs", "Undone Sign" )
+	language.Add( "Cleanup.signs", "Sign" )
+	language.Add( "Cleanup_signs", "Sign" )
+	language.Add( "Cleaned.signs", "Cleaned up all Sign" )
+	language.Add( "Cleaned_signs", "Cleaned up all Sign" )
+	language.Add( "SBoxLimit.signs", "You've hit the Sign limit!" )
+	language.Add( "SBoxLimit_signs", "You've hit the Sign limit!" )
+
+end
+
+function TOOL.BuildCPanel( panel )
+	panel:AddControl( "Header", { Text = "#tool.sign.name", Description = "#tool.sign.header" } )
+
+	panel:AddControl( "TextBox", { Label = "#tool.sign.url", Command = "sign_url" } )
+
+	panel:AddControl( "Button", { Label = "#tool.sign.view", Command = "sign_view" } )
+	local clear = panel:AddControl( "Button", { Label = "#tool.sign.clear" } )
+	clear.DoClick = function() LocalPlayer():ConCommand( "sign_url www.google.com" ) end
+
+	panel:AddControl( "Checkbox", { Label = "#tool.sign.region", Command = "sign_region" } )
+
+	panel:AddControl( "Slider", { Label = "#tool.sign.width", Command = "sign_width", Type = "Int", Min = 1, Max = GetConVar( "sign_max_width" ):GetInt() or 2048 } )
+	panel:AddControl( "Slider", { Label = "#tool.sign.height", Command = "sign_height", Type = "Int", Min = 1, Max = GetConVar( "sign_max_height" ):GetInt() or 2048 } )
+
+	if LocalPlayer():IsAdmin() then
+		panel:AddControl( "Button", { Label = "#tool.sign.save", Command = "sign_save" } )
+		panel:AddControl( "Button", { Label = "#tool.sign.load", Command = "sign_load" } )
+	end
+
+end
+
+function TOOL:LeftClick( tr )
+	if CLIENT then return true end
+	if not ( self:GetSWEP():CheckLimit( "signs" ) ) then return false end
+
+	local url = self:GetClientInfo( "url" )
+	if not self:IsValidURL( url ) then return false end
+
+	local width = self:GetClientNumber( "width" ) or 512
+	local height = self:GetClientNumber( "height" ) or 512
+	local region = self:GetClientNumber( "region" ) or 0
+	local w = self:GetClientNumber( "w" ) or 120
+	local h = self:GetClientNumber( "h" ) or 120
+	local x = self:GetClientNumber( "x" ) or 20
+	local y = self:GetClientNumber( "y" ) or 20
+
+	local ply = self:GetOwner()
+
+	local ang = tr.HitNormal:Angle()
+	ang:RotateAroundAxis( tr.HitNormal:Angle():Right(), -90 )
+	ang:RotateAroundAxis( tr.HitNormal:Angle():Forward(), 90 )
+
+	local signEnt = CreateSign( ply, tr.HitPos + ( tr.HitNormal:Angle():Forward() * 0.2 ), ang, url, width, height, region, w, h, x, y )
+
+	undo.Create( "signs" )
+		undo.AddEntity( signEnt )
+		undo.SetPlayer( ply )
+	undo.Finish()
+
+	return true
+end
+
+function TOOL:RightClick( tr )
+	if tr.Entity == nil or not IsValid( tr.Entity ) then return false end
+	if tr.Entity:GetClass() != "sign_entity" then return false end
+	if CLIENT then return false end
+	local ent = tr.Entity
+
+	local url = self:GetClientInfo( "url" )
+	if not self:IsValidURL( url ) then return false end
+
+	ent:SetURL( url )
+	ent:SetWidth( self:GetClientNumber( "width" ) or 512 )
+	ent:SetHeight( self:GetClientNumber( "height" ) or 512 )
+	ent:SetRegion( self:GetClientNumber( "region" ) or 0 )
+	ent:SetRegionW( self:GetClientNumber( "w" ) or 120 )
+	ent:SetRegionH( self:GetClientNumber( "h" ) or 120 )
+	ent:SetRegionX( self:GetClientNumber( "x" ) or 20 )
+	ent:SetRegionY( self:GetClientNumber( "y" ) or 20 )
+
+	return true
+end
+
+function TOOL:Reload( tr )
+	return true
+end
+
+function TOOL:IsValidURL( url )
+	if string.sub( url, 1, 4 ) == "www." or string.sub( url, 1, 4 ) == "http" then return true end
+
+	return false
+end
+
+if SERVER then
+
+	function CreateSign( ply, pos, ang, url, width, height, region, w, h, x, y )
+		if IsValid( ply ) and not ( ply:CheckLimit( "signs" ) ) then return false end
+
+		local sign = ents.Create( "sign_entity" )
+		if not IsValid( sign ) then return false end
+
+		sign:SetPos( pos )
+		sign:SetAngles( ang )
+
+		local maxWidth, maxHeight = GetConVar( "sign_max_width" ):GetInt(),  GetConVar( "sign_max_height" ):GetInt()
+
+		sign:SetURL( url )
+		sign:SetWidth( math.Clamp( width, 0, maxWidth ) )
+		sign:SetHeight( math.Clamp( height, 0, maxHeight ) )
+
+		sign:SetRegion( tonumber( region ) == 1 and true or false )
+		sign:SetRegionW( math.Clamp( w, 0, maxWidth ) )
+		sign:SetRegionH( math.Clamp( h, 0, maxHeight ) )
+		sign:SetRegionX( math.Clamp( x, 0, maxWidth ) )
+		sign:SetRegionY( math.Clamp( y, 0, maxHeight ) )
+
+		sign:Spawn()
+
+		sign:SetPlayer( ply )
+
+		if IsValid( ply ) then
+			ply:AddCount( "signs", sign )
+			ply:AddCleanup( "signs", sign )
+		end
+
+		return sign
+	end
+	duplicator.RegisterEntityClass( "logo_entity", CreateSign, "Pos", "Ang", "Url", "Width" ,"Height", "Region", "W", "H", "X", "Y" )
+
+end
+
+local imageTypes = { ".bmp", ".dib", ".jpg", ".jpeg", ".jpe", ".jfif", ".gif", ".tif", ".tiff", ".png" }
+function SaveSigns()
+	if CLIENT then return end
+	local signs = {}
+
+	for k, v in ipairs( ents.FindByClass( "sign_entity" ) ) do
+		if v:GetSignID() != 0 then
+			local sign = {}
+
+			sign.signid = v:GetSignID()
+			sign.url = v:GetURL()
+			sign.width = v:GetWidth()
+			sign.height = v:GetHeight()
+			sign.region = v:GetRegion() and 1 or 0
+			sign.w = v:GetRegionW()
+			sign.h = v:GetRegionH()
+			sign.x = v:GetRegionX()
+			sign.y = v:GetRegionY()
+			sign.pos = v:GetPos()
+			sign.ang = v:GetAngles()
+
+			table.insert( signs, sign )
+		end
+	end
+
+	print( "[Sign Tool] Saved ".. table.Count( signs ) .." signs" )
+
+	local savedSigns = UnpackSigns()
+	if savedSigns == nil then savedSigns = {} end
+
+	savedSigns[ game.GetMap() ] = signs
+
+	local json = util.TableToJSON( savedSigns )
+	if json == nil then return nil end
+
+	local compressed = util.Compress( json )
+	if compressed == nil then return nil end
+
+	file.Write( "signs.txt", compressed )
+
+	return true
+end
+
+function SavePlayerSigns( ply )
+	if CLIENT then return end
+	if not ply:IsAdmin() then return nil end
+
+	for k, v in ipairs( ents.FindByClass( "sign_entity" ) ) do
+		if v:GetPlayer() == ply then
+			if v:GetSignID() == 0 then
+				v:SetSignID( table.Count( SIGNS ) + 1 )
+
+				table.insert( SIGNS, v )
+			end
+		end
+	end
+
+	if SaveSigns() then
+		ply:SendLua( [[chat.AddText(Color(120,120,120),"[",Color(255,100,100),"#tool.sign.tool",Color(120,120,120),"]",Color(255,255,255),"#tool.sign.saved")]] )
+	end
+end
+concommand.Add( "sign_save", SavePlayerSigns, nil, "Saves all the signs the player has placed" )
+
+function UnpackSigns()
+	if CLIENT then return end
+	if not file.Exists( "signs.txt", "DATA" ) then return nil end
+
+	local read = file.Read( "signs.txt" )
+	if read == nil then return nil end
+
+	local decompressed = util.Decompress( read )
+	if decompressed == nil then return nil end
+
+	local json = util.JSONToTable( decompressed )
+
+	return json
+end
+
+function LoadSigns( ply )
+	if CLIENT then return end
+	if ply != nil and not ply:IsAdmin() then return nil end
+
+	local json = UnpackSigns()
+	if json == nil then return nil end
+
+	if not json[ game.GetMap() ] then return nil end
+	local map = json[ game.GetMap() ]
+
+	for k, v in pairs( map ) do
+		for i, o in ipairs( ents.FindByClass( "sign_entity" ) ) do
+			if IsValid( o ) and o:GetSignID() == tonumber( v.signid ) then if IsValid( o ) then o:Remove() end end
+		end
+
+		timer.Simple( ( GetConVar( "sign_load_delay" ):GetFloat() or 1 ) * k, function()
+			local sign = CreateSign( nil, v.pos, v.ang, v.url, v.width, v.height, v.region, v.w, v.h, v.x, v.y )
+			if sign == nil or sign == false then return end
+			sign:SetSignID( v.signid )
+
+			table.insert( SIGNS, sign )
+		end )
+	end
+
+	print( "[Sign Tool] Loaded ".. table.Count( map ) .." signs" )
+
+	if ply != nil then ply:SendLua( [[chat.AddText(Color(120,120,120),"[",Color(255,100,100),"#tool.sign.tool",Color(120,120,120),"]",Color(255,255,255),"#tool.sign.loaded")]] ) end
+
+end
+concommand.Add( "sign_load", LoadSigns, nil, "Loads all the permanently saved signs into the map" )
+hook.Add( "InitPostEntity", "sign_InitPostEntity", function() timer.Simple( 5, function() LoadSigns() end ) end )
+
+if CLIENT then
+
+	function OpenSignEditor( url, region, regionW, regionH, regionX, regionY )
+		url = url or "www.google.com"
+
+		regionW = math.Clamp( regionW or 120, 5, 1280 )
+		regionH = math.Clamp( regionH or 120, 5, 720 )
+		regionX = math.Clamp( regionX or 20, 0, 1280 )
+		regionY = math.Clamp( regionY or 20, 0, 720 )
+
+		local regionFrame = nil
+
+
+		local frame = vgui.Create( "DFrame" )
+		frame:SetSize( 1280, 720 )
+		frame:ShowCloseButton( false )
+		frame:SetTitle( "" )
+		frame:SetDraggable( false )
+		frame:MakePopup()
+		frame.Paint = function( s, w, h )
+			draw.RoundedBox( 8, 0, 0, w, h, Color( 35, 35, 35 ) )
+			if !dark then draw.RoundedBox( 0, 0, 105, w, h-125, Color( 255, 255, 255 ) ) end
+		end
+
+		local toolbar = vgui.Create( "DPanel", frame )
+		toolbar:SetSize( frame:GetWide(), 80 )
+		toolbar:SetPos( 0, 25 )
+		toolbar.Paint = function( s, w, h )
+			draw.RoundedBoxEx( 8, 0, 0, w, h, Color( 35, 35, 35 ) )
+		end
+
+		local browser = vgui.Create( "DHTML", frame )
+		browser:SetSize( frame:GetWide(), frame:GetTall() - 125 )
+		browser:SetPos( 0, 105 )
+		browser:AddFunction( "sign", "geturl", function( str )
+			LocalPlayer():ConCommand( 'sign_url "'.. str ..'"' )
+
+			frame:Close()
+		end )
+
+		local bX, bY = browser:LocalToScreen()
+
+		local search = vgui.Create( "DHTMLControls", toolbar )
+		search:Dock( TOP )
+		search:SetTall( 40 )
+		search:SetHTML( browser )
+		search.AddressBar:SetText( url )
+		search.FinishedLoading = function( s )
+			s.StopButton:SetDisabled( false )
+		end
+		search.StopButton.DoClick = function( s )
+			browser:RunJavascript( "sign.geturl( window.location.href );" )
+		end
+
+		local regionBtn = vgui.Create( "DButton", toolbar )
+		regionBtn:Dock( LEFT )
+		regionBtn:DockMargin( 5, 5, 5, 5 )
+		regionBtn:SetWide( 100 )
+		regionBtn:SetText( "#tool.sign.regionbtn" )
+		regionBtn:SetTooltip( "#tool.sign.regiontip" )
+		regionBtn.DoClick = function()
+			ShowRegion()
+		end
+
+		local closeBtn = vgui.Create( "DButton", toolbar )
+		closeBtn:Dock( RIGHT )
+		closeBtn:DockMargin( 5, 5, 5, 5 )
+		closeBtn:SetWide( 100 )
+		closeBtn:SetText( "#tool.sign.closebtn" )
+		closeBtn:SetToolTip( "#tool.sign.closetip" )
+		closeBtn.DoClick = function()
+			if regionFrame != nil then
+				if IsValid( regionFrame ) then regionFrame:Close() end
+			end
+
+			browser:RunJavascript( "sign.geturl( window.location.href );" )
+		end
+
+		function ShowRegion()
+			if regionFrame != nil then
+				if IsValid( regionFrame ) then
+					regionFrame:Close()
+					regionFrame = nil
+
+					return
+				end
+			end
+
+			GetConVar( "sign_region" ):SetBool( true )
+
+			local fX, fY = frame:GetPos()
+			fY = fY + 105
+
+			local sX, sY = 0, 0
+			local shape = Material( "icon16/shape_group.png" )
+			local cross = Material( "icon16/cross.png" )
+			local hide, size, wait = nil, nil, 0
+
+			regionFrame = vgui.Create( "DFrame" )
+			regionFrame:SetSize( regionW, regionH )
+			regionFrame:SetPos( fX + regionX, fY  + regionY)
+			regionFrame:SetTitle( "" )
+			regionFrame:ShowCloseButton( false )
+			regionFrame:SetDraggable( true )
+			regionFrame:SetSizable( true )
+			regionFrame:MakePopup()
+			regionFrame.Paint = function( s, w, h )
+				draw.RoundedBox( 0, 0, 0, w, 25, Color( 255, 0, 0, 50 ) )
+				draw.RoundedBox( 0, w-25, h-25, 25, 25, Color( 255, 0, 0, 100 ) )
+
+				surface.GMOD_SetDrawColor(255, 0, 0, 100)
+				surface.DrawOutlinedRect( 0, 0, w, h )
+
+				if frame == nil then s:Close() end
+
+				s:MoveToFront()
+
+				if vgui.GetHoveredPanel() == search then wait = math.Clamp( wait + 1, 0, 30 )
+				else wait = math.Clamp( wait - 1, 0, 30 ) end
+
+				if wait >= 20 then
+					s:Close()
+				end
+
+				if browser != nil and IsValid( browser ) then
+					bX, bY = browser:LocalToScreen()
+					sX, sY = s:GetPos()
+
+					s:SetPos( math.Clamp( sX, bX, bX + browser:GetWide() - s:GetWide() ), math.Clamp( sY, bY, bY + browser:GetTall() - s:GetTall() ) )
+					s:SetSize( math.Clamp( s:GetWide(), 50, browser:GetWide() ), math.Clamp( s:GetTall(), 50, browser:GetTall() ) )
+
+					if size != nil then size:SetPos( s:GetWide() - 41, 2 ) end
+					if hide != nil then hide:SetPos( s:GetWide() - 21, 2 ) end
+					draw.SimpleText( "o", "Marlett", w - 20, h - 20, Color( 255, 255, 255 ) )
+
+					GetConVar( "sign_w" ):SetFloat( s:GetWide() or 0 )
+					GetConVar( "sign_h" ):SetFloat( s:GetTall() or 0 )
+
+					GetConVar( "sign_x" ):SetFloat( sX - bX )
+					GetConVar( "sign_y" ):SetFloat( sY - bY )
+				else
+					s:Close()
+				end
+			end
+
+			function QueryTransform( text, callback )
+				Derma_StringRequest( "#tool.sign.transform", language.GetPhrase( "#tool.sign.transformchange" ) .." ".. language.GetPhrase( text ) .." ".. language.GetPhrase( "#tool.sign.transformto" ), "", function( str )
+					if tonumber( str ) != nil then callback( tonumber( str ) ) end
+				end )
+			end
+
+			size = vgui.Create( "DButton", regionFrame )
+			size:SetSize( 20, 20 )
+			size:SetPos( regionFrame:GetWide() - 41, 2 )
+			size:SetText( "1" )
+			size:SetTextColor( Color( 255, 255, 255 ) )
+			size:SetFont( "Marlett" )
+			size:SetToolTip( "#tool.sign.manually" )
+			size.Paint = function( s, w, h ) end
+			size.DoClick = function()
+				local menu = DermaMenu()
+
+				menu:AddOption( "#tool.sign.swidth", function() QueryTransform( "#tool.sign.swidth", function( num ) if regionFrame != nil and IsValid( regionFrame ) then regionFrame:SetWide( num ) end end ) end )
+				menu:AddOption( "#tool.sign.sheight", function() QueryTransform( "#tool.sign.sheight", function( num ) if regionFrame != nil and IsValid( regionFrame ) then regionFrame:SetTall( num ) end end ) end )
+
+				menu:AddSpacer()
+
+				local sX, sY = regionFrame:GetPos()
+
+				menu:AddOption( "#tool.sign.x", function() QueryTransform( "#tool.sign.x", function( num ) if regionFrame != nil and IsValid( regionFrame ) then regionFrame:SetPos( bX + num, sY ) end end ) end )
+				menu:AddOption( "#tool.sign.y", function() QueryTransform( "#tool.sign.y", function( num ) if regionFrame != nil and IsValid( regionFrame ) then regionFrame:SetPos( sX, bY + num ) end end ) end )
+
+				menu:Open()
+			end
+
+			hide = vgui.Create( "DButton", regionFrame )
+			hide:SetSize( 20, 20 )
+			hide:SetPos( regionFrame:GetWide() - 21, 2 )
+			hide:SetText( "r" )
+			hide:SetTextColor( Color( 255, 255, 255 ) )
+			hide:SetFont( "Marlett" )
+			hide.DoClick = function()
+				regionFrame:Close()
+				regionFrame = nil
+			end
+			hide.Paint = function( s, w, h ) end
+
+		end
+
+		browser:OpenURL( url )
+		frame:Center()
+
+		if region then ShowRegion() end
+
+	end
+
+	function OpenView()
+		local url = GetConVar( "sign_url" ):GetString() or "www.google.com"
+		local region = GetConVar( "sign_region" ):GetBool() or false
+		local w = GetConVar( "sign_w" ):GetFloat() or 120
+		local h = GetConVar( "sign_h" ):GetFloat() or 120
+		local x = GetConVar( "sign_x" ):GetFloat() or 20
+		local y = GetConVar( "sign_y" ):GetFloat() or 20
+
+		OpenSignEditor( url, region, w, h, x, y )
+	end
+	concommand.Add( "sign_view", OpenView )
+
+end 

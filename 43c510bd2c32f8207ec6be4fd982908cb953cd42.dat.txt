@@ -1,0 +1,358 @@
+local STAGE_W, STAGE_H = 1920, 1080
+local COMBO_H = 2172 / 2
+local COMBO_OFFSET_X, COMBO_OFFSET_Y = 460, 69
+local WIDE_COMBO_MIN_ASPECT = 2
+
+local scaleH = droSystemUI.scaleH
+local textOffsetX = -100
+
+dfont.Create('dro.classTrial.crossDebate.wrongAnim', {
+	font = 'Montserrat Black Italic',
+	extended = true,
+	antialias = true,
+	size = 255,
+	weight = 1000
+})
+
+local PANEL = {}
+
+local materials_common = {
+	gradient = Material('dro/sprites/class_trial_cd/char_anim/gradient.png'),
+	back_red = Material('dro/sprites/class_trial_cd/char_anim/back_red.png'),
+	back_combo = Material('dro/sprites/class_trial_cd/char_anim/back_combo.png'),
+	radial = Material('dro/sprites/class_trial_cd/char_anim/shadow_radial.png'),
+	drum = Material('dro/sprites/class_trial_public/revolver_drum_gradient.png')
+}
+
+local colors_common = {
+	text = Color(0, 0, 0),
+	shadow = Color(0, 0, 0, 100)
+}
+
+function PANEL:Init()
+
+	local fade = self:Add('DRO.crossDebate.fade')
+	fade:Dock(FILL)
+	fade:SetAlpha(0)
+	fade:AlphaTo(255, .5, 0)
+	fade:SetPaintedManually(true)
+	self.FadePnl = fade
+
+	self.WordShadowPos = {
+		{ x = 0, y = scaleH(16) },
+		{ x = scaleH(6), y = scaleH(6) },
+		{ x = scaleH(6), y = scaleH(6) }
+	}
+
+	self.WordCache = {}
+	self.AspectCache = {}
+	self.AnimStart = CurTime()
+	self.Offset = 0
+
+end
+
+function PANEL:SetCharacter(charId, skinId)
+
+	if not charId then return end
+
+	self.charId = charId
+	self.skinId = skinId
+
+	local sprite = drp.systems.character.MaterialsEx(charId, skinId, 'CT_Objection')
+	if sprite == drp.systems.character.errorMaterial then
+
+		sprite = drp.systems.character.MaterialsEx(charId, skinId, 'CT_Argue_1')
+
+		if sprite == drp.systems.character.errorMaterial then
+
+			self.charSprite = drp.systems.character.Materials('character3_1', 'CT_Objection')
+			self.charType = 'CT_Objection'
+		else
+			self.charSprite = sprite
+			self.charType = 'CT_Argue_1'
+		end
+	else
+		self.charSprite = sprite
+		self.charType = 'CT_Objection'
+	end
+
+end
+
+function PANEL:Think()
+
+	self.Offset = self.Offset + .15
+
+end
+
+function PANEL:PowerOfTwo(size)
+
+	local result = 1
+	while result < size do
+		result = result * 2
+	end
+
+	return result
+
+end
+
+function PANEL:GetWordMaterial(index, text, font)
+
+	if self.WordCache[index] then
+		return self.WordCache[index]
+	end
+
+	surface.SetFont(font)
+
+	local textW, textH = surface.GetTextSize(text)
+	local padding = scaleH(64)
+
+	local rtW = self:PowerOfTwo(textW + padding * 2)
+	local rtH = self:PowerOfTwo(textH + padding * 2)
+
+	local rtName = 'dro_cross_debate_word_rt_' .. index
+	local matName = 'dro_cross_debate_word_mat_' .. index
+
+	local rtObj = GetRenderTarget(rtName, rtW, rtH)
+
+	render.PushRenderTarget(rtObj)
+	render.Clear(0, 0, 0, 0, true, true)
+		cam.Start2D()
+			draw.SimpleText(text, font, rtW / 2, rtH / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		cam.End2D()
+	render.PopRenderTarget()
+
+	local mat = CreateMaterial(matName, 'UnlitGeneric', {
+		['$basetexture'] = rtObj:GetName(),
+		['$translucent'] = '1',
+		['$vertexalpha'] = '1',
+		['$vertexcolor'] = '1',
+		['$nolod'] = '1',
+		['$nomip'] = '1',
+		['$distancealpha'] = '1',
+		['$softedges'] = '1',
+		['$edgesoftnessstart'] = '.52',
+		['$edgesoftnessend'] = '.48'
+	})
+
+	local data = {
+		material = mat,
+		w = textW,
+		h = textH,
+		rtW = rtW,
+		rtH = rtH
+	}
+
+	self.WordCache[index] = data
+	return data
+
+end
+
+function PANEL:DrawWord(index, text, font, color, colorShadow, shadowX, shadowY, startTime, animLen, startX, startY, endX, endY, rot, wMul, hMul, randStart)
+
+	if CurTime() - self.AnimStart > startTime then
+		local rand_offset = 0
+		local rand_offset_y = 0
+		local mul = .5 - (CurTime() - .25 - self.AnimStart) / 8
+		if mul > randStart then
+			rand_offset = math.random(-mul * 7, mul * 7)
+			rand_offset_y = math.random(-mul * 7, mul * 7)
+		end
+
+		local alpha = Lerp(1 - math.ease.OutQuad(1 - (CurTime() - startTime - self.AnimStart) / animLen + 0.1), 0, 255)
+		local x = ScrW() * Lerp(1 - math.ease.OutQuad(1 - (CurTime() - startTime - self.AnimStart) / animLen), startX, startY) - (self.Offset * 1) - rand_offset + textOffsetX
+		local y = ScrH() * Lerp(1 - math.ease.OutQuad(1 - (CurTime() - startTime - self.AnimStart) / animLen), endX, endY) + (self.Offset * .5) - rand_offset_y
+
+		local data = self:GetWordMaterial(index, text, font)
+		local mat = data.material
+
+		local targetW = ScrH() * wMul
+		local targetH = ScrH() * hMul
+
+		local scaleTW = targetW / data.w
+		local scaleTH = targetH / data.h
+
+		local balance = math.Clamp(data.w / data.h, 1, 3)
+		local shortMul = Lerp(math.Clamp((balance - 1) / 2, 0, 1), 1.0, 0.78)
+
+		local scale = math.min(scaleTW, scaleTH * balance * shortMul)
+		local textLen = utf8.len(text) or #text
+		local shortWordMul = Lerp(math.Clamp((textLen - 2) / 4, 0, 1), 0.86, 1)
+
+		scale = scale * shortWordMul
+
+		local drawW = data.rtW * scale
+		local drawH = data.rtH * scale
+
+		surface.SetMaterial(mat)
+
+		surface.GMOD_SetDrawColor(ColorAlpha(colorShadow, alpha * (colorShadow.a / 255)))
+		surface.DrawTexturedRectRotated(x + shadowX, y + shadowY, drawW, drawH, rot)
+
+		surface.GMOD_SetDrawColor(ColorAlpha(color, alpha))
+		surface.DrawTexturedRectRotated(x, y, drawW, drawH, rot)
+
+		surface.GMOD_SetDrawColor(255, 255, 255)
+	end
+
+end
+
+function PANEL:GetWrongAnimMaterials(charId, skinId)
+
+	local skinData = drp.systems.character.GetSkinData(charId, skinId)
+	if not skinData then return end
+
+	local wrongAnim = skinData.wrongAnim
+	if not wrongAnim then return end
+
+	local materials = wrongAnim.materials
+	if not next(materials) then return end
+
+	local colors = wrongAnim.colors
+	if not next(colors) then return end
+
+	return materials, colors
+
+end
+
+function PANEL:GetAspect(mat)
+
+	local cache = self.AspectCache
+
+	local aspect = cache[mat]
+	if aspect then return aspect end
+
+	local w, h = mat:Width(), mat:Height()
+	if not (w > 0 and h > 0) then return end
+
+	aspect = w / h
+	cache[mat] = aspect
+
+	return aspect
+
+end
+
+function PANEL:DrawStageRect(scale, originX, originY, x, y, w, h)
+
+	surface.DrawTexturedRect(
+		originX + x * scale,
+		originY + y * scale,
+		w * scale,
+		h * scale
+	)
+
+end
+
+function PANEL:Paint()
+
+	local charId = self.charId
+	local skinId = self.skinId
+
+	local materials = materials_common
+	local colors = colors_common
+
+	local customMaterials, customColors = self:GetWrongAnimMaterials(charId, skinId)
+	if customMaterials and customColors then
+		materials = customMaterials
+		colors = customColors
+	end
+
+	self.FadePnl:PaintManual()
+
+	render.PushFilterMag(TEXFILTER.ANISOTROPIC)
+	render.PushFilterMin(TEXFILTER.ANISOTROPIC)
+	surface.GMOD_SetDrawColor(255, 255, 255)
+
+	local slide = Lerp(1 - math.ease.OutQuad(1 - (CurTime() - self.AnimStart) / 0.2), 1, 0)
+	local offset = self.Offset
+	local scale = math.max(ScrW() / STAGE_W, ScrH() / STAGE_H)
+	local originX = (ScrW() - STAGE_W * scale) / 2
+	local originY = (ScrH() - STAGE_H * scale) / 2
+
+	surface.SetMaterial(materials.gradient)
+	self:DrawStageRect(
+		scale, originX, originY,
+		STAGE_W * Lerp(1 - slide, 1, 0.1) - offset,
+		STAGE_H * Lerp(1 - slide, 1, -0.1),
+		STAGE_W + offset,
+		STAGE_H * 1.25 + offset
+	)
+
+	surface.SetMaterial(materials.back_red)
+	self:DrawStageRect(
+		scale, originX, originY,
+		STAGE_W * slide - offset,
+		STAGE_H * slide,
+		STAGE_W + offset,
+		STAGE_H + offset
+	)
+
+	surface.SetMaterial(materials.back_combo)
+	local comboAspect = self:GetAspect(materials.back_combo)
+	if comboAspect and comboAspect >= WIDE_COMBO_MIN_ASPECT then
+		local rw = COMBO_H * comboAspect + offset * 0.5
+		local rh = COMBO_H + offset * 0.5
+
+		self:DrawStageRect(
+			scale, originX, originY,
+			rw * slide - COMBO_OFFSET_X - offset * 1.5,
+			rh * slide - COMBO_OFFSET_Y,
+			rw,
+			rh
+		)
+	else
+		self:DrawStageRect(
+			scale, originX, originY,
+			STAGE_W * slide - offset,
+			STAGE_H * slide,
+			STAGE_W + offset,
+			STAGE_H + offset
+		)
+	end
+
+	local shadow = self.WordShadowPos
+	self:DrawWord(1, LT('classTrial.crossDebate.word1'), 'dro.classTrial.crossDebate.wrongAnim', colors.text, colors.shadow, shadow[1].x, shadow[1].y, .25, .25, 0.8, 0.42, 0.65, 0.28, -25, .9, .4, .45)
+	self:DrawWord(2, LT('classTrial.crossDebate.word2'), 'dro.classTrial.crossDebate.wrongAnim', colors.text, colors.shadow, shadow[2].x, shadow[2].y, .35, .25, 0.8, 0.2, 0.9, 0.43, -20, .4, .25, .44)
+	self:DrawWord(3, LT('classTrial.crossDebate.word3'), 'dro.classTrial.crossDebate.wrongAnim', colors.text, colors.shadow, shadow[3].x, shadow[3].y, .45, .25, 0.8, 0.43, 0.9, 0.62, -15, .65, .3, .43)
+
+	surface.SetMaterial(materials.radial)
+	surface.DrawTexturedRectRotated(
+		ScrW() * Lerp(1 - math.ease.OutQuad(1 - (CurTime() - self.AnimStart) / 0.2), 1.25, 0.86) - self.Offset,
+		ScrH() * 0.79,
+		ScrH() * 0.9,
+		ScrH() * 0.9,
+		0
+	)
+
+	surface.SetMaterial(materials.drum)
+	surface.DrawTexturedRectRotated(
+		ScrW() * Lerp(1 - math.ease.OutQuad(1 - (CurTime() - self.AnimStart) / 0.2), 1.25, 0.86) - self.Offset,
+		ScrH() * 0.79,
+		ScrH() * 0.9,
+		ScrH() * 0.9,
+		(CurTime() * -90) % 360
+	)
+
+	surface.SetMaterial(self.charSprite)
+	if self.charType == 'CT_Objection' then
+		surface.DrawTexturedRect(
+			ScrW() - scaleH(1080) * Lerp(1 - math.ease.OutQuad(1 - (CurTime() - self.AnimStart) / .2), 0, 0.91) - self.Offset,
+			0,
+			scaleH(1080),
+			scaleH(1080)
+		)
+	else
+		surface.DrawTexturedRect(
+			ScrW() * 0.85 * Lerp(1 - math.ease.OutQuad(1 - (CurTime() - self.AnimStart) / .2), 1, .6) - self.Offset,
+			ScrH() * 0.3,
+			ScrH() * 1.3,
+			ScrH() * 1.3
+		)
+	end
+
+	render.PopFilterMag()
+	render.PopFilterMin()
+
+end
+
+vgui.Register('dro.crossDebate.wrongAnim', PANEL, 'EditablePanel')
+ 

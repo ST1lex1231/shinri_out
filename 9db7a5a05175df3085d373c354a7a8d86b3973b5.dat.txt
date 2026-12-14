@@ -1,0 +1,394 @@
+local window = false
+local lastDownloadProgress
+local DOWNLOAD_PROGRESS_BITS = 32
+
+local function HasPermission()
+	return droAdmin.CL_HasPermission('Workshop Manager')
+end
+
+local function OpenAddAddon()
+	if not HasPermission() then return end
+	if not window or not IsValid(window) then return end
+
+	local f = vgui.Create 'DFrame'
+	f:SetSize(500, 500)
+	f:Center()
+	f:SetTitle(LT('workshop_manager.addAddonOrCollection'))
+	f:MakePopup()
+	f.loading = false
+	window.add_addon_window = f
+
+	local data = {}
+	local addons_list
+	local add_btn
+
+	local url_input = octolib.textEntry(f, LT('workshop_manager.addonUrl'))
+	url_input.OnFocusChanged = function(self, ch)
+		if not f.loading and not ch then
+			local txt = self:GetValue()
+			txt = txt:match('id=(%d+)') or txt
+			if not txt or not tonumber(txt) then return end
+
+			f.loading = true
+			self:SetEnabled(false)
+			add_btn:SetEnabled(false)
+
+			droWorkshopManager.addon.GetWorkshopInfo( txt, false, function(result)
+				if not IsValid(self) then return end
+
+				f.loading = false
+				self:SetEnabled(true)
+
+				data = result
+				addons_list.Build()
+			end )
+		end
+	end
+
+	do
+		local bot = vgui.Create('DPanel', f)
+		bot:Dock(BOTTOM)
+		bot:DockMargin(0, 5, 0, 0)
+		bot.m_bBackground = false
+
+		add_btn = vgui.Create('DButton', bot)
+		add_btn:Dock(RIGHT)
+		add_btn:SetText(LT('workshop_manager.install'))
+		add_btn:SetWide(100)
+		add_btn:SetEnabled(false)
+		add_btn.DoClick = function()
+			local str = ''
+			for k,v in pairs(data) do
+				if v.owner ~= '0' and v.mount and v.id then
+					str = str .. v.id .. ','
+				end
+			end
+			if str == '' then
+				return f:Close()
+			end
+
+			str = str:sub(1, -2)
+			netstream.Start('workshop_manager.Download', str)
+
+			f:Close()
+		end
+	end
+
+	local addons_list_panel = vgui.Create('DPanel', f)
+	addons_list_panel:DockMargin(3, 5, 0, 0)
+	addons_list_panel:Dock(FILL)
+	addons_list_panel.m_bBackground = false
+
+	local addons_list_title = octolib.label(addons_list_panel, 'txt')
+	addons_list_title:SetVisible(false)
+
+	addons_list = vgui.Create('DScrollPanel', addons_list_panel)
+	addons_list:Dock(FILL)
+	addons_list.Build = function()
+		addons_list:Clear()
+
+		addons_list_title:SetVisible(true)
+		local function upd_list_title()
+			local c = 0
+			for k,v in pairs(data) do
+				if v.owner ~= '0' and v.mount then
+					c = c + 1
+				end
+			end
+			add_btn:SetEnabled(c > 0)
+			addons_list_title:SetText(LT('workshop_manager.willInstallCount', { count = c }))
+		end
+
+		for k,v in pairs(data) do
+			local card = vgui.Create('dro_workshop_manager.addon_card', addons_list)
+			card:Dock(TOP)
+			card:DockMargin(0, 0, 0, 5)
+			card:SetData(v)
+			card.id = k
+			card.is_valid = v.owner ~= '0' and v.id
+
+			if card.is_valid then
+				data[k].mount = true
+			end
+			if table.Count(data) > 1 then
+				card.enabled_btn = octolib.checkBox(card.btns, LT('workshop_manager.install'))
+				card.enabled_btn:SetWide(120)
+				card.enabled_btn:SetValue(true)
+				function card.enabled_btn:OnChange(val)
+					if not data[v.id] then return end
+					data[v.id].mount = val
+					upd_list_title()
+				end
+
+				if not card.is_valid then
+					card.enabled_btn:SetEnabled(false)
+					card.enabled_btn:SetValue(false)
+				end
+			end
+		end
+
+		upd_list_title()
+	end
+end
+
+local function OpenMainMenu()
+	if not HasPermission() then return end
+	if window and IsValid(window) then return end
+	if droWorkshopManager.IsForbidden() then
+		octolib.notify('warning', LT('workshop_manager.modeForbidden'))
+		return
+	end
+
+	local h = ScrH() * .9
+	local w = math.min(ScrW() * .9, h * 1.5)
+
+	local f = vgui.Create 'DFrame'
+	f:SetSize(w, h)
+	f:Center()
+	f:SetTitle(LT('workshop_manager.title'))
+	f:MakePopup()
+	droWorkshopManager.main_menu = f
+    chat.EnableVoiceChatForPanel(f)
+
+	window = f
+
+	do
+		local bot = vgui.Create('DPanel', f)
+		bot:Dock(BOTTOM)
+		bot:DockMargin(0, 5, 0, 0)
+		bot.m_bBackground = false
+
+		local add_btn = vgui.Create('DButton', bot)
+		add_btn:Dock(RIGHT)
+		add_btn:SetText(LT('workshop_manager.addNewAddonOrCollection'))
+		add_btn:SetWide(250)
+		add_btn.DoClick = function()
+			OpenAddAddon()
+		end
+
+		local add2_btn = vgui.Create('DButton', bot)
+		add2_btn:Dock(RIGHT)
+		add2_btn:DockMargin(0, 0, 5, 0)
+		add2_btn:SetText(LT('workshop_manager.deleteAll'))
+		add2_btn:SetWide(150)
+		add2_btn.DoClick = function()
+			Derma_Query(
+				LT('workshop_manager.deleteAllConfirm'),
+				LT('workshop_manager.deleteAllTitle'),
+				LT('editors.common.yes'),
+				function()
+					netstream.Start('workshop_manager.Disable', 'all')
+				end,
+				LT('editors.common.no')
+			)
+		end
+
+		local add3_btn = vgui.Create('DButton', bot)
+		add3_btn:Dock(RIGHT)
+		add3_btn:DockMargin(0, 0, 5, 0)
+		add3_btn:SetText(LT('workshop_manager.restartServer'))
+		add3_btn:SetWide(200)
+		add3_btn.DoClick = function()
+			Derma_Query(
+				LT('workshop_manager.restartConfirm'),
+				LT('workshop_manager.restartTitle'),
+				LT('editors.common.yes'),
+				function()
+					RunConsoleCommand('octolib_restart', '10')
+					window:Close()
+				end,
+				LT('editors.common.no')
+			)
+		end
+	end
+
+	local loading_panel = vgui.Create('DPropertySheet', f)
+	loading_panel:Dock(FILL)
+
+	local loading_label = vgui.Create('DLabel', loading_panel)
+	loading_label:Dock(FILL)
+	loading_label:SetText(LT('workshop_manager.loading'))
+
+	netstream.Request('workshop_manager.AddonsList'):Then(function(new_list)
+		if not IsValid(f) then return end
+		loading_panel:Remove()
+
+		local addons_sheet = vgui.Create('DPropertySheet', f)
+		addons_sheet:Dock(FILL)
+
+		local addons_wait_panel = vgui.Create('DPanel', addons_sheet)
+		addons_wait_panel.m_bBackground = false
+
+		local left = vgui.Create('DPanel', addons_wait_panel)
+		left:Dock(LEFT)
+		left:DockMargin(0, 0, 5, 0)
+		left:SetWide(w / 2 - 20)
+		left.m_bBackground = false
+
+		addons_wait_panel.supervision = vgui.Create('DPanel', left)
+		addons_wait_panel.supervision:Dock(TOP)
+		addons_wait_panel.supervision:DockMargin(0, 0, 0, 5)
+		addons_wait_panel.supervision:SetHeight(h / 2)
+		addons_wait_panel.supervision.label = vgui.Create('DLabel', addons_wait_panel.supervision)
+		addons_wait_panel.supervision.label:Dock(TOP)
+		addons_wait_panel.supervision.label:DockMargin(5, 0, 0, 0)
+		addons_wait_panel.supervision.label.def_txt = LT('workshop_manager.sections.supervision') .. ' '
+
+		addons_wait_panel.supervision.scroll = vgui.Create('DScrollPanel', addons_wait_panel.supervision)
+		addons_wait_panel.supervision.scroll:Dock(FILL)
+
+		addons_wait_panel.query = vgui.Create('DPanel', left)
+		addons_wait_panel.query:Dock(FILL)
+		addons_wait_panel.query.label = vgui.Create('DLabel', addons_wait_panel.query)
+		addons_wait_panel.query.label:Dock(TOP)
+		addons_wait_panel.query.label:DockMargin(5, 0, 0, 0)
+		addons_wait_panel.query.label.def_txt = LT('workshop_manager.sections.downloading') .. ' '
+
+		addons_wait_panel.query.scroll = vgui.Create('DScrollPanel', addons_wait_panel.query)
+		addons_wait_panel.query.scroll:Dock(FILL)
+
+		local right = vgui.Create('DPanel', addons_wait_panel)
+		right:Dock(FILL)
+		right.m_bBackground = false
+
+		addons_wait_panel.rejected = vgui.Create('DPanel', right)
+		addons_wait_panel.rejected:Dock(TOP)
+		addons_wait_panel.rejected:DockMargin(5, 0, 0, 5)
+		addons_wait_panel.rejected:SetHeight(h / 2)
+		addons_wait_panel.rejected.label = vgui.Create('DLabel', addons_wait_panel.rejected)
+		addons_wait_panel.rejected.label:Dock(TOP)
+		addons_wait_panel.rejected.label:DockMargin(5, 0, 0, 0)
+		addons_wait_panel.rejected.label.def_txt = LT('workshop_manager.sections.rejected') .. ' '
+
+		addons_wait_panel.rejected.scroll = vgui.Create('DScrollPanel', addons_wait_panel.rejected)
+		addons_wait_panel.rejected.scroll:Dock(FILL)
+
+		addons_wait_panel.restart = vgui.Create('DPanel', right)
+		addons_wait_panel.restart:Dock(FILL)
+		addons_wait_panel.restart:DockMargin(5, 0, 0, 0)
+		addons_wait_panel.restart.label = vgui.Create('DLabel', addons_wait_panel.restart)
+		addons_wait_panel.restart.label:Dock(TOP)
+		addons_wait_panel.restart.label:DockMargin(5, 0, 0, 0)
+		addons_wait_panel.restart.label.def_txt = LT('workshop_manager.sections.waitRestart') .. ' '
+
+		addons_wait_panel.restart.scroll = vgui.Create('DScrollPanel', addons_wait_panel.restart)
+		addons_wait_panel.restart.scroll:Dock(FILL)
+
+		addons_sheet:AddSheet(LT('workshop_manager.tabs.pending'), addons_wait_panel, 'icon16/clock.png')
+
+		local addons_installed_panel = vgui.Create('DPanel', addons_sheet)
+		addons_installed_panel.scroll = vgui.Create('DScrollPanel', addons_installed_panel)
+		addons_installed_panel.scroll:Dock(FILL)
+		local addons_table = addons_sheet:AddSheet(LT('workshop_manager.tabs.installed'), addons_installed_panel, 'icon16/accept.png')
+
+		f.ApplyDownloadProgress = function(id, downloaded, total)
+			local card = f.downloadCards and f.downloadCards[tostring(id)]
+			if not IsValid(card) then return end
+
+			card:SetDownloadProgress(downloaded, total, true)
+		end
+
+		f.AdnsRebuild = function(list)
+			f.downloadCards = {}
+			addons_wait_panel.supervision.scroll:Clear()
+			addons_wait_panel.restart.scroll:Clear()
+			addons_installed_panel.scroll:Clear()
+			addons_wait_panel.query.scroll:Clear()
+			addons_wait_panel.rejected.scroll:Clear()
+
+			local installed_count = 0
+			local sp_count = 0
+			local restart_count = 0
+			local query_count = 0
+			local rejected_count = 0
+
+			for _,addon in pairs(list) do
+				local card = vgui.Create 'dro_workshop_manager.addon_card'
+				card:Dock(TOP)
+				card:DockMargin(0, 0, 0, 5)
+				card:SetWID(addon.id)
+
+				if addon.status ~= droWorkshopManager.addon.status.DOWNLOADING then
+					card:SetDownloaded(addon.added_by, addon.aproved_by)
+					card.remove_btn = vgui.Create('DButton', card.btns)
+					card.remove_btn:Dock(LEFT)
+					card.remove_btn:SetText(LT('workshop_manager.remove'))
+
+					card.remove_btn.DoClick = function()
+						netstream.Start('workshop_manager.Disable', addon.id)
+					end
+				end
+
+				if addon.status == droWorkshopManager.addon.status.WAIT_SUPERVISION then
+					addons_wait_panel.supervision.scroll:Add(card)
+					sp_count = sp_count + 1
+				elseif addon.status == droWorkshopManager.addon.status.REJECTED then
+					addons_wait_panel.rejected.scroll:Add(card)
+					rejected_count = rejected_count + 1
+				else
+					if addon.status == droWorkshopManager.addon.status.DOWNLOADING then
+						if lastDownloadProgress and tostring(lastDownloadProgress.id) == tostring(addon.id) then
+							card:SetDownloadProgress(lastDownloadProgress.downloaded, lastDownloadProgress.total, true)
+						else
+							card:SetDownloadProgress(addon.downloaded or 0, addon.total or 0, addon.active)
+						end
+						f.downloadCards[tostring(addon.id)] = card
+						addons_wait_panel.query.scroll:Add(card)
+						query_count = query_count + 1
+					else
+						card.OnDataChange = function(self, result)
+							if addon.last_modify < result.updated then
+								card.upd_btn = vgui.Create('DButton', card.btns)
+								card.upd_btn:Dock(LEFT)
+								card.upd_btn:DockMargin(5, 0, 0, 0)
+								card.upd_btn:SetText(LT('workshop_manager.update'))
+								card.upd_btn.DoClick = function()
+									netstream.Start('workshop_manager.Download', addon.id)
+								end
+							end
+						end
+
+						if addon.status == droWorkshopManager.addon.status.WAIT_RESTART then
+							addons_wait_panel.restart.scroll:Add(card)
+							restart_count = restart_count + 1
+						else
+							addons_installed_panel.scroll:Add(card)
+							installed_count = installed_count + 1
+						end
+					end
+				end
+			end
+
+			addons_wait_panel.supervision.label:SetText(addons_wait_panel.supervision.label.def_txt .. sp_count)
+			addons_wait_panel.restart.label:SetText(addons_wait_panel.restart.label.def_txt .. restart_count)
+			addons_wait_panel.query.label:SetText(addons_wait_panel.query.label.def_txt .. query_count)
+			addons_wait_panel.rejected.label:SetText(addons_wait_panel.rejected.label.def_txt .. rejected_count)
+			addons_table.Tab:SetText(LT('workshop_manager.tabs.installedCount', { count = installed_count }))
+		end
+		f.AdnsRebuild(new_list)
+	end)
+end
+concommand.Add('workshop_manager_menu', OpenMainMenu)
+
+netstream.Hook( 'workshop_manager.AddonsList', function(list)
+	if IsValid(window) and window.AdnsRebuild then
+		window.AdnsRebuild(list)
+	end
+end )
+
+nethook.Hook('droWorkshopManager.downloadProgress', function()
+	local id = net.ReadUInt(DOWNLOAD_PROGRESS_BITS)
+	local downloaded = net.ReadUInt(DOWNLOAD_PROGRESS_BITS)
+	local total = net.ReadUInt(DOWNLOAD_PROGRESS_BITS)
+
+	lastDownloadProgress = {
+		id = id,
+		downloaded = downloaded,
+		total = total,
+	}
+
+	if IsValid(window) and window.ApplyDownloadProgress then
+		window.ApplyDownloadProgress(id, downloaded, total)
+	end
+end)
+ 

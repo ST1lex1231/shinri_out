@@ -1,0 +1,623 @@
+
+
+local PANEL = {}
+
+local MAX_BYTES = 64 * 1024 * 1024
+local CHUNK_BYTES = 256 * 1024
+local CHUNK_TIMEOUT = 15
+
+local NEXT_ID = 0
+
+
+local strings = {
+	loading = 'Loading...',
+	unmute = 'Enable sound',
+	mediaError = 'Video error: {detail}',
+	mediaAborted = 'aborted',
+	mediaNetwork = 'network error',
+	mediaDecode = 'decoding failed',
+	mediaUnsupported = 'unsupported format',
+	playFailed = 'Unable to play video: {detail}',
+	chromiumRequired = 'Video playback requires Chromium (CEF). Awesomium is not supported.',
+	chunkDecodeFailed = 'Unable to decode chunk: {detail}',
+	blobFailed = 'Unable to assemble video: {detail}',
+	bridgeMissing = 'Unable to connect to Lua',
+	fileMissing = 'File not found: {detail}',
+	invalidSize = 'Invalid file size ({detail})',
+	seekUnsupported = 'Seek is not supported: {detail}',
+	chunkTimeout = 'Timed out waiting for the browser to acknowledge a chunk',
+	readInterrupted = 'File read interrupted at byte {detail}',
+	base64Failed = 'Base64 encoding failed',
+	unknownError = 'Unknown error',
+}
+
+local function formatMessage(key, detail)
+	return (strings[key]:gsub('{detail}', function() return tostring(detail) end))
+end
+
+local HTML = [=[
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: Tahoma, sans-serif;
+  }
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+    display: block;
+  }
+  #msg, #unmute {
+    position: absolute;
+    left: 0;
+    right: 0;
+    text-align: center;
+  }
+  #msg {
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    color: #ddd;
+    font-size: 14px;
+    pointer-events: none;
+  }
+  #unmute {
+    display: none;
+    bottom: 52px;
+    margin: 0 auto;
+    width: 160px;
+    padding: 6px 10px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.7);
+    border: 1px solid #888;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<video id="v" controls controlslist="nofullscreen nodownload" playsinline></video>
+<div id="msg"></div>
+<button id="unmute" type="button"></button>
+<script>
+  var strings = __VIDEO_STRINGS__;
+
+  function message(key, detail) {
+    return strings[key].replace("{detail}", function () { return String(detail); });
+  }
+
+  var activeToken = 0;
+  var currentUrl = null;
+  var blobGen = 0;
+  var metadataHandler = null;
+  var parts = [];
+  var gotBytes = 0;
+  var totalBytes = 0;
+  window.__autoplay = false;
+  window.__loop = false;
+  window.__muted = false;
+  window.__volume = 1;
+  window.__fit = "contain";
+  window.__mime = "video/webm";
+
+  function el(id) { return document.getElementById(id); }
+
+  function showStatus(text) {
+    var msg = el("msg");
+    msg.style.display = "flex";
+    msg.textContent = text;
+  }
+
+  function hideStatus() {
+    el("msg").style.display = "none";
+  }
+
+  function showError(text) {
+    resetVideo(activeToken);
+    showStatus(text);
+    if (window.gmod && gmod.fail) gmod.fail(activeToken, String(text));
+  }
+
+  function showUnmute() { el("unmute").style.display = "block"; }
+  function hideUnmute() { el("unmute").style.display = "none"; }
+
+  function applyProps() {
+    var v = el("v");
+    v.loop = !!window.__loop;
+    v.muted = !!window.__muted;
+    v.volume = window.__volume;
+    v.style.objectFit = window.__fit || "contain";
+  }
+
+  function mediaErrorText(v) {
+    var code = v.error ? v.error.code : 0;
+    var names = { 1: strings.mediaAborted, 2: strings.mediaNetwork, 3: strings.mediaDecode, 4: strings.mediaUnsupported };
+    return message("mediaError", names[code] || code);
+  }
+
+  function resetVideo(token) {
+    activeToken = token;
+    blobGen++;
+    var v = el("v");
+    if (metadataHandler) {
+      v.removeEventListener("loadedmetadata", metadataHandler);
+      metadataHandler = null;
+    }
+    v.pause();
+    v.removeAttribute("src");
+    v.load();
+    if (currentUrl) {
+      URL.revokeObjectURL(currentUrl);
+      currentUrl = null;
+    }
+    parts = [];
+    gotBytes = 0;
+    totalBytes = 0;
+    hideUnmute();
+    hideStatus();
+  }
+
+  function tryPlay(v) {
+    var gen = blobGen;
+    applyProps();
+    var pending = v.play();
+    if (!pending || !pending.catch) return;
+    pending.catch(function () {
+      if (gen !== blobGen) return;
+      v.muted = true;
+      var retry = v.play();
+      showUnmute();
+      if (retry && retry.catch) retry.catch(function (err) {
+        if (gen !== blobGen) return;
+        hideUnmute();
+        showError(message("playFailed", err && err.message ? err.message : err));
+      });
+    });
+  }
+
+  function setBlob(blob, how) {
+    var v = el("v");
+    blobGen++;
+    var gen = blobGen;
+    var token = activeToken;
+    if (currentUrl) URL.revokeObjectURL(currentUrl);
+    currentUrl = URL.createObjectURL(blob);
+
+    function onReady() {
+      v.removeEventListener("loadedmetadata", onReady);
+      if (gen !== blobGen) return;
+      metadataHandler = null;
+      if (!window.__autoplay) hideStatus();
+      if (window.gmod && gmod.meta) gmod.meta(token, v.videoWidth, v.videoHeight, v.duration || 0);
+    }
+
+    metadataHandler = onReady;
+    v.addEventListener("loadedmetadata", onReady);
+    v.src = currentUrl;
+    if (window.__autoplay) tryPlay(v);
+    else applyProps();
+  }
+
+  function decodeB64(b64) {
+    var bin = atob(String(b64 || "").replace(/\s/g, ""));
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+
+  function beginStream(token, mime, total) {
+    activeToken = token;
+    window.__mime = mime || "video/webm";
+    totalBytes = total || 0;
+    gotBytes = 0;
+    parts = [];
+    hideUnmute();
+    showStatus("0%");
+
+    if (navigator.userAgent.toLowerCase().indexOf("awesomium") !== -1) {
+      showError(strings.chromiumRequired);
+    }
+  }
+
+  function pushChunk(token, nextPos, b64) {
+    if (token !== activeToken) return;
+    try {
+      var bytes = decodeB64(b64);
+      parts.push(bytes);
+      gotBytes += bytes.length;
+      if (totalBytes > 0) showStatus(Math.floor(gotBytes / totalBytes * 100) + "%");
+      if (window.gmod && gmod.chunk) gmod.chunk(token, nextPos);
+    } catch (err) {
+      showError(message("chunkDecodeFailed", err));
+    }
+  }
+
+  function endStream(token) {
+    if (token !== activeToken) return;
+    try {
+      var blob = new Blob(parts, { type: window.__mime });
+      parts = [];
+      setBlob(blob);
+    } catch (err) {
+      showError(message("blobFailed", err));
+    }
+  }
+
+  var video = el("v");
+  video.addEventListener("error", function () {
+    if (video.error) showError(mediaErrorText(video));
+  });
+
+  video.addEventListener("playing", function () {
+    hideStatus();
+    if (window.gmod && gmod.playing) gmod.playing(activeToken, "file");
+  });
+
+  el("unmute").addEventListener("click", function () {
+    video.muted = false;
+    video.volume = window.__volume;
+    hideUnmute();
+  });
+
+  el("unmute").textContent = strings.unmute;
+  showStatus(strings.loading);
+
+  var readyTries = 0;
+  function notifyReady() {
+    if (window.gmod && gmod.domReady) gmod.domReady();
+    else if (readyTries++ < 100) setTimeout(notifyReady, 30);
+    else showError(strings.bridgeMissing);
+  }
+  notifyReady();
+</script>
+</body>
+</html>
+]=]
+
+function PANEL:Init()
+	NEXT_ID = NEXT_ID + 1
+	self.StreamTimer = 'droVideo.stream.' .. NEXT_ID
+
+	self.Autoplay = false
+	self.Loop = false
+	self.Muted = false
+	self.Volume = 1
+	self.Fit = "contain"
+	self.Token = 0
+	self.PendingJS = {}
+	self.HtmlReady = false
+
+	self:SetMouseInputEnabled(true)
+	self:CreateHTML()
+end
+
+function PANEL:CreateHTML()
+	if IsValid(self.Html) then return end
+
+	local html = vgui.Create("DHTML", self)
+	html:SetPos(0, 0)
+	html:SetSize(self:GetWide(), self:GetTall())
+	html:SetAllowLua(false)
+	html:SetScrollbars(false)
+	html:SetMouseInputEnabled(true)
+
+	html.ConsoleMessage = function(_, msg)
+		if isstring(msg) and msg ~= "" then
+			MsgC(Color(180, 180, 180), "[DRO.Video] " .. msg .. "\n")
+		end
+	end
+
+	local function later(fn, token)
+		timer.Simple(0, function()
+			if IsValid(self) and (token == nil or token == self.Token) then fn() end
+		end)
+	end
+
+	html:AddFunction("gmod", "domReady", function()
+		later(function() self:OnHtmlReady() end)
+	end)
+
+	html:AddFunction("gmod", "meta", function(token, w, h, duration)
+		local vw, vh, dur = tonumber(w) or 0, tonumber(h) or 0, tonumber(duration) or 0
+		later(function() self:OnMetadata(vw, vh, dur) end, token)
+	end)
+
+	html:AddFunction("gmod", "playing", function(token, how)
+		local mode = tostring(how or "")
+		later(function() self:OnPlaying(mode) end, token)
+	end)
+
+	html:AddFunction("gmod", "chunk", function(token, nextPos)
+		later(function()
+			if self.PendingChunk == nextPos then self.PendingChunk = nil end
+		end, token)
+	end)
+
+	html:AddFunction("gmod", "fail", function(token, message)
+		local text = tostring(message or "")
+		later(function()
+			timer.Remove(self.StreamTimer)
+			self:CloseFile()
+			self:OnError(text)
+		end, token)
+	end)
+
+	html:SetHTML((HTML:gsub('__VIDEO_STRINGS__', function()
+		return util.TableToJSON(strings)
+	end)))
+	self.Html = html
+end
+
+function PANEL:PerformLayout(w, h)
+	if not IsValid(self.Html) or w <= 0 or h <= 0 then return end
+
+	self.Html:SetPos(0, 0)
+	self.Html:SetSize(w, h)
+end
+
+
+function PANEL:GetHTML()
+
+	return self.Html
+
+end
+
+function PANEL:OnHtmlReady()
+	if self.HtmlReady then return end
+	self.HtmlReady = true
+
+	local pending = self.PendingJS
+	self.PendingJS = {}
+	for _, code in ipairs(pending) do
+		self.Html:RunJavascript(code)
+	end
+
+	self:PushProps()
+	if self.VideoPath then
+		self:BeginLoad()
+	end
+end
+
+function PANEL:RunJS(code)
+	if not self.HtmlReady or not IsValid(self.Html) then
+		self.PendingJS[#self.PendingJS + 1] = code
+		return
+	end
+
+	self.Html:RunJavascript(code)
+end
+
+function PANEL:PushProps()
+	self:RunJS(string.format(
+		"window.__autoplay=%s;window.__loop=%s;window.__muted=%s;window.__volume=%s;window.__fit=%q;if (window.applyProps) applyProps();",
+		self.Autoplay and "true" or "false",
+		self.Loop and "true" or "false",
+		self.Muted and "true" or "false",
+		tostring(self.Volume or 1),
+		self.Fit or "contain"
+	))
+end
+
+function PANEL:CloseFile()
+	self.PendingChunk = nil
+	if not self.File then return end
+	self.File:Close()
+	self.File = nil
+end
+
+
+function PANEL:SetVideo(path)
+	path = string.gsub(tostring(path or ""), "\\", "/")
+	self.VideoPath = path
+	self.Token = self.Token + 1
+	timer.Remove(self.StreamTimer)
+	self:CloseFile()
+	self:RunJS(string.format("resetVideo(%d)", self.Token))
+
+	if self.HtmlReady then
+		self:BeginLoad()
+	end
+end
+
+function PANEL:Stop()
+
+	self:SetVideo('')
+
+end
+
+
+function PANEL:SetAutoplay(on)
+	self.Autoplay = tobool(on)
+	self:PushProps()
+end
+
+
+function PANEL:SetLoop(on)
+	self.Loop = tobool(on)
+	self:PushProps()
+end
+
+
+function PANEL:SetMuted(on)
+	self.Muted = tobool(on)
+	self:PushProps()
+end
+
+
+function PANEL:SetVolume(volume)
+	self.Volume = math.Clamp(tonumber(volume) or 1, 0, 1)
+	self:PushProps()
+end
+
+
+function PANEL:SetFit(mode)
+	self.Fit = mode == "cover" and "cover" or "contain"
+	self:PushProps()
+end
+
+function PANEL:Play()
+	self:RunJS("document.getElementById('v').play()")
+end
+
+function PANEL:Pause()
+	self:RunJS("document.getElementById('v').pause()")
+end
+
+function PANEL:BeginLoad()
+	local token = self.Token
+	local path = self.VideoPath
+	if not path or path == "" then return end
+
+	self:CloseFile()
+	timer.Remove(self.StreamTimer)
+
+	local handle = file.Open(path, "rb", "GAME")
+	if not handle then
+		self:Fail(formatMessage('fileMissing', path))
+		return
+	end
+
+	local size = handle:Size()
+	if size <= 0 or size > MAX_BYTES then
+		handle:Close()
+		self:Fail(formatMessage('invalidSize', size))
+		return
+	end
+
+	handle:Seek(0)
+	if handle:Tell() ~= 0 then
+		handle:Close()
+		self:Fail(formatMessage('seekUnsupported', path))
+		return
+	end
+
+	self.File = handle
+	self.FileSize = size
+	self:RunJS(string.format("beginStream(%d,%q,%d)", token, "video/webm", size))
+	self:StreamFile(token)
+end
+
+function PANEL:ReadChunk(handle, pos, size)
+	local left = size - pos
+	if left <= 0 then
+		return nil, pos
+	end
+
+	handle:Seek(pos)
+	if handle:Tell() ~= pos then
+		return false, pos
+	end
+
+	local want = math.min(CHUNK_BYTES, left)
+	local chunk = handle:Read(want)
+	local got = chunk and #chunk or 0
+	if got <= 0 then
+		return false, pos
+	end
+
+	local nextPos = pos + got
+	handle:Seek(nextPos)
+	if handle:Tell() ~= nextPos then
+		return false, pos
+	end
+
+	return chunk, nextPos
+end
+
+function PANEL:StreamFile(token)
+	timer.Create(self.StreamTimer, 0, 0, function()
+		if not IsValid(self) or self.Token ~= token then
+			timer.Remove(self.StreamTimer)
+			return
+		end
+
+		if not self.File or not IsValid(self.Html) then
+			timer.Remove(self.StreamTimer)
+			self:CloseFile()
+			return
+		end
+
+		if self.PendingChunk then
+			if SysTime() >= self.ChunkDeadline then
+				self:Fail(strings.chunkTimeout)
+			end
+			return
+		end
+
+		local handle = self.File
+		local pos = handle:Tell()
+		local chunk, nextPos = self:ReadChunk(handle, pos, self.FileSize)
+
+		if chunk == false then
+			self:Fail(formatMessage('readInterrupted', pos))
+			return
+		end
+
+		if not chunk then
+			timer.Remove(self.StreamTimer)
+			self:CloseFile()
+			self.Html:RunJavascript(string.format("endStream(%d)", token))
+			return
+		end
+
+		local b64 = string.gsub(util.Base64Encode(chunk) or "", "%s", "")
+		chunk = nil
+		if b64 == "" then
+			self:Fail(strings.base64Failed)
+			return
+		end
+
+		self.PendingChunk = nextPos
+		self.ChunkDeadline = SysTime() + CHUNK_TIMEOUT
+		self.Html:RunJavascript(string.format("pushChunk(%d,%d,%q)", token, nextPos, b64))
+	end)
+end
+
+function PANEL:Fail(message)
+	message = tostring(message or strings.unknownError)
+	timer.Remove(self.StreamTimer or "")
+	self:CloseFile()
+	if self.HtmlReady and IsValid(self.Html) then
+		self:RunJS("showError(" .. string.format("%q", message) .. ")")
+		return
+	end
+
+	self:OnError(message)
+end
+
+
+
+
+function PANEL:OnMetadata(w, h, duration)
+end
+
+
+function PANEL:OnPlaying(how)
+end
+
+
+function PANEL:OnError(message)
+	MsgC(Color(255, 120, 120), "[DRO.Video] " .. tostring(message) .. "\n")
+end
+
+function PANEL:OnRemove()
+	timer.Remove(self.StreamTimer or "")
+	self:CloseFile()
+	if IsValid(self.Html) then
+		self.Html:RunJavascript(string.format("resetVideo(%d)", self.Token + 1))
+	end
+end
+
+vgui.Register('DRO.Video', PANEL, 'EditablePanel')
+ 

@@ -1,0 +1,318 @@
+droFingerprints = droFingerprints or {}
+
+droFingerprints.charFingerLetters = droFingerprints.charFingerLetters or {}
+droFingerprints.charFootLetters = droFingerprints.charFootLetters or {}
+
+droFingerprints.nearEntities = droFingerprints.nearEntities or {}
+droFingerprints.nearEntitiesCount = droFingerprints.nearEntitiesCount or 0
+droFingerprints.nearEntitiesDistance = droFingerprints.nearEntitiesDistance or 1000
+
+local nearFingerprintKey
+hook.Add('Think', 'droFingerprints', function()
+    local plyPos = LocalPlayer():GetPos()
+    local dist2 = droFingerprints.nearEntitiesDistance ^ 2
+
+    local i = 0
+
+    if not droFingerprints.entities[nearFingerprintKey] then
+        nearFingerprintKey = nil
+    end
+
+    local ment
+    while i < droFingerprints.nearUpdatePerTick do
+        nearFingerprintKey, ment = next(droFingerprints.entities, nearFingerprintKey)
+
+        if ment then
+            local pos, ang = droFingerprints.GetPosAngles(ment)
+            if pos and plyPos:DistToSqr(pos) <= dist2 then
+                droFingerprints.nearEntities[ment.id] = ment
+            else
+                droFingerprints.nearEntities[ment.id] = nil
+            end
+        end
+
+        i = i + 1
+    end
+end)
+
+do
+    local function drawQuad()
+        render.DrawQuadEasy(vector_origin, vector_up, 1, 1, color_white)
+    end
+
+    local matrix = Matrix()
+    local scale = Vector(1, 1, 1)
+
+    function droFingerprints.drawPrint(pos, ang, mat, colorVector, alphaMul, size, flashlightOnly, noLighting, mirror, lightNormal)
+        scale.x, scale.y = size, size
+
+        local col = colorVector
+        if not noLighting then
+            col = col * render.ComputeLighting(pos, lightNormal or ang:Up())
+        end
+
+        if mirror then
+            ang:RotateAroundAxis(ang:Forward(), 180)
+        end
+
+        mat:SetVector("$color", col)
+        mat:SetFloat("$alpha", alphaMul)
+
+        render.SetMaterial(mat)
+
+        matrix:SetAngles(ang)
+        matrix:SetTranslation(pos)
+        matrix:SetScale(scale)
+
+        cam.PushModelMatrix(matrix, true)
+
+        if not flashlightOnly then
+            render.SuppressEngineLighting(true)
+            drawQuad()
+            render.SuppressEngineLighting(false)
+        end
+
+        mat:SetVector("$color", colorVector)
+        render.RenderFlashlights(drawQuad)
+
+        cam.PopModelMatrix()
+    end
+end
+
+local circleMaterial = Material('materials/circle.png', 'smooth mips')
+function droFingerprints.drawEvidCircle(pos, evidId)
+    local ply = LocalPlayer()
+    if not closelook.isLooking and not ply:InBuildMode() then return end
+
+    local posToScreen = pos:ToScreen()
+    if not posToScreen.visible then return end
+
+    local evidColor = 255
+    if investigation.HasEvidIdAndSaved(evidId) then
+        evidColor = 50
+    end
+
+    local eyeVec = pos - ply:EyePos()
+
+    local angle = eyeVec:Angle()
+    angle:RotateAroundAxis(angle:Right(), 90)
+
+    local dist = pos:Distance(ply:GetPos())
+
+    local visiDist = investigation.visibility[5].dist
+    local visiFov  = investigation.visibility[5].fov
+
+    if LocalPlayer():InBuildMode() then
+        visiDist = 8192
+        visiFov  = 1024
+    end
+
+    local x, y = ScrW() / 2, ScrH() / 2
+    local length = math.abs( math.sqrt( math.pow( x - posToScreen.x, 2 ) + math.pow( y - posToScreen.y, 2 ) ) )
+
+    if dist > visiDist then return end
+    if length > visiFov then return end
+
+    local fadeDist = math.max((visiDist - dist) / 100, 0) * 255
+    local fadeFov = math.max((visiFov - length) / 100, 0) * 1
+
+    if not IsValid(droFingerprints.clientEntity) then return end
+    if not drolib.CanSee(ply, droFingerprints.clientEntity) then return end
+
+    render.DepthRange(0, 0)
+    cam.Start3D2D(pos, angle, 0.5)
+        surface.GMOD_SetDrawColor(evidColor, evidColor, evidColor, fadeDist * fadeFov)
+        surface.SetMaterial(circleMaterial)
+        surface.DrawTexturedRectRotated( 0, 0, 10, 10, -90 )
+    cam.End3D2D()
+    render.DepthRange(0, 1)
+end
+
+if IsValid(droFingerprints.clientEntity) then
+    droFingerprints.clientEntity:Remove()
+end
+
+local function updateModel()
+    if IsValid(droFingerprints.clientEntity) then
+        return
+    end
+
+    local ent = ents.CreateClientProp('models/hunter/blocks/cube025x025x025.mdl')
+    ent:SetMoveType(MOVETYPE_NONE)
+    ent:SetNoDraw(true)
+    ent:Spawn()
+
+    ent.hideInteractCircle = true
+
+	function ent:GetInteractionOverride()
+        if self.ment then
+            return self.ment.class
+        end
+	end
+
+    droFingerprints.clientEntity = ent
+end
+
+droFingerprints.nearestMent = nil
+
+local rt_blacklist = {
+    ["_rt_waterreflection"] = true,
+    ["_rt_waterrefraction"] = true,
+}
+
+hook.Add('PreDrawTranslucentRenderables', 'droFingerprints.fingerprints', function(_depth, sky)
+    if sky then return end
+
+    local rt = render.GetRenderTarget()
+    if rt and rt_blacklist[rt:GetName()] then return end
+
+    local buildMode = LocalPlayer():InBuildMode()
+
+    local ent = droFingerprints.clientEntity
+    if droFingerprints.nearestMent and IsValid(ent) and buildMode then
+        render.SetBlend(0.3)
+        ent:SetupBones()
+        ent:DrawModel()
+        render.SetBlend(1)
+    end
+
+    local count = 0
+    local countDrawn = 0
+    for _, ment in pairs(droFingerprints.nearEntities) do
+        local drawn
+        if ment.class == 'dro_footprint' then
+            drawn = droFingerprints.drawFootprint(ment)
+        elseif ment.class == 'dro_bloodtrace' then
+            drawn = droFingerprints.drawBloodtrace(ment)
+        elseif ment.class == 'dro_bloodpool' then
+            drawn = droFingerprints.drawBloodpool(ment)
+        elseif ment.class == 'dro_traptrace' or ment.class == 'dro_freetime_dirt' then
+            drawn = droFingerprints.drawTraptrace(ment)
+        end
+        if ment.isEvid then
+            droFingerprints.drawEvidCircle(ment.pos, -ment.id)
+        end
+        count = count + 1
+        if drawn then
+            countDrawn = countDrawn + 1
+        end
+    end
+    droFingerprints.nearEntitiesCount = count
+    droFingerprints.nearEntitiesCountDrawn = countDrawn
+end)
+
+hook.Add('PostDrawTranslucentRenderables', 'droFingerprints.fingerprints', function(_depth, sky)
+    if sky then return end
+
+    local rt = render.GetRenderTarget()
+    if rt and rt_blacklist[rt:GetName()] then return end
+
+    local buildMode = LocalPlayer():InBuildMode()
+
+    local count = droFingerprints.nearEntitiesCount or 0
+    local countDrawn = droFingerprints.nearEntitiesCountDrawn or 0
+    for _, ment in pairs(droFingerprints.nearEntities) do
+        local drawn
+        if ment.class == 'dro_fingerprint' then
+            drawn = droFingerprints.drawFingerprint(ment, buildMode)
+        end
+        count = count + 1
+        if drawn then
+            countDrawn = countDrawn + 1
+        end
+    end
+    droFingerprints.nearEntitiesCount = count
+    droFingerprints.nearEntitiesCountDrawn = countDrawn
+end)
+
+timer.Create('droFingerprints.clientUseEntity', 0.2, 0, function()
+    local ply = LocalPlayer()
+    if not IsValid(ply) then
+        return
+    end
+
+    local ent = droFingerprints.clientEntity
+
+    local trace = ply:GetEyeTrace()
+    local minDist = math.huge
+    local minMent
+    local gpos, gang
+
+    if trace.Hit then
+        for _, ment in pairs(droFingerprints.nearEntities) do
+            if not ment.parent then
+                continue
+            end
+            local parent = Entity(ment.parent)
+            if not IsValid(parent) and not parent:IsWorld() then
+                continue
+            end
+            local pos, ang = LocalToWorld(ment.pos, ment.angles, parent:GetPos(), parent:GetAngles())
+            local dist = trace.HitPos:Distance(pos)
+            if dist < minDist and droFingerprints.CanUse(ply, ment) then
+                minDist = dist
+                minMent = ment
+                gpos, gang = pos, ang
+            end
+        end
+    end
+
+    droFingerprints.nearestMent = minMent
+
+    if not minMent then
+        if IsValid(ent) then
+            ent:Remove()
+        end
+        return
+    end
+
+    updateModel()
+    ent = droFingerprints.clientEntity
+
+    if not IsValid(ent) then
+        return
+    end
+
+    ent.ment = minMent
+    ent:SetPos(gpos + gang:Forward() * 5)
+    ent:SetAngles(gang)
+end)
+
+local interactConsumed = false
+hook.Add('custombinds.canActuate', 'droFingerprints', function(ply, cmd, down)
+    if cmd ~= 'interact' then return end
+
+    if not down then
+        if interactConsumed then
+            interactConsumed = false
+            return false
+        end
+        return
+    end
+
+    local pos = ply:EyePos()
+    local trace = util.TraceLine({
+        start = pos,
+        endpos = pos + ply:GetAimVector() * CFG.useDist,
+        filter = ply,
+        hitclientonly = true,
+    })
+
+    local ent = trace.Entity
+    if not IsValid(ent) or ent:GetClass() ~= 'class C_PhysPropClientside' or not ent.ment then
+        return
+    end
+
+    nethook.Start('ST.Fingerprints.ClientUse')
+    net.WriteInt(ent.ment.id, 32)
+    net.SendToServer()
+
+    interactConsumed = true
+    return false
+end)
+
+nethook.Hook('droFingerprints.Sync', function()
+    droFingerprints.charFingerLetters = net.ReadTable()
+    droFingerprints.charFootLetters = net.ReadTable()
+end)
+ 

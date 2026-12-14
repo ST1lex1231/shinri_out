@@ -1,0 +1,525 @@
+
+local character = drp.systems.character
+local characters = character.characters
+local defaultCharacter = character.defaultCharacter
+local defaultWeapons = character.defaultWeapons
+local notDefineCharacter = character.notDefineCharacter
+
+local errorMaterial = CreateMaterial("drp/dro/sprites/characters/dr_online/default/error_sprite", "UnlitGeneric", {
+	["$basetexture"] = "dro/sprites/characters/dr_online/default/error_sprite.vtf",
+
+	["$translucent"] = 1,
+	["$vertexcolor"] = 1,
+	["$vertexalpha"] = 1,
+})
+
+
+
+
+
+local function getBumpmap(base, index, postfix)
+	if not base or not base[index] then
+		return
+	end
+
+	return octolib.GetAdvancedMaterial(base[index], "VertexLitGeneric", {
+		["$translucent"] = 1,
+		["$vertexalpha"] = 1,
+		["$vertexcolor"] = 1,
+	}, postfix):GetTexture('$basetexture'):GetName()
+end
+
+character.errorMaterial = errorMaterial
+
+local characterMaterialsVtf = {
+	["Dead"] = true,
+	["CT_Sprite_(%d+)"] = true,
+	["CT_Sprite_Black_(%d+)"] = true,
+	["CT_SpriteUnlit_(%d+)"] = true,
+}
+local characterMaterials = {
+	["Dead"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.dead[1], "VertexLitGeneric", {
+			["$translucent"] = 1
+		}, '_dead')
+	end,
+
+
+
+
+
+
+
+
+
+
+
+	["HUD_Sprite"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.hud_ico[1], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexcolor"] = 1,
+			["$vertexalpha"] = 1,
+		}, '_hudsprite')
+	end,
+
+	["Sprite_White"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.sprite_white[1], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexcolor"] = 1,
+			["$vertexalpha"] = 1,
+		}, '_spritewhite')
+	end,
+
+	["CT_Argue_(%d+)"] = function(base, match)
+		return octolib.GetAdvancedMaterial(base.assets.ct_argue[tonumber(match)], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexcolor"] = 1,
+			["$vertexalpha"] = 1,
+		}, 'ct_argue' .. match)
+	end,
+
+	["CT_Objection"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.ct_objection[1], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexcolor"] = 1,
+			["$vertexalpha"] = 1,
+			["$alphatest"] = 1,
+		}, 'ct_objection')
+	end,
+
+	["CT_HudIco"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.ct_hudico[1], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexcolor"] = 1,
+			["$vertexalpha"] = 1,
+		}, '_ct_hudico')
+	end,
+
+	["CT_SpriteIco_(%d+)"] = function(base, match)
+		return octolib.GetAdvancedMaterial(base.assets.ct_spriteico[tonumber(match)], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexcolor"] = 1,
+			["$vertexalpha"] = 1,
+		}, 'ct_spriteico' .. match)
+	end,
+
+
+	["CT_Sprite_(%d+)"] = function(base, match)
+		return octolib.GetAdvancedMaterial(base.assets.ct_sprite[tonumber(match)], "VertexLitGeneric", {
+			["$alphatestreference"] = 0.8,
+			["$alphatest"] = 1,
+			["$rimlight"] = 1,
+			["$rimlightexponent"] = 1,
+			["$rimlightboost"] = 1,
+			["$phong"] = 1,
+			["$phongboost"] = 0.5,
+			["$phongexponent"] = 0.1,
+			["$phongalbedotint"] = 1,
+			['$bumpmap'] = getBumpmap(base.assets.ct_spriten, tonumber(match), 'ct_spriten' .. match)
+		}, 'ct_sprite' .. match)
+	end,
+
+	["CT_SpriteUnlit_(%d+)"] = function(base, match)
+		return octolib.GetAdvancedMaterial(base.assets.ct_sprite[tonumber(match)], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+		}, 'ct_spriteunlit' .. match)
+	end,
+
+	["CT_Sprite_Black_(%d+)"] = function(base, match)
+		return octolib.GetAdvancedMaterial(base.assets.ct_sprite[tonumber(match)], "VertexLitGeneric", {
+
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+			["$nocull"] = 1,
+			["$color"] = "[0 0 0]"
+		}, "ct_spriteblack" .. match)
+	end,
+
+	["Pixel_Sprite"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.pixel_sprite[1], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+			["$alphatest"] = 1,
+		}, '_pixel_sprite')
+	end,
+
+	["Pixel_Sprite_Lit"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.pixel_sprite[1], "VertexLitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+			["$alphatest"] = 1,
+		}, '_pixel_sprite_lit')
+	end,
+
+	["Pixel_Ico"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.pixel_ico[1], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+			["$alphatest"] = 1,
+		}, '_pixel_ico')
+	end,
+
+	["Vote_Ico"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.vote_ico[1], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+		}, '_vote_ico')
+	end,
+
+	["Vote_Sprite"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.vote_sprite[1], "UnlitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+			["$alphatest"] = 1,
+		}, '_vote_sprite')
+	end,
+
+	["Scrum_SpriteLeftIdle"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.scrum_sprite[1], "VertexLitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+			["$alphatest"] = 1,
+			["$bumpmap"] = getBumpmap(base.assets.scrum_spriten, 1, 'scrum_spriten1'),
+		}, '_scrumli', nil)
+	end,
+
+	["Scrum_SpriteLeftVoice"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.scrum_sprite[2], "VertexLitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+			["$alphatest"] = 1,
+			["$bumpmap"] = getBumpmap(base.assets.scrum_spriten, 2, 'scrum_spriten2'),
+		}, '_scrumlv', nil)
+	end,
+
+	["Scrum_SpriteRightIdle"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.scrum_sprite[3], "VertexLitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+			["$alphatest"] = 1,
+			["$bumpmap"] = getBumpmap(base.assets.scrum_spriten, 3, 'scrum_spriten3'),
+		}, '_scrumri', nil)
+	end,
+
+	["Scrum_SpriteRightVoice"] = function(base)
+		return octolib.GetAdvancedMaterial(base.assets.scrum_sprite[4], "VertexLitGeneric", {
+			["$translucent"] = 1,
+			["$vertexalpha"] = 1,
+			["$vertexcolor"] = 1,
+			["$alphatest"] = 1,
+			["$bumpmap"] = getBumpmap(base.assets.scrum_spriten, 4, 'scrum_spriten4'),
+		}, '_scrumrv', nil)
+	end,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+}
+
+local readyMaterials = { }
+local readyVtfMaterials = { }
+
+function character.SetCharacter(player, character)
+	if TypeID(character) ~= TYPE_STRING then
+		return false
+	end
+
+	if  TypeID(player) ~= TYPE_ENTITY or
+		not player:IsPlayer()
+	then
+		player = LocalPlayer()
+	end
+
+	nethook.Start("drp.systems.character.setCharacter")
+		net.WriteEntity(player)
+		net.WriteString(character)
+	nethook.SendToServer()
+
+	return true
+end
+
+
+function character.clearMaterial()
+	readyMaterials = {}
+	readyVtfMaterials = {}
+end
+
+function character.getMaterial()
+	return readyMaterials
+end
+
+function character.getVtfMaterial()
+	return readyVtfMaterials
+end
+
+
+function character.GetAssetsFromURL(charAssets)
+	local data = {
+		ct_argue = {},
+		ct_objection = {},
+		ct_hudico = {},
+		ct_sprite = {},
+		ct_spriten = {},
+		ct_spriteico = {},
+		dead = {},
+		hud_ico = {},
+		sprite_white = {},
+		pixel_sprite = {},
+		pixel_ico = {},
+		vote_ico = {},
+		vote_sprite = {},
+		scrum_sprite = {},
+		scrum_spriten = {},
+	}
+
+	for k, v in pairs(charAssets) do
+		for i, j in pairs(data) do
+			local match = string.match(v[1], i)
+			if match == "ct_sprite" or match == "ct_spriteico" then
+				local assetName = string.Split( v[1], "/" )
+				assetName = string.Split( assetName[#assetName], "." )
+				assetName = assetName[1]
+				assetName = string.Split( assetName, "_" )
+
+				if assetName[2] == "sprite" and match == "ct_sprite" then
+					local temp = {}
+					table.insert(temp, tonumber(assetName[3]), v[2])
+					table.Merge(data.ct_sprite, temp)
+				end
+
+				if assetName[2] == "sprite" and match == "ct_sprite" and assetName[4] == "n" then
+					local temp = {}
+					table.insert(temp, tonumber(assetName[3]), v)
+					table.Merge(data.ct_spriten, temp)
+				end
+
+				if assetName[2] == "spriteico" and match == "ct_spriteico" then
+					local temp = {}
+					table.insert(temp, tonumber(assetName[3]), v[2])
+					table.Merge(data.ct_spriteico, temp)
+				end
+			elseif match == i then table.insert(j, v[2]) end
+		end
+	end
+
+	data.ct_spriten = {}
+	data.scrum_spriten = {}
+
+	return data
+end
+
+
+function character.GetAssetsFromFoulder(folder)
+	local data = {
+		ct_argue = {},
+		ct_objection = {},
+		ct_hudico = {},
+		ct_sprite = {},
+		ct_spriten = {},
+		ct_spriteico = {},
+		dead = {},
+		hud_ico = {},
+		sprite_white = {},
+		pixel_sprite = {},
+		pixel_ico = {},
+		vote_ico = {},
+		vote_sprite = {},
+		scrum_sprite = {},
+		scrum_spriten = {},
+	}
+
+	local charAssets = {}
+
+	table.Add(charAssets, octolib.map(file.DeepFind(folder, 'GAME'), function(path)
+		local _, foundEnd = string.find(path, '/')
+
+		return string.sub(path, foundEnd + 1)
+	end))
+
+
+	for k, v in pairs(charAssets) do
+		if string.match(v, 'preview_') then continue end
+
+		local isNormalMap = v:match("_n%.([^%.]+)$")
+
+		for i, j in pairs(data) do
+			local match = string.match(v, i)
+			if match == "scrum_sprite" then
+				if isNormalMap then
+					table.insert(data.scrum_spriten, v)
+				else
+					table.insert(data.scrum_sprite, v)
+				end
+			elseif match == "ct_sprite" or match == "ct_spriteico" then
+				local assetName = string.Split( v, "/" )
+				assetName = string.Split( assetName[#assetName], "." )
+				assetName = assetName[1]
+				assetName = string.Split( assetName, "_" )
+
+				if assetName[2] == "sprite" and match == "ct_sprite" and not assetName[4] then
+					local temp = {}
+					table.insert(temp, tonumber(assetName[3]), v)
+					table.Merge(data.ct_sprite, temp)
+				end
+
+				if assetName[2] == "sprite" and match == "ct_sprite" and assetName[4] == "n" then
+					local temp = {}
+					table.insert(temp, tonumber(assetName[3]), v)
+					table.Merge(data.ct_spriten, temp)
+				end
+
+				if assetName[2] == "spriteico" and match == "ct_spriteico" then
+					local temp = {}
+					table.insert(temp, tonumber(assetName[3]), v)
+					table.Merge(data.ct_spriteico, temp)
+				end
+			elseif match == i then table.insert(j, v) end
+		end
+	end
+
+	return data
+end
+
+function character.MaterialsByID(charId, material)
+
+	local skinId = character.ResolveSkinId(charId)
+	if skinId and skinId ~= '' then
+		return character.MaterialsEx(charId, skinId, material)
+	end
+
+	return character.Materials(charId, material)
+
+end
+
+function character.MaterialsForChar(charId, material)
+
+	local ply = character.GetPlayer(charId)
+	if IsValid(ply) then
+		return character.MaterialsEx(charId, ply:CharacterSkin(), material)
+	end
+
+	return character.MaterialsByID(charId, material)
+
+end
+
+function character.MaterialsEx(charId, skinId, material)
+
+	local characterData = characters[charId]
+
+	if characterData == nil or charId == "spectator" then
+		return errorMaterial
+	end
+
+	if skinId and skinId ~= '' and characterData.skins then
+		local skinData = characterData.skins[skinId]
+		if skinData == nil then return errorMaterial end
+
+		for name, call in pairs(characterMaterials) do
+			local match = string.match(material, "^" .. name .. "$")
+
+			local isVtf = characterMaterialsVtf[name]
+			local cache = isVtf and readyVtfMaterials or readyMaterials
+
+			if match then
+				local materialId = material .. "_" .. charId .. "_" .. skinId
+
+				if cache[materialId] then
+					return cache[materialId]
+				end
+
+				local _, material, notReady = xpcall(call, function() return errorMaterial end, skinData, match)
+
+				cache[materialId] = not notReady and material
+
+				return material
+			end
+		end
+
+		return errorMaterial
+	else
+		return character.Materials(charId, material)
+	end
+
+end
+
+function character.Materials(characterId, material)
+	local characterData = characters[characterId]
+
+	if characterData == nil or characterId == "spectator" then
+		return errorMaterial
+	end
+
+	for name, call in pairs(characterMaterials) do
+		local match = string.match(material, "^" .. name .. "$")
+
+		local isVtf = characterMaterialsVtf[name]
+		local cache = isVtf and readyVtfMaterials or readyMaterials
+
+		if match then
+			local materialId = material .. "_" .. characterId
+
+			if cache[materialId] then
+				return cache[materialId]
+			end
+
+			local _, material, notReady = xpcall(call, function () return errorMaterial end, characterData, match)
+
+			cache[materialId] = not notReady and material
+
+			return material
+		end
+	end
+
+	return errorMaterial
+end
+
+netstream.Hook("drp.systems.character.sync", function(characters)
+	character.clearMaterial()
+
+	for name in pairs(character.GetAllCustomCharacters()) do
+		character.Remove(name)
+	end
+
+	for name, characterData in pairs(characters) do
+		drp.systems.character.Create(name, characterData)
+	end
+
+
+	CUSTOM_CHARACTERS_BACKUP = character.GetAllCustomCharacters()
+
+	hook.Run("drp.systems.character.synced")
+end)
+
+nethook.Hook("drp.systems.character.playerChangedCharacter", function()
+
+
+	hook.Run("drp.systems.character.playerChangedCharacter", LocalPlayer(), net.ReadString(), net.ReadString())
+
+end) 

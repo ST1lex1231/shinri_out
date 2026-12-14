@@ -1,0 +1,491 @@
+
+droDisguise = droDisguise or {}
+
+function droDisguise.HasDisguise(ent)
+    if not IsValid(ent) then return end
+
+    return ent:GetNetVar('disguise', false)
+end
+
+
+
+function droDisguise.IsIdentityHidden(ent)
+
+    if not droDisguise.HasDisguise(ent) then
+        return false
+    end
+
+    local roulette = droGameEvents and droGameEvents.events and droGameEvents.events.roulette
+    return not (roulette and roulette.active)
+
+end
+
+function droDisguise.CanHasDisguise(ent)
+    return isplayer(ent) or ent:GetClass() == 'prop_ragdoll'
+end
+
+function droDisguise.GetChatColorAndName()
+    return dro.colors.AAAAAA, "???"
+end
+
+if CLIENT then
+    return
+end
+
+droDisguise.model = 'models/dro/player/disguise.mdl'
+
+local function captureRagdollPose(ent)
+    local pose = {
+        bones = {},
+        collisionGroup = ent:GetCollisionGroup()
+    }
+
+    local physObjectCount = ent:GetPhysicsObjectCount() - 1
+
+    for i = 0, physObjectCount do
+        local physBone = ent:GetPhysicsObjectNum(i)
+        if not IsValid(physBone) then
+            continue
+        end
+
+        local boneName = ent:GetBoneName(ent:TranslatePhysBoneToBone(i))
+        if not boneName or boneName == '__INVALIDBONE__' then
+            continue
+        end
+
+        pose.bones[boneName] = {
+            pos = physBone:GetPos(),
+            ang = physBone:GetAngles(),
+            moveable = physBone:IsMoveable()
+        }
+    end
+
+    return pose
+end
+
+local boneAliases = {
+    ['ValveBiped.Bip01_Spine1'] = { 'ValveBiped.Bip01_Spine', 'ValveBiped.Bip01_Spine2', 'ValveBiped.Bip01_Spine4' },
+    ['ValveBiped.Bip01_Spine'] = { 'ValveBiped.Bip01_Spine1', 'ValveBiped.Bip01_Spine2' },
+    ['ValveBiped.Bip01_Spine4'] = { 'ValveBiped.Bip01_Spine2', 'ValveBiped.Bip01_Spine1' },
+    ['ValveBiped.Bip01_Neck1'] = { 'ValveBiped.Bip01_Head1' }
+}
+
+local function getOldBone(oldPose, boneName)
+    local bone = oldPose.bones[boneName]
+    if bone then
+        return bone
+    end
+
+    local aliases = boneAliases[boneName]
+    if not aliases then
+        return
+    end
+
+    for _, alias in ipairs(aliases) do
+        bone = oldPose.bones[alias]
+        if bone then
+            return bone
+        end
+    end
+end
+
+local function buildRagdollPose(oldPose, tpose)
+    local pelvis = oldPose.bones['ValveBiped.Bip01_Pelvis']
+    local tposePelvis = tpose.bones['ValveBiped.Bip01_Pelvis']
+    local pose = {}
+
+    for boneName, tposeBone in pairs(tpose.bones) do
+        local old = getOldBone(oldPose, boneName)
+        if old then
+            pose[boneName] = {
+                pos = old.pos,
+                ang = old.ang,
+                moveable = old.moveable
+            }
+
+            continue
+        end
+
+        if not pelvis or not tposePelvis then
+            continue
+        end
+
+        local localPos, localAng = WorldToLocal(tposeBone.pos, tposeBone.ang, tposePelvis.pos, tposePelvis.ang)
+        local pos, ang = LocalToWorld(localPos, localAng, pelvis.pos, pelvis.ang)
+
+        pose[boneName] = {
+            pos = pos,
+            ang = ang,
+            moveable = true
+        }
+    end
+
+    return pose
+end
+
+local function zeroPhysVelocity(physBone)
+    physBone:SetVelocityInstantaneous(vector_origin)
+    physBone:AddAngleVelocity(physBone:GetAngleVelocity() * -1)
+end
+
+local function applyRagdollPose(ent, pose)
+    local physObjectCount = ent:GetPhysicsObjectCount() - 1
+
+    for i = 0, physObjectCount do
+        local physBone = ent:GetPhysicsObjectNum(i)
+        if not IsValid(physBone) then
+            continue
+        end
+
+        local bone = pose[ent:GetBoneName(ent:TranslatePhysBoneToBone(i))]
+        physBone:EnableMotion(false)
+        physBone:EnableCollisions(false)
+        if bone then
+            physBone:SetPos(bone.pos, true)
+            physBone:SetAngles(bone.ang)
+        end
+        zeroPhysVelocity(physBone)
+    end
+
+    local savedDamping = {}
+
+    for i = 0, physObjectCount do
+        local physBone = ent:GetPhysicsObjectNum(i)
+        if not IsValid(physBone) then
+            continue
+        end
+
+        local bone = pose[ent:GetBoneName(ent:TranslatePhysBoneToBone(i))]
+        local lin, ang = physBone:GetDamping()
+        savedDamping[i] = { lin, ang }
+
+        physBone:EnableCollisions(true)
+        physBone:EnableMotion(bone == nil or bone.moveable)
+        physBone:SetDamping(math.max(lin, 16), math.max(ang, 16))
+        zeroPhysVelocity(physBone)
+        physBone:Wake()
+    end
+
+    timer.Simple(0.25, function()
+        if not IsValid(ent) then
+            return
+        end
+
+        for i, damping in pairs(savedDamping) do
+            local physBone = ent:GetPhysicsObjectNum(i)
+            if not IsValid(physBone) then
+                continue
+            end
+
+            physBone:SetDamping(damping[1], damping[2])
+        end
+    end)
+end
+
+local function fixRagdoll(ent, oldPose)
+    local noDraw = ent:GetNoDraw()
+    ent:SetNoDraw(true)
+    ent:Spawn()
+    ent:SetCollisionGroup(oldPose.collisionGroup)
+    ent:CollisionRulesChanged()
+
+    applyRagdollPose(ent, buildRagdollPose(oldPose, captureRagdollPose(ent)))
+
+    ent:SetNoDraw(noDraw)
+end
+
+local function preservePlayerPose(ply, state)
+    if state.ducking then
+        ply:AddFlags(FL_DUCKING)
+        ply:AddFlags(FL_ANIMDUCKING)
+        ply:SetCollisionBounds(state.mins, state.maxs)
+        playerStun.setShouldDuck(ply, true)
+    end
+
+    ply:SetPos(state.pos)
+end
+
+local function setDisguiseModel(ent, model)
+    local isRagdoll = ent:GetClass() == 'prop_ragdoll'
+    local modelChanged = ent:GetModel() ~= model
+    local pose
+    local plyState
+
+    if isRagdoll and modelChanged then
+        pose = captureRagdollPose(ent)
+    elseif isplayer(ent) then
+        plyState = {
+            pos = ent:GetPos(),
+            ducking = ent:Crouching(),
+            mins = ent:OBBMins(),
+            maxs = ent:OBBMaxs()
+        }
+    end
+
+    ent:SetModel(model)
+
+    if pose then
+        fixRagdoll(ent, pose)
+    elseif plyState then
+        preservePlayerPose(ent, plyState)
+    end
+
+    return modelChanged
+end
+
+function droDisguise.Enable(ent, noReset)
+    if droDisguise.HasDisguise(ent) then
+        return
+    end
+
+    ent:SetNetVar('disguise', true)
+    if isplayer(ent) then
+        if not drp.IsGameStatus('class_trial') then
+            ent:AddVoiceFX('Masked')
+        end
+        if not noReset then
+            droGameEvents.PreparePlayerForEvent(ent)
+        end
+    end
+
+    ent.realModel = ent:GetModel()
+    local modelChanged = setDisguiseModel(ent, droDisguise.model)
+    if ent.SetupHands then
+        ent:SetupHands()
+    end
+
+    timer.Simple(0, function()
+        if not IsValid(ent) then return end
+
+        local hasWeapon = ent.HasWeapon
+        if not hasWeapon then return end
+
+        local hasHands = hasWeapon(ent, 'tied_hands')
+        if not hasHands then return end
+
+        ent:SelectWeapon('tied_hands')
+    end)
+
+    if ent:GetClass() == 'prop_ragdoll' and modelChanged then
+        investigation.evidence.SetEvidenceSubId(ent, 1)
+    end
+end
+
+function droDisguise.Disable(ent, noReset)
+    if not droDisguise.HasDisguise(ent) then
+        return
+    end
+
+    ent:SetNetVar('disguise', false)
+    if isplayer(ent) then
+        ent:RemoveVoiceFX('Masked')
+        if not noReset then
+            droGameEvents.PreparePlayerForEvent(ent)
+        end
+    end
+
+    local modelChanged = false
+    if ent.realModel then
+        modelChanged = setDisguiseModel(ent, ent.realModel)
+    end
+    if ent.SetupHands then
+        ent:SetupHands()
+    end
+    ent.realModel = nil
+
+    timer.Simple(0, function()
+        if not IsValid(ent) then return end
+
+        local hasWeapon = ent.HasWeapon
+        if not hasWeapon then return end
+
+        local hasHands = hasWeapon(ent, 'tied_hands')
+        if not hasHands then return end
+
+        ent:SelectWeapon('tied_hands')
+    end)
+
+    if ent:GetClass() == 'prop_ragdoll' and modelChanged then
+        investigation.evidence.SetEvidenceSubId(ent, 0)
+    end
+end
+
+hook.Add('drp.systems.life.ragdollCreated', 'droDisguise', function(ply, ragdoll)
+    if not droDisguise.HasDisguise(ply) then
+        return
+    end
+
+    local realModel = ply.realModel
+    droDisguise.Disable(ply, true)
+    droDisguise.Enable(ragdoll)
+    ragdoll.realModel = realModel
+
+    investigation.evidence.SetEvidenceSubId(ragdoll, 1)
+end)
+
+hook.Add('drp.loaded', 'droDisguise', function(ply)
+    if ply then return end
+
+    drp.systems.retention.Listen('droDisguise', function(ply)
+        local hasDisguise = droDisguise.HasDisguise(ply)
+        droDisguise.Disable(ply)
+        return {hasDisguise = hasDisguise}
+    end, function(ply, data)
+        local ragdoll = drp.systems.life.GetCorpseByVictim(ply)
+        if IsValid(ragdoll) and droDisguise.HasDisguise(ragdoll) or data.hasDisguise then
+            droDisguise.Enable(ply)
+        end
+    end)
+end)
+
+local function delayedEquip(ply, ent)
+
+    if ply:GetRunningAction('disguiseEquip') then
+        return
+    end
+
+    ply:DelayedAction('disguiseEquip', LT('tie.equipping'), {
+        time = ply:InAdminMode() and 0 or 3,
+        check = function()
+            local cont = ent.inv and ent.inv.conts.bag
+            if not cont then return end
+
+            local headItem = cont.layout:GetItem('back')
+            return headItem and headItem.class == 'disguise'
+        end,
+        succ = function()
+            droDisguise.Enable(ent)
+        end,
+    }, {
+        time = 1.5,
+        inst = true,
+        action = function()
+            ply:DoAnimation(ACT_GMOD_GESTURE_ITEM_DROP + math.random(0, 1))
+        end,
+    })
+end
+
+local function allowUnequip(ent)
+    local cont = ent.inv and ent.inv.conts.bag
+    if not cont then
+        return false
+    end
+
+    local headItem = cont.layout:GetItem('back')
+
+    return not headItem or headItem.class ~= 'disguise'
+end
+
+local function delayedUnequip(ply, ent)
+    if not (ply:IsPlayer() or ent:IsPlayer()) then
+        if not allowUnequip(ent) then
+            return
+        end
+
+        droDisguise.Disable(ent)
+        return
+    end
+
+    if ply:GetRunningAction('disguiseUnequip') then
+        return
+    end
+
+    ply:DelayedAction('disguiseUnequip', LT('tie.unequipping'), {
+        time = ply:InAdminMode() and 0 or 3,
+        check = function()
+            return allowUnequip(ent)
+        end,
+        succ = function()
+            droDisguise.Disable(ent)
+        end,
+    }, {
+        time = 1.5,
+        inst = true,
+        action = function()
+            ply:DoAnimation(ACT_GMOD_GESTURE_ITEM_DROP + math.random(0, 1))
+        end,
+    })
+end
+
+local function handleDisguiseVoice(enable)
+    for _, ply in player.Iterator() do
+        if not droDisguise.HasDisguise(ply) then
+            continue
+        end
+
+        if enable then
+            ply:AddVoiceFX('Masked')
+        else
+            ply:RemoveVoiceFX('Masked')
+        end
+    end
+end
+
+hook.Add('octoinv.plymoved', 'droDisguise', function(ply, item, contFrom, contTo, moved)
+    if item.class ~= 'disguise' then
+        return
+    end
+
+    contFrom.layout:Sync(contFrom.items)
+    contTo.layout:Sync(contTo.items)
+
+    local owner = contFrom:GetParent().owner
+    if droDisguise.CanHasDisguise(owner) then
+        local headItem = contFrom.layout:GetItem('back')
+        if (not headItem or headItem.class ~= 'disguise') and droDisguise.HasDisguise(owner) then
+            delayedUnequip(ply, owner)
+        end
+    end
+
+    local owner = contTo:GetParent().owner
+    if droDisguise.CanHasDisguise(owner) then
+        local headItem = contTo.layout:GetItem('back')
+        if headItem and headItem.class == 'disguise' and not droDisguise.HasDisguise(owner) then
+            delayedEquip(ply, owner)
+        end
+    end
+end)
+
+hook.Add('octoinv.taken', 'droDisguise', function(cont, item)
+    if item.class ~= 'disguise' then
+        return
+    end
+
+    local layout = cont.layout
+    layout:Sync(cont.items)
+
+    local owner = cont:GetParent().owner
+    local headItem = layout:GetItem('back')
+
+    if (not headItem or headItem.class ~= 'disguise') and droDisguise.HasDisguise(owner) then
+        delayedUnequip(owner, owner)
+    end
+end)
+
+hook.Add('drp.gameStatusChanged', 'droDisguise', function(oldStatus, newStatus)
+    if oldStatus == 'class_trial' then
+        handleDisguiseVoice(true)
+    elseif newStatus == 'class_trial' then
+        handleDisguiseVoice(false)
+    end
+end)
+
+hook.Add('drp.systems.life.ragdollAboutToCreate', 'droDisguise', function(ply)
+
+    local inv = ply:GetInventory()
+    if not inv then return end
+
+    local cont = inv:GetContainer('bag')
+    if not cont then return end
+
+    local item = cont.layout:GetItem('back')
+
+    if not droDisguise.HasDisguise(ply) then
+        if not item or item.class ~= 'disguise' then return end
+        droDisguise.Enable(ply, true)
+    else
+        if item and item.class == 'disguise' then return end
+        droDisguise.Disable(ply, true)
+    end
+end)
+ 

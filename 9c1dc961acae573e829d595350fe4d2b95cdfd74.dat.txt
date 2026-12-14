@@ -1,0 +1,571 @@
+GENDER_NEUTER = 0
+GENDER_MALE = 1
+GENDER_FEMALE = 2
+
+
+local character = drp.CreateSystem('character', true)
+
+character.characters = {}
+character.defaultCharacter = ''
+character.defaultWeapons = {}
+character.notDefineCharacter = {
+	rpname = LT('characters.undefined.rpname'),
+	notDefine = true,
+}
+character.autoCharacters = {}
+
+AddCSLuaFile('sh_character_locale.lua')
+include('sh_character_locale.lua')
+
+local characters = character.characters
+local defaultCharacter = character.defaultCharacter
+local defaultWeapons = character.defaultWeapons
+local notDefineCharacter = character.notDefineCharacter
+
+function character.Create(name, options)
+
+	if  TypeID(name) ~= TYPE_STRING or
+		options ~= nil and TypeID(options) ~= TYPE_TABLE
+	then
+		return
+	end
+
+	options.index = name
+
+	characters[name] = options
+
+	return options
+
+end
+
+function character.Remove(name)
+
+	if TypeID(name) ~= TYPE_STRING then
+		return false
+	end
+
+	characters[name] = nil
+
+	return true
+
+end
+
+function character.Exists(character)
+
+	return characters[character] ~= nil
+
+end
+
+function character.GetCharacter(player)
+
+	if CLIENT and player == nil then
+		player = LocalPlayer()
+	end
+
+	return player:GetNWString('character', defaultCharacter)
+
+end
+
+function character.GetPlayer(playerCharacter)
+
+	for _, ply in player.Iterator() do
+		if character.GetCharacter(ply) == playerCharacter then
+			return ply
+		end
+	end
+
+	return NULL
+
+end
+
+function character.SetDefaultCharacter(argument)
+
+	local argumentTypeID = TypeID(argument)
+
+	if argumentTypeID == TYPE_STRING then
+		defaultCharacter = argument
+
+		return true
+	elseif argumentTypeID == TYPE_ENTITY and argument:IsPlayer() then
+		character.SetCharacter(argument, defaultCharacter)
+
+		return true
+	end
+
+	return false
+
+end
+
+function character.GetDefaultCharacter()
+
+	return defaultCharacter
+
+end
+
+function character.GetAllCharacters()
+
+	return characters
+
+end
+
+function character.GetAllCustomCharacters()
+
+	return octolib.map(character.GetAllCharacters(), function(characterData)
+		if characterData.custom then return characterData end
+	end)
+
+end
+
+function character.GetCharactersBy(property, value)
+
+	local result = {}
+	local characterName
+
+	repeat
+		characterName = next(characters, characterName)
+		if characterName == nil then break end
+
+		local characterOptions = characters[characterName]
+
+		local characterOption = characterOptions[property]
+
+		if characterOption == value then
+			result[characterName] = characterOptions
+		end
+	until false
+
+	return result
+
+end
+
+function character.GetFirstCharacterBy(property, value)
+
+	local characterName
+
+	repeat
+		characterName = next(characters, characterName)
+		if characterName == nil then break end
+
+		local characterOptions = characters[characterName]
+
+		local characterOption = characterOptions[property]
+
+		if characterOption == value then
+			return characterName, characterOptions
+		end
+	until false
+
+end
+
+function character.Get(name)
+
+	return characters[name]
+
+end
+
+
+
+function character.GetStrength(charId)
+
+	local charData = characters[charId]
+	return charData and charData.strength or 'normal'
+
+end
+
+function character.IsDefaultCharacter(name)
+
+	local nameTypeID = TypeID(name)
+
+	if nameTypeID == TYPE_ENTITY and name:IsPlayer() then
+		name = character.GetCharacter(name)
+	elseif nameTypeID ~= TYPE_STRING then
+		return false
+	end
+
+	return
+		name == defaultCharacter or
+		name == '' or
+		name == 'spectator'
+
+end
+
+function character.CharacterIsBusy(character, selected, ignoreCount)
+
+	local countBusyCharacters = 0
+
+	for _, ply in player.Iterator() do
+		local playerCharacter = drp.systems.character.GetCharacter(ply)
+		local playerCharacterData = drp.systems.character.Get(playerCharacter)
+
+		if
+			not drp.systems.character.IsDefaultCharacter(playerCharacter) and
+			playerCharacterData.addedToGame ~= false and
+			not drp.IsMonokuma(playerCharacter) and
+			not selected
+		then
+			countBusyCharacters = countBusyCharacters + 1
+
+			if not ignoreCount and countBusyCharacters >= 16 then
+				return true
+			end
+		end
+
+		if playerCharacter == character then
+			return true
+		end
+	end
+
+	return false
+
+end
+
+function character.IsCustom(name)
+
+	if nameTypeID == TYPE_ENTITY and name:IsPlayer() then
+		name = character.GetCharacter(name)
+	end
+
+	local characterData = characters[name]
+	if not characterData then return end
+
+	return characterData.custom == true
+
+end
+
+function character.GetRandomFreeChar(noCustom)
+	local freeCharacters = {}
+	local chars = drp.systems.character.GetAllCharacters()
+
+	for characterIndex, characterData in pairs(chars) do
+		if noCustom and characterData.custom then continue end
+
+		if characterData.addedToGame ~= false and not drp.systems.character.CharacterIsBusy(characterIndex, nil, true) and not drp.IsMonokuma(characterIndex) then
+			freeCharacters[#freeCharacters + 1] = characterIndex
+		end
+	end
+
+	if #freeCharacters == 0 then
+		return
+	end
+
+	math.RegenerateSeed()
+
+	return freeCharacters[math.random(#freeCharacters)]
+end
+
+function character.AddDefaultWeapon(weaponClass)
+
+	if TypeID(weaponClass) == TYPE_ENTITY and weaponClass:IsWeapon() then
+		weaponClass = weaponClass:GetClass()
+	elseif TypeID(weaponClass) ~= TYPE_STRING then
+		return false
+	end
+
+	if table.HasValue(defaultWeapons, weaponClass) then
+		return false
+	end
+
+	table.insert(defaultWeapons, weaponClass)
+
+	return true
+
+end
+
+function character.GetDefaultWeapons()
+
+	return defaultWeapons
+
+end
+
+function character.RemoveDefaultWeapon(weaponClass)
+
+	if TypeID(weaponClass) == TYPE_ENTITY and weaponClass:IsWeapon() then
+		weaponClass = weaponClass:GetClass()
+	elseif TypeID(weaponClass) ~= TYPE_STRING then
+		return false
+	end
+
+	if not table.HasValue(defaultWeapons, weaponClass) then
+		return false
+	end
+
+	table.RemoveByValue(defaultWeapons, weaponClass)
+	table.Stack(defaultWeapons)
+
+	return true
+
+end
+
+function character.GetAssets(name, skinName)
+
+	local characterData = characters[name]
+	if not characterData or not characterData.assets then return end
+
+	if skinName and characterData.skins then
+		local skinData = characterData.skins[skinName]
+
+		if skinData then
+			return skinData.assets
+		else
+			return characterData.assets
+		end
+	else
+		return characterData.assets
+	end
+
+end
+
+function character.GetSkins(name)
+
+	local characterData = characters[name]
+	if not characterData then return end
+
+	return characterData.skins
+
+end
+
+function character.GetSkinData(name, skinId)
+
+	if not skinId then return end
+
+	local charSkins = character.GetSkins(name)
+	if not charSkins then return end
+
+	return charSkins[skinId]
+
+end
+
+
+function character.FindSkinById(skinId)
+	for name in pairs(characters) do
+		local charSkins = character.GetSkins(name)
+		if charSkins then
+			local skin = charSkins[skinId]
+			if skin then
+				return skin, name
+			end
+		end
+	end
+end
+
+function character.IsSkinModel(mdl)
+
+	mdl = string.lower(mdl)
+
+	for _, char in pairs(characters) do
+		if not char.skins then continue end
+
+		for skinId, skinData in pairs(char.skins) do
+			if string.lower(skinData.model) == mdl then
+				return true, skinId
+			end
+
+			if skinData.jackModel and string.lower(skinData.jackModel) == mdl then
+				return true, skinId
+			end
+
+			if string.lower(skinData.arms) == mdl then
+				return true, skinId
+			end
+		end
+	end
+
+	return false
+
+end
+
+function character.GetTempData(charId, skinId)
+
+	local charData = characters[charId]
+	if not charData then return end
+
+	local skinData = character.GetSkinData(charId, skinId)
+
+	if skinData then
+		skinData.tempData = skinData.tempData or {}
+		return skinData.tempData
+	else
+		charData.tempData = charData.tempData or {}
+		return charData.tempData
+	end
+
+end
+
+function character.GetUID(charId, skinId)
+
+	if skinId then
+		return charId .. ('_' .. skinId)
+	else
+		return charId
+	end
+
+end
+
+
+
+
+function character.ResolveSkinId(charId)
+
+	local inGameData = drp.GetInGameCharacter(charId)
+	if inGameData and inGameData.skinId ~= '' then
+		return inGameData.skinId
+	end
+
+end
+
+
+
+
+function character.GetRPNameByID(charId)
+
+	local inGameData = drp.GetInGameCharacter(charId)
+	if inGameData and inGameData.rpname and inGameData.rpname ~= '' then
+		return inGameData.rpname
+	end
+
+	return character.GetRPName(charId, character.ResolveSkinId(charId))
+
+end
+
+
+
+
+function character.GetGenderByID(charId)
+
+	local skinId = character.ResolveSkinId(charId)
+	local skinData = character.GetSkinData(charId, skinId)
+	if skinData and skinData.gender then
+		return skinData.gender
+	end
+
+	local charData = characters[charId]
+	return charData and charData.gender or GENDER_NEUTER
+
+end
+
+
+
+function character.GetRPNameForChar(charId)
+
+	local ply = character.GetPlayer(charId)
+	if IsValid(ply) then
+		return ply:RPName()
+	end
+
+	return character.GetRPNameByID(charId)
+
+end
+
+
+
+function character.GetGenderForChar(charId)
+
+	local ply = character.GetPlayer(charId)
+	if IsValid(ply) then
+		return ply:Gender()
+	end
+
+	return character.GetGenderByID(charId)
+
+end
+
+do
+
+	local plyMeta = FindMetaTable('Player')
+
+	function plyMeta:Character()
+
+		return self:GetNWString('character', defaultCharacter)
+
+	end
+
+	function plyMeta:CharacterSkin()
+
+		local skinId = self:GetNWString('characterskin')
+		if skinId == '' then return nil end
+
+		return skinId
+
+	end
+
+	function plyMeta:CharacterUID()
+
+		return character.GetUID(self:Character(), self:CharacterSkin())
+
+	end
+
+	function plyMeta:CharacterTempData()
+
+		return character.GetTempData(self:Character(), self:CharacterSkin())
+
+	end
+
+	function plyMeta:SkinData()
+
+		return character.GetSkinData(self:Character(), self:CharacterSkin())
+
+	end
+
+	function plyMeta:CharacterData()
+
+		return characters[self:Character()] or notDefineCharacter
+
+	end
+
+	function plyMeta:CharacterField(field)
+
+		local charData = self:CharacterData()
+		local skinData = self:SkinData()
+
+		if field == 'assets' then
+			return skinData and skinData.assets or charData.assets
+		end
+
+		if field == 'gender' then
+			return skinData and skinData.gender or charData.gender
+		end
+
+		if field == 'name' then
+			return character.GetTalentName(self:Character(), self:CharacterSkin(), self)
+		end
+
+		if field == 'rpname' then
+			return character.GetRPName(self:Character(), self:CharacterSkin(), self)
+		end
+
+		if field == 'desc' then
+			return character.GetDesc(self:Character(), self:CharacterSkin(), self)
+		end
+
+		return charData[field]
+
+	end
+
+	function plyMeta:Talent()
+
+		return self:CharacterField('name')
+
+	end
+
+	function plyMeta:RPName()
+
+		return self:CharacterField('rpname')
+
+	end
+
+	function plyMeta:Gender()
+
+		return self:CharacterField('gender') or GENDER_NEUTER or 0
+
+	end
+
+	do
+		local genderFemale = GENDER_FEMALE or 2
+
+		function plyMeta:GenderEnding()
+
+			return (self:Gender() == genderFemale) and 'а' or ''
+
+		end
+	end
+end 

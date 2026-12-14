@@ -1,0 +1,479 @@
+local materials = {
+    background = Material('dro/sprites/class_trial_start_anim/background.png', 'smooth'),
+    grip = Material('dro/sprites/hud2/quests/quest_icon_bg_white.png', 'smooth'),
+    keyEsc = Material('dro/sprites/keys/esc.png', 'smooth'),
+}
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetFont('Montserrat Bold 24')
+        self:SetText(LT('settings.tabs.sound'))
+    end
+
+    function PANEL:SetSelected(selected)
+        self.selected = selected
+        self:SetColor(selected and dro.colors.yellow or dro.colors.white)
+    end
+
+    function PANEL:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    function PANEL:Paint(w, h)
+        if not self.selected then
+            return
+        end
+        local size = droSystemUI.scaleH(24)
+        DisableClipping(true)
+        surface.SetMaterial(materials.grip)
+        surface.SetDrawColor(dro.colors.yellow)
+        surface.DrawTexturedRect((w - size) / 2, h - size / 2, size, size)
+        DisableClipping(false)
+    end
+
+    vgui.Register('dro.escmenu.settings.headerButton', PANEL, 'DButton')
+end
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetFont('Montserrat Bold 24')
+        self:SetText(LT('settings.ui.dynamicRange'))
+        self:SetColor(dro.colors._6D6D6D)
+        self:SetTextInset(droSystemUI.scaleH(32), 0)
+        self:SetTall(droSystemUI.scaleH(74))
+        self:Dock(TOP)
+        self:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+    end
+
+    function PANEL:AddTopMargin()
+        self:DockMargin(0, droSystemUI.scaleH(8), 0, droSystemUI.scaleH(24))
+    end
+
+    function PANEL:Paint(w, h)
+        surface.GMOD_SetDrawColor(0, 0, 0, 0.4 * 255)
+        surface.DrawRect(0, 0, w, h)
+        surface.SetDrawColor(dro.colors.FFD0757F)
+        surface.DrawRect(0, 0, w, 1)
+    end
+
+    vgui.Register('dro.escmenu.settings.sectionHeader', PANEL, 'DLabel')
+end
+
+do
+
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetTall(droSystemUI.scaleH(56))
+        self:Dock(TOP)
+        self:DockPadding(droSystemUI.scaleH(32), 0, droSystemUI.scaleH(32), 0)
+
+        local label = self:Add('DLabel')
+        self.label = label
+        label:Dock(LEFT)
+        label:SetText(LT('settings.ui.presets'))
+        label:SetFont('Montserrat SemiBold 24')
+        label:SizeToContentsX()
+
+        local controlBox = self:Add('EditablePanel')
+        self.controlBox = controlBox
+        controlBox:Dock(RIGHT)
+        controlBox:SetWide(droSystemUI.scaleH(440))
+    end
+
+    function PANEL:SetControl(control)
+        self.control = control
+        self.label:SetText(LT(control.name))
+        self.label:SizeToContentsX()
+    end
+
+    function PANEL:Think()
+        local descPanel = self:GetParent():GetParent():GetParent():GetParent():GetParent().descPanel
+        if IsValid(descPanel) and droNewUI.IsHoveredRecursive(self) then
+            descPanel:SetControl(self.control)
+        end
+    end
+
+    function PANEL:EnableSeparator()
+        self.separator = true
+    end
+
+    function PANEL:Paint(w, h)
+        if not self.separator then
+            return
+        end
+        DisableClipping(true)
+        surface.SetDrawColor(dro.colors.FFFFFF05)
+        surface.DrawRect(droSystemUI.scaleH(32), h + 8, w - droSystemUI.scaleH(32) * 2, 1)
+        DisableClipping(false)
+    end
+
+    function PANEL:PerformLayout(w, h)
+        self.controlBox:SetWide(math.min(w * 0.5 - droSystemUI.scaleH(32) * 2, droSystemUI.scaleH(440)))
+    end
+
+    function PANEL:AddDropdown()
+        local dropdown = self.controlBox:Add('dro.escmenu.settings.dropdown')
+        self.dropdown = dropdown
+        dropdown:Dock(FILL)
+
+        dropdown:SetFont('Montserrat SemiBold 20')
+        dropdown:SetValue(LT('settings.ui.dropdownPlaceholder'))
+
+
+
+        function dropdown:OnSelect(i)
+        end
+    end
+
+    function PANEL:AddSwitch()
+        local switch = self.controlBox:Add('dro.escmenu.settings.switch')
+        self.switch = switch
+        switch:Dock(RIGHT)
+        switch:SetWide(droSystemUI.scaleH(104))
+    end
+
+    function PANEL:AddSlider()
+        local slider = self.controlBox:Add('dro.escmenu.settings.slider')
+        self.slider = slider
+        slider:Dock(FILL)
+    end
+
+    function PANEL:AddBinder()
+        local binder = self.controlBox:Add('dro.escmenu.settings.binder')
+        self.binder = binder
+        binder:Dock(FILL)
+    end
+
+    vgui.Register('dro.escmenu.settings.sectionItem', PANEL, 'EditablePanel')
+end
+
+
+local PANEL = {}
+
+function PANEL:SetTab(i)
+    self.tabIndex = i
+
+    for _, headerButton in ipairs(self.headerButtons) do
+        headerButton:SetSelected(headerButton.tabIndex == i)
+    end
+
+    if IsValid(self.innerBox) then
+        self.innerBox:Remove()
+    end
+
+    local innerBox = self:Add('EditablePanel')
+    self.innerBox = innerBox
+    innerBox:Dock(FILL)
+    function innerBox.PerformLayout(_, w, h)
+        if IsValid(self.descPanel) and self.descPanel:IsVisible() then
+            local a = 1080 + 678
+            local left, right = (1080) / a * w, (678) / a * w
+
+            self.scroll:SetWide(left - droSystemUI.scaleH(9))
+            self.descPanel:SetWide(right - droSystemUI.scaleH(9))
+
+            self.scroll:SetPos(0, 0)
+            self.descPanel:SetPos(w - self.descPanel:GetWide(), 0)
+        else
+            self.scroll:SetWide(droSystemUI.scaleH(1080))
+            self.scroll:CenterHorizontal()
+        end
+    end
+
+    local scroll = innerBox:Add('dro.systemUI.scrollPanelThin')
+    self.scroll = scroll
+    scroll:SetWide(droSystemUI.scaleH(1080))
+    scroll:SetTall(droSystemUI.scaleH(817))
+    scroll:SetIsSquare(true)
+    scroll:SetBarColor(Color(255, 208, 117))
+    scroll:SetRailColor(Color(255, 255, 255, 2))
+    scroll:SetBarWide(droSystemUI.scaleH(4))
+
+    local scrollContent = scroll:Add('EditablePanel')
+    self.scrollContent = scrollContent
+    scrollContent:Dock(FILL)
+    scrollContent:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+    function scrollContent:PerformLayout()
+        self:SizeToChildren(false, true)
+    end
+
+
+
+    local tabData = escmenu.settingsConfig[i]
+    local separators = tabData.separators
+
+    local function addSeparator(pnl, j)
+        if separators and tabData[j + 1] and tabData[j + 1].type ~= 'section' then
+            pnl:EnableSeparator()
+        end
+    end
+
+
+    for j, control in ipairs(tabData) do
+        if control.check and not control.check() then
+            continue
+        end
+        if control.type == 'section' then
+            local sectionHeader = scrollContent:Add('dro.escmenu.settings.sectionHeader')
+            sectionHeader:SetText(LT(control.name))
+            if j > 1 then
+                sectionHeader:AddTopMargin()
+            end
+        elseif control.type == 'switch' then
+            local sectionItem = scrollContent:Add('dro.escmenu.settings.sectionItem')
+            sectionItem:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+            sectionItem:AddSwitch()
+            sectionItem:SetControl(control)
+            sectionItem.switch:Bind(control.name)
+            sectionItem.switch:SetOnUpdate(control.onUpdate)
+            addSeparator(sectionItem, j)
+        elseif control.type == 'slider' then
+            local sectionItem = scrollContent:Add('dro.escmenu.settings.sectionItem')
+            sectionItem:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+            sectionItem:AddSlider()
+            sectionItem:SetControl(control)
+            sectionItem.slider:Bind(control.name)
+            sectionItem.slider:SetMinMax(control.min, control.max)
+            sectionItem.slider:SetNorm(control.normalize)
+            sectionItem.slider:SetDecimals(control.decimals)
+            sectionItem.slider:SetOnUpdate(control.onUpdate)
+            addSeparator(sectionItem, j)
+        elseif control.type == 'custombind' then
+            local sectionItem = scrollContent:Add('dro.escmenu.settings.sectionItem')
+            sectionItem:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+            sectionItem:AddBinder()
+            sectionItem:SetControl(control)
+            sectionItem.binder:Bind(control.name)
+            addSeparator(sectionItem, j)
+        elseif control.type == 'combo' then
+            local sectionItem = scrollContent:Add('dro.escmenu.settings.sectionItem')
+            sectionItem:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+            sectionItem:AddDropdown()
+            sectionItem:SetControl(control)
+            addSeparator(sectionItem, j)
+
+            local val = {escmenu.getValue(control.name)}
+            local valName = LT('settings.ui.unknown')
+            for _, item in ipairs(control.values) do
+                sectionItem.dropdown:AddChoice(LT(item[2]))
+                if type(item[1]) == 'table' and table.Equal(val, item[1]) then
+                    valName = LT(item[2])
+                elseif val[1] == item[1] then
+                    valName = LT(item[2])
+                end
+            end
+            sectionItem.dropdown:SetValue(valName)
+
+            function sectionItem.dropdown:OnSelect(i)
+                local value = control.values[i]
+                if type(value) == 'table' then
+                    escmenu.setValue(control.name, unpack(value))
+                else
+                    escmenu.setValue(control.name, value)
+                end
+            end
+        end
+    end
+
+    local descPanel = innerBox:Add('dro.escmenu.settings.desc')
+    self.descPanel = descPanel
+    descPanel:SetWide(droSystemUI.scaleH(678))
+    descPanel:SetTall(droSystemUI.scaleH(817))
+    descPanel:SetVisible(escmenu.settingsConfig[i].desc)
+end
+
+function PANEL:Init()
+    escmenu.loadSettingsValues()
+
+    timer.Create('close settings', 1, 1, function()
+        self:Remove()
+    end)
+
+    self:SetPos(0, 0)
+    self:SetSize(ScrW(), ScrH())
+    self:DockPadding(droSystemUI.scaleH(72), 0, droSystemUI.scaleH(72), 0)
+
+    self:MakePopup()
+
+
+
+    local header = self:Add('EditablePanel')
+    self.header = header
+    header:Dock(TOP)
+    header:DockMargin(0, 0, 0, droSystemUI.scaleH(32))
+    header:SetTall(droSystemUI.scaleH(95))
+    function header:Paint(w, h)
+        surface.SetDrawColor(dro.colors.D9D9D910)
+        surface.DrawRect(0, h - 1, w, 1)
+    end
+    local headerW = self:GetWide() - droSystemUI.scaleH(72) * 2
+
+    local headerButtons = {}
+    self.headerButtons = headerButtons
+
+    local sumW = 0
+    for i, tabData in ipairs(escmenu.settingsConfig) do
+        if tabData.hidden then
+            continue
+        end
+        local headerButton = header:Add('dro.escmenu.settings.headerButton')
+        headerButton:Dock(LEFT)
+        headerButton:SetText(LT(tabData.name))
+        headerButton:SizeToContentsX()
+        headerButton.tabIndex = i
+        function headerButton.DoClick()
+            self:SetTab(i)
+            ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+        end
+        table.insert(headerButtons, headerButton)
+        sumW = sumW + headerButton:GetWide()
+    end
+
+    local space = math.min((headerW - sumW) / #headerButtons, droSystemUI.scaleH(92))
+    local sumSpace = 0
+    for _, headerButton in ipairs(headerButtons) do
+        headerButton:SetWide(headerButton:GetWide() + space)
+        sumSpace = sumSpace + space
+    end
+    header:DockPadding((headerW - sumW - sumSpace) / 2, 0, 0, 0)
+
+    self:SetTab(1)
+
+
+
+    local footer = self:Add('EditablePanel')
+    self.footer = footer
+    footer:Dock(BOTTOM)
+    footer:DockMargin(0, droSystemUI.scaleH(32), 0, 0)
+    footer:SetTall(droSystemUI.scaleH(104))
+    function footer:Paint(w, h)
+        surface.SetDrawColor(dro.colors.D9D9D910)
+        surface.DrawRect(0, 0, w, 1)
+        draw.LinearGradient(-1, -1, ScrW() + 1, ScrH() + 1, {
+            {
+                offset = 0,
+                color = Color(0, 0, 0, 0)
+            },
+            {
+                offset = 1,
+                color = Color(0, 0, 0, 255 * 0.4)
+            }
+        })
+    end
+
+    local escControl = footer:Add('dro.newUI.controlsRow')
+    self.escControl = escControl
+    escControl:Dock(LEFT)
+    escControl:DockMargin(0, droSystemUI.scaleH(36), 0, droSystemUI.scaleH(36))
+    escControl:SetWide(droSystemUI.scaleH(150))
+    escControl:SetText(LT('settings.ui.close'))
+    escControl:SetFont("Montserrat Bold 20")
+    escControl:SetControlsMaterial(materials.keyEsc)
+
+    local saveButton = footer:Add('dro.newUI.tileCheckButton')
+    self.saveButton = saveButton
+    saveButton:Dock(RIGHT)
+    saveButton:DockMargin(0, droSystemUI.scaleH(22), 0, droSystemUI.scaleH(22))
+    saveButton:SetWide(droSystemUI.scaleH(204))
+    saveButton:SetTileScale(1)
+    saveButton:SetBackgroundMaterial(saveButton.BG_RED)
+    saveButton:SetText(LT('settings.ui.save'))
+    saveButton:SetFont('Montserrat Bold 20')
+    function saveButton:DoClick()
+        if input.IsKeyDown(KEY_LSHIFT) then
+            escmenu.saveSettingsValues()
+        else
+            local modal = vgui.Create('dro.escmenu.settings.saveResetModal')
+            escmenu.modal = modal
+            modal:SetType('save')
+            function modal.OnConfirm()
+                escmenu.saveSettingsValues()
+            end
+        end
+
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function saveButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+        self:SetEnabled(escmenu.isSettingsChanged())
+    end
+
+    local resetButton = footer:Add('dro.newUI.tileCheckButton')
+    self.resetButton = resetButton
+    resetButton:SetWide(droSystemUI.scaleH(382))
+    resetButton:SetTall(droSystemUI.scaleH(56))
+    resetButton:SetTileScale(1)
+    resetButton:SetText(LT('settings.ui.resetDefaults'))
+    resetButton:SetFont('Montserrat Bold 20')
+    function resetButton:PerformLayout(w, h)
+        self:Center()
+    end
+    function resetButton.DoClick()
+        local modal = vgui.Create('dro.escmenu.settings.saveResetModal')
+        escmenu.modal = modal
+        modal:SetType('reset')
+        modal:SetResetText(LT(escmenu.settingsConfig[self.tabIndex].modal_text))
+        function modal.OnConfirm()
+            escmenu.resetSettingsValues(self.tabIndex)
+        end
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+    function resetButton:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+
+
+    timer.Remove('close settings')
+end
+
+function PANEL:Paint(w, h)
+    surface.GMOD_SetDrawColor(255, 255, 255)
+    surface.SetMaterial(materials.background)
+    surface.DrawTexturedRect(0, 0, w, h)
+    draw.LinearGradient(-1, -1, ScrW() + 1, ScrH() + 1, {
+        {
+            offset = 0,
+            color = Color(0, 0, 0, 255 * 0.7 * 0.4)
+        },
+        {
+            offset = 1,
+            color = Color(0, 0, 0, 255 * 1 * 0.4)
+        }
+    })
+end
+
+function PANEL:OnEscape()
+    if escmenu.isSettingsChanged() then
+        local modal = vgui.Create('dro.escmenu.settings.saveResetModal')
+        escmenu.modal = modal
+        modal:SetType('save')
+        function modal.OnConfirm()
+            escmenu.saveSettingsValues()
+            escmenu.Close()
+            escmenu.Open(true)
+        end
+        function modal.OnCancel()
+            escmenu.discardSettingsValues()
+            escmenu.Close()
+            escmenu.Open(true)
+        end
+        return
+    end
+    escmenu.Close()
+    escmenu.Open(true)
+end
+
+function PANEL:Close()
+    self:Remove()
+end
+
+vgui.Register('dro.escmenu.settings', PANEL, 'EditablePanel')
+ 

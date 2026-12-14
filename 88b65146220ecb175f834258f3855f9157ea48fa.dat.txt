@@ -1,0 +1,1415 @@
+carry_mount = carry_mount or {}
+
+carry_mount.debugMode = false
+
+local EntityMeta = FindMetaTable('Entity')
+
+carry_mount.cameraDistance = 100
+
+local allowedUseEnts = table.Flip({
+	"func_door",
+	"func_door_rotating",
+	"prop_door_rotating",
+})
+
+local interactMaxDistance = 90 * 90
+local interactHullMins = Vector(-10, -10, -10)
+local interactHullMaxs = Vector(10, 10, 10)
+
+function carry_mount.CanReachEnt(ply, ent)
+	if not IsValid(ply) or not IsValid(ent) then
+		return false
+	end
+
+	local startPos = ply:EyePos()
+	local endPos = ent:WorldSpaceCenter()
+
+	if startPos:DistToSqr(endPos) > interactMaxDistance then
+		return false
+	end
+
+	local tr = util.TraceHull({
+		start = startPos,
+		endpos = endPos,
+		mins = interactHullMins,
+		maxs = interactHullMaxs,
+		filter = function(traceEnt)
+			return traceEnt ~= ply
+		end,
+		mask = MASK_SOLID
+	})
+
+	if tr.Entity == ent then
+		return true
+	end
+
+	if tr.Fraction == 1 then
+		return true
+	end
+
+	return false
+end
+
+function carry_mount.CanUseEnt(ply, ent)
+	if not carry_mount.IsConnected(ply) then
+		return true
+	end
+
+	if not IsValid(ent) then
+		return false
+	end
+
+	local class = ent:GetClass()
+	if allowedUseEnts[class] then
+		return true
+	end
+
+	if droAGPeaceful.IsScanner(ent) then
+		return true
+	end
+
+	return false
+end
+
+function carry_mount.GetPlyByMountedPly(ply_mounted)
+	for _, ply in player.Iterator() do
+		if not ply.mountingPlys then continue end
+
+		for k, v in ipairs(ply.mountingPlys) do
+			if v.ent == ply_mounted then
+				return ply
+			end
+		end
+	end
+end
+
+function carry_mount.GetMountEntity(mount, mounted_ply)
+	mount.mountingPlys = mount.mountingPlys or {}
+
+	for i, v in ipairs(mount.mountingPlys) do
+		if v.ent == mounted_ply and v.cl_model then
+			return v.cl_model, i
+		end
+	end
+
+	return mounted_ply, 1
+end
+
+function carry_mount.SetBonemerges(_ent, bms)
+	if _ent.bms then
+		for _, ent in pairs(_ent.bms) do
+			if not IsValid(ent) then continue end
+			ent:Remove()
+		end
+	end
+
+	_ent.bms = {}
+
+	if not bms then
+		return
+	end
+
+	for j, ent in pairs(bms) do
+		local bmEnt = ClientsideModel(ent:GetModel(), ent:GetRenderMode())
+		bmEnt:SetNoDraw(true)
+		bmEnt:SetIK(false)
+
+		bmEnt:SetSkin(ent:GetSkin())
+		for i = 0, ent:GetNumBodyGroups() - 1 do
+			bmEnt:SetBodygroup(i, ent:GetBodygroup(i))
+		end
+
+		bmEnt:SetMaterial(ent:GetMaterial())
+		for i = 0, #ent:GetMaterials() - 1 do
+			bmEnt:SetSubMaterial(i, ent:GetSubMaterial(i))
+		end
+
+		bmEnt:SetRenderFX(ent:GetRenderFX())
+		bmEnt:SetColor(ent:GetColor())
+
+		for i = 0, ent:GetBoneCount() do
+			if ent:GetManipulateBoneScale(i) ~= bmEnt:GetManipulateBoneScale(i) then bmEnt:ManipulateBoneScale(i, ent:GetManipulateBoneScale(i)) end
+			if ent:GetManipulateBoneAngles(i) ~= bmEnt:GetManipulateBoneAngles(i) then bmEnt:ManipulateBoneAngles(i, ent:GetManipulateBoneAngles(i)) end
+			if ent:GetManipulateBonePosition(i) ~= bmEnt:GetManipulateBonePosition(i) then bmEnt:ManipulateBonePosition(i, ent:GetManipulateBonePosition(i)) end
+			if ent:GetManipulateBoneJiggle(i) ~= bmEnt:GetManipulateBoneJiggle(i) then bmEnt:ManipulateBoneJiggle(i, ent:GetManipulateBoneJiggle(i)) end
+		end
+
+		bmEnt:SetParent(_ent, 0)
+		bmEnt:AddEffects(EF_BONEMERGE)
+		_ent.bms[j] = bmEnt
+	end
+end
+
+function carry_mount.UpdateVisuals(mdl_tbl, ent)
+	ent:SetRenderMode(RENDERMODE_TRANSCOLOR)
+
+	ent:SetColor(mdl_tbl.color)
+	ent:SetSkin(mdl_tbl.skin or 0)
+
+	for _, bg in ipairs(mdl_tbl.bodygroups) do
+		ent:SetBodygroup(unpack(bg))
+	end
+
+	ent:SetMaterial(mdl_tbl.mat)
+	for j = 0, #ent:GetMaterials() - 1 do
+		ent:SetSubMaterial(j, mdl_tbl.submats[j])
+	end
+
+	for i = 0, ent:GetFlexNum() - 1 do
+		ent:SetFlexWeight(i, mdl_tbl.flex[i])
+	end
+
+	carry_mount.SetBonemerges(ent, mdl_tbl.bms)
+end
+
+function carry_mount.DrawEntity(ent)
+	if not IsValid(ent) then
+		return
+	end
+
+	local c = ent:GetColor()
+	render.SetColorModulation(c.r / 255, c.g / 255, c.b / 255)
+	render.SetBlend(c.a / 255)
+	ent:DrawModel()
+	render.SetBlend(1)
+	render.SetColorModulation(1, 1, 1)
+
+	if not ent.bms then
+		return
+	end
+
+	for _, ent in pairs(ent.bms) do
+		carry_mount.DrawEntity(ent)
+	end
+end
+
+function carry_mount.MountLimitReached(ply_tomount)
+	if not ply_tomount then return true end
+	ply_tomount.mountingPlys = ply_tomount.mountingPlys or {}
+	return #ply_tomount.mountingPlys >= 1
+end
+
+function carry_mount.SpectatorSetup(ply, carrierMounter)
+	if not IsValid(ply) then
+		return
+	end
+
+	if ply:IsPlayer() then
+		ply:DrawWorldModel(false)
+
+		ply:AddFlags(FL_NOTARGET)
+		ply:SpectateEntity(carrierMounter)
+
+		if SERVER then
+			ply:SelectWeapon("hands")
+		end
+	elseif ply:GetClass() == "prop_ragdoll" then
+		local owner = ply:GetNWEntity("playerStun.ragOwner")
+		if IsValid(owner) then
+			owner.carryUnspectate = ply
+			owner:SpectateEntity(carrierMounter)
+		end
+	end
+
+	ply.oldMoveType = ply:GetMoveType()
+	ply.oldCollisionGroup = ply:GetCollisionGroup()
+
+	ply:SetMoveType(MOVETYPE_NONE)
+	ply:SetCollisionGroup(COLLISION_GROUP_IN_VEHICLE)
+	ply:SetRenderMode(RENDERMODE_TRANSALPHA)
+
+	ply.carryUncolor = ply:GetColor()
+	ply:SetColor(Color(0, 0, 0, 0))
+end
+
+function carry_mount.Unspectate(ply)
+	if not IsValid(ply) then
+		return
+	end
+
+	if ply:IsPlayer() then
+		ply:DrawWorldModel(true)
+
+		ply:RemoveFlags(FL_NOTARGET)
+		ply:UnSpectate()
+	elseif ply:GetClass() == "prop_ragdoll" then
+		local owner = ply:GetNWEntity("playerStun.ragOwner")
+		if IsValid(owner) and IsValid(owner.carryUnspectate) then
+			owner:SpectateEntity(owner.carryUnspectate)
+			owner.carryUnspectate = nil
+		end
+	end
+
+	ply:SetRenderMode(RENDERMODE_TRANSALPHA)
+	ply:SetMoveType(ply.oldMoveType)
+	ply:SetCollisionGroup(ply.oldCollisionGroup)
+	ply:SetColor(ply.carryUncolor or Color(255, 255, 255, 255))
+end
+
+function carry_mount.CarryPlayer(carrier, tocarry)
+	if not tocarry then return end
+
+	if tocarry.mountPly then
+		return
+	end
+	if tocarry.mountingPlys and #tocarry.mountingPlys > 0 then
+		return
+	end
+	if tocarry.beingCarriedBy then
+		return
+	end
+
+	local color = tocarry:GetColor()
+
+	local bgs = {}
+	for i, bg in ipairs(tocarry:GetBodyGroups()) do
+		bgs[i] = {bg.id, tocarry:GetBodygroup(bg.id)}
+	end
+
+	local mat = tocarry:GetMaterial()
+	local submats = {}
+	for i = 0, #tocarry:GetMaterials() - 1 do
+		submats[i] = tocarry:GetSubMaterial(i)
+	end
+
+	local flex = {}
+	for i = 0, tocarry:GetFlexNum() - 1 do
+		flex[i] = tocarry:GetFlexWeight(i)
+	end
+
+	carrier.carryPly_mdl = {
+		model = tocarry:GetModel(),
+		skin = tocarry:GetSkin(),
+		color = color,
+		bodygroups = bgs,
+		mat = mat,
+		submats = submats,
+		flex = flex,
+		bms = tocarry.GetBonemerges and tocarry:GetBonemerges() or tocarry.bms or {}
+	}
+
+	carrier.carryPly = tocarry
+	carrier:Give("carryingply_wep")
+	carrier:SelectWeapon("carryingply_wep")
+
+	if SERVER then
+		carry_mount.SpectatorSetup(tocarry, carrier)
+	end
+
+	tocarry.beingCarriedBy = carrier
+
+	net.Start("carry_mount.UpdateCarryingPlyandMdl")
+	net.WriteEntity(carrier)
+	net.WriteEntity(tocarry)
+	net.WriteTable(carrier.carryPly_mdl)
+	net.Broadcast()
+
+	net.Start("carry_mount.UpdateBeingCarriedBy")
+	net.WriteEntity(tocarry)
+	net.WriteEntity(carrier)
+	net.Broadcast()
+
+	if SERVER then
+		hook.Run("carry_mount.Connected", carrier, tocarry)
+	end
+end
+
+function carry_mount.UnCarryFromMount(ply)
+	if not ply.beingCarriedBy then return end
+
+	ply.beingCarriedBy:StripWeapon("carryingply_wep")
+	ply.beingCarriedBy:SelectWeapon("hands")
+	ply.beingCarriedBy.carryPly = nil
+	ply.beingCarriedBy.carryPly_mdl = {model = "models/player/p2_chell.mdl", skin = 0, color = Vector(0, 0, 0), bodygroups = {}}
+
+	net.Start("carry_mount.RemoveCarryingPlyandMdl")
+	net.WriteEntity(ply.beingCarriedBy)
+	net.Broadcast()
+
+	EntityMeta.SetPos(ply, ply.beingCarriedBy:GetPos())
+
+	carry_mount.Unspectate(ply)
+	carry_mount.FixPlyCarrierBones(ply.beingCarriedBy)
+
+	local carried = ply.beingCarriedBy
+	ply.beingCarriedBy = nil
+
+	net.Start("carry_mount.RemoveBeingCarriedBy")
+	net.WriteEntity(ply)
+	net.Broadcast()
+
+	if SERVER then
+		hook.Run("carry_mount.Disconnected", carried, ply)
+	end
+end
+
+local upVector = Vector(0, 0, 1)
+
+local traceFilter = {
+	"player",
+	"carryingply_wep",
+	"blood_drop",
+	"dro_bloodtrace",
+	"dro_fingerprint",
+}
+
+function carry_mount.GetLayTraceMinsMaxs(ent)
+	local mins = ent:OBBMins()
+	local size = 20
+	return Vector(-size, -size, mins.z), Vector(size, size, mins.z + size)
+end
+
+function carry_mount.GetLayTrace(ply, ent)
+	local mins, maxs = carry_mount.GetLayTraceMinsMaxs(ent)
+
+	local forward = ply:EyeAngles():Forward()
+	local pos = ply:EyePos()
+
+	local tr1 = util.TraceHull({
+		start = pos,
+		endpos = pos,
+		filter = traceFilter,
+		mins = mins,
+		maxs = maxs,
+		mask = MASK_SHOT_HULL,
+	})
+
+	if tr1.Hit then
+		return tr1
+	end
+
+	return util.TraceHull({
+		start = pos,
+		endpos = pos + forward * 100,
+		filter = traceFilter,
+		mins = mins,
+		maxs = maxs,
+		mask = MASK_SHOT_HULL,
+	})
+end
+
+function carry_mount.CanLayCarry(ply, ent)
+	local tr = carry_mount.GetLayTrace(ply, ent)
+
+	if not tr.Hit then
+		return
+	end
+
+	local isFlat = math.deg(math.acos(tr.HitNormal:Dot(upVector))) <= 30
+	if not isFlat then
+		return
+	end
+
+	return true
+end
+
+function carry_mount.SetLayingPosAngles(ply, ent)
+	local tr = carry_mount.GetLayTrace(ply, ent)
+
+	local angles = Angle(0, ply:GetAngles().y, 0) - Angle(90, 0, 90)
+
+	ent:SetPos(tr.HitPos - angles:Up() * 36)
+	ent:SetAngles(angles)
+
+end
+
+function carry_mount.GetStandingTraceMinsMaxs(ent)
+	local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
+	local dh = math.max((maxs - mins).z, 36) - 36
+	maxs.z = maxs.z - dh
+	return mins, maxs
+end
+
+
+
+
+function carry_mount.GetStandingTrace(ply, ent)
+	local mins, maxs = carry_mount.GetStandingTraceMinsMaxs(ent)
+	local size = maxs - mins
+	local diam = math.sqrt(size.x ^ 2 + size.y ^ 2)
+
+	local dir = Angle(0, ply:EyeAngles().y, 0):Forward()
+
+	local startPos = ply:GetPos() + Vector(0, 0, 36)
+
+	local tr = util.TraceHull({
+		start = startPos,
+		endpos = startPos + dir * diam,
+		filter = traceFilter,
+		mins = mins,
+		maxs = maxs,
+		mask = MASK_SHOT_HULL,
+	})
+
+	tr = util.TraceHull({
+		start = tr.HitPos,
+		endpos = tr.HitPos - Vector(0, 0, 72),
+		filter = traceFilter,
+		mins = mins,
+		maxs = maxs,
+		mask = MASK_SHOT_HULL,
+	})
+
+	return tr
+end
+
+function carry_mount.SetStandingPos(ply, ent)
+	local tr = carry_mount.GetStandingTrace(ply, ent)
+
+	ent:SetPos(tr.HitPos)
+	EntityMeta.SetPos(ent, tr.HitPos)
+end
+
+
+function carry_mount.UncarryCurrentCarry(ply)
+	carry_mount.FixPlyCarrierBones(ply)
+
+	local hasWep = ply:HasWeapon('carryingply_wep')
+	if hasWep then
+		ply:SetActiveWeapon(NULL)
+	end
+	ply:StripWeapon("carryingply_wep")
+	if hasWep then
+		ply:SelectWeapon("hands")
+	end
+	ply.carryPly_mdl = {model = "models/player/p2_chell.mdl", skin = 0, color = Vector(0, 0, 0), bodygroups = {}}
+
+	if not ply.carryPly then
+		net.Start("carry_mount.RemoveCarryingPlyandMdl")
+		net.WriteEntity(ply)
+		net.Broadcast()
+		return
+	end
+
+	if IsValid(ply.carryPly.beingCarriedBy) then
+		local lastTouch = {
+			char = drp.systems.character.GetCharacter(ply.carryPly.beingCarriedBy),
+			time = CurTime(),
+		}
+		ply.carryPly.lastTouch = lastTouch
+
+		local carriedPlayer = ply.carryPly:GetNWEntity('playerStun.ragOwner')
+		if IsValid(carriedPlayer) then
+			carriedPlayer.lastTouch = lastTouch
+		end
+	end
+
+	ply.carryPly.beingCarriedBy = nil
+
+	net.Start("carry_mount.RemoveBeingCarriedBy")
+	net.WriteEntity(ply.carryPly)
+	net.Broadcast()
+
+	carry_mount.Unspectate(ply.carryPly)
+
+	if ply.carryPly:IsPlayer() then
+		carry_mount.SetStandingPos(ply, ply.carryPly)
+	elseif ply.carryPly:GetClass() == "prop_ragdoll" then
+		local ragdoll = ply.carryPly
+
+		local layingModel = ents.Create("prop_physics")
+		layingModel:SetModel(ragdoll:GetModel())
+		carry_mount.SetLayingPosAngles(ply, layingModel)
+
+		for i = 0, ragdoll:GetPhysicsObjectCount() - 1 do
+			local phys = ragdoll:GetPhysicsObjectNum(i)
+			if IsValid(phys) then
+				local position, angle = layingModel:GetBonePosition(ragdoll:TranslatePhysBoneToBone(i))
+
+				if position and angle then
+					phys:SetPos(position, true)
+					phys:SetAngles(angle)
+				end
+
+				phys:Wake()
+			end
+		end
+
+		layingModel:Remove()
+	end
+
+	local carried = ply.carryPly
+	ply.carryPly = nil
+
+	net.Start("carry_mount.RemoveCarryingPlyandMdl")
+	net.WriteEntity(ply)
+	net.Broadcast()
+
+	if SERVER then
+		hook.Run("carry_mount.Disconnected", ply, carried)
+	end
+end
+
+hook.Add("EntityRemoved", "carry_mount.HandleRemovals", function(ent, full)
+	if CLIENT or full then return end
+
+	for _, ply in player.Iterator() do
+		if ply.carryPly == ent then
+			ply.carryPly = nil
+			carry_mount.UncarryCurrentCarry(ply)
+		end
+	end
+
+	if ent.mountingPlys then
+		carry_mount.ClearMounts(ent)
+	end
+end)
+
+local carrierBones = {
+	"ValveBiped.Bip01_L_Forearm",
+	"ValveBiped.Bip01_L_Hand",
+	"ValveBiped.Bip01_R_Hand",
+	"ValveBiped.Bip01_R_Forearm",
+}
+
+function carry_mount.FixPlyCarrierBones(ply)
+	if not ply then return end
+	for _, bone in ipairs(carrierBones) do
+		local boneId = ply:LookupBone(bone)
+		if boneId then
+			ply:ManipulateBoneAngles(boneId, Angle(0, 0, 0), true)
+		end
+	end
+end
+
+function carry_mount.AddMountPlayer(ply, mount)
+	if not mount then return end
+
+	if ply.mountPly then
+		return
+	end
+
+	mount.mountingPlys = mount.mountingPlys or {}
+
+	if ply.mountingPlys and #ply.mountingPlys > 0 then
+		return
+	end
+
+	for _, v in ipairs(mount.mountingPlys) do
+		if v.ent == ply then
+			return
+		end
+	end
+
+	local color = ply:GetColor()
+
+	local bgs = {}
+	for i, bg in ipairs(ply:GetBodyGroups()) do
+		bgs[i] = {bg.id, ply:GetBodygroup(bg.id)}
+	end
+
+	local mat = ply:GetMaterial()
+	local submats = {}
+	for i = 0, #ply:GetMaterials() - 1 do
+		submats[i] = ply:GetSubMaterial(i)
+	end
+
+	local flex = {}
+	for i = 0, ply:GetFlexNum() - 1 do
+		flex[i] = ply:GetFlexWeight(i)
+	end
+
+	table.insert(mount.mountingPlys, {
+		model = ply:GetModel(),
+		skin = ply:GetSkin(),
+		ent = ply,
+		cl_model = nil,
+		bodygroups = bgs,
+		color = color,
+		mat = mat,
+		submats = submats,
+		flex = flex,
+		bms = ply.GetBonemerges and ply:GetBonemerges() or ply.bms or {}
+	})
+
+	if SERVER then
+		carry_mount.SpectatorSetup(ply, mount)
+	end
+
+	ply.mountPly = mount
+
+	if SERVER then
+		carry_mount.UpdateMountStuff(ply, mount)
+	end
+
+	if SERVER then
+		hook.Run("carry_mount.Connected", mount, ply)
+	end
+end
+
+function carry_mount.UnMount(ply, removefromtable)
+	if not ply.mountPly then return end
+
+	carry_mount.Unspectate(ply)
+	carry_mount.SetStandingPos(ply.mountPly, ply)
+
+	if removefromtable then
+		for k, v in ipairs(ply.mountPly.mountingPlys) do
+			if v.ent == ply then
+				table.remove(ply.mountPly.mountingPlys, k)
+				break
+			end
+		end
+	end
+
+	net.Start("carry_mount.UpdateMountTable_CL")
+	net.WriteEntity(ply.mountPly)
+	net.WriteTable(ply.mountPly.mountingPlys)
+	net.Broadcast()
+
+	local mounted = ply.mountPly
+	ply.mountPly = nil
+
+	net.Start("carry_mount.RemoveMountingPly_CL")
+	net.WriteEntity(ply)
+	net.Broadcast()
+
+	if SERVER then
+		hook.Run("carry_mount.Disconnected", mounted, ply)
+	end
+end
+
+function carry_mount.ClearMounts(ply)
+	if not ply.mountingPlys then
+		ply.mountingPlys = {}
+	end
+
+	for k, v in ipairs(ply.mountingPlys) do
+		carry_mount.UnMount(v.ent, false)
+	end
+
+	ply.mountingPlys = {}
+
+	net.Start("carry_mount.UpdateMountTable_CL")
+	net.WriteEntity(ply)
+	net.WriteTable({})
+	net.Broadcast()
+end
+
+function carry_mount.HandleDeath(ply)
+	carry_mount.UnMount(ply, true)
+	carry_mount.ClearMounts(ply)
+	carry_mount.UnCarryFromMount(ply)
+	carry_mount.UncarryCurrentCarry(ply)
+end
+
+local function canInteractWithPlayerTarget(ent)
+	if ent.droFreetimeReading then return false end
+	if not ent:IsPlayer() or not ent:Alive() then
+		return false
+	end
+
+	if ent:GetMoveType() ~= MOVETYPE_WALK then
+		return false
+	end
+
+	if	not drp.IsLobbyMode() and
+		not drp.IsGameStatus('preparation') and
+		not drp.InGame(ent) and
+		not drp.IsGameStaff(ent)
+	then
+		return false
+	end
+
+	return true
+end
+
+function carry_mount.CanCarry(ply, ent)
+	if not ent then return false end
+	if not carry_mount.CanReachEnt(ply, ent) then return false end
+
+	if canInteractWithPlayerTarget(ent) then
+		return true
+	end
+
+	if
+		ent:GetClass() == "prop_ragdoll" and
+		not constraint.HasConstraints(ent) and
+		not ent:GetNWBool('ragdoll_carry_disabled') and
+		ent:LookupBone("ValveBiped.Bip01_Head1")
+	then
+		return true
+	end
+
+	return false
+end
+
+function carry_mount.CanMount(ply, ent)
+	if not ent then return false end
+
+	return canInteractWithPlayerTarget(ent)
+end
+
+function carry_mount.IsCarrying(ply)
+	if not IsValid(ply) then
+		return false
+	end
+	return
+		IsValid(ply.carryPly) or
+		ply.mountingPlys and #ply.mountingPlys > 0
+end
+
+function carry_mount.IsCarried(ply)
+	if not IsValid(ply) then
+		return false
+	end
+	return IsValid(ply.beingCarriedBy)
+end
+
+function carry_mount.IsConnected(ply)
+	if not IsValid(ply) then
+		return false
+	end
+	return
+		IsValid(ply.beingCarriedBy) or
+		IsValid(ply.carryPly) or
+		ply.mountingPlys and #ply.mountingPlys > 0 or
+		IsValid(ply.mountPly)
+end
+
+function carry_mount.IsBeingConnected(ply)
+	if not IsValid(ply) then
+		return false
+	end
+	return
+		IsValid(ply.beingCarriedBy) or
+		IsValid(ply.mountPly)
+end
+
+
+
+hook.Add("Move", "carry_mount.ImprovedFreezeCNM", function(ply, mv)
+	if not ply.mountPly and not ply.beingCarriedBy then
+		return
+	end
+
+	mv:SetMaxSpeed(1)
+	mv:SetMaxClientSpeed(1)
+	mv:SetVelocity(Vector(0, 0, 0))
+
+	if IsValid(ply.mountPly) then
+		mv:SetOrigin(ply.mountPly:GetPos())
+	end
+
+	if IsValid(ply.beingCarriedBy) then
+		mv:SetOrigin(ply.beingCarriedBy:GetPos())
+	end
+
+	if SERVER then
+		ply:SelectWeapon("hands")
+	end
+
+	if IsValid(ply:GetActiveWeapon()) then
+		ply:GetActiveWeapon():SetNextPrimaryFire(CurTime() + 0.3)
+		ply:GetActiveWeapon():SetNextSecondaryFire(CurTime() + 0.3)
+	end
+end)
+
+hook.Add("PlayerSwitchWeapon", "carry_mount.PreventWepSwitchCarryMount", function(ply, old_wep, new_wep)
+	if ply.mountPly or ply.beingCarriedBy then
+		return true
+	end
+end)
+
+hook.Add("PlayerNoClip", "carry_mount.PreventNoclip", function(ply, noclip)
+	if noclip and (ply.mountPly or ply.beingCarriedBy) then
+		return false
+	end
+end)
+
+if SERVER then
+	util.AddNetworkString("carry_mount.UpdatePlySettings_CL")
+	util.AddNetworkString("carry_mount.UpdatePlySettings_SV")
+
+	util.AddNetworkString("carry_mount.UpdateMountTable_CL")
+	util.AddNetworkString("carry_mount.UpdateMountingPly_CL")
+	util.AddNetworkString("carry_mount.RemoveMountingPly_CL")
+
+	util.AddNetworkString("carry_mount.UpdateCarryingPlyandMdl")
+	util.AddNetworkString("carry_mount.UpdateBeingCarriedBy")
+
+	util.AddNetworkString("carry_mount.RemoveCarryingPlyandMdl")
+	util.AddNetworkString("carry_mount.RemoveBeingCarriedBy")
+
+	util.AddNetworkString("carry_mount.UnmountMe")
+	util.AddNetworkString("carry_mount.UnmountThem")
+	util.AddNetworkString("carry_mount.UncarryMe")
+	util.AddNetworkString("carry_mount.UncarryThem")
+
+	util.AddNetworkString("carry_mount.SendErrorMessage_CL")
+
+	function carry_mount.UpdateMountStuff(ply, mount)
+		net.Start("carry_mount.UpdateMountTable_CL")
+		net.WriteEntity(mount)
+		net.WriteTable(mount.mountingPlys)
+		net.Broadcast()
+
+		net.Start("carry_mount.UpdateMountingPly_CL")
+		net.WriteEntity(ply)
+		net.WriteEntity(ply.mountPly)
+		net.Broadcast()
+	end
+
+	hook.Add('PlayerFinishedLoading', 'carry_mount', function(ply)
+		ply.carryPly = nil
+		ply.beingCarriedBy = nil
+		ply.carryPly_mdl = {model = "models/player/p2_chell.mdl", skin = 0, color = Vector(0, 0, 0), bodygroups = {}}
+		ply.mountPly = nil
+		ply.mountingPlys = {}
+	end)
+
+	net.Receive("carry_mount.UncarryMe", function(_, ply)
+		if IsValid(ply:GetRagdoll()) then
+			return
+		end
+		if IsValid(ply.beingCarriedBy) then
+			carry_mount.UncarryCurrentCarry(ply.beingCarriedBy)
+		end
+	end)
+
+	net.Receive("carry_mount.UncarryThem", function(_, ply)
+		if IsValid(ply.carryPly) then
+			carry_mount.UncarryCurrentCarry(ply)
+		end
+	end)
+
+	net.Receive("carry_mount.UnmountMe", function(_, ply)
+		if ply.mountPly then
+			carry_mount.UnMount(ply, true)
+		end
+	end)
+
+	net.Receive("carry_mount.UnmountThem", function(_, ply)
+		if ply.mountingPlys and #ply.mountingPlys > 0 then
+			carry_mount.ClearMounts(ply)
+		end
+	end)
+
+	function carry_mount.SendErrorMesage(ply, text)
+		net.Start("carry_mount.SendErrorMessage_CL")
+		net.WriteString(text)
+		net.Send(ply)
+	end
+
+
+	function carry_mount.AttemptMount(ply, ent)
+		if ply.beingCarriedBy or ply.mountPly then
+			return
+		end
+
+		if IsValid(ent) and carry_mount.CanMount(ply, ent) and not carry_mount.MountLimitReached(ent) then
+			carry_mount.AddMountPlayer(ply, ent)
+		end
+	end
+
+	function carry_mount.AttemptCarry(ply, ent)
+		if ply.mountPly then
+			carry_mount.SendErrorMesage(ply, LT('carryMount.errors.cannotCarryWhileMounting'))
+			return
+		end
+
+		if ply.beingCarriedBy then
+			carry_mount.UnCarryFromMount(ply)
+			return
+		end
+
+		if ply.carryPly then
+			carry_mount.SendErrorMesage(ply, LT('carryMount.errors.alreadyCarrying'))
+			return
+		end
+
+		if IsValid(ent) and carry_mount.CanCarry(ply, ent) then
+			carry_mount.CarryPlayer(ply, ent)
+		end
+	end
+
+	hook.Add("PlayerDeath", "carry_mount.HandleCarryMountDeath", function(ply, info, attacker)
+		carry_mount.HandleDeath(ply)
+	end)
+
+	hook.Add("PlayerDisconnected", "carry_mount", function(ply)
+		carry_mount.HandleDeath(ply)
+	end)
+
+	hook.Add('PlayerShouldTaunt', 'carry_mount.DisableTaunt', function(ply)
+		if carry_mount.IsConnected(ply) then
+			ply:Notify(LT('autogames.handsBusy'))
+			return false
+		end
+	end)
+
+	hook.Add('drp.preGameStatusChanged', 'carry_mount', function(_, new)
+		if not drp.IsClassTrialStatus(new) then
+			return
+		end
+
+		for _, ply in player.Iterator() do
+			carry_mount.HandleDeath(ply)
+		end
+	end)
+
+	hook.Add('drp.gameStatusChanged', 'carry_mount', function(old, new)
+		if old == 'preparation' and new == 'game' then
+			for _, ply in player.Iterator() do
+				carry_mount.HandleDeath(ply)
+			end
+		end
+	end)
+end
+
+if CLIENT then
+	local carryCameraOnBody = CreateClientConVar("d_cl_carry_cameraonbody", "1", true, true,
+		LT('carryMount.convars.carryCameraOnBody'),
+		0, 1)
+
+	local carryFirstPerson = CreateClientConVar("d_cl_carry_firstperson", "0", true, true,
+		LT('carryMount.convars.carryFirstPerson'), 0, 1)
+
+	local mountCameraOnBody = CreateClientConVar("d_cl_mount_cameraonbody", "0", true, true,
+		LT('carryMount.convars.mountCameraOnBody'), 0, 1)
+
+	local mountFirstPerson = CreateClientConVar("d_cl_mount_firstperson", "0", true, true,
+		LT('carryMount.convars.mountFirstPerson'), 0, 1)
+
+	local shouldCarryCameraOnBody = carryCameraOnBody:GetBool()
+	local shouldCarryFirstPerson = carryFirstPerson:GetBool()
+	local shouldMountCameraOnBody = mountCameraOnBody:GetBool()
+	local shouldMountFirstPerson = mountFirstPerson:GetBool()
+
+	local hideWeaponSelection = {
+		['CHudWeaponSelection'] = true,
+		['DRO.WepSel'] = true
+	}
+
+	cvars.AddChangeCallback("d_cl_carry_cameraonbody", function(_, _, new)
+		shouldCarryCameraOnBody = tonumber(new) == 1
+	end, "dro.main")
+
+	cvars.AddChangeCallback("d_cl_carry_firstperson", function(_, _, new)
+		shouldCarryFirstPerson = tonumber(new) == 1
+	end, "dro.main")
+
+	cvars.AddChangeCallback("d_cl_mount_cameraonbody", function(_, _, new)
+		shouldMountCameraOnBody = tonumber(new) == 1
+	end, "dro.main")
+
+	cvars.AddChangeCallback("d_cl_mount_firstperson", function(_, _, new)
+		shouldMountFirstPerson = tonumber(new) == 1
+	end, "dro.main")
+
+	net.Receive("carry_mount.UpdateMountTable_CL", function()
+		local mount = net.ReadEntity()
+		local tbl = net.ReadTable()
+		mount.mountingPlys = tbl
+	end)
+
+	net.Receive("carry_mount.UpdateMountingPly_CL", function()
+		local ply = net.ReadEntity()
+		local mount = net.ReadEntity()
+		ply.mountPly = mount
+	end)
+
+	net.Receive("carry_mount.RemoveMountingPly_CL", function()
+		local ply = net.ReadEntity()
+		ply.mountPly = nil
+	end)
+
+	net.Receive("carry_mount.UpdateCarryingPlyandMdl", function()
+		local ply = net.ReadEntity()
+		local tocarry = net.ReadEntity()
+		local mdl = net.ReadTable()
+		ply.carryPly = tocarry
+		ply.carryPly_mdl = mdl
+	end)
+
+	net.Receive("carry_mount.UpdateBeingCarriedBy", function()
+		local ply = net.ReadEntity()
+		local carrier = net.ReadEntity()
+		ply.beingCarriedBy = carrier
+	end)
+
+	net.Receive("carry_mount.RemoveCarryingPlyandMdl", function()
+		local ply = net.ReadEntity()
+		ply.carryPly = nil
+		ply.carryPly_mdl = {model = "models/player/p2_chell.mdl", skin = 0, color = Vector(0, 0, 0), bodygroups = {}}
+	end)
+
+	net.Receive("carry_mount.RemoveBeingCarriedBy", function()
+		local ply = net.ReadEntity()
+		ply.beingCarriedBy = nil
+	end)
+
+	net.Receive("carry_mount.SendErrorMessage_CL", function()
+		local txt = net.ReadString()
+		chat.AddText(Color(245, 5, 5), txt)
+	end)
+
+	hook.Add("InitPostEntity", "carry_mount.SetupCarryMountVars", function()
+		local ply = LocalPlayer()
+		ply.mountingPlys = {}
+		ply.carryPly = nil
+		ply.beingCarriedBy = nil
+		ply.carryPly_mdl = {model = "models/player/p2_chell.mdl", skin = 0, color = Vector(0, 0, 0), bodygroups = {}}
+		ply.mountPly = nil
+	end)
+
+	hook.Add("HUDShouldDraw", "carry_mount", function(name)
+		local hidden = hideWeaponSelection[name]
+		if not hidden then
+			return
+		end
+
+		local ply = LocalPlayer()
+		if IsValid(ply.beingCarriedBy) or IsValid(ply.carryPly) or IsValid(ply.mountPly) then
+			return false
+		end
+	end)
+
+
+
+	hook.Add("StartCommand", "carry_mount", function(ply, cmd)
+		if not carry_mount.IsConnected(ply) then
+			return
+		end
+
+		local tr = ply:GetEyeTraceNoCursor()
+		if not carry_mount.CanUseEnt(ply, tr.Entity) then
+			cmd:RemoveKey(IN_USE)
+		end
+
+		cmd:RemoveKey(IN_DUCK)
+
+		if cmd:KeyDown(IN_JUMP) then
+			cmd:RemoveKey(IN_JUMP)
+			ply.jumpUncarry = true
+		elseif ply.jumpUncarry then
+			ply.jumpUncarry = false
+			if IsValid(ply.beingCarriedBy) then
+				net.Start("carry_mount.UncarryMe")
+				net.SendToServer()
+			elseif IsValid(ply.carryPly) then
+				net.Start("carry_mount.UncarryThem")
+				net.SendToServer()
+			elseif ply.mountingPlys and #ply.mountingPlys > 0 then
+				net.Start("carry_mount.UnmountThem")
+				net.SendToServer()
+			elseif IsValid(ply.mountPly) then
+				net.Start("carry_mount.UnmountMe")
+				net.SendToServer()
+			end
+		end
+	end, HOOK_HIGH)
+
+	function carry_mount.GetHeadPosAngles(ent)
+		local mat = ent:GetBoneMatrix(ent:LookupBone("ValveBiped.Bip01_Head1"))
+		return mat:GetTranslation(), mat:GetAngles()
+	end
+
+	function carry_mount.GetThighPos(ent)
+		local l = ent:GetBoneMatrix(ent:LookupBone("ValveBiped.Bip01_L_Thigh"))
+		local r = ent:GetBoneMatrix(ent:LookupBone("ValveBiped.Bip01_R_Thigh"))
+		return (l:GetTranslation() + r:GetTranslation()) / 2
+	end
+
+	function carry_mount.GetCalfPos(ent)
+		local l = ent:GetBoneMatrix(ent:LookupBone("ValveBiped.Bip01_L_Calf"))
+		local r = ent:GetBoneMatrix(ent:LookupBone("ValveBiped.Bip01_R_Calf"))
+		return (l:GetTranslation() + r:GetTranslation()) / 2
+	end
+
+	function carry_mount.GetFootPos(ent)
+		local l = ent:GetBoneMatrix(ent:LookupBone("ValveBiped.Bip01_L_Foot"))
+		local r = ent:GetBoneMatrix(ent:LookupBone("ValveBiped.Bip01_R_Foot"))
+		return (l:GetTranslation() + r:GetTranslation()) / 2
+	end
+
+	hook.Add("PostPlayerDraw", "carry_mount.bipDebug", function(ply, flags)
+		if not carry_mount.debugMode then
+			return
+		end
+		render.DrawSphere(carry_mount.GetHeadPosAngles(ply), 2, 20, 20)
+		render.DrawSphere(carry_mount.GetThighPos(ply), 2, 20, 20)
+		render.DrawSphere(carry_mount.GetCalfPos(ply), 2, 20, 20)
+		render.DrawSphere(carry_mount.GetFootPos(ply), 2, 20, 20)
+
+		local mins, maxs = carry_mount.GetStandingTraceMinsMaxs(ply)
+		local tr = carry_mount.GetStandingTrace(ply, ply)
+		render.DrawWireframeBox(tr.HitPos, Angle(0, 0, 0), mins, maxs, color_white, true)
+	end)
+
+	hook.Add("PostPlayerDraw", "carry_mount.DrawMounts_PLYS", function(ply, flags)
+		if not ply.mountingPlys then
+			return
+		end
+
+		for i, v in ipairs(ply.mountingPlys) do
+			if not v.cl_model then
+				v.cl_model = ClientsideModel(v.model or "models/player/gman_high.mdl")
+				v.cl_model:SetNoDraw(true)
+				if v.cl_model:LookupSequence("sit_old") ~= -1 then
+					v.cl_model:ResetSequence("sit_old")
+				else
+					v.cl_model:ResetSequence("sit_rollercoaster")
+				end
+				carry_mount.UpdateVisuals(v, v.cl_model)
+			end
+
+			for j = 0, v.cl_model:GetFlexNum() - 1 do
+				v.cl_model:SetFlexWeight(j, v.flex[j])
+			end
+
+			local ent = ply
+
+			if i >= 2 then
+				ent = ply.mountingPlys[i - 1].cl_model
+			end
+
+			local pos, ang = carry_mount.GetHeadPosAngles(ent)
+			pos, ang = LocalToWorld(Vector(-2, 5, 0), Angle(0, 0, 0), pos, ang)
+
+			v.cl_model:SetupBones()
+			pos = pos - (carry_mount.GetThighPos(v.cl_model) - v.cl_model:GetPos())
+
+			ang:RotateAroundAxis(ang:Up(), -85)
+			v.cl_model:SetPos(pos)
+			v.cl_model:SetAngles(Angle(0, ang.y, 0))
+			v.cl_model:SetupBones()
+
+			if shouldMountFirstPerson and v.ent == ply then
+				continue
+			end
+
+			carry_mount.DrawEntity(v.cl_model)
+		end
+	end)
+
+	function carry_mount.MountCamera(ply, pos, angles, fov)
+		local mount = LocalPlayer().mountPly
+
+		if not IsValid(mount) then
+			local view = {
+				origin = pos,
+				angles = angles,
+				fov = fov,
+				drawviewer = false
+			}
+			return view
+		end
+
+		local body, index = carry_mount.GetMountEntity(mount, ply)
+
+		if shouldMountFirstPerson then
+			local posb = mount:EyePos() + Vector(0, 0, 15 * index)
+			local bone = mount:LookupBone("ValveBiped.Bip01_Spine1")
+			if bone then
+				local spine = mount:GetBoneMatrix(bone)
+				posb = mount:EyePos() + mount:GetAngles():Up() * 25 * index + spine:GetAngles():Right() * 8 * index
+			end
+
+			local view = {
+				origin = posb,
+				angles = angles,
+				fov = fov,
+				drawviewer = false
+			}
+
+			return view
+		end
+
+		if shouldMountCameraOnBody then
+			local bodymount, index = carry_mount.GetMountEntity(mount, ply)
+
+			local c_pos = pos
+
+			if bodymount then
+				c_pos = bodymount:EyePos() + Vector(0, 0, 30)
+			end
+
+			local tr = util.TraceHull({
+				start = c_pos,
+				endpos = c_pos - angles:Forward() * carry_mount.cameraDistance,
+				filter = function(ent)
+					if ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or ent:IsVehicle() then return false end
+					return true
+				end,
+				mins = Vector(-1, -1, -1),
+				maxs = Vector(1, 1, 1),
+				mask = MASK_SHOT_HULL
+			})
+
+			local view = {
+				origin = tr.HitPos,
+				angles = angles,
+				fov = fov,
+				drawviewer = false
+			}
+
+			return view
+		end
+
+		local tr = util.TraceHull({
+			start = mount:EyePos(),
+			endpos = mount:EyePos() - angles:Forward() * carry_mount.cameraDistance,
+			filter = function(ent)
+				if ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or ent:IsVehicle() then return false end
+				return true
+			end,
+			mins = Vector(-1, -1, -1),
+			maxs = Vector(1, 1, 1),
+			mask = MASK_SHOT_HULL
+		})
+
+		local view = {
+			origin = tr.HitPos,
+			angles = angles,
+			fov = fov,
+			drawviewer = false
+		}
+
+		return view
+	end
+
+	function carry_mount.CarryCamera(ply, pos, angles, fov)
+		local carrier = ply.beingCarriedBy
+
+		if not IsValid(carrier) then
+			local view = {
+				origin = pos,
+				angles = angles,
+				fov = fov,
+				drawviewer = false
+			}
+
+			return view
+		end
+
+
+		local wep = carrier:GetActiveWeapon()
+		if IsValid(wep) and wep:GetClass() == "carryingply_wep" then
+			local body = carrier:GetActiveWeapon().wm_body or carrier
+			local hand = carrier:GetBoneMatrix(carrier:LookupBone("ValveBiped.Bip01_R_Hand"))
+
+			if shouldCarryFirstPerson and hand then
+				local pos = body:EyePos()
+
+				local view = {
+					origin = carrier:EyePos() + hand:GetAngles():Forward() * 20 + hand:GetAngles():Up() * 30 + hand:GetAngles():Right() * -10,
+					angles = angles,
+					fov = fov,
+					drawviewer = false
+				}
+
+				return view
+			end
+
+			if shouldCarryCameraOnBody then
+				local body = carrier
+
+				if carrier:GetActiveWeapon().wm_body then
+					body = carrier:GetActiveWeapon().wm_body
+				end
+
+				local pos = body:EyePos()
+				local bone = body:LookupBone("ValveBiped.Bip01_Spine1")
+
+				if body:GetBoneMatrix(bone) then
+					pos = body:GetBoneMatrix(bone):GetTranslation()
+				end
+
+				local tr = util.TraceHull({
+					start = pos,
+					endpos = pos - angles:Forward() * carry_mount.cameraDistance,
+					filter = function(ent)
+						if ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or ent:IsVehicle() then return false end
+						return true
+					end,
+					mins = Vector(-1, -1, -1),
+					maxs = Vector(1, 1, 1),
+					mask = MASK_SHOT_HULL
+				})
+
+				local view = {
+					origin = tr.HitPos,
+					angles = angles,
+					fov = fov,
+					drawviewer = false
+				}
+
+				return view
+			end
+		end
+
+		local tr = util.TraceHull({
+			start = carrier:EyePos(),
+			endpos = carrier:EyePos() - angles:Forward() * carry_mount.cameraDistance,
+			filter = function(ent)
+				if ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or ent:IsVehicle() then return false end
+				return true
+			end,
+			mins = Vector(-1, -1, -1),
+			maxs = Vector(1, 1, 1),
+			mask = MASK_SHOT_HULL
+		})
+
+		local view = {
+			origin = tr.HitPos,
+			angles = angles,
+			fov = fov,
+			drawviewer = false
+		}
+
+		return view
+	end
+
+	hook.Add("CalcView", "carry_mount.CustomCarryMountTP", function(ply, pos, angles, fov)
+		local lply = LocalPlayer()
+		if lply.mountPly then
+			return carry_mount.MountCamera(ply, pos, angles, fov)
+		elseif lply.beingCarriedBy then
+			return carry_mount.CarryCamera(ply, pos, angles, fov)
+		end
+	end, HOOK_HIGH)
+
+	hook.Add("PreDrawViewModel", "carry_mount.DontDrawVMTPMount", function(vm, ply, weapon)
+		local lply = LocalPlayer()
+		if lply.mountPly or lply.beingCarriedBy then
+			return true
+		end
+	end)
+
+	hook.Add("PreDrawPlayerHands", "carry_mount", function(hands, vm, ply, weapon)
+		if ply.mountPly or ply.beingCarriedBy then
+			return true
+		end
+	end)
+end
+
+hook.Add('octolib.flexes.apply', 'carry_mount.updateFlexes', function(ply)
+	local mount = ply.mountPly or ply.beingCarriedBy
+	if not mount then return end
+
+	local flex = {}
+	for i = 0, ply:GetFlexNum() - 1 do
+		flex[i] = ply:GetFlexWeight(i)
+	end
+
+	if ply.mountPly then
+		mount.mountingPlys[1].flex = flex
+		carry_mount.UpdateMountStuff(ply, mount)
+	elseif ply.beingCarriedBy then
+		mount.carryPly_mdl.flex = flex
+
+		net.Start("carry_mount.UpdateCarryingPlyandMdl")
+		net.WriteEntity(mount)
+		net.WriteEntity(ply)
+		net.WriteTable(mount.carryPly_mdl)
+		net.Broadcast()
+	end
+end)
+
+hook.Add('carry_mount.Disconnected', 'carry_mount.LastTouch', function(ply, ent)
+	ent.lastTouch = {
+		char = drp.systems.character.GetCharacter(ply),
+		time = CurTime(),
+	}
+end) 

@@ -1,0 +1,952 @@
+local GENDER_FEMALE = 2
+
+do
+	local char = drp.systems.character.Get('character1_2')
+	char.skins = {
+		['skin1_2_1'] = {
+			name = 'Наследник Абсолютного Порядка',
+			model = 'models/dro/player/characters1/char2/char2_white.mdl',
+			arms = 'models/dro/player/characters1/char2/c_arms/char2_white_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/byakuya_togami_skin_1',
+			desc = [[
+В мире, где мораль ломается под давлением отчаяния, Бьякуя Тогами остаётся неизменным.
+Он не борется за выживание — он управляет процессом, считая чужие жизни переменными в уравнении, где результат известен только ему.]],
+			rarity = 'epic',
+		},
+		['skin_1_2_2'] = {
+			name = 'Абсолютная Наследница',
+			rpname = 'Кагуя Тогами',
+			model = 'models/dro/player/characters1/byakuya_female/byakuya_female.mdl',
+			arms = 'models/dro/player/characters1/byakuya_female/byakuya_female_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/byakuya_togami_skin_2',
+			showcaseParams = { simpleAnim = true },
+			gender = GENDER_FEMALE,
+			desc = [[
+Холодная и безупречная наследница империи Тогами.
+Она прошла через ту же жестокую борьбу за власть, что и все остальные члены семьи, но вышла из неё с абсолютной уверенностью в своем превосходстве.
+Для неё эта игра — лишь очередная шахматная партия, в которой она уже видит все ходы наперёд.]],
+			rarity = 'ultimate',
+			music = {
+				cross_debate = 'dro/bgm/dr_1/class_trial_crossdebate/rebuttal_kaguya.mp3',
+			},
+			bonus_avatar = 'kaguya_1',
+			wrongAnim = {
+				materials = {
+					gradient = Material('dro/sprites/class_trial_cd/char_anim_kaguya/gradient.png'),
+					back_red = Material('dro/sprites/class_trial_cd/char_anim_kaguya/back_red.png'),
+					back_combo = Material('dro/sprites/class_trial_cd/char_anim_kaguya/back_combo.png'),
+					radial = Material('dro/sprites/class_trial_cd/char_anim/shadow_radial.png'),
+					drum = Material('dro/sprites/class_trial_cd/char_anim_kaguya/revolver_drum_gradient.png'),
+				},
+				colors = {
+					text = Color(255, 255, 255),
+					shadow = Color(0, 0, 0, 100),
+				}
+			}
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_3')
+	char.skins = {
+		['skin_1_3_1'] = {
+			name = 'Страж Порядка',
+			model = 'models/dro/player/characters1/kiyotaka_ishimaru_blackguard/kiyotaka_ishimaru_blackguard.mdl',
+			arms = 'models/dro/player/characters1/kiyotaka_ishimaru_blackguard/kiyotaka_ishimaru_blackguard_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/kiyotaka_ishimaru_skin_1',
+			desc = [[
+Тёмная версия классического костюма.
+В этом наряде Киётаки выглядит уже не просто дежурным, а настоящим стражем порядка, готовым карать за любое нарушение.]],
+			rarity = 'rare',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_11')
+	char.skins = {
+		['skin1_11_1'] = {
+			name = 'Прибойная волна',
+			model = 'models/dro/player/characters1/aoi_seawaves/aoi_seawaves.mdl',
+			arms = 'models/dro/player/characters1/aoi_seawaves/aoi_seawaves_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/aoi_asahina_skin_1',
+			desc = [[
+Аой Асахина всегда двигалась вперёд, не позволяя сомнениям остановить её.
+Как волна, что возвращается к берегу снова и снова, она сохраняет свою силу, даже когда путь становится сложнее.]],
+			rarity = 'epic',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_17')
+	char.skins = {
+		['skin_1_17_1'] = {
+			name = 'Отчаянная Гяру',
+			model = 'models/dro/player/characters1/junko_enoshima_gyaru/junko_enoshima_gyaru.mdl',
+			arms = 'models/dro/player/characters1/junko_enoshima_gyaru/junko_enoshima_gyaru_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/junko_enoshima_skin_2',
+			desc =
+			[[Дерзкий образ гяру идеально отражает любовь Джунко к эпатажу и всеобщему вниманию. Но за яркой улыбкой и показной беззаботностью скрывается Королева Отчаяния, способная превратить в хаос всё, к чему прикоснётся.]],
+			rarity = 'legendary',
+			bonus_avatar = 'junko_3',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_2')
+	char.skins = {
+		['skin2_2_1'] = {
+			name = 'Студент Класса 77-В',
+			model = 'models/dro/player/characters2/char2/nagito_suit.mdl',
+			arms = 'models/dro/player/characters2/char2/c_arms/nagito_suit_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/nagito_komaeda_skin_1',
+			desc = [[
+В школьной форме Пика Надежды он образцовый студент, который придерживается порядка.
+Но за этой невинной улыбкой скрывается самоуничижительный идеалист, чья парадоксальная удача меняет ход истории.]],
+			bonus_avatar = 'nagito_2',
+			rarity = 'legendary',
+		},
+		['skin2_2_2'] = {
+			name = 'Слуга Отчаяния',
+			model = 'models/dro/player/characters3/nagito_komaeda_servant/nagito_komaeda_servant.mdl',
+			arms = 'models/dro/player/characters3/nagito_komaeda_servant/nagito_komaeda_servant_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/nagito_komaeda_skin_2',
+			desc = [[
+Даже став слугой отчаяния, Нагито Комаэда не утратил своей одержимости надеждой.
+Ведь чем глубже отчаяние, тем ослепительнее надежда, способная его преодолеть.
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin2_2_2',
+			customIdleFlex = 'octolib.flex.names.paintedHappiness',
+			customIdleAnim = 'dro_char_stand',
+			music = {
+				cross_debate = {
+					'dro/bgm/dr_1/class_trial_crossdebate/rebuttal_nagito_1.mp3',
+					'dro/bgm/dr_1/class_trial_crossdebate/rebuttal_nagito_2.mp3',
+				}
+			},
+			wrongAnim = {
+				materials = {
+					gradient = Material('dro/sprites/class_trial_cd/char_anim_nagito_servant/gradient.png'),
+					back_red = Material('dro/sprites/class_trial_cd/char_anim_nagito_servant/back_red.png'),
+					back_combo = Material('dro/sprites/class_trial_cd/char_anim_nagito_servant/back_combo.png'),
+					radial = Material('dro/sprites/class_trial_cd/char_anim/shadow_radial.png'),
+					drum = Material('dro/sprites/class_trial_cd/char_anim_nagito_servant/revolver_drum_gradient.png'),
+				},
+				colors = {
+					text = Color(255, 255, 255),
+					shadow = Color(0, 0, 0, 100),
+				}
+			}
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_6')
+	char.skins = {
+		['skin2_6_1'] = {
+			name = 'Изумруд',
+			model = 'models/dro/player/characters2/sonia_cyan/sonia_cyan.mdl',
+			arms = 'models/dro/player/characters2/sonia_cyan/sonia_cyan_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/sonia_nevermind_skin_1',
+			desc = [[
+Однажды Сония узнала о поверье, что изумруд способен помочь своему владельцу принимать мудрые решения.
+С тех пор она с улыбкой относится к этому символу, ведь кто знает, возможно, древние легенды всё-таки были правы?]],
+			rarity = 'rare',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_7')
+	char.skins = {
+		['skin2_7_1'] = {
+			name = 'Геймер Пограничной Реальности',
+			model = 'models/dro/player/characters2/chiaki_cyberpunk/chiaki_cyberpunk.mdl',
+			arms = 'models/dro/player/characters2/chiaki_cyberpunk/chiaki_cyberpunk_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/chiaki_nanami_skin_1',
+			showcaseParams = { chip = 'priority' },
+			desc = [[
+В мире, где жизнь напоминает бесконечную партию без права на рестарт, Чиаки Нанами стала проводником между сном и цифровым кошмаром.
+Она бережёт последний файл сохранения — не данные, а воспоминания о мире, который ещё можно спасти.]],
+			bonus_avatar = 'chiaki_2',
+			rarity = 'legendary',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_8')
+	char.skins = {
+		['skin2_8_1'] = {
+			name = 'Микан Цумики (кофе)',
+			model = 'models/dro/player/characters2/tsumiki_farmer/tsumiki_farmer.mdl',
+			arms = 'models/dro/player/characters2/tsumiki_farmer/tsumiki_farmer_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/mikan_tsumiki_skin_1',
+			showcaseParams = { simpleAnim = true },
+			desc = [[
+Форма медсестры в теплых коричневых тонах, напоминающих о сладком какао.
+Успокаивает пациентов... пока медсестра снова не споткнется.]],
+			rarity = 'rare',
+		},
+		['skin_2_8_2'] = {
+			name = 'Шёпот Исповеди',
+			model = 'models/dro/player/characters2/mikan_tsumiki_nun/mikan_tsumiki_nun.mdl',
+			arms = 'models/dro/player/characters2/mikan_tsumiki_nun/mikan_tsumiki_nun_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/mikan_tsumiki_skin_2',
+			desc = [[
+Этот тёмный монашеский наряд Микан надевала, когда добровольно ухаживала за тяжелобольными в приюте.
+Образ сестры милосердия, который когда-то давал ей ощущение контроля и нужности, теперь выглядит совсем по-другому.]],
+			rarity = 'legendary',
+			bonus_avatar = 'mikan_2',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_10')
+	char.skins = {
+		['skin_2_10_1'] = {
+			name = 'Летняя Вспышка',
+			model = 'models/dro/player/characters2/mahiru_koizumi_summercamp/mahiru_koizumi_summercamp.mdl',
+			arms = 'models/dro/player/characters2/mahiru_koizumi_summercamp/mahiru_koizumi_summercamp_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/mahiru_koizumi_skin_1',
+			desc = [[
+Махиру в этом наряде выглядит особенно солнечно — светло-жёлтая футболка и зелёная юбка с чулками в тон сразу бросаются в глаза.
+Она носит этот комплект, когда хочет запечатлеть самые яркие моменты.]],
+			rarity = 'epic',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_13')
+	char.skins = {
+		['skin_2_13_1'] = {
+			name = 'Пиршество Власти',
+			model = 'models/dro/player/characters2/byakuya_imposter_redbaron/byakuya_imposter_redbaron.mdl',
+			arms = 'models/dro/player/characters2/byakuya_imposter_redbaron/byakuya_imposter_redbaron_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/imposter_skin_1',
+			desc = [[
+Этот красный костюм Самозванец носит с особой гордостью — ведь именно в нём настоящий Бьякуя Тогами когда-то показал, что сила воли важнее крови.
+Теперь он сам ходит в нём с той же королевской осанкой.]],
+			rarity = 'epic',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_15')
+	char.skins = {
+		['skin_2_15_1'] = {
+			name = 'Мастер Вкуса',
+			model = 'models/dro/player/characters2/teruteru_hanamura_blackcook/teruteru_hanamura_blackcook.mdl',
+			arms = 'models/dro/player/characters2/teruteru_hanamura_blackcook/teruteru_hanamura_blackcook_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/teruteru_hanamura_skin_1',
+			desc = [[
+Чёрный китель с золотым фартуком. В этом образе Абсолютный Повар наконец выглядит гораздо солиднее и профессиональнее своего обычного образа.]],
+			rarity = 'rare',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_1')
+	char.skins = {
+		['skin3_1_1'] = {
+			name = 'Студент Академии',
+			model = 'models/dro/player/characters3/shuichi_uniform/shuichi_uniform.mdl',
+			arms = 'models/dro/player/characters3/shuichi_uniform/shuichi_uniform_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/shuichi_saihara_skin_1',
+			desc = [[
+Сдержанный и рассудительный, Шуичи будто создан для мира, где истина — самое опасное оружие.
+В строгом костюме и под тенью кепки он остаётся воплощением хладнокровного разума, скрывающего бурю сомнений.]],
+			bonus_avatar = 'shuichi_2',
+			rarity = 'legendary',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_2')
+	char.skins = {
+		['skin3_2_1'] = {
+			name = 'Шут Хаоса: Истерия',
+			model = 'models/dro/player/characters3/chaos_jester/chaos_jester.mdl',
+			arms = 'models/dro/player/characters3/chaos_jester/chaos_jester_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kokichi oma skin 1_1',
+			desc = [[
+Кокичи обожает устраивать игры, но в этом образе его шалости становятся по-настоящему театральными.
+Облачённый в костюм шута, он ловко жонглирует интригами и чужими судьбами. Его фирменная улыбка теперь ещё более зловеща.
+Яркий, безумный и непредсказуемый.
+Его смех — это симфония неизбежного кошмара.]],
+			bonus_avatar = 'kokichi_3',
+			rarity = 'legendary',
+		},
+		['skin3_2_2'] = {
+			name = 'Шут Хаоса: Безмолвие',
+			model = 'models/dro/player/characters3/chaos_jester/chaos_jester_mono.mdl',
+			arms = 'models/dro/player/characters3/chaos_jester/chaos_jester_arms_mono.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kokichi oma skin 1_2',
+			desc = [[
+Тишина — его сцена, страх — его реплика. Кокичи Ома превращается в кукловода теней.
+Он не кричит, не шутит, не просит доверия. Он просто смотрит и всё рушится.
+Его хаос не яркий и шумный. Он бесшумный, как смерть за спиной.]],
+			bonus_avatar = 'kokichi_2',
+			rarity = 'legendary',
+		},
+		['skin_3_2_3'] = {
+			name = 'Алый Азарт',
+			model = 'models/dro/player/characters3/kokichi_oma_red/kokichi_oma_red.mdl',
+			arms = 'models/dro/player/characters3/kokichi_oma_red/kokichi_oma_red_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kokichi_oma_skin_2',
+			desc = [[
+Этот наряд Кокичи надевает, когда понимает, что мелкие шутки закончились и начинается настоящая игра.
+В нём он выглядит особенно оживлённым и готовым устраивать хаос по-крупному.]],
+			rarity = 'epic',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_4')
+	char.skins = {
+		['skin_3_4_1'] = {
+			name = 'Звёздный Восход',
+			model = 'models/dro/player/characters3/kaito_stargaze/kaito_stargaze.mdl',
+			arms = 'models/dro/player/characters3/kaito_stargaze/kaito_stargaze_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kaito_momota_skin_1',
+			desc = [[
+Кайто в этом наряде выглядит особенно заряженным.
+Именно в нём он обычно начинает свои длинные речи о том, что любой может дотянуться до звёзд и выглядит при этом так, будто уже почти дотянулся.]],
+			rarity = 'epic',
+		},
+		['skin3_4_2'] = {
+			name = 'Серый Волк',
+			model = 'models/dro/player/characters3/kaito_werewolf/kaito_werewolf.mdl',
+			arms = 'models/dro/player/characters3/kaito_werewolf/kaito_werewolf_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kaito_momota_skin_2',
+			desc = [[
+В окрестных деревнях ходят слухи о страшном Сером Волке, бродящем по ночам.
+Но мало кто догадывается, что за обликом чудовища скрывается экстравагантный астроном, мечтавший разгадать тайны звёздного неба.
+Теперь ему предстоит раскрыть куда более сложную загадку - тайну собственного проклятия.
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin3_4_2',
+			customIdleFlex = 'octolib.flex.names.determination',
+			customIdleAnim = 'dro_char_stand',
+			forceBodygroups = {
+				firstPerson = {
+					['Пальто'] = 1
+				}
+			}
+		},
+		['skin3_4_3'] = {
+			name = 'Лунный Волк',
+			model = 'models/dro/player/characters3/kaito_werewolf/kaito_werewolf_purple.mdl',
+			arms = 'models/dro/player/characters3/kaito_werewolf/kaito_werewolf_purple_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kaito_momota_skin_3',
+			desc = [[
+Кайто всегда считал себя отличным вожаком стаи.
+Правда, никто не просил его становиться главным.
+Но разве это повод отказываться от ответственности?
+Он первым бросается на защиту товарищей и всегда готов их подбодрить.
+Вот только признаться, что ему самому нужна помощь, оказывается куда сложнее.
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin3_4_3',
+			customIdleFlex = 'octolib.flex.names.determination',
+			customIdleAnim = 'dro_char_stand',
+			forceBodygroups = {
+				firstPerson = {
+					['Пальто'] = 1
+				}
+			}
+		},
+		['skin3_4_4'] = {
+			name = 'Алый Волк',
+			model = 'models/dro/player/characters3/kaito_werewolf/kaito_werewolf_silver.mdl',
+			arms = 'models/dro/player/characters3/kaito_werewolf/kaito_werewolf_silver_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kaito_momota_skin_4',
+			desc = [[
+Кайто отчаянно пытался избавиться от проклятия, пока однажды не встретил таинственную незнакомку, предложившую взглянуть на всё иначе.
+Зачем бороться со зверем внутри себя, если можно принять его силу?
+Теперь он с прежним энтузиазмом убеждает окружающих последовать его примеру.
+Только вместо надежды его слова всё чаще несут отчаяние.
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin3_4_4',
+			customIdleFlex = 'octolib.flex.names.determination',
+			customIdleAnim = 'dro_char_stand',
+			forceBodygroups = {
+				firstPerson = {
+					['Пальто'] = 1
+				}
+			}
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_5')
+	char.skins = {
+		['skin3_5_1'] = {
+			name = 'Призрак Предыдущего Цикла',
+			model = 'models/dro/player/characters3/amami_punk/amami_punk.mdl',
+			arms = 'models/dro/player/characters3/amami_punk/amami_punk_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/rantaro_amami_skin_1',
+			showcaseParams = { chip = 'priority' },
+			desc = [[
+Когда мир перезапустился, Рантаро остался.
+Он не помнит, кем был раньше, но знает одно — это уже происходило.
+Его присутствие будто сбой системы, напоминание о том, что игру нельзя начать с чистого листа.]],
+			bonus_avatar = 'rantaro_2',
+			rarity = 'legendary',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_8')
+	char.skins = {
+		['skin3_8_1'] = {
+			name = 'Тёмная Пианистка',
+			model = 'models/dro/player/characters3/kaede_monopurple/kaede_monopurple.mdl',
+			arms = 'models/dro/player/characters3/kaede_monopurple/kaede_monopurple_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kaede_akamatsu_skin_1_1',
+			desc = [[
+Её шаги звучат, как мелодия надежды, разливающаяся по коридорам Академии.
+Каэде — олицетворение света среди хаоса, девушка, чья вера в людей сильнее любой лжи.]],
+			rarity = 'rare',
+		},
+		['skin3_8_2'] = {
+			name = 'Первая соната',
+			model = 'models/dro/player/characters3/kaede_pregame/kaede_pregame.mdl',
+			arms = 'models/dro/player/characters3/kaede_pregame/kaede_pregame_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kaede_akamatsu_skin_2',
+			desc = [[
+До того, как мир потребовал от неё невозможного, её жизнь звучала как простая и искренняя мелодия.
+Каждый новый день был ещё одной возможностью сделать чей-то мир немного светлее.
+			]],
+			rarity = 'legendary',
+			customIdleFlex = 'octolib.flex.names.embarrassment',
+			customIdleAnim = 'dro_char_pose'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_11')
+	char.skins = {
+		['skin3_11_1'] = {
+			name = 'Инженер Будущего',
+			model = 'models/dro/player/characters3/iruma_cyberpunk/iruma_cyberpunk.mdl',
+			arms = 'models/dro/player/characters3/iruma_cyberpunk/iruma_cyberpunk_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/miu_iruma_skin_1',
+			desc = [[
+В мире, где провода заменили нервы, а искры эмоции, Миу Ирума стала не просто изобретателем, а легендой цифровых улиц.
+Её разум сверхпроводник гениальности и безумия, а тело украшено устройствами, которые подчиняются лишь её хаотичной воле.]],
+			bonus_avatar = 'miu_2',
+			rarity = 'legendary',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_4')
+	char.skins = {
+		['skin2_4_1'] = {
+			name = 'Абсолютная Якудза',
+			showcaseParams = { anim_name = 'dro_char_stand' },
+			rpname = 'Фуюко Кузурю',
+			gender = GENDER_FEMALE,
+			model = 'models/dro/player/characters2/fuyuhiko_female/fuyuhiko_female.mdl',
+			arms = 'models/dro/player/characters2/fuyuhiko_female/fuyuhiko_female_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/fuyuhiko_kuzuryu_skin_1',
+			desc = [[
+Наследница клана, которую мир якудза встретил не как босса, а как «временное решение», пока не подыщут мужчину, который поведёт клан вместо неё.
+Но Фуюко Кузурю никогда не собиралась быть чьей-то тенью или пешкой старейшин.
+За её вспыльчивым нравом и резкими словами стоит железная воля и абсолютная преданность клану, что заставляет её рвать зубами за своих и не отступать ни на шаг.
+Она не дочь, не сестра и не невеста. Она глава, которая отвоюет свой престол кровью и сталью, не спрашивая разрешения.]],
+			bonus_avatar = 'fuyuhiko_3',
+			rarity = 'ultimate',
+			music = {
+				cross_debate = 'dro/bgm/dr_1/class_trial_crossdebate/rebuttal_fuyuko.mp3',
+			},
+			wrongAnim = {
+				materials = {
+					gradient = Material('dro/sprites/class_trial_cd/char_anim_fuyuko/gradient.png'),
+					back_red = Material('dro/sprites/class_trial_cd/char_anim_fuyuko/back_red.png'),
+					back_combo = Material('dro/sprites/class_trial_cd/char_anim_fuyuko/back_combo.png'),
+					radial = Material('dro/sprites/class_trial_cd/char_anim/shadow_radial.png'),
+					drum = Material('dro/sprites/class_trial_cd/char_anim_fuyuko/revolver_drum_gradient.png'),
+				},
+				colors = {
+					text = Color(255, 255, 255),
+					shadow = Color(0, 0, 0, 100),
+				},
+			}
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_9')
+	char.skins = {
+		['skin2_9_1'] = {
+			name = 'Абсолютный Мечник',
+			rpname = 'Рэй Пекояма',
+			model = 'models/dro/player/characters2/peko_pekoyama_male/peko_pekoyama_male.mdl',
+			arms = 'models/dro/player/characters2/peko_pekoyama_male/peko_pekoyama_male_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/peko_pekoyama_skin_1',
+			desc = [[
+Сильнейший меч клана, которого старейшины видели не просто телохранителем, а удобным инструментом для контроля молодой главы.
+Они были уверены, что однажды Пекояма подчинится их воле, а не приказам Фуюко Кузурю. Но он никогда не видел в себе ничего, кроме клинка своей госпожи.
+Пока другие пытались обратить его силу против неё, он без колебаний отвергал любую власть, сохраняя абсолютную верность той, кому поклялся служить.
+Он не принадлежит клану. Не принадлежит старейшинам. Он принадлежит одной лишь клятве.]],
+			rarity = 'ultimate',
+			music = {
+				cross_debate = 'dro/bgm/dr_1/class_trial_crossdebate/rebuttal_peko.mp3',
+			},
+			customIdleAnim = 'dro_char_stand',
+			bonus_avatar = 'peko_2',
+			gender = GENDER_MALE,
+			wrongAnim = {
+				materials = {
+					gradient = Material('dro/sprites/class_trial_cd/char_anim_peko/gradient.png'),
+					back_red = Material('dro/sprites/class_trial_cd/char_anim_peko/back_red.png'),
+					back_combo = Material('dro/sprites/class_trial_cd/char_anim_peko/back_combo.png'),
+					radial = Material('dro/sprites/class_trial_cd/char_anim/shadow_radial.png'),
+					drum = Material('dro/sprites/class_trial_cd/char_anim_peko/revolver_drum_gradient.png'),
+				},
+				colors = {
+					text = Color(255, 255, 255),
+					shadow = Color(0, 0, 0, 100),
+				},
+			},
+			forceBodygroups = {
+				firstPerson = {
+					["[SWORD]"] = 1,
+				},
+			},
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_10')
+	char.skins = {
+		['skin3_10_1'] = {
+			name = 'Золотая Сакура',
+			model = 'models/dro/player/characters3/tenko_summersun/tenko_summersun.mdl',
+			arms = 'models/dro/player/characters3/tenko_summersun/tenko_summersun_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/tenko_chabashira_skin_1',
+			desc = [[
+Ежегодный турнир «Золотая Сакура» стал для Тенко настоящим испытанием, в котором она раскрыла всё мастерство нео-айкидо.
+Несмотря на то, что её соперниками выступили прославленные мастера, это не помешало ей стать самым молодым чемпионом турнира и первой девушкой, заставившей судей признать превосходство техники над грубой силой.]],
+			rarity = 'epic',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character4_4')
+	char.skins = {
+		['skin4_4_1'] = {
+			name = 'Примерный отличник',
+			model = 'models/dro/player/characters4/nagisa_scots/nagisa_scots.mdl',
+			arms = 'models/dro/player/characters4/nagisa_scots/nagisa_scots_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_ae/nagisa_shingetsu_skin_1',
+			desc = [[
+Отец всегда говорил, что нет ничего важнее учёбы.
+Ради этого он ковал из сына идеального отличника: без сна, без слабости и без права на ошибку, пока тот не стал именно таким, каким его хотели видеть.
+Теперь он сам готов преподать взрослым урок, который они не переживут.]],
+			rarity = 'rare',
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_15')
+	char.skins = {
+		['skin3_15_1'] = {
+			name = 'Тропики',
+			model = 'models/dro/player/characters3/angie_palmie/angie_palmie.mdl',
+			arms = 'models/dro/player/characters3/angie_palmie/angie_palmie_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/angie_yonaga_skin_1',
+			desc = [[
+Говорят, в тропиках вдохновение приходит само.
+Но Анджи лишь улыбается, Атуа знал об этом задолго до всех остальных.]],
+			rarity = 'epic',
+			shopItemSlug = 'skin3_15_1'
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character4_3')
+	char.skins = {
+		['skin4_3_1'] = {
+			name = 'Акула-молот',
+			model = 'models/dro/player/characters4/masaru_sailor/masaru_sailor.mdl',
+			arms = 'models/dro/player/characters4/masaru_sailor/masaru_sailor_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_ae/masaru_daimon_skin_1',
+			desc = [[
+Пока остальные прячутся под зонтиками, Масару уже несётся навстречу волнам.
+Ведь лето — это ещё один шанс доказать, что он быстрее, смелее и громче всех!
+			]],
+			rarity = 'epic',
+			shopItemSlug = 'skin4_3_1'
+		},
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_4')
+	char.skins = {
+		['skin1_4_1'] = {
+			name = 'Раскалённый мотор',
+			model = 'models/dro/player/characters1/mondo_biker/mondo_biker.mdl',
+			arms = 'models/dro/player/characters1/mondo_biker/mondo_biker_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/mondo_owada_skin_1',
+			customIdleAnim = 'dro_char_stand ',
+			desc = [[
+Жара?! Да плевать!
+Пока все прячутся в тени, я выкручиваю газ до упора.
+Лето создано не для того, чтобы сидеть на месте.
+Настоящая дорога начинается там, где асфальт плавится от солнца.
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin1_4_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_1')
+	char.skins = {
+		['skin1_1_1'] = {
+			name = 'Дворецкий',
+			model = 'models/dro/player/characters1/makoto_butler/makoto_butler.mdl',
+			arms = 'models/dro/player/characters1/makoto_butler/makoto_butler_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/makoto_naegi_skin_1',
+			customIdleAnim = 'dro_char_stand ',
+			bonus_avatar = 'makoto_butler',
+			desc = [[
+Макото не всегда удаётся быть идеальным дворецким.
+Он может споткнуться, перепутать поднос или случайно устроить небольшой беспорядок.
+Но когда нужна помощь, он всегда оказывается рядом.
+Ради того, кто доверил ему себя, Макото готов на всё, даже если в процессе неизбежно разобьётся пара фарфоровых чашек.
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin1_1_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_16')
+	char.skins = {
+		['skin2_16_1'] = {
+			name = 'Ночная смена',
+			model = 'models/dro/player/characters2/kazuichi_injector/kazuichi_injector.mdl',
+			arms = 'models/dro/player/characters2/kazuichi_injector/kazuichi_injector_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/kazuichi_soda_skin_1',
+			desc = [[
+После бесчисленных ночей в мастерской Сода наконец закончил работу.
+Никто не знает, что именно он там собирал, но судя по его улыбке, совсем скоро об этом узнают все.
+			]],
+			rarity = 'epic',
+			shopItemSlug = 'skin2_16_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_12')
+	char.skins = {
+		['skin2_12_1'] = {
+			name = 'Цветение',
+			model = 'models/dro/player/characters2/hiyoko_greentea/hiyoko_greentea.mdl',
+			arms = 'models/dro/player/characters2/hiyoko_greentea/hiyoko_greentea_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/hiyoko_saionji_skin_1',
+			desc = [[
+Иногда даже самые колючие цветы распускаются.
+Правда, Хиёко всё равно умудряется кого-нибудь уколоть.
+			]],
+			rarity = 'rare',
+			shopItemSlug = 'skin2_12_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_3')
+	char.skins = {
+		['skin3_3_1'] = {
+			name = 'Эталон',
+			model = 'models/dro/player/characters3/kibo_lightning/kibo_lightning.mdl',
+			arms = 'models/dro/player/characters3/kibo_lightning/kibo_lightning_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/kibo_skin_1',
+			desc = [[
+Она не стала тише.
+Не стала серьёзнее.
+Не стала приличнее.
+Ибуки просто решила, что теперь её шум это роскошь.
+			]],
+			rarity = 'epic',
+			shopItemSlug = 'skin3_3_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character2_5')
+	char.skins = {
+		['skin2_5_1'] = {
+			name = 'Королевский рок',
+			model = 'models/dro/player/characters2/ibuki_yellowire/ibuki_yellowire.mdl',
+			arms = 'models/dro/player/characters2/ibuki_yellowire/ibuki_yellowire_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_2/ibuki_mioda_skin_1',
+			desc = [[
+K1-B0 всегда хотел доказать, что ничем не уступает людям.
+Но совершенство не нуждается в доказательствах.
+			]],
+			rarity = 'epic',
+			shopItemSlug = 'skin2_5_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_15')
+	char.skins = {
+		['skin1_15_1'] = {
+			name = 'Проводник судьбы',
+			model = 'models/dro/player/characters1/yasuhiro_fateguide/yasuhiro_fateguide.mdl',
+			arms = 'models/dro/player/characters1/yasuhiro_fateguide/yasuhiro_fateguide_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/yasuhiro_hagakure_skin_1',
+			desc = [[
+Карты разложены. Благовония зажжены.
+Знаки повсюду.
+Осталось только понять, что они пытаются сказать.
+			]],
+			rarity = 'rare',
+			shopItemSlug = 'skin1_15_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_10')
+	char.skins = {
+		['skin1_10_1'] = {
+			name = 'Тихая осень',
+			model = 'models/dro/player/characters1/toko_autumn/toko_autumn.mdl',
+			jackModel = 'models/dro/player/characters1/toko_autumn/toko_autumn_jack.mdl',
+			arms = 'models/dro/player/characters1/toko_autumn/toko_autumn_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/toko_fukawa_skin_1',
+			desc = [[
+Порой мир вокруг кажется слишком шумным, люди непредсказуемыми, а слова опасными.
+Но где-то среди шелеста страниц и шороха забытых историй всегда найдётся место, где можно спрятаться.
+			]],
+			rarity = 'epic',
+			shopItemSlug = 'skin1_10_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_6')
+	char.skins = {
+		['skin3_6_1'] = {
+			name = 'Сколопендра',
+			model = 'models/dro/player/characters3/korekiyo_centipede/korekiyo_centipede.mdl',
+			arms = 'models/dro/player/characters3/korekiyo_centipede/korekiyo_centipede_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/korekiyo_shinguji_skin_1',
+			desc = [[
+Сколопендра - простой хищник.
+Она не преследует добычу из ненависти и не убивает из жестокости.
+Она просто голодна.
+По крайней мере, она не пытается убедить себя, что поступает правильно.
+			]],
+			rarity = 'epic',
+			shopItemSlug = 'skin3_6_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_9')
+	char.skins = {
+		['skin3_9_1'] = {
+			name = 'Красная Шапочка',
+			model = 'models/dro/player/characters3/maki_redhat/maki_redhat.mdl',
+			arms = 'models/dro/player/characters3/maki_redhat/maki_redhat_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/maki_harukawa_skin_1_1',
+			desc = [[
+Красную Шапочку все знали как добрую, милую и совершенно безобидную девочку.
+По крайней мере, так принято рассказывать детям. На самом деле она была немного другой.
+Особенно когда дело касалось прогулок по лесу. Особенно если в лесу водились волки.
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin3_9_1',
+			customIdleFlex = 'octolib.flex.names.agitation',
+			customIdleAnim = 'dro_char_stand'
+		},
+		['skin3_9_2'] = {
+			name = 'Тёмная Шапочка',
+			model = 'models/dro/player/characters3/maki_redhat/maki_darkhat.mdl',
+			arms = 'models/dro/player/characters3/maki_redhat/maki_darkhat_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/maki_harukawa_skin_1_2',
+			desc = [[
+Иногда появляются чудовища, которых не способен одолеть ни один охотник.
+Тогда зовут Тёмную Шапочку.
+Она всегда выполняет свою работу.
+Главное не забудьте ей заплатить
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin3_9_2',
+			customIdleFlex = 'octolib.flex.names.agitation',
+			customIdleAnim = 'dro_char_stand'
+		},
+		['skin3_9_3'] = {
+			name = 'Сумеречная Шапочка',
+			model = 'models/dro/player/characters3/maki_redhat/maki_purplehat.mdl',
+			arms = 'models/dro/player/characters3/maki_redhat/maki_purplehat_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/maki_harukawa_skin_1_3',
+			desc = [[
+Когда работа закончена и вокруг наконец наступает тишина, Маки поднимает взгляд к Луне.
+В её холодном свете исчезает напряжение, а на лице сама собой появляется редкая, почти незаметная улыбка.
+В этот момент мир кажется удивительно спокойным.
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin3_9_3',
+			customIdleFlex = 'octolib.flex.names.agitation',
+			customIdleAnim = 'dro_char_stand'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character3_12')
+	char.skins = {
+		['skin3_12_1'] = {
+			name = 'Верховная Ведьма',
+			model = 'models/dro/player/characters3/himiko_halloween/himiko_halloween.mdl',
+			arms = 'models/dro/player/characters3/himiko_halloween/himiko_halloween_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_v3/himiko_yumeno_skin_1',
+			desc = [[
+В конце концов, зачем вообще что-то делать?
+Можно сварить зелье, можно наложить проклятие, можно изменить саму ткань мироздания...
+А потом что?
+Нужно будет делать что-нибудь ещё.
+Эхх... лучше я ещё посплю.
+			]],
+			rarity = 'legendary',
+			shopItemSlug = 'skin3_12_1',
+			customIdleAnim = 'dro_char_stand'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character4_1')
+	char.skins = {
+		['skin4_1_1'] = {
+			name = 'Осенний переполох',
+			model = 'models/dro/player/characters4/komaru_jackolantern/komaru_jackolantern.mdl',
+			arms = 'models/dro/player/characters4/komaru_jackolantern/komaru_jackolantern_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_ae/komaru_naegi_skin_1',
+			desc = [[
+Комару всего лишь хотела спокойно провести вечер.
+Но осенью темнеет так рано, а знакомые улицы в сумерках выглядят совсем иначе.
+Может, стоило всё-таки вернуться домой пораньше?
+			]],
+			rarity = 'rare',
+			shopItemSlug = 'skin4_1_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_8')
+	char.skins = {
+		['skin1_8_1'] = {
+			name = 'Бледная Госпожа',
+			model = 'models/dro/player/characters1/celestia_crypt/celestia_crypt.mdl',
+			arms = 'models/dro/player/characters1/celestia_crypt/celestia_crypt_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/celestia_ludenberg_skin_1',
+			desc = [[
+Говорят, в ночь кровавой луны в старом поместье проходит бал.
+Музыка звучит до самого рассвета, из окон доносятся смех и звон бокалов, а хозяйка в белом платье танцует с каждым, кто осмелится принять её приглашение.
+Вот только никто не видел, чтобы хоть один из её гостей возвращался домой.
+			]],
+			rarity = 'epic',
+			shopItemSlug = 'skin1_8_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_5')
+	char.skins = {
+		['skin1_5_1'] = {
+			name = 'Ясное небо',
+			model = 'models/dro/player/characters1/chihiro_blueform/chihiro_blueform.mdl',
+			arms = 'models/dro/player/characters1/chihiro_blueform/chihiro_blueform_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/chihiro_fujisaki_skin_1',
+			desc = [[
+Даже самая долгая буря однажды заканчивается ясным небом.
+Возможно, для нового начала достаточно лишь немного смелости.
+			]],
+			rarity = 'rare',
+			shopItemSlug = 'skin1_5_1'
+		}
+	}
+end
+
+do
+	local char = drp.systems.character.Get('character1_14')
+	char.skins = {
+		['skin1_14_1'] = {
+			name = 'Горячая голова',
+			model = 'models/dro/player/characters1/leon_blazer/leon_blazer.mdl',
+			arms = 'models/dro/player/characters1/leon_blazer/leon_blazer_arms.mdl',
+			assetsFolder = 'materials/dro/sprites/characters/dr_1/leon_kuwata_skin_1',
+			desc = [[
+Леон никогда не отличался терпением.
+Стоит кому-нибудь бросить ему вызов, как в нём тут же вспыхивает пламя.
+И пусть другие называют его горячей головой, сам он считает себя парнем с огоньком!
+			]],
+			rarity = 'epic',
+			shopItemSlug = 'skin1_14_1'
+		}
+	}
+end
+
+hook.Add('PlayerSetHandsModel', 'DRO.Character.Skin.Hands', function(ply, ent)
+	local skinData = ply:SkinData()
+	if not skinData then return end
+
+	local curModel = ply:GetModel()
+	if curModel ~= skinData.model and curModel ~= skinData.jackModel then return end
+
+	ent:SetModel(skinData.arms)
+	return true
+end)
+
+for id, char in pairs(drp.systems.character.GetAllCharacters()) do
+	if char.skins then
+		for skinID, skin in pairs(char.skins) do
+			if skin.assetsFolder then
+				skin.assets = drp.systems.character.GetAssetsFromFoulder(skin.assetsFolder)
+			end
+		end
+	end
+end
+ 

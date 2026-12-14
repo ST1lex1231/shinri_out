@@ -1,0 +1,1956 @@
+droShopUI = droShopUI or {}
+
+droShopUI.servicesItems = droShopUI.servicesItems or {}
+droShopUI.servicesCategories = droShopUI.servicesCategories or {}
+droShopUI.servicesBundles = droShopUI.servicesBundles or {}
+droShopUI.bundlePurchases = droShopUI.bundlePurchases or {}
+droShopUI.servicesItemsById = droShopUI.servicesItemsById or {}
+droShopUI.servicesItemsBySlug = droShopUI.servicesItemsBySlug or {}
+droShopUI.monogamesRegistryBundles = droShopUI.monogamesRegistryBundles or {}
+droShopUI.monogamesGeneralBundles = droShopUI.monogamesGeneralBundles or {}
+droShopUI.dancesBundles = droShopUI.dancesBundles or {}
+droShopUI.skinBundles = droShopUI.skinBundles or {}
+droShopUI.servicesItemBundles = droShopUI.servicesItemBundles or {}
+droShopUI.servicesItemBundlesById = droShopUI.servicesItemBundlesById or {}
+droShopUI.servicesItemBundlesBySlug = droShopUI.servicesItemBundlesBySlug or {}
+
+droShopUI.starterPackSlug = 'start_pack_2026'
+droShopUI.rpAnimationsBundleSlug = 'dances_first_suspect'
+
+droShopUI.specialGoodsSlugs = {
+	'bundle_shinricoin_42k',
+	'bundle_hope_x100',
+}
+
+local function fetchMultiple(fetch, onSuccess, onSuccessFinal, onErrorFinal)
+	local generation = droShopUI.fetchGeneration or 0
+	droShopUI.fetching = (droShopUI.fetching or 0) + 1
+
+	fetch(function(items)
+		if generation ~= (droShopUI.fetchGeneration or 0) then
+			return
+		end
+
+		droShopUI.fetching = droShopUI.fetching - 1
+		onSuccess(items)
+		if droShopUI.fetching == 0 then
+			droShopUI.fetched = true
+			onSuccessFinal()
+			for _, cb in ipairs(droShopUI.pendingCallbacks) do cb.onSuccess() end
+			droShopUI.pendingCallbacks = {}
+		end
+	end, function(errorData)
+		if generation ~= (droShopUI.fetchGeneration or 0) then
+			return
+		end
+
+		if not (istable(errorData) and errorData.code == 'GMOD_CLIENT_API_FORBIDDEN') then
+			print('error fetching shop data:')
+			PrintTable(errorData)
+		end
+		droShopUI.fetching = droShopUI.fetching - 1
+		if droShopUI.fetching == 0 then
+			onErrorFinal()
+			for _, cb in ipairs(droShopUI.pendingCallbacks) do cb.onError() end
+			droShopUI.pendingCallbacks = {}
+		end
+	end)
+end
+
+function droShopUI.InvalidateFetchedData()
+
+	droShopUI.fetchGeneration = (droShopUI.fetchGeneration or 0) + 1
+	droShopUI.fetching = 0
+	droShopUI.pendingCallbacks = {}
+	droShopUI.fetched = false
+
+end
+
+function droShopUI.FetchBundlesData(onSuccess, onError)
+	droServices.cl.bundles.getAllRelative(function(userRelative)
+		droShopUI.servicesBundles = userRelative
+		onSuccess()
+	end, function(errorData)
+		if not (istable(errorData) and errorData.code == 'GMOD_CLIENT_API_FORBIDDEN') then
+			print('error fetching relative bundles data:')
+			PrintTable(errorData)
+		end
+		onError()
+	end)
+end
+
+function droShopUI.FetchData(onSuccess, onError)
+	local function postSuccessRoutine()
+		if droShopUI.skinOverridesDirty then
+			droShopUI.skinOverridesDirty = false
+			droShopUI.InitSkinOverrides()
+		end
+
+		hook.Run('DRO.Shop.OnShopDataFetched')
+		droShopUI.RefreshItemBundlePurchaseBySlug(droShopUI.starterPackSlug)
+		droShopUI.TryShowHubPromoPopups()
+
+		if onSuccess then
+			onSuccess()
+		end
+	end
+
+	if droShopUI.fetched then
+		postSuccessRoutine()
+		return
+	end
+
+	droShopUI.fetching = droShopUI.fetching or 0
+	droShopUI.pendingCallbacks = droShopUI.pendingCallbacks or {}
+	if droShopUI.fetching ~= 0 then
+		table.insert(droShopUI.pendingCallbacks, { onSuccess = postSuccessRoutine, onError = onError })
+		return
+	end
+	droShopUI.fetching = 0
+	droShopUI.pendingCallbacks = {}
+
+	fetchMultiple(droServices.cl.shop.getAllCategories, droShopUI.SetServicesCategories, postSuccessRoutine, onError)
+	fetchMultiple(droServices.cl.shop.getAllItems, droShopUI.SetServicesItems, postSuccessRoutine, onError)
+
+	fetchMultiple(droServices.cl.itemBundles.getGmodVisible, droShopUI.SetServicesItemBundles, postSuccessRoutine, onError)
+	fetchMultiple(droServices.cl.itemBundles.getUserPurchases, droShopUI.SetServicesItemBundlePurchases, postSuccessRoutine,
+		onError)
+end
+
+
+function droShopUI.SetServicesItems(items)
+
+	droShopUI.servicesItems = items
+	droShopUI.skinOverridesDirty = true
+
+
+	droShopUI.servicesItemsById = {}
+
+	droShopUI.servicesItemsBySlug = {}
+
+	for _, item in ipairs(droShopUI.servicesItems) do
+		droShopUI.servicesItemsById[item.id] = item
+		droShopUI.servicesItemsBySlug[item.slug] = item
+	end
+
+	droShopUI.RefreshOpenMonogamesHistory()
+end
+
+function droShopUI.RefreshOpenMonogamesHistory()
+	if not droMonogamesUI or not IsValid(droMonogamesUI.modal) then
+		return
+	end
+
+	droMonogamesUI.ResetHistoryCache()
+	local page = droMonogamesUI.modal.scrollBar and droMonogamesUI.modal.scrollBar.index or 1
+	droMonogamesUI.modal:RequestGachaHistory(page)
+end
+
+
+
+function droShopUI.NameNeedsApiTranslation(text)
+	return isstring(text) and text:find('[А-Яа-яЁё]') ~= nil
+end
+
+function droShopUI.SetServicesItemBundles(items)
+
+	droShopUI.servicesItemBundles = items
+
+
+	droShopUI.servicesItemBundlesById = {}
+
+
+	droShopUI.servicesItemBundlesBySlug = {}
+
+	local monogamesRegistryBundles = {}
+	local monogamesGeneralBundles = {}
+	local dancesBundles = {}
+	local skinBundles = {}
+
+	for _, itemBundle in ipairs(droShopUI.servicesItemBundles) do
+		droShopUI.servicesItemBundlesById[itemBundle.id] = itemBundle
+		droShopUI.servicesItemBundlesBySlug[itemBundle.slug] = itemBundle
+
+		local categories = itemBundle.categories
+		for _, category in ipairs(categories) do
+			if category.slug == 'monogamesRegistry' then
+				monogamesRegistryBundles[#monogamesRegistryBundles + 1] = itemBundle
+			end
+
+			if category.slug == 'monogamesBundles' then
+				monogamesGeneralBundles[#monogamesGeneralBundles + 1] = itemBundle
+			end
+
+			if category.slug == 'dances' then
+				dancesBundles[#dancesBundles + 1] = itemBundle
+			end
+
+			if category.slug == 'skins' then
+				skinBundles[#skinBundles + 1] = itemBundle
+			end
+		end
+	end
+
+	droShopUI.monogamesRegistryBundles = monogamesRegistryBundles
+	droShopUI.monogamesGeneralBundles = monogamesGeneralBundles
+	droShopUI.dancesBundles = dancesBundles
+	droShopUI.skinBundles = skinBundles
+end
+
+
+function droShopUI.SetServicesItemBundlePurchases(purchases)
+
+	droShopUI.bundlePurchases = {}
+	for _, p in ipairs(purchases) do
+		droShopUI.bundlePurchases[p.bundleId] = p
+	end
+end
+
+
+
+function droShopUI.GetItemBundlePurchaseBySlug(slug)
+	local bundle = droShopUI.servicesItemBundlesBySlug[slug]
+	if not bundle then
+		return
+	end
+
+	return droShopUI.bundlePurchases[bundle.id]
+end
+
+
+
+function droShopUI.HasPurchasedItemBundle(slug)
+	local purchase = droShopUI.GetItemBundlePurchaseBySlug(slug)
+	return purchase ~= nil and (purchase.purchases or 0) > 0
+end
+
+
+function droShopUI.IsStarterPackAvailable()
+	if not droShopUI.fetched then
+		return false
+	end
+
+	if not droShopUI.servicesItemBundlesBySlug[droShopUI.starterPackSlug] then
+		return false
+	end
+
+	if droShopUI.HasPurchasedItemBundle(droShopUI.starterPackSlug) then
+		return false
+	end
+
+	return true
+end
+
+
+function droShopUI.IsSpecialGoodsAvailable()
+	if not droShopUI.fetched then
+		return false
+	end
+
+	for _, slug in ipairs(droShopUI.specialGoodsSlugs) do
+		if droShopUI.servicesItemBundlesBySlug[slug] and not droShopUI.HasPurchasedItemBundle(slug) then
+			return true
+		end
+	end
+
+	return false
+end
+
+
+
+function droShopUI.IsItemBundlePurchasable(itemBundle)
+	local bundlePurchases = droShopUI.bundlePurchases[itemBundle.id]
+
+	if itemBundle.maxPurchases ~= 0 and itemBundle.maxPurchases <= (bundlePurchases and bundlePurchases.purchases or 0) then
+		return false
+	end
+
+	if itemBundle.repeatCooldownDays and bundlePurchases then
+		local nextPurchaseAt = bundlePurchases.utcLastPurchasedAtUnix + itemBundle.repeatCooldownDays * 86400
+
+		if nextPurchaseAt > os.time() then
+			return false
+		end
+	end
+
+	return true
+end
+
+
+
+function droShopUI.IsDancesBundleAvailable(slug)
+	if not droShopUI.fetched then
+		return false
+	end
+
+	if isstring(slug) and slug ~= '' then
+		local bundle = droShopUI.servicesItemBundlesBySlug[slug]
+		if not bundle then
+			return false
+		end
+
+		return droShopUI.IsItemBundlePurchasable(bundle)
+	end
+
+	for _, bundle in ipairs(droShopUI.dancesBundles or {}) do
+		if droShopUI.IsItemBundlePurchasable(bundle) then
+			return true
+		end
+	end
+
+	return false
+end
+
+
+
+function droShopUI.RefreshItemBundlePurchaseBySlug(slug, callback)
+	droServices.cl.itemBundles.getPurchaseDataBySlug(slug, function(purchase)
+		local bundle = droShopUI.servicesItemBundlesBySlug[slug]
+		if bundle then
+			if purchase then
+				droShopUI.bundlePurchases[bundle.id] = purchase
+			else
+				droShopUI.bundlePurchases[bundle.id] = nil
+			end
+		end
+
+		hook.Run('DRO.Shop.OnBundlePurchasesUpdated', purchase, slug)
+		droShopUI.TryShowHubPromoPopups()
+
+		if callback then
+			callback(purchase)
+		end
+	end, function()
+		if callback then
+			callback()
+		end
+	end)
+end
+
+
+function droShopUI.SetServicesCategories(categories)
+
+	droShopUI.servicesCategories = {}
+	droShopUI.skinOverridesDirty = true
+
+	for _, cat in ipairs(categories) do
+		droShopUI.servicesCategories[cat.id] = cat
+	end
+end
+
+
+
+function droShopUI.GetCategoryData(categoryId)
+	return droShopUI.servicesCategories[categoryId]
+end
+
+function droShopUI.getCategoryGroup(id)
+	local val = droShopUI.GetCategoryData(id)
+	if val then
+		return val.group
+	end
+end
+
+function droShopUI.GetBundleItemDisplayName(shopItem, amount)
+	if not shopItem then return end
+
+	local name = shopItem.cardname or shopItem.name
+	if not name or name == '' then return end
+
+	amount = amount or 1
+	if amount > 1 then
+		return ('%s ×%d'):format(name, amount)
+	end
+
+	return name
+end
+
+function droShopUI.GetBundleDisplayFromItems(itemBundle)
+	local parts = {}
+	local seen = {}
+
+	for _, bundleItem in ipairs(itemBundle.items or {}) do
+		local shopItem = droShopUI.GetItemById(bundleItem.itemId)
+		local name = droShopUI.GetBundleItemDisplayName(shopItem, bundleItem.amount)
+		if not name or seen[name] then continue end
+		seen[name] = true
+
+		table.insert(parts, name)
+	end
+
+	if #parts == 0 then return end
+	if #parts == 1 then return parts[1] end
+
+	return table.concat(parts, ' + ')
+end
+
+function droShopUI.getOuterCont()
+	local x, y, w, h = 0, 0, ScrW(), ScrH()
+	return droSystemUI.fit(x, y, w, h, h * math.min(16 / 9, w / h), h, 'in')
+end
+
+function droShopUI.getInnerCont()
+	local ox, oy, ow, oh = droShopUI.getOuterCont()
+	return droSystemUI.fit(ox, oy, ow, oh, oh * 16 / 9, oh, 'in')
+end
+
+function droShopUI.Scale(x)
+	return math.floor(droSystemUI.scaleUniform(x))
+end
+
+
+
+function droShopUI.FormatPrice(fmt, num)
+	local s = tostring(num)
+
+	if num < 1000 then
+		return fmt:format(s)
+	else
+		return fmt:format(s:sub(1, -4) .. ' ' .. s:sub(-3, -1))
+	end
+end
+
+
+
+function droShopUI.FormatProductPrice(price)
+	if price == 0 then
+		return octolib.upper(LT('droHub.shop.free'))
+	end
+
+	return droShopUI.FormatPrice('%s', price)
+end
+
+
+
+
+function droShopUI.FormatIrlPrice(price, currency)
+    local sign = droServices.currencyToSign(currency)
+
+    if currency == 'GBP' then
+        return droShopUI.FormatPrice('%s' .. sign, price)
+    end
+
+    return droShopUI.FormatPrice(sign .. '%s', price)
+end
+
+function droShopUI.FormatTime(time)
+	local days = math.floor(time / (3600 * 24))
+	local hours = math.floor(time / 3600 - days * 24)
+
+	if days > 0 then
+		return LT('droHub.time.daysHours', { days = days, hours = hours })
+	else
+		return LT('droHub.time.hoursShort', { hours = hours })
+	end
+end
+
+function droShopUI.FormatSale(oldPrice, newPrice)
+	local percent = math.Round(((oldPrice - newPrice) / oldPrice) * 100)
+	return '-' .. percent .. '%'
+end
+
+function droShopUI.ParseTime(iso_str)
+	if not iso_str then
+		return
+	end
+
+	if type(iso_str) == 'number' then
+		return iso_str
+	end
+
+	local year, month, day, hour, min, sec = iso_str:match("(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
+
+	local local_ts = os.time({
+		year = year,
+		month = month,
+		day = day,
+		hour = hour,
+		min = min,
+		sec = sec
+	})
+
+	local current_ts = os.time()
+	local utc_offset = os.difftime(current_ts, os.time(os.date("!*t", current_ts)))
+
+	return local_ts + utc_offset
+end
+
+function droShopUI.ValidateEmail(email)
+	return
+		not not email:match('^[a-z0-9._%+-]+@[a-z0-9.-]+.[a-z]+$') and
+		#email >= 5 and #email <= 254
+end
+
+function droShopUI.GetBalance(balance_type)
+	return droShop.GetBalance(balance_type or 'Monocoin')
+end
+
+
+
+function droShopUI.FindUser(id, callback)
+	if not id then
+		callback()
+		return
+	end
+
+	callback({ id = id })
+end
+
+droShopUI.FindUserDebounced = octolib.debounce(droShopUI.FindUser, 0.5)
+
+
+function droShopUI.GetItemBySlug(slug)
+	local itemData = droShopUI.servicesItemsBySlug[slug]
+	if not itemData then return end
+
+	local uiItem = table.Copy(itemData)
+
+	droShopUI.overrideProduct(uiItem, itemData)
+	uiItem.group = droShopUI.getCategoryGroup(itemData.categoryId)
+
+	return uiItem
+end
+
+function droShopUI.GetItemById(itemId)
+	local itemData = droShopUI.servicesItemsById[itemId]
+	if not itemData then return end
+
+	local uiItem = table.Copy(itemData)
+
+	droShopUI.overrideProduct(uiItem, itemData)
+	uiItem.group = droShopUI.getCategoryGroup(itemData.categoryId)
+
+	return uiItem
+end
+
+
+
+function droShopUI.GetItemByPayloadAndGroup(payload, group)
+	local foundItem
+	for _, item in ipairs(droShopUI.servicesItems) do
+		if item.payload == payload and droShopUI.getCategoryGroup(item.categoryId) == group then
+			foundItem = item
+			break
+		end
+	end
+
+	if not foundItem then
+		local t = droShopUI.overrideDataGroupAndPayload[group]
+		if t and t[payload] then
+			local uiItem = table.Copy(t[payload])
+			droShopUI.overrideProduct(uiItem, { payload = payload, categoryId = uiItem.categoryId })
+			uiItem.group = group
+			return uiItem
+		end
+	end
+
+	if not foundItem then
+		return
+	end
+
+	local uiItem = table.Copy(foundItem)
+
+	droShopUI.overrideProduct(uiItem, foundItem)
+	uiItem.group = group
+
+	return uiItem
+end
+
+
+
+function droShopUI.GetSkinBundleShopItem(itemBundle)
+	for _, entry in ipairs(itemBundle.items or {}) do
+		local shopItem = droShopUI.servicesItemsById[entry.itemId]
+		if shopItem and droShopUI.getCategoryGroup(shopItem.categoryId) == 'skin' then
+			return shopItem
+		end
+	end
+end
+
+
+
+function droShopUI.IsSkinBundleOfferVisible(itemBundle)
+	local purchase = droShopUI.bundlePurchases[itemBundle.id]
+	if purchase and (purchase.purchases or 0) > 0 then
+		return false
+	end
+
+	local shopItem = droShopUI.GetSkinBundleShopItem(itemBundle)
+	if shopItem and droShop.HasItem('skin', shopItem.payload) then
+		return false
+	end
+
+	return true
+end
+
+
+
+function droShopUI.FindSkinBundleForPayload(payload)
+	for _, itemBundle in ipairs(droShopUI.skinBundles or {}) do
+		local shopItem = droShopUI.GetSkinBundleShopItem(itemBundle)
+		if shopItem and shopItem.payload == payload then
+			return itemBundle
+		end
+	end
+end
+
+
+function droShopUI.VisibleSkinBundleKey()
+	local parts = {}
+
+	for _, itemBundle in ipairs(droShopUI.skinBundles or {}) do
+		if droShopUI.IsSkinBundleOfferVisible(itemBundle) then
+			parts[#parts + 1] = tostring(itemBundle.id)
+		end
+	end
+
+	return table.concat(parts, ',')
+end
+
+
+
+
+function droShopUI.FindRegistryBundleForPayload(payload, group)
+	for _, itemBundle in ipairs(droShopUI.monogamesRegistryBundles or {}) do
+		for _, bundleItem in ipairs(itemBundle.items or {}) do
+			local shopItem = droShopUI.servicesItemsById[bundleItem.itemId]
+			if shopItem and shopItem.payload == payload and droShopUI.getCategoryGroup(shopItem.categoryId) == group then
+				return itemBundle
+			end
+		end
+	end
+end
+
+
+
+
+function droShopUI.GetPayloadPurchaseData(payload, group)
+	if group == 'skin' then
+		local skinBundle = droShopUI.FindSkinBundleForPayload(payload)
+		if skinBundle then
+			if not droShopUI.IsSkinBundleOfferVisible(skinBundle) then
+				return
+			end
+
+			return droShopUI.GenerateSkinBundleProduct(skinBundle)
+		end
+	end
+
+	local bundle = droShopUI.FindRegistryBundleForPayload(payload, group)
+	if bundle then
+		local subItem = bundle.items[1]
+		local isGot = false
+		if subItem then
+			local shopItem = droShopUI.GetItemById(subItem.itemId)
+			if shopItem then
+				isGot = droShop.HasItem(group, shopItem.payload)
+			end
+		end
+
+		local bundlePurchases = droShopUI.bundlePurchases[bundle.id]
+		if not isGot and (bundle.maxPurchases == 0 or bundle.maxPurchases > (bundlePurchases and bundlePurchases.purchases or 0)) then
+			return droShopUI.GenerateProductFromItemBundle(bundle.id)
+		end
+	end
+end
+
+
+function droShopUI.OpenItemPurchaseModal(data)
+	if not data or not data.price_sale or not data.isBundle then
+		return
+	end
+
+	ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+	droShopUI.ShowItemBundlePurchaseModal(data)
+end
+
+
+
+function droShopUI.GetItemBundleById(itemId)
+	local itemData = droShopUI.servicesItemBundlesById[itemId]
+	if not itemData then return end
+
+	local uiItem = table.Copy(itemData)
+
+	droShopUI.overrideProduct(uiItem, itemData)
+
+	return uiItem
+end
+
+
+function droShopUI.GetItemBundleBySlug(slug)
+	local itemData = droShopUI.servicesItemBundlesBySlug[slug]
+	if not itemData then return end
+
+	local uiItem = table.Copy(itemData)
+
+	droShopUI.overrideProduct(uiItem, itemData)
+
+	return uiItem
+end
+
+
+
+
+function droShopUI.OnPurchaseBundle(success, itemIdOrErrorInfo, amount)
+	if not success then
+		droHub.ThrowErrorModal(itemIdOrErrorInfo.message)
+		return
+	end
+
+
+
+	local itemData = droShopUI.GetItemBundleById(itemIdOrErrorInfo)
+	if not itemData then return end
+
+	local rewards = {}
+
+	for _i, subItemData in ipairs(droShopUI.GetProductItems(itemIdOrErrorInfo, true)) do
+		table.insert(rewards, {
+			icon = subItemData.image_url,
+			rarity = subItemData.rarity,
+			count = (subItemData.count or 1) * amount
+		})
+	end
+
+	droProfileUI.OnRewards(rewards)
+end
+
+
+
+
+droShopUI.rarity = {
+	legendary = { name = 'droHub.shop.rarity.legendary', color = dro.colors.FFC555 },
+	uncommon = { name = 'droHub.shop.rarity.uncommon', color = dro.colors._73C363 },
+	epic = { name = 'droHub.shop.rarity.epic', color = dro.colors.F285FF },
+	rare = { name = 'droHub.shop.rarity.rare', color = dro.colors._60A3F7 },
+	common = { name = 'droHub.shop.rarity.common', color = dro.colors.C1C1C1 },
+	ultimate = { name = 'droHub.shop.rarity.ultimate', color = dro.colors.F76063 },
+}
+
+function droShopUI.GetRarityName(rarityId)
+	local data = droShopUI.rarity[rarityId]
+	if not data then return '' end
+	return LT(data.name)
+end
+
+function droShopUI.GetRarityGenitive(rarityId)
+	return LT('droHub.monogames.rarityGenitive.' .. rarityId)
+end
+
+droShopUI.rarityList = { 'common', 'uncommon', 'rare', 'epic', 'legendary', 'ultimate' }
+droShopUI.rewardGroupOrder = { 'skin', 'avatar', 'frame', 'banner', 'graffiti', 'dance', 'letter', 'monopad', 'currency' }
+
+local function sortRewardGroup(item)
+
+	return item.group or item.type or (item.reward and item.reward.group) or ''
+
+end
+
+local function sortRewardSlug(item)
+
+	return item.slug or (item.reward and item.reward.slug) or item.gameId or ''
+
+end
+
+function droShopUI.sortByRarity(items, invert)
+	table.sort(items, function(a, b)
+		local i = table.KeyFromValue(droShopUI.rarityList, a.rarity or 'common')
+		local j = table.KeyFromValue(droShopUI.rarityList, b.rarity or 'common')
+
+		if i ~= j then
+			if not invert then
+				return i < j
+			end
+
+			return j < i
+		end
+
+		local chanceA = a.chance
+		local chanceB = b.chance
+
+		local gi = table.KeyFromValue(droShopUI.rewardGroupOrder, sortRewardGroup(a)) or 999
+		local gj = table.KeyFromValue(droShopUI.rewardGroupOrder, sortRewardGroup(b)) or 999
+
+		if gi ~= gj then
+			return gi < gj
+		end
+
+		if chanceA ~= nil and chanceB ~= nil and chanceA ~= chanceB then
+			return chanceA < chanceB
+		end
+
+		return sortRewardSlug(a) < sortRewardSlug(b)
+	end)
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+local itemBundleIngameBalanceOrder = {
+	'Monocoin',
+	'HopeFragments',
+	'DespairFragments'
+}
+
+
+
+
+local function readItemBundleIngameQuote(raw)
+	if isnumber(raw) then
+		return raw, raw
+	end
+
+	if not istable(raw) then return end
+	if not isnumber(raw.amount) then return end
+
+	local salePrice = droServices.cl.itemBundles.getEffectivePrice(raw)
+	return salePrice, raw.amount
+end
+
+
+
+function droShopUI.GetItemBundleIngamePayments(itemBundle)
+	if not itemBundle then
+		return {}
+	end
+
+	local prices = istable(itemBundle.prices) and itemBundle.prices or {}
+	if prices.irl then
+		return {}
+	end
+
+	local ingame = prices.ingame or itemBundle.ingamePrices
+	if not istable(ingame) and (prices.Monocoin or prices.HopeFragments or prices.DespairFragments) then
+		ingame = prices
+	end
+
+	if not istable(ingame) then
+		return {}
+	end
+
+	local options = {}
+
+	for _, balanceType in ipairs(itemBundleIngameBalanceOrder) do
+		local quote = ingame[balanceType]
+		if quote == nil then continue end
+
+		local salePrice, listedPrice = readItemBundleIngameQuote(quote)
+		if not salePrice then continue end
+
+
+		local option = {
+			balance_type = balanceType,
+			price_sale = salePrice,
+		}
+
+		if salePrice ~= listedPrice then
+			option.price_no_sale = listedPrice
+		end
+
+		options[#options + 1] = option
+	end
+
+	return options
+end
+
+
+
+function droShopUI.SortPaymentOptionsForBuyModal(options)
+	if #options <= 1 then
+		return options
+	end
+
+	local ordered = {}
+	local monocoin
+
+	for _, option in ipairs(options) do
+		if option.balance_type == 'Monocoin' then
+			monocoin = option
+		else
+			ordered[#ordered + 1] = option
+		end
+	end
+
+	if monocoin then
+		ordered[#ordered + 1] = monocoin
+	end
+
+	return ordered
+end
+
+
+
+local function primaryIngamePayment(payments)
+	local primary = payments[1]
+
+	for _, option in ipairs(payments) do
+		if option.balance_type == 'Monocoin' then
+			return option
+		end
+	end
+
+	return primary
+end
+
+
+
+
+local function fillItemBundlePrice(product, itemBundle)
+	local prices = itemBundle.prices
+	if prices.irl then
+		local salePrice = droServices.cl.itemBundles.getEffectivePrice(prices.irl)
+		local defaultPrice = prices.irl.amount
+
+		product.isIrlMoney = true
+		product.irlMoneyCurrency = itemBundle.irlPriceCurrency
+		product.balance_type = 'Monocoin'
+
+		if salePrice == defaultPrice then
+			product.price_sale = defaultPrice
+		else
+			product.price_sale = salePrice
+			product.price_no_sale = defaultPrice
+		end
+	else
+		local payments = droShopUI.GetItemBundleIngamePayments(itemBundle)
+		if #payments == 0 then
+			return
+		end
+
+		if #payments > 1 then
+			product.paymentOptions = payments
+		end
+
+		local primary = primaryIngamePayment(payments)
+		product.balance_type = primary.balance_type
+		product.price_sale = primary.price_sale
+		product.price_no_sale = primary.price_no_sale
+	end
+end
+
+
+
+local function bundleImagePath(path)
+	if isstring(path) and path ~= '' then
+		return path
+	end
+end
+
+
+
+
+local function bundleImagePaths(itemBundle)
+	local imagePath = bundleImagePath(itemBundle.ingameImagePath)
+	local purchasePath = bundleImagePath(itemBundle.purchaseImageUrl) or imagePath
+
+	return imagePath, purchasePath
+end
+
+
+
+
+
+function droShopUI.GenerateProductFromItemBundle(idOrSlug)
+	local itemBundle
+
+	if isstring(idOrSlug) then
+		itemBundle = droShopUI.GetItemBundleBySlug(idOrSlug)
+	else
+		itemBundle = droShopUI.GetItemBundleById(idOrSlug)
+	end
+
+	if not itemBundle then return end
+
+	local imagePath, purchasePath = bundleImagePaths(itemBundle)
+
+
+	local product = {
+		isBundle = true,
+		id = itemBundle.id,
+		name = itemBundle.name,
+		desc = itemBundle.description or '',
+		rarity = nil,
+		expires_at = nil,
+		image_url = imagePath,
+		image_material = droShopUI.GenerateImageMaterial(imagePath),
+		purchase_url = purchasePath,
+		purchase_material = droShopUI.GenerateImageMaterial(purchasePath),
+		maxPurchases = itemBundle.maxPurchases,
+
+
+		price_sale = 0,
+		balance_type = 'Monocoin',
+		isIrlMoney = false,
+	}
+
+	fillItemBundlePrice(product, itemBundle)
+
+	return product
+end
+
+
+
+local function bundlePriceQuote(itemBundle)
+	local prices = itemBundle.prices
+	if prices.irl then
+		return prices.irl
+	end
+
+	local quote = prices.ingame.Monocoin
+	if quote then
+		return quote
+	end
+
+	local _balanceType, fallback = next(prices.ingame)
+	return fallback
+end
+
+
+
+local function activeDiscountEndsAt(quote)
+	if not quote or not quote.discountEndsAtUnix then
+		return
+	end
+
+	if droServices.cl.itemBundles.getEffectivePrice(quote) == quote.amount then
+		return
+	end
+
+	return quote.discountEndsAtUnix
+end
+
+
+
+function droShopUI.GenerateSkinBundleProduct(itemBundle)
+	local product = droShopUI.GenerateProductFromItemBundle(itemBundle.id)
+	if not product then
+		return
+	end
+
+	local shopItem = droShopUI.GetSkinBundleShopItem(itemBundle)
+	if shopItem then
+		product.rarity = shopItem.rarity
+		product.payload = shopItem.payload
+		product.is_new = shopItem.isNew
+		droShopUI.overrideProduct(product, shopItem)
+		fillItemBundlePrice(product, itemBundle)
+	end
+
+	product.expires_at = activeDiscountEndsAt(bundlePriceQuote(itemBundle))
+
+	return product
+end
+
+
+function droShopUI.GetImagesProducts()
+	if not droShopUI.skinBundles then
+		return {}
+	end
+
+	local uiItems = {}
+
+	for _, itemBundle in ipairs(droShopUI.skinBundles) do
+		if not droShopUI.IsSkinBundleOfferVisible(itemBundle) then
+			continue
+		end
+
+		local product = droShopUI.GenerateSkinBundleProduct(itemBundle)
+		if product then
+			uiItems[#uiItems + 1] = product
+		end
+	end
+
+	return uiItems
+end
+
+
+
+local function getPurchasableItemBundleProducts(bundles)
+	if not bundles then
+		return {}
+	end
+
+	local uiItems = {}
+
+	for i = #bundles, 1, -1 do
+		local itemBundle = bundles[i]
+		if not droShopUI.IsItemBundlePurchasable(itemBundle) then
+			continue
+		end
+
+		local uiItem = droShopUI.GenerateProductFromItemBundle(itemBundle.id)
+		if not uiItem then
+			continue
+		end
+
+		table.insert(uiItems, uiItem)
+	end
+
+	return uiItems
+end
+
+
+function droShopUI.GetItemBundlesProducts()
+	return getPurchasableItemBundleProducts(droShopUI.monogamesGeneralBundles)
+end
+
+
+function droShopUI.GetDancesBundlesProducts()
+	return getPurchasableItemBundleProducts(droShopUI.dancesBundles)
+end
+
+
+
+function droShopUI.GenerateImageMaterial(path)
+	if not isstring(path) or path == '' then
+		return
+	end
+
+	local mat
+
+	if string.StartsWith(path, 'http') then
+		mat = octolib.GetAdvancedMaterial(
+			path,
+			'UnlitGeneric',
+			{
+				["$translucent"] = 1
+			},
+			'droShopModal',
+			'smooth mips'
+		)
+	else
+		mat = Material(path, 'smooth mips')
+	end
+
+	return mat
+end
+
+
+
+function droShopUI.GetProductImageMaterial(path)
+	if not path or path == '' then
+		return
+	end
+
+	path = octolib.ResolveUIIconPath(path)
+
+	if string.StartsWith(path, 'http') then
+		return droShopUI.GenerateImageMaterial(path)
+	end
+
+	if path:find('%.png$') or path:find('%.jpg$') then
+		return Material(path, 'smooth mips')
+	end
+
+	return octolib.GetAdvancedMaterial(path, 'UnlitGeneric', {
+		['$translucent'] = 1,
+	}, 'droShopUI2', 'smooth mips')
+end
+
+
+
+function droShopUI.GetProductIconPath(data)
+
+	if not data then
+		return
+	end
+
+	return bundleImagePath(data.showcase_image)
+		or bundleImagePath(data.image_url)
+		or bundleImagePath(data.ingameInventoryPath)
+		or bundleImagePath(data.purchase_url)
+		or bundleImagePath(data.image)
+
+end
+
+
+
+
+function droShopUI.GetCapsuleRewardIconPath(reward, shopItem)
+
+	if not reward then
+		return
+	end
+
+	shopItem = shopItem
+		or droShopUI.GetItemBySlug(reward.slug)
+		or droShopUI.GetItemByPayloadAndGroup(reward.payload, reward.group)
+
+	if reward.group == 'banner' then
+		return ('dro/sprites/user_decoration/banner_hd/%s.png'):format(reward.payload)
+	end
+
+	if reward.group == 'skin' then
+		local image = shopItem and droShopUI.GetProductIconPath(shopItem)
+		if image then
+			return image
+		end
+
+		local parts = shopItem and droShopUI.subItems and droShopUI.subItems[shopItem.payload]
+		local first = parts and parts[1]
+		return first and (first.showcase_image or first.image_url)
+	end
+
+	if reward.group == 'graffiti' then
+		local image = shopItem and droShopUI.GetProductIconPath(shopItem)
+		if image and image ~= '' then
+			return image
+		end
+
+		local payload = shopItem and shopItem.payload
+		if not payload or payload == '' then
+			payload = reward.slug or (reward.group .. '_' .. reward.payload)
+		end
+
+		return ('dro/sprites/graffiti/%s.png'):format(payload)
+	end
+
+	return ('dro/sprites/user_decoration/%s/%s.png'):format(reward.group, reward.payload)
+
+end
+
+
+droShopUI.balanceTypeShopPages = {
+	HopeFragments = 'images',
+	DespairFragments = 'registry',
+}
+
+function droShopUI.RestorePurchaseBalanceHeader()
+	if IsValid(DroHudShopPanel) and IsValid(DroHudShopPanel.menu) then
+		droHub.SendSignal('page_switched_shop', DroHudShopPanel.menu.selectedTabKey)
+	else
+		droHub.SendSignal('page_switched')
+	end
+end
+
+
+function droShopUI.SyncPurchaseBalanceHeader(productItem)
+	if productItem and productItem.price_sale and productItem.balance_type then
+		local page = droShopUI.balanceTypeShopPages[productItem.balance_type]
+		if page then
+			droHub.SendSignal('page_switched_shop', page)
+			return
+		end
+	end
+
+	droShopUI.RestorePurchaseBalanceHeader()
+end
+
+
+
+function droShopUI.BuildBuyItemModalData(data)
+	return {
+		productId = data.id,
+		icon = droShopUI.GetProductIconPath(data),
+		rarity = data.rarity,
+		title = data.name,
+		desc = data.desc,
+		maxCount = droShop.GetMaxPurchaseCount(data),
+		price = data.price_sale,
+		isIrlMoney = data.isIrlMoney,
+		irlMoneyCurrency = data.irlMoneyCurrency,
+		isBundle = data.isBundle,
+		balance_type = data.balance_type,
+		is_got = data.is_got,
+		paymentOptions = data.paymentOptions,
+	}
+end
+
+
+function droShopUI.GetRegistryProducts()
+	if not droShopUI.monogamesRegistryBundles then
+		return {}
+	end
+
+	local uiItems = {}
+
+	for _i, itemBundle in ipairs(droShopUI.monogamesRegistryBundles) do
+		local subItem = itemBundle.items[1]
+		local isGot = false
+		if subItem then
+			local shopItem = droShopUI.GetItemById(subItem.itemId)
+			if shopItem then
+				local group = droShopUI.getCategoryGroup(shopItem.categoryId)
+				isGot = group == 'skin' and droShop.HasItem(group, shopItem.payload)
+			end
+		end
+
+		if not isGot and (itemBundle.maxPurchases == 0 or itemBundle.maxPurchases > (droShopUI.bundlePurchases[itemBundle.id] and droShopUI.bundlePurchases[itemBundle.id].purchases or 0)) then
+			local imagePath, purchasePath = bundleImagePaths(itemBundle)
+
+
+			local uiItem = {
+				isBundle = true,
+				id = itemBundle.id,
+				name = itemBundle.name,
+				desc = itemBundle.description or '',
+				rarity = 'common',
+				image_url = imagePath,
+				image_material = droShopUI.GenerateImageMaterial(imagePath),
+				purchase_url = purchasePath,
+				purchase_material = droShopUI.GenerateImageMaterial(purchasePath),
+				maxPurchases = itemBundle.maxPurchases,
+				price_sale = 0,
+				balance_type = 'Monocoin',
+			}
+
+			fillItemBundlePrice(uiItem, itemBundle)
+
+			if subItem then
+				local shopItem = droShopUI.GetItemById(subItem.itemId)
+				if shopItem then
+					uiItem.rarity = shopItem.rarity
+				end
+			end
+
+			table.insert(uiItems, uiItem)
+		end
+	end
+
+	return uiItems
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+function droShopUI.GetProductItems(id, isBundle)
+	local byId = droShopUI.servicesItemsById
+	if isBundle then
+		byId = droShopUI.servicesItemBundlesById
+	end
+
+	local product = byId[id]
+	if not product then
+		return {}
+	end
+
+	local overrideSubItems = droShopUI.subItems[product.payload]
+	if overrideSubItems then
+		return overrideSubItems
+	end
+
+	local subItemsBase = product.subItemsBase
+	if isBundle then
+		if #product.items == 1 and product.items[1].amount == 1 then
+			local item = droShopUI.GetItemById(product.items[1].itemId)
+			if item then
+				local overrideSubItems = droShopUI.subItems[item.payload]
+				if overrideSubItems then
+					return overrideSubItems
+				end
+			end
+		end
+
+		subItemsBase = {}
+		for i, item in ipairs(product.items) do
+			subItemsBase[i] = { subItemId = item.itemId, amount = item.amount }
+		end
+	end
+
+	if not isBundle and (not subItemsBase or not next(subItemsBase)) then
+		return {}
+	end
+
+	local items = {}
+	for _, subItem in ipairs(subItemsBase or {}) do
+		local item = droShopUI.GetItemById(subItem.subItemId)
+		if item then
+			local image_url = item.ingameInventoryPath ~= '' and item.ingameInventoryPath or item.imageUrl
+			local uiItem = {
+				id = item.id,
+				name = item.name,
+				subname = item.selectorDesc,
+				rarity = item.rarity,
+				desc = item.inGameDescription or item.description or '',
+				chip = item.isNew and 'new' or nil,
+				count = subItem.subItemAmount or subItem.amount or 1,
+				image_url = image_url,
+				payload = item.payload,
+				preview = {
+					{
+						type = 'model',
+						path = 'models/dro/player/characters1/char7/char7.mdl',
+					},
+					{
+						type = 'material',
+						data = 'dro/sprites/hub/shop/ticket_silver.png',
+					},
+				},
+			}
+			droShopUI.overrideProduct(uiItem, item)
+
+			if droShopUI.getCategoryGroup(item.categoryId) == 'dance' then
+				droShopUI.ApplyDanceProductItemPreview(uiItem, item.payload)
+			end
+
+			table.insert(items, uiItem)
+		end
+	end
+
+	if isBundle then
+		droShopUI.AppendBundleCurrencyItems(items, product.currencyToGive)
+	end
+
+	return items
+end
+
+do
+	local currencyOrder = { 'Monocoin', 'HopeFragments', 'DespairFragments' }
+
+
+
+	function droShopUI.AppendBundleCurrencyItems(items, currencyToGive)
+
+		if not currencyToGive then
+			return
+		end
+
+		for _, balanceType in ipairs(currencyOrder) do
+			local amount = currencyToGive[balanceType]
+			if not amount or amount <= 0 then continue end
+
+			local imagePath = droShopUI.bigBalanceTypeMaterialPaths[balanceType] or droShopUI.bigBalanceTypeMaterialPaths.Monocoin
+			table.insert(items, {
+				id = 0,
+				name = LT('droHub.shop.currencyNames.' .. balanceType),
+				subname = LT('shopItems.currency.subname'),
+				rarity = 'legendary',
+				desc = LT('droHub.shop.currencyDescs.' .. balanceType),
+				count = amount,
+				balanceType = balanceType,
+				image_url = imagePath,
+				preview = {{
+					type = 'material',
+					path = imagePath,
+					scale = 0.8,
+				}},
+			})
+		end
+
+	end
+end
+
+
+
+
+
+
+
+
+
+function droShopUI.GetMonopassData(callback)
+	droServices.cl.monopass.getCurrent(
+		function(res)
+			local dailyReward = res.dailyReward.currencyReward
+			local purchaseReward = res.purchaseReward.currencyReward
+
+			local data = {
+				dailyReward = dailyReward.HopeFragments,
+				purchaseReward = purchaseReward.Monocoin,
+				purchasePrice = res.price,
+				purchasePriceCurrency = res.priceCurrency,
+				purchaseDays = res.purchaseDays,
+				maxRemainingDays = res.maxRemainingDays,
+			}
+
+			callback(data)
+		end,
+		function()
+			local data = {
+				dailyReward = 90,
+				purchaseReward = 900,
+				purchasePrice = 449,
+				purchaseDays = 30,
+				maxRemainingDays = 179
+			}
+
+			callback(data)
+		end
+	)
+end
+
+
+
+
+
+
+function droShopUI.GetMonopassStatus(callback)
+	droServices.cl.monopass.getMyStatus(
+		function(res)
+			callback(res)
+		end,
+		function()
+			callback({ active = false, remainingDays = 0 })
+		end
+	)
+end
+
+
+
+
+
+
+
+
+
+function droShopUI.GetMoneyItems()
+	if not droShopUI.servicesBundles then
+		return {}
+	end
+
+	local uiItems = {}
+
+	for i, relativeData in ipairs(droShopUI.servicesBundles) do
+
+		local bundle = relativeData.bundle
+
+
+		local bonus = relativeData.firstPaymentBonus ~= 0 and relativeData.firstPaymentBonus or bundle.bonus
+		if bonus == 0 then
+			bonus = nil
+		end
+
+		uiItems[i] = {
+			id = bundle.id,
+			coins = bundle.monocoins,
+			bonus = bonus,
+			price = bundle.price,
+			currency = bundle.currency,
+		}
+	end
+
+	return uiItems
+end
+
+do
+	local function extractPass(slug)
+		local bundle = droShopUI.GetItemBundleBySlug(slug)
+		if not bundle then
+			return
+		end
+
+		local item = bundle.items[1]
+		if not item then
+			return
+		end
+
+		local itemData = droShopUI.GetItemById(item.itemId)
+		if not itemData then
+			return
+		end
+
+		return {
+			bundle = bundle,
+			item = itemData,
+		}
+	end
+
+	function droShopUI.GetPassItemBundles()
+		return {
+			silver = extractPass('pass_private'),
+			gold = extractPass('pass_official'),
+		}
+	end
+end
+
+
+
+
+
+
+
+
+
+
+
+
+local function findRegisteredAnimByShopId(shopId)
+	if not droAnims or not droAnims.animations then
+		return
+	end
+
+	for _, category in pairs(droAnims.animations) do
+		local anims = category.anims
+		if not anims then continue end
+
+		for _, anim in ipairs(anims) do
+			if anim.shopid == shopId then
+				return anim
+			end
+		end
+	end
+end
+
+
+
+local function getAnimDisplayName(anim)
+	local key = anim[1]
+	if isstring(key) and key:find('^animations%.') then
+		return LT(key)
+	end
+
+	return key
+end
+
+
+
+function droShopUI.GetDanceDisplayName(shopId)
+	if not isstring(shopId) or shopId == '' then
+		return
+	end
+
+	local anim = findRegisteredAnimByShopId(shopId)
+	if anim then
+		return getAnimDisplayName(anim)
+	end
+end
+
+function droShopUI.FindDanceByShopId(shopId)
+	local anim = findRegisteredAnimByShopId(shopId)
+	if not anim then
+		return
+	end
+
+	return {
+		name = getAnimDisplayName(anim),
+		anim_name = droAnims.GetPreviewSequence(anim),
+		icon = anim[3],
+		music = { anim.music, anim.startmusic },
+		both = anim.type == 'dance_both',
+		submodels = anim.submodels,
+		previewSound = anim.previewSound,
+		previewInterval = anim.previewInterval,
+	}
+end
+
+
+
+function droShopUI.ApplyDanceProductItemPreview(uiItem, payload)
+	local dance = droShopUI.FindDanceByShopId(payload)
+	if not dance then
+		return
+	end
+
+	if dance.icon then
+		uiItem.image_url = dance.icon
+	end
+
+	uiItem.subname = LT('droHub.shopUi.animation')
+	uiItem.preview = {{
+		type = 'model',
+		path = 'models/dro/player/characters2/char1/char1.mdl',
+		anim_name = dance.anim_name,
+		music = dance.music,
+		submodels = dance.submodels,
+		previewSound = dance.previewSound,
+		previewInterval = dance.previewInterval,
+	}}
+end
+
+
+
+function droShopUI.GetEmoteItems(filter)
+	filter = filter or 'all'
+
+	if not droShopUI.servicesItems then
+		return {}
+	end
+
+	local uiItems = {}
+
+	for _i, item in ipairs(droShopUI.servicesItems) do
+		if item.categoryId ~= 3 then
+			continue
+		end
+
+		local data = droShopUI.FindDanceByShopId(item.payload)
+		if not data then
+			continue
+		end
+
+		if filter == 'single' and data.both or filter == 'paired' and not data.both then
+			continue
+		end
+
+		table.insert(uiItems, {
+			id = item.id,
+			name = data.name or item.name,
+			desc = item.inGameDescription or item.description or '',
+			anim_name = data.anim_name,
+			image_url = data.icon,
+			music = data.music,
+			rarity = item.rarity,
+		})
+	end
+
+	return uiItems
+end
+
+function droShopUI.createFonts()
+	if droShopUI.fontsCreated then return end
+	droShopUI.fontsCreated = true
+
+	droSystemUI.addFonts(function()
+		droSystemUI.createUniformFont('Montserrat Medium 16 Shop', {
+			font = 'Montserrat Medium',
+			size = droShopUI.Scale(22),
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Medium 20 Shop', {
+			font = 'Montserrat Medium',
+			size = 27,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Medium 22 Shop', {
+			font = 'Montserrat Medium',
+			size = 30,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat SemiBold 18 Shop', {
+			font = 'Montserrat SemiBold',
+			size = 25,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat SemiBold 20 Shop', {
+			font = 'Montserrat SemiBold',
+			size = 27,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 12 Shop', {
+			font = 'Montserrat Bold',
+			size = 17,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 14 Shop', {
+			font = 'Montserrat Bold',
+			size = 19,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 16 Shop', {
+			font = 'Montserrat Bold',
+			size = 22,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 18 Shop', {
+			font = 'Montserrat Bold',
+			size = 25,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 20 Shop', {
+			font = 'Montserrat Bold',
+			size = 27,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 22 Shop', {
+			font = 'Montserrat Bold',
+			size = 30,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 24 Shop', {
+			font = 'Montserrat Bold',
+			size = 32,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 28 Shop', {
+			font = 'Montserrat Bold',
+			size = 39,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 32 Shop', {
+			font = 'Montserrat Bold',
+			size = 44,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 40 Shop', {
+			font = 'Montserrat Bold',
+			size = 54,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 48 Shop', {
+			font = 'Montserrat Bold',
+			size = 65,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat ExtraBold 20 Shop', {
+			font = 'Montserrat ExtraBold',
+			size = 27,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat ExtraBold 24 Shop', {
+			font = 'Montserrat ExtraBold',
+			size = 32,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat ExtraBold 40 Shop', {
+			font = 'Montserrat ExtraBold',
+			size = 54,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat ExtraBold 16 Shop', {
+			font = 'Montserrat ExtraBold',
+			size = 22,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat ExtraBold 100 Shop', {
+			font = 'Montserrat ExtraBold',
+			size = 133,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat ExtraBold 57 Italic Shop', {
+			font = 'Montserrat ExtraBold Italic',
+			size = 78,
+			extended = true,
+			italic = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Medium 18 Shop', {
+			font = 'Montserrat Medium',
+			size = 25,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat SemiBold 16 Shop', {
+			font = 'Montserrat SemiBold',
+			size = 22,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold 36 Shop', {
+			font = 'Montserrat Bold',
+			size = 48,
+			extended = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold Italic 18 Shop', {
+			font = 'Montserrat Bold Italic',
+			size = 25,
+			extended = true,
+			italic = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold Italic 26 Shop', {
+			font = 'Montserrat Bold Italic',
+			size = 36,
+			extended = true,
+			italic = true,
+		})
+
+		droSystemUI.createUniformFont('Montserrat Bold Italic 40 Shop', {
+			font = 'Montserrat Bold Italic',
+			size = 55,
+			extended = true,
+			italic = true,
+		})
+	end)
+end
+
+do
+
+	local function irlPurchase(data)
+		droShopUI.modal = DroHudShopPanel:Add('dro_hub.ui.shop.BuyItemBundleModal')
+		droShopUI.modal:SetProduct(data)
+	end
+
+
+	local function ingamePurchase(data)
+		droShopUI.modal = vgui.Create('dro_hub.ui.shop.BuyItemModal')
+		droShopUI.modal:SetData(droShopUI.BuildBuyItemModalData(data))
+	end
+
+
+	function droShopUI.ShowItemBundlePurchaseModal(product)
+		if not product.isBundle then
+			error(string.format('Providen product (ID: %s) is not a item bundle!', product.id))
+		end
+
+		if product.isIrlMoney then
+			irlPurchase(product)
+		else
+			ingamePurchase(product)
+		end
+	end
+end
+
+
+
+droShopUI.balanceTypeMaterials = {
+	Monocoin = Material('dro/sprites/hub/shop/coin.png', 'smooth mips'),
+	HopeFragments = Material('dro/sprites/hub/monogames/hope_fragment.png', 'smooth mips'),
+	DespairFragments = Material('dro/sprites/hub/monogames/despair_shard.png', 'smooth mips'),
+}
+
+
+droShopUI.balanceTypeMaterialPaths = {
+	Monocoin = 'dro/sprites/hub/shop/coin.png',
+	HopeFragments = 'dro/sprites/hub/monogames/hope_fragment.png',
+	DespairFragments = 'dro/sprites/hub/monogames/despair_shard.png',
+}
+
+
+droShopUI.bigBalanceTypeMaterialPaths = {
+	Monocoin = 'dro/sprites/hub/shop/money/money_1.png',
+	HopeFragments = 'dro/sprites/hub/monogames/hope_fragment.png',
+	DespairFragments = 'dro/sprites/hub/monogames/despair_shard_large.png',
+}
+ 

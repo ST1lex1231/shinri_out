@@ -1,0 +1,300 @@
+local PANEL = {}
+
+local materials = {
+    icon_stub = Material('dro/sprites/music_player/add.png'),
+    buff_icon = Material('dro/sprites/inventory/status/buff_icon.png'),
+    debuff_icon = Material('dro/sprites/inventory/status/debuff_icon.png'),
+    icon_health_round = Material('dro/sprites/inventory/status/icon_health_round.png'),
+    icon_stamina_round = Material('dro/sprites/inventory/status/icon_stamina_round.png'),
+    icon_hunger_round = Material('dro/sprites/inventory/status/icon_hunger_round.png'),
+    icon_sleepiness_round = Material('dro/sprites/inventory/status/icon_sleepiness_round.png'),
+}
+
+local colors = {
+    buff_frame_start = Color(4, 180, 4, 0.4 * 255),
+    buff_frame_end = Color(30, 81, 8, 0.4 * 255),
+    debuff_frame_start = Color(255, 80, 80, 0.4 * 255),
+    debuff_frame_end = Color(136, 21, 21, 0.4 * 255),
+
+    param_frame = Color(25, 25, 25, 255),
+
+    health_color = Color(202, 0, 0),
+    stamina_color = Color(0, 133, 242),
+    hunger_color = Color(212, 190, 61),
+    sleepiness_color = Color(183, 95, 192),
+}
+
+local effectTypes = {
+    'health',
+    'stamina',
+    'hunger',
+    'sleepiness',
+}
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetSize(droSystemUI.scaleH(97), droSystemUI.scaleH(28))
+        self:DockPadding(droSystemUI.scaleH(4), droSystemUI.scaleH(4), droSystemUI.scaleH(4), droSystemUI.scaleH(4))
+
+        local icon = self:Add('DImage')
+        self.icon = icon
+        icon:SetMaterial(materials.icon_health_round)
+        icon:Dock(LEFT)
+        icon:SetWide(droSystemUI.scaleH(20))
+
+        local label = self:Add('DLabel')
+        self.label = label
+        label:SetText('+20 hp/s')
+        label:SetFont('Montserrat SemiBold 14')
+        label:Dock(RIGHT)
+        label:SizeToContentsX()
+    end
+
+    function PANEL:SetEffectValue(effectValue)
+        self.effectValue = effectValue
+        local sign = effectValue >= 0 and '+' or '-'
+        self.label:SetText(('%s%s hp/s'):format(sign, math.abs(effectValue)))
+    end
+
+    function PANEL:SetEffectType(effectType)
+        self.effectType = effectType
+        if effectType == 'health' or effectType == 1 then
+            self.icon:SetMaterial(materials.icon_health_round)
+            self.icon:SetImageColor(colors.health_color)
+        elseif effectType == 'stamina' or effectType == 2 then
+            self.icon:SetMaterial(materials.icon_stamina_round)
+            self.icon:SetImageColor(colors.stamina_color)
+        elseif effectType == 'hunger' or effectType == 3 then
+            self.icon:SetMaterial(materials.icon_hunger_round)
+            self.icon:SetImageColor(colors.hunger_color)
+        elseif effectType == 'sleepiness' or effectType == 4 then
+            self.icon:SetMaterial(materials.icon_sleepiness_round)
+            self.icon:SetImageColor(colors.sleepiness_color)
+        end
+    end
+
+    function PANEL:Paint(w, h)
+        draw.RoundedBox(droSystemUI.scaleH(8), 0, 0, w, h, colors.param_frame)
+    end
+
+    vgui.Register('dro.inv.effectTooltip.param', PANEL, 'EditablePanel')
+end
+
+local sourceNameLabelMarkup = '<font=Montserrat Regular 14><color=255,255,255,127>%s</color></font>'
+local nameLabelMarkup = '<font=Montserrat SemiBold 16><color=255,255,255,255>%s</color></font>'
+
+function PANEL:Init()
+    self:SetWide(droSystemUI.scaleH(380))
+    self:InvalidateLayout(true)
+
+	self:SetDrawOnTop(true)
+    self:DockPadding(droSystemUI.scaleH(16), droSystemUI.scaleH(16), droSystemUI.scaleH(16), droSystemUI.scaleH(16))
+
+    local effectTooltip = self
+
+    local titleBox = self:Add('EditablePanel')
+    self.titleBox = titleBox
+    titleBox:Dock(TOP)
+    titleBox:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+
+    local effectIcon = titleBox:Add('DImage')
+    self.effectIcon = effectIcon
+    effectIcon:SetMaterial(materials.icon_stub)
+
+    local titleLabelsBox = titleBox:Add('EditablePanel')
+    self.titleLabelsBox = titleLabelsBox
+
+    local sourceNameLabel = titleLabelsBox:Add("DMarkup")
+    self.sourceNameLabel = sourceNameLabel
+    sourceNameLabel:SetText(sourceNameLabelMarkup:format('Большое название источника эффекта'))
+
+    local nameLabel = titleLabelsBox:Add("DMarkup")
+    self.nameLabel = nameLabel
+    nameLabel:SetText(nameLabelMarkup:format('Большое название эффекта'))
+
+    local effectTypeIcon = titleBox:Add('DImage')
+    self.effectTypeIcon = effectTypeIcon
+    effectTypeIcon:SetMaterial(materials.buff_icon)
+
+    function titleBox:PerformLayout(w, h)
+        local iconSize = droSystemUI.scaleH(42)
+        effectIcon:SetSize(iconSize, iconSize)
+
+        effectTypeIcon:SetSize(droSystemUI.scaleH(24), droSystemUI.scaleH(32))
+        effectTypeIcon:SetPos(w - droSystemUI.scaleH(24) - droSystemUI.scaleH(5))
+
+        titleLabelsBox:SetSize(
+            w - iconSize * 2 - droSystemUI.scaleH(10) - droSystemUI.scaleH(12),
+            math.max(sourceNameLabel:GetTall() + nameLabel:GetTall(), iconSize))
+        sourceNameLabel:SetWide(titleLabelsBox:GetWide())
+        titleLabelsBox:SetPos(iconSize + droSystemUI.scaleH(12), 0)
+        nameLabel:SetWide(titleLabelsBox:GetWide())
+
+        if sourceNameLabel:IsVisible() then
+            nameLabel:SetPos(0, sourceNameLabel:GetTall())
+        else
+            nameLabel:CenterVertical()
+        end
+    end
+
+    local progressBox = self:Add('EditablePanel')
+    self.progressBox = progressBox
+    progressBox:Dock(TOP)
+    progressBox:SetTall(droSystemUI.scaleH(24))
+    progressBox:DockPadding(droSystemUI.scaleH(4), droSystemUI.scaleH(4), droSystemUI.scaleH(4), droSystemUI.scaleH(4))
+    progressBox:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+    progressBox:SetVisible(false)
+
+    local progressLabel = progressBox:Add("DLabel")
+    self.progressLabel = progressLabel
+    progressLabel:Dock(LEFT)
+    progressLabel:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    progressLabel:SetText('9999')
+    progressLabel:SetFont('Montserrat SemiBold 14')
+    progressLabel:SizeToContentsX()
+    progressLabel:SetContentAlignment(5)
+
+    local progressBar = progressBox:Add('EditablePanel')
+    self.progressBar = progressBar
+    progressBar:Dock(FILL)
+    progressBar:DockMargin(0, droSystemUI.scaleH(7), 0, droSystemUI.scaleH(3))
+    function progressBar:SetValue(value)
+        self.value = value
+    end
+    function progressBar:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255, 25)
+        surface.DrawRect(0, 0, w, h)
+        surface.GMOD_SetDrawColor(4, 180, 4)
+        surface.DrawRect(0, 0, w * (self.value or 1), h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+    end
+
+    local paramsGrid = self:Add('DGrid')
+    self.paramsGrid = paramsGrid
+    paramsGrid:Dock(TOP)
+    paramsGrid:SetCols(3)
+    paramsGrid:SetColWide(droSystemUI.scaleH(97 + 4))
+    paramsGrid:SetRowHeight(droSystemUI.scaleH(28 + 4))
+    paramsGrid:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+    paramsGrid:InvalidateLayout(true)
+
+    local dashedSeparator = self:Add('dro.systemUI.dashedSeparator')
+    dashedSeparator:Dock(TOP)
+    dashedSeparator:SetTall(1)
+    dashedSeparator:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+
+    local descText = self:Add('DMarkup')
+    self.descText = descText
+    descText:Dock(TOP)
+    function descText:SetMarkupText(text)
+        text = text:gsub('%*%*(.-)%*%*', '<color=255, 208, 117>%1</color>')
+        self:SetText(('<font=%s>%s</font>'):format('Montserrat Medium 14', text))
+    end
+    descText:SetText('')
+end
+
+function PANEL:PerformLayout(w, h)
+    self:SizeToChildren(false, true)
+end
+
+function PANEL:PositionTooltip()
+	if not IsValid(self.effectPanel) then
+		self:Close()
+		return
+	end
+
+	self:InvalidateLayout(true)
+
+	local x, y = input.GetCursorPos()
+	local w, h = self:GetSize()
+
+	local lx, ly = self.effectPanel:LocalToScreen(0, 0)
+
+	self:SetPos(lx + self.effectPanel:GetWide() + droSystemUI.scaleH(8), ly)
+end
+
+function PANEL:OpenForPanel(pnl)
+	self.effectPanel = pnl
+    self:PositionTooltip()
+
+    local effect = pnl.effect
+    if not effect then
+        return
+    end
+
+    self.titleBox:InvalidateLayout(true)
+    self.titleLabelsBox:InvalidateLayout(true)
+    self.sourceNameLabel:InvalidateLayout(true)
+
+    self.effect = effect
+
+    self.effectIcon:SetMaterial(octolib.GetUIIconMaterial(effect.icon))
+    self.nameLabel:SetText(nameLabelMarkup:format(LT(effect.name)))
+
+    if effect.sourceName then
+        self.sourceNameLabel:SetVisible(true)
+        self.sourceNameLabel:SetText(sourceNameLabelMarkup:format(effect.sourceName))
+        self.titleBox:SetTall(self.sourceNameLabel:GetTall() + self.nameLabel:GetTall())
+    else
+        self.sourceNameLabel:SetVisible(false)
+        self.sourceNameLabel:SetText('')
+        self.titleBox:SetTall(math.max(self.nameLabel:GetTall(), droSystemUI.scaleH(42)))
+    end
+
+    self.effectTypeIcon:SetMaterial(effect.type == "buff" and materials.buff_icon or materials.debuff_icon)
+
+    self.descText:SetMarkupText(LT(effect.desc))
+
+    for _, t in ipairs(effectTypes) do
+        local value = effect.params[t]
+        if value then
+            local param = vgui.Create('dro.inv.effectTooltip.param')
+            param:SetEffectType(t)
+            param:SetEffectValue(value)
+            self.paramsGrid:AddItem(param)
+        end
+    end
+    self.paramsGrid:InvalidateLayout(true)
+
+    self.progressBox:SetVisible(effect.duration and effect.duration ~= 0)
+end
+
+function PANEL:Think()
+    local effect = self.effect
+    if not effect then
+        return
+    end
+
+    if not not effect.duration then
+        local endsAt = effect.startedAt + effect.duration
+        local eta = math.max(endsAt - CurTime(), 0)
+        local text = ('%d'):format(eta)
+        surface.SetFont(self.progressLabel:GetFont())
+        local labelW = surface.GetTextSize(text)
+        self.progressLabel:SetText(text)
+        self.progressBar:SetValue((endsAt - CurTime()) / effect.duration)
+    end
+end
+
+function PANEL:Close()
+    self:Remove()
+end
+
+function PANEL:Paint(w, h)
+    self:PositionTooltip()
+
+    local x, y = self:LocalToScreen(0, 0)
+    if self.effect and self.effect.type == 'debuff' then
+        draw.SimpleLinearGradient(x, y, w, h, colors.debuff_frame_start, colors.debuff_frame_end, true)
+    else
+        draw.SimpleLinearGradient(x, y, w, h, colors.buff_frame_start, colors.buff_frame_end, true)
+    end
+
+    surface.GMOD_SetDrawColor(0, 0, 0)
+    surface.DrawRect(1, 1, w - 2, h - 2)
+end
+
+vgui.Register('dro.inv.effectTooltip', PANEL, 'EditablePanel')
+ 

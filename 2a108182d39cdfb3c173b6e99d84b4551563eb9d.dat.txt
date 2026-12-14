@@ -1,0 +1,449 @@
+local materials = {
+    bg_gradient_light = Material('dro/sprites/inventory/bg_gradient_light.png', 'smooth'),
+    bg_overlay = Material('dro/sprites/inventory/bg_overlay.png', 'smooth'),
+    recipe_bg_gradient = Material('dro/sprites/inventory/craft/recipe_bg_gradient.png', 'smooth'),
+    notify_gradient = Material('dro/sprites/hud2/notify_gradient.png', 'smooth'),
+    gradient_r = Material('vgui/gradient-r', 'smooth'),
+    ellipse_blur = Material('dro/sprites/inventory/desc/ellipse_blur.png', 'smooth'),
+
+    statistic_icon = Material('dro/sprites/inventory/inv/statistic_icon.png', 'smooth'),
+    character_icon = Material('dro/sprites/inventory/inv/character_icon.png', 'smooth'),
+    brush_icon = Material('dro/sprites/inventory/inv/brush_icon.png', 'smooth'),
+}
+
+local colors = {
+    unsel_tab_color = Color(62, 53, 34),
+    sel_tab_color = Color(137, 117, 79),
+    yellow = Color(255, 208, 117),
+}
+
+do
+    local PANEL = {}
+
+    function PANEL:Init()
+        self:SetIcon(materials.statistic_icon)
+        self:SetText('')
+    end
+
+    function PANEL:SetIcon(icon)
+        self.icon = icon
+    end
+
+    function PANEL:Think()
+        inventory.ThinkPlayHoverSound(self)
+    end
+
+    function PANEL:Paint(w, h)
+        h = h + 1
+        if self.selected then
+            surface.GMOD_SetDrawColor(30, 30, 30)
+            surface.DrawRect(0, 0, w, h)
+
+            surface.GMOD_SetDrawColor(82, 66, 36)
+            surface.SetMaterial(materials.gradient_r)
+            surface.DrawTexturedRectRotated(w / 2, h / 4, h / 2, w, 90)
+
+            surface.SetDrawColor(colors.sel_tab_color)
+            surface.DrawOutlinedRect(0, 0, w, h)
+        else
+            surface.GMOD_SetDrawColor(255, 255, 255)
+            surface.SetMaterial(materials.recipe_bg_gradient)
+            surface.DrawTexturedRect(0, 0, w, h)
+
+            if self:IsHovered() then
+                surface.GMOD_SetDrawColor(255, 255, 255, 2)
+                surface.DrawRect(0, 0, w, h)
+            end
+
+            surface.SetDrawColor(colors.unsel_tab_color)
+            surface.DrawOutlinedRect(0, 0, w, h)
+        end
+
+        surface.SetDrawColor(self.selected and colors.yellow or color_white)
+        surface.SetMaterial(self.icon)
+        local size = h / 2
+        surface.DrawTexturedRect((w - size) / 2, (h - size) / 2, size, size)
+    end
+
+    vgui.Register('dro.inv.statusFieldTab', PANEL, 'DButton')
+end
+
+local PANEL = {}
+
+function PANEL:Init()
+    local panel = self
+
+    local charNameLabel = self:Add('DMarkup')
+    self.charNameLabel = charNameLabel
+    inventory.setupMarkupPanel(charNameLabel)
+    charNameLabel:SetText('')
+    charNameLabel:SetTall(droSystemUI.scaleH(32))
+    charNameLabel:Dock(TOP)
+    charNameLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(12))
+
+    local tabs = self:Add('EditablePanel')
+    self.tabs = tabs
+    tabs:Dock(TOP)
+    tabs:SetTall(droSystemUI.scaleH(48))
+
+    local stateTab = tabs:Add('dro.inv.statusFieldTab')
+    self.stateTab = stateTab
+    stateTab:Dock(LEFT)
+    stateTab:SetWide(droSystemUI.scaleH(112))
+    stateTab:DockMargin(0, 0, droSystemUI.scaleH(8), 0)
+    stateTab.selected = true
+    stateTab:SetIcon(materials.statistic_icon)
+    function stateTab.DoClick()
+        self:SetTab(1)
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+
+    local descTab = tabs:Add('dro.inv.statusFieldTab')
+    self.descTab = descTab
+    descTab:Dock(FILL)
+    descTab:SetIcon(materials.character_icon)
+    function descTab.DoClick()
+        self:SetTab(2)
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+
+    local appearTab = tabs:Add('dro.inv.statusFieldTab')
+    self.appearTab = appearTab
+    appearTab:Dock(RIGHT)
+    appearTab:SetWide(droSystemUI.scaleH(112))
+    appearTab:DockMargin(droSystemUI.scaleH(8), 0, 0, 0)
+    appearTab:SetIcon(materials.brush_icon)
+    function appearTab.DoClick()
+        self:SetTab(3)
+        ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+    end
+
+    local tabContent = self:Add('EditablePanel')
+    self.tabContent = tabContent
+    tabContent:Dock(FILL)
+    function tabContent:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.bg_gradient_light)
+        surface.DrawTexturedRect(0, 0, w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255, 48)
+        surface.SetMaterial(materials.bg_overlay)
+        local bg_overlay_h = materials.bg_overlay:Height() / materials.bg_overlay:Width() * w
+        surface.DrawTexturedRect(0, 0, w, bg_overlay_h)
+        surface.GMOD_SetDrawColor(62, 53, 34)
+        surface.DrawOutlinedRect(0, 0, w, h)
+    end
+
+    local scroll = tabContent:Add('dro.systemUI.scrollPanelThin')
+    self.scroll = scroll
+    scroll:Dock(FILL)
+    scroll:SetIsSquare(true)
+    scroll:SetBarColor(Color(255, 208, 117))
+    scroll:SetRailColor(Color(0, 0, 0, 0))
+    scroll:SetBarWide(droSystemUI.scaleH(4))
+    scroll:DockMargin(droSystemUI.scaleH(26), droSystemUI.scaleH(12), droSystemUI.scaleH(8), droSystemUI.scaleH(12))
+
+
+
+    local scrollContent1 = scroll:Add('EditablePanel')
+    self.scrollContent1 = scrollContent1
+    scrollContent1:Dock(FILL)
+    scrollContent1:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+    function scrollContent1:PerformLayout()
+        self:SizeToChildren(false, true)
+        scroll:InvalidateLayout()
+    end
+
+    local statusField = scrollContent1:Add('dro.inv.statusField.stateField')
+    statusField:Dock(TOP)
+    statusField:SetTall(droSystemUI.scaleH(216))
+    statusField:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+
+    local dashedSeparator = scrollContent1:Add('dro.systemUI.dashedSeparator')
+    dashedSeparator:Dock(TOP)
+    dashedSeparator:SetTall(droSystemUI.scaleH(8))
+    dashedSeparator:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+
+    local effectsField = scrollContent1:Add('dro.inv.statusField.effectsField')
+    effectsField:Dock(TOP)
+
+    scrollContent1:InvalidateLayout(true)
+    scrollContent1:SetVisible(false)
+
+
+
+    local scrollContent2 = scroll:Add('EditablePanel')
+    self.scrollContent2 = scrollContent2
+    scrollContent2:Dock(FILL)
+    scrollContent2:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+    function scrollContent2:PerformLayout(w)
+        local width = w or self:GetWide()
+        if width > 0 then
+            panel.charTitleLabel:SetWide(width)
+            panel.charGenderLabel:SetWide(width)
+            panel.descText:SetWide(width)
+        end
+        self:SizeToChildren(false, true)
+        scroll:InvalidateLayout()
+    end
+
+    local iconContainer = scrollContent2:Add('EditablePanel')
+    iconContainer:Dock(TOP)
+    iconContainer:SetTall(droSystemUI.scaleH(118))
+    iconContainer:DockMargin(0, droSystemUI.scaleH(10), 0, droSystemUI.scaleH(16))
+    function iconContainer:Paint(w, h)
+        surface.GMOD_SetDrawColor(255, 255, 255)
+        surface.SetMaterial(materials.ellipse_blur)
+        surface.DrawTexturedRect(0, 0, w, h)
+    end
+
+    local charIcon = iconContainer:Add('DImage')
+    self.charIcon = charIcon
+    charIcon:Dock(LEFT)
+    charIcon:SetWide(droSystemUI.scaleH(118))
+    charIcon:DockMargin(droSystemUI.scaleH(91), 0, 0, 0)
+
+    local charTitleLabel = scrollContent2:Add('DMarkup')
+    self.charTitleLabel = charTitleLabel
+    inventory.setupMarkupPanel(charTitleLabel)
+    charTitleLabel:SetText('')
+    charTitleLabel:Dock(TOP)
+    charTitleLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(4))
+
+    local charGenderLabel = scrollContent2:Add('DMarkup')
+    self.charGenderLabel = charGenderLabel
+    inventory.setupMarkupPanel(charGenderLabel)
+    charGenderLabel:SetText('')
+    charGenderLabel:Dock(TOP)
+    charGenderLabel:DockMargin(0, 0, 0, droSystemUI.scaleH(32))
+
+    local statsField = scrollContent2:Add('dro.inv.descriptionField.statsField')
+    self.statsField = statsField
+    statsField:Dock(TOP)
+    statsField:DockMargin(0, 0, 0, droSystemUI.scaleH(32))
+
+    local descText = scrollContent2:Add('DMarkup')
+    self.descText = descText
+    inventory.setupMarkupPanel(descText)
+    descText:SetText('')
+    descText:Dock(TOP)
+
+    scrollContent2:InvalidateLayout(true)
+    scrollContent2:SetVisible(false)
+
+
+
+    local scrollContent3 = scroll:Add('EditablePanel')
+    self.scrollContent3 = scrollContent3
+    scrollContent3:Dock(FILL)
+    scrollContent3:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+    function scrollContent3:PerformLayout()
+        self:SizeToChildren(false, true)
+        scroll:InvalidateLayout()
+    end
+
+    local statusField = scrollContent3:Add('dro.inv.statusField.stateField')
+    statusField:Dock(TOP)
+    statusField:SetTall(droSystemUI.scaleH(176))
+    statusField:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+
+    local dashedSeparator = scrollContent3:Add('dro.systemUI.dashedSeparator')
+    dashedSeparator:Dock(TOP)
+    dashedSeparator:SetTall(droSystemUI.scaleH(8))
+    dashedSeparator:DockMargin(0, 0, 0, droSystemUI.scaleH(24))
+
+    local effectsField = scrollContent3:Add('dro.inv.statusField.effectsField')
+    effectsField:Dock(TOP)
+
+    scrollContent3:InvalidateLayout(true)
+    scrollContent3:SetVisible(false)
+
+    self:SetCharDataByEntId(LocalPlayer():EntIndex())
+
+    self:SetTab(1)
+end
+
+function PANEL:SetTab(i)
+    self.scrollContent1:SetVisible(i == 1)
+    self.scrollContent2:SetVisible(i == 2)
+    self.scrollContent3:SetVisible(i == 3)
+    self.stateTab.selected = i == 1
+    self.descTab.selected = i == 2
+    self.appearTab.selected = i == 3
+    self.scroll:InvalidateLayout(true)
+end
+
+function PANEL:Think()
+    local charData = LocalPlayer():CharacterData()
+    if charData ~= self.charData then
+        self.charData = charData
+        self:SetCharData(LocalPlayer())
+    end
+end
+
+function PANEL:SetCharDataByEntId(entId)
+    local ent = Entity(entId)
+    self.plyEnt = ent
+    if IsValid(ent) and ent:IsPlayer() and ent:CharacterData() then
+        self:SetCharData(ent)
+    end
+end
+
+function PANEL:UpdateScrollContents()
+    self.scrollContent1:InvalidateChildren(true)
+    self.scrollContent1:InvalidateLayout(true)
+    self.scrollContent1:SizeToChildren(false, true)
+    self.scrollContent2:InvalidateChildren(true)
+    self.scrollContent2:InvalidateLayout(true)
+    self.scrollContent2:SizeToChildren(false, true)
+    self.scrollContent3:InvalidateLayout(true)
+    self.scrollContent3:SizeToChildren(false, true)
+end
+
+local function UpdateAppearance(pnl, val)
+    if not IsValid(pnl) then
+        return
+    end
+
+    if droTie.IsForbidden(LocalPlayer(), "editBodygroups") then
+        return
+    end
+
+    val = math.Round(val)
+    local ent = pnl.entity
+    if pnl.type == "bgroup" then
+        ent:SetBodygroup(pnl.typenum, val)
+        nethook.Start("dro.inv.appearance.updateBodygroup")
+            net.WriteInt(pnl.typenum, 8)
+            net.WriteInt(val, 8)
+        nethook.SendToServer()
+        RunConsoleCommand("rb655_easy_bodygroup_group" .. pnl.typenum, val)
+    elseif pnl.type == "skin" then
+        ent:SetSkin(val)
+        nethook.Start("dro.inv.appearance.updateSkin")
+            net.WriteInt(val, 8)
+		nethook.SendToServer()
+        RunConsoleCommand("rb655_easy_bodygroup_skin", val)
+    end
+end
+
+UpdateAppearance = octolib.debounce(UpdateAppearance, 0.2)
+
+function PANEL:SetCharData(ent)
+    local charData = ent:CharacterData()
+
+    self.charData = charData
+
+    local rpname = ent:RPName()
+    local talent = ent:Talent()
+    local gender = ent:Gender()
+    if gender then
+        gender = gender == GENDER_FEMALE and LT('inventory.gender.female') or LT('inventory.gender.male')
+    else
+        gender = '???'
+    end
+
+    self.charNameLabel:SetText(('<font=Montserrat ExtraBold 20>%s</font>'):format(rpname))
+    self.charGenderLabel:SetText(('<font=Montserrat SemiBold 16><color=255,255,255,102>%s</color></font>'):format(gender))
+    self.charTitleLabel:SetText(('<font=Montserrat SemiBold 16>%s</font>'):format(talent))
+
+    local tieDesc = droTie.GetPlayerItemsDesc(ent)
+    self.descText:SetText(inventory.buildPlayerDescMarkup('', tieDesc, ''))
+
+    local sid = ent:SteamID64()
+    if sid then
+        net.Start('ST.Inv.PlayerParams')
+        net.WriteString(sid)
+        net.SendToServer()
+
+        local status = drp.systems.life.GetStatus(ent, '')
+        self.descText:SetText(inventory.buildPlayerDescMarkup(status, tieDesc, ''))
+
+        self:UpdateScrollContents()
+
+        hook.Add("ST.Inv.PlayerParams", self, function(_, _sid, data)
+            if _sid ~= sid then
+                return
+            end
+            hook.Remove("ST.Inv.PlayerParams", self)
+
+            local status = data.status or ''
+            self.descText:SetText(inventory.buildPlayerDescMarkup(status, tieDesc, ''))
+
+            self:UpdateScrollContents()
+        end)
+    end
+
+
+    self.statsField:SetCharData(charData)
+
+    local character = charData.index or 'spectator'
+
+	local charMat = drp.systems.character.MaterialsEx(character, ent:CharacterSkin(), 'HUD_Sprite')
+    self.charIcon:SetMaterial(charMat)
+
+    self:UpdateScrollContents()
+end
+
+function PANEL:PerformLayout(w, h)
+    self.charNameLabel:SetWide(w)
+end
+
+function PANEL:SetModelEntity(ent)
+    if self.scrollContent3 then
+        self.scrollContent3:Remove()
+    end
+
+    local character = drp.systems.character.Get(LocalPlayer():Character())
+
+    local scrollContent3 = self.scroll:Add('EditablePanel')
+    self.scrollContent3 = scrollContent3
+    scrollContent3:Dock(FILL)
+    scrollContent3:DockMargin(0, 0, droSystemUI.scaleH(16), 0)
+    scrollContent3:SetVisible(false)
+
+    self.entity = ent
+
+    if ent:SkinCount() > 1 then
+        local skinName = drp.systems.character.GetSkinLabel(character.index)
+        local bgslider = scrollContent3:Add('dro.inv.bodygroupsField.slider')
+        bgslider:Dock(TOP)
+        bgslider:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+        bgslider:SetText(skinName or 'skin')
+        bgslider:SetTall(droSystemUI.scaleH(50))
+        bgslider:SetMax(ent:SkinCount() - 1)
+        bgslider:SetValue(ent:GetSkin())
+        bgslider.type = "skin"
+        bgslider.entity = ent
+        bgslider.OnValueChanged = UpdateAppearance
+
+        ent:SetSkin(ent:GetSkin())
+    end
+
+    for k = 0, ent:GetNumBodyGroups() - 1 do
+        if ent:GetBodygroupCount(k) <= 1 then continue end
+
+        local bgName = ent:GetBodygroupName(k)
+        local bgKey = bgName:lower()
+        local showName = drp.systems.character.GetBodygroupLabel(character.index, bgKey) or bgName
+
+        local bgslider = scrollContent3:Add('dro.inv.bodygroupsField.slider')
+        bgslider:Dock(TOP)
+        bgslider:DockMargin(0, 0, 0, droSystemUI.scaleH(16))
+        bgslider:SetText(showName)
+        bgslider:SetTall(droSystemUI.scaleH(50))
+        bgslider:SetMax(ent:GetBodygroupCount(k) - 1)
+        bgslider:SetValue(ent:GetBodygroup(k))
+        bgslider.type = "bgroup"
+        bgslider.typenum = k
+        bgslider.entity = ent
+        bgslider.OnValueChanged = UpdateAppearance
+
+        ent:SetBodygroup(k, ent:GetBodygroup(k))
+    end
+
+    scrollContent3:InvalidateLayout(true)
+    scrollContent3:SizeToChildren(false, true)
+end
+
+vgui.Register('dro.inv.statusField', PANEL, 'EditablePanel')
+ 

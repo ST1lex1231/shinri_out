@@ -1,0 +1,1144 @@
+monomenu = monomenu or {}
+
+local monomenuWindow
+
+local fallbackGameStatusColor = Color(255, 0, 0)
+
+local roleMaterials = {
+    player = Material("dro/icons/material rounded/people.png"),
+    host = Material("dro/icons/material rounded/evil.png"),
+    helper = Material("dro/icons/material rounded/agent.png"),
+    spectator = Material("dro/icons/material rounded/eye.png"),
+}
+
+
+
+monomenu.monowallhackEnabled = monomenu.monowallhackEnabled or false
+if monomenu.monowhNotInGame == nil then
+    monomenu.monowhNotInGame = true
+end
+
+function monomenu.toggleMonowallhack(checked)
+    monomenu.monowallhackEnabled = checked
+    nethook.Start("drp.module.monowallhack.all")
+        net.WriteBool(checked)
+    nethook.SendToServer()
+end
+
+local function SetGameStatus(gameStatus)
+    if TypeID(gameStatus) ~= TYPE_STRING then
+        return
+    end
+
+    if drp.IsLobbyMode() then
+        octolib.notify('warning', LT('monomenu.lobbyForbidden'))
+        return
+    end
+
+    nethook.Start("ST.SetGameStatus")
+        net.WriteString(gameStatus)
+        net.WriteBool(false)
+    nethook.SendToServer()
+end
+
+local function UpdateCharactersList()
+    if not monomenu.IsOpen() then
+        return
+    end
+
+    monomenuWindow.charactersBoard.charactersListPanel.scrollPanel:UpdateCharacters()
+end
+
+local function getDefaultPostProcessingSettings()
+    return {
+        ['$pp_colour_addr'] = 0,
+        ['$pp_colour_addg'] = -0.05,
+        ['$pp_colour_addb'] = -0.05,
+        ['$pp_colour_contrast'] = 1,
+        ['$pp_colour_colour'] = 1,
+        ['$pp_colour_brightness'] = 0,
+    }
+end
+
+local scrumDebatesPanel
+local postProcessPreviewPanel
+
+local function openPostProcessingSettings(initSettings, defaultSettings)
+    if IsValid(postProcessPreviewPanel) then
+        postProcessPreviewPanel:Remove()
+    end
+
+    postProcessPreviewPanel = vgui.Create('drp.modules.monomenu.postprocessEditor')
+    postProcessPreviewPanel:Center()
+    postProcessPreviewPanel:MakePopup()
+    postProcessPreviewPanel:SetSettings(initSettings)
+    postProcessPreviewPanel:SetDefaultSettings(defaultSettings)
+
+    return postProcessPreviewPanel
+end
+
+function monomenu.isEditingPostProcessing()
+    return IsValid(postProcessPreviewPanel)
+end
+
+monomenu.toggles = {
+    {
+        key = "devmodeToggleBox",
+        nameKey = 'monomenu.toggles.devMode',
+        get = function()
+            return droDevTools.IsDevMode()
+        end,
+        toggle = function(self, checked)
+            if checked then
+                RunConsoleCommand('dro_dev', '1')
+            else
+                RunConsoleCommand('dro_dev', '0')
+            end
+        end,
+    },
+
+    {
+        key = "contsToggleBox",
+        nameKey = 'monomenu.toggles.containerContents',
+        get = function()
+            return GetConVar('dro_conts'):GetBool()
+        end,
+        toggle = function(self, checked)
+            RunConsoleCommand('dro_conts', checked and '1' or '0')
+            nethook.Start("drp.modules.monomenu.containers")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end,
+    },
+
+    {
+        key = "monowallhackToggleBox",
+        nameKey = 'monomenu.toggles.monowallhack',
+        get = function()
+            return monomenu.monowallhackEnabled
+        end,
+        toggle = function(self, checked)
+            monomenu.toggleMonowallhack(checked)
+        end
+    },
+
+    {
+        key = "monowallhackNotInGameToggleBox",
+        nameKey = 'monomenu.toggles.monowallhackNotInGame',
+        get = function()
+            return monomenu.monowhNotInGame
+        end,
+        toggle = function(self, checked)
+            monomenu.monowhNotInGame = checked
+        end
+    },
+
+    {
+        key = "monowallhackItemsToggleBox",
+        nameKey = 'monomenu.toggles.monowallhackItems',
+        get = function()
+            return octoinvItemsWH
+        end,
+        toggle = function(self, checked)
+            octoinvItemsWH = checked
+            nethook.Start("drp.module.monowallhack.items")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "trapWallhack",
+        nameKey = 'monomenu.toggles.trapDisplay',
+        get = function()
+            return trapWallhackEnabled or false
+        end,
+        toggle = function(self, checked)
+            trapWallhackEnabled = checked
+            nethook.Start("drp.modules.monomenu.trapWallhack")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "rerollMapLootToggleBox",
+        nameKey = 'monomenu.toggles.rerollMapLoot',
+        get = function()
+
+            return ItemRandomize.IsEnabled()
+
+        end,
+        toggle = function(_, checked)
+
+            nethook.Start("drp.modules.monomenu.toggleRerollMapLoot")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+
+        end
+    },
+
+    {
+        key = "autoCleanDroppedItemsToggleBox",
+        nameKey = 'monomenu.toggles.autoCleanDroppedItems',
+        get = function()
+
+            return droItemCleaner.IsEnabled()
+
+        end,
+        toggle = function(_, checked)
+
+            nethook.Start("drp.modules.monomenu.toggleAutoCleanDroppedItems")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+
+        end
+    },
+
+    {
+        key = 'randomGameEventsToggleBox',
+        nameKey = 'monomenu.toggles.randomGameEvents',
+        get = function()
+
+            return droGameEvents.AreRandomEventsEnabled()
+
+        end,
+        toggle = function(_, checked)
+
+            nethook.Start('droGameEvents.setRandomEventsEnabled')
+                net.WriteBool(checked)
+            nethook.SendToServer()
+
+        end,
+    },
+
+    {
+        key = 'graffitiToggleBox',
+        nameKey = 'monomenu.toggles.graffiti',
+        syncKey = 'droGraffiti.enabled',
+        get = function()
+            return droGraffiti.IsEnabled()
+        end,
+        toggle = function(_, checked)
+            nethook.Start('droGraffiti.setEnabled')
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end,
+    },
+
+    {
+        key = "bodyAnnouncementToggleBox",
+        nameKey = 'monomenu.toggles.bodyAnnouncement',
+        get = function()
+            return gvars.Get("drp.systems.life.bodyAnnouncement", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.toggleBodyAnnouncement")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "dayNightAnnouncementToggleBox",
+        nameKey = 'monomenu.toggles.dayNightAnnouncement',
+        get = function()
+            return gvars.Get("drp.systems.life.dayNightSound", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.toggleDayNightSound")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "giveMonopadToggleBox",
+        nameKey = 'monomenu.toggles.giveMonopad',
+        get = function()
+            return gvars.Get("drp.systems.life.giveMonopad", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.toggleGiveMonopad")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = 'monopadImagesToggleBox',
+        nameKey = 'monomenu.toggles.monopadImages',
+        get = function()
+            return gvars.Get('drp.systems.life.monopadImages', false)
+        end,
+        toggle = function(self, checked)
+            nethook.Start('droMonopad.toggleImages')
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "enableMessengerToggleBox",
+        nameKey = 'monomenu.toggles.messenger',
+        get = function()
+            return gvars.Get("drp.systems.life.enableMessenger", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.enableMessenger")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "allowMessengerGlobalGroupToggleBox",
+        nameKey = 'monomenu.toggles.messengerGlobalGroup',
+        get = function()
+            return gvars.Get("drp.systems.life.allowMessengerGlobalGroup", false)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.allowMessengerGlobalGroup")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "showMessengerHelpersToggleBox",
+        nameKey = 'monomenu.toggles.messengerHelpers',
+        get = function()
+            return gvars.Get("drp.systems.life.showMessengerHelpers", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.showMessengerHelpers")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "showMessengerPlayersToggleBox",
+        nameKey = 'monomenu.toggles.messengerPlayers',
+        get = function()
+            return gvars.Get("drp.systems.life.showMessengerPlayers", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.showMessengerPlayers")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "createMessengerContactsOnStartToggleBox",
+        nameKey = 'monomenu.toggles.messengerContactsOnStart',
+        get = function()
+            return gvars.Get("drp.systems.life.createMessengerContactsOnStart", false)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.createMessengerContactsOnStart")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "teleportHelpersToggleBox",
+        nameKey = 'monomenu.toggles.teleportHelpers',
+        get = function()
+            return gvars.Get("drp.systems.life.teleporHelpers", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.toggleTeleporHelpers")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "deathPortraitsToggleBox",
+        nameKey = 'monomenu.toggles.deathPortraits',
+        get = function()
+            return gvars.Get("drp.systems.life.deathPortraits", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.toggleDeathPortraits")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "corpsesRemovalToggleBox",
+        nameKey = 'monomenu.toggles.corpsesRemoval',
+        get = function()
+            return gvars.Get("drp.systems.life.corpsesRemoval", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.corpsesRemoval")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "playerImmortalityToggleBox",
+        nameKey = 'monomenu.toggles.playerImmortality',
+        get = function()
+            return gvars.Get("drp.systems.life.playerImmortality", false)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.playerImmortality")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "killerSenseToggleBox",
+        nameKey = 'monomenu.toggles.killerSense',
+        get = function()
+            return gvars.Get("drp.systems.life.killerSense", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.killerSense")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "killerSenseDeathToggleBox",
+        nameKey = 'monomenu.toggles.killerSenseDeath',
+        get = function()
+            return gvars.Get("drp.systems.life.killerSenseDeath", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.killerSenseDeath")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "keyDisplayToggleBox",
+        nameKey = 'monomenu.toggles.keyDisplay',
+        get = function()
+            return drp.systems.key.display.IsEnabled()
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.keyDisplay")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "catsTicketsToggleBox",
+        nameKey = 'monomenu.toggles.adminTickets',
+        get = function()
+            return not droTickets.HideTickets
+        end,
+        toggle = function(self, checked)
+            droTickets.SetTicketsHide(not checked)
+        end
+    },
+
+    {
+        key = "doorOwnerDisplayToggleBox",
+        nameKey = 'monomenu.toggles.doorOwnerDisplay',
+        get = function()
+            return not gvars.Get("drp.systems.door.room.hideOwners", false)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.toggleHideDoorOwners")
+                net.WriteBool(not checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "lifeNecessitiesToggleBox",
+        nameKey = 'monomenu.toggles.lifeNecessities',
+        get = function()
+            return not drp.systems.life.IsNecessitiesDisabled()
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.toggleLifeNecessities")
+                net.WriteBool(not checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "voteHideParticipants",
+        nameKey = 'monomenu.toggles.voteDisplay',
+        get = function()
+            return not gvars.Get("drp.statuses.vote.hideParticipants", false)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.toggleHideVoteParticipants")
+                net.WriteBool(not checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "actionsLogForHelpers",
+        nameKey = 'monomenu.toggles.actionsLogForHelpers',
+        get = function()
+            return gvars.Get("drp.actionsLogForHelpersEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.toggleActionsLogForHelpers")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "broadcastEffectEnabled",
+        nameKey = 'monomenu.toggles.broadcastEffect',
+        get = function()
+            return gvars.Get("drp.broadcast.effectEnabled", true)
+        end,
+        toggle = function(self, checked)
+            net.Start("drp.modules.monomenu.toggleBroadcastEffectEnabled")
+                net.WriteBool(checked)
+            net.SendToServer()
+        end
+    },
+
+    {
+        key = "fallDamageEnabled",
+        nameKey = 'monomenu.toggles.fallDamage',
+        get = function()
+            return gvars.Get("drp.fallDamageEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.fallDamage")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "nightEffectEnabled",
+        nameKey = 'monomenu.toggles.nightEffect',
+        get = function()
+            return gvars.Get("drp.nightEffectEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.nightEffect")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "bloodEvidEnabled",
+        nameKey = 'monomenu.toggles.bloodEvidence',
+        get = function()
+            return gvars.Get("drp.bloodEvidEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.bloodEvid")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "corpseEvidEnabled",
+        nameKey = 'monomenu.toggles.corpseEvidence',
+        get = function()
+            return gvars.Get("drp.corpseEvidEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.corpseEvid")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "fingerprintsEnabled",
+        nameKey = 'monomenu.toggles.fingerprints',
+        get = function()
+            return gvars.Get("drp.fingerprintsEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.fingerprints")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "footprintsEnabled",
+        nameKey = 'monomenu.toggles.footprints',
+        get = function()
+            return gvars.Get("drp.footprintsEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.footprints")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "bloodyHandsEnabled",
+        nameKey = 'monomenu.toggles.bloodyHands',
+        get = function()
+            return gvars.Get("drp.bloodyHandsEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.bloodyHands")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "personalItemsEnabled",
+        nameKey = 'monomenu.toggles.personalItems',
+        get = function()
+            return gvars.Get("drp.personalItemsEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.personalItems")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+
+    {
+        key = "damageSpeedDecreaseEnabled",
+        nameKey = 'monomenu.toggles.damageSpeedDecrease',
+        get = function()
+            return gvars.Get("drp.damageSpeedDecreaseEnabled", true)
+        end,
+        toggle = function(self, checked)
+            nethook.Start("drp.modules.monomenu.damageSpeedDecrease")
+                net.WriteBool(checked)
+            nethook.SendToServer()
+        end
+    },
+}
+
+
+
+local function statusDebounce(func, delay)
+    local nextCall = 0
+
+    return function()
+        local now = SysTime()
+        if nextCall <= now then
+            func()
+            nextCall = now + delay
+        end
+    end
+end
+
+local function createToggle(featuresListPanel, data)
+    local toggleBox = vgui.Create("drp.togglebox")
+
+    toggleBox.OnChecked = data.toggle
+
+    toggleBox:Dock(TOP)
+    toggleBox:DockMargin(0, 0, 0, 5)
+    toggleBox:SetText(LT(data.nameKey))
+    toggleBox:SetRoundness(3)
+    toggleBox.toggleButton:SetRoundness(3)
+    toggleBox:Toggle(data.get(), true)
+
+    featuresListPanel:AddItem(toggleBox)
+    featuresListPanel[data.key] = toggleBox
+end
+
+local scrumDebateStatuses = table.Flip({
+    'scrum_debates',
+    'scrum_debates_tutorial'
+})
+
+function monomenu.Open()
+    if not droAdmin.CL_CanUseMonomenu() then return end
+
+    if monomenuWindow and monomenuWindow:IsValid() then
+        return
+    end
+
+    monomenuWindow = vgui.Create("drp.window")
+
+    monomenuWindow:SetTitle(LT('monomenu.title'))
+    monomenuWindow:SetSize(800, 400)
+    monomenuWindow:DockPadding(10, 30, 10, 10)
+    monomenuWindow:Center()
+    monomenuWindow:MakePopup()
+    chat.EnableVoiceChatForPanel(monomenuWindow)
+
+    local missingStatusNotifications = {}
+
+    do
+        local gameStatusBoard = vgui.Create("drp.modules.monomenu.board", monomenuWindow)
+
+        gameStatusBoard:Dock(LEFT)
+        gameStatusBoard:DockMargin(0, 0, 5, 0)
+        gameStatusBoard:SetWide(200)
+        gameStatusBoard:SetTitle(LT('monomenu.boards.gameStatusChange'))
+
+        do
+            local currentStatusPanel = vgui.Create("drp.panel", gameStatusBoard)
+
+            currentStatusPanel:Dock(BOTTOM)
+            currentStatusPanel:DockMargin(0, 5, 0, 0)
+            currentStatusPanel:SetTall(20)
+            currentStatusPanel:SetBackgroundColor(Color(30, 30, 30))
+
+            local textColor = Color(200, 200, 200)
+
+            function currentStatusPanel:Paint(width, height)
+                local gameStatus = drp.GetGameStatus()
+                local gameStatusData = drp.GetGameStatusTable(gameStatus)
+
+                local statusName, statusColor
+                if gameStatusData then
+                    statusName = gameStatusData.monomenuName
+                    statusColor = gameStatusData.monomenuColor
+                else
+                    statusName = LT('monomenu.boards.statusError', { status = gameStatus })
+                    statusColor = fallbackGameStatusColor
+
+                    if droDevTools.IsDevMode() and not missingStatusNotifications[gameStatus] then
+                        octolib.notify('warning', LT('monomenu.boards.statusDataError', { status = gameStatus }))
+                        missingStatusNotifications[gameStatus] = true
+                    end
+                end
+
+                draw.Rect(0, 0, width, height, self:GetBackgroundColor())
+
+                draw.RoundedBoxCenter(5, 10, height / 2 + 1, 10, 10, statusColor)
+
+                draw.SimpleText(LT('monomenu.boards.gameStatusLabel', { status = statusName }), "DermaDefault", 20, height / 2, textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            end
+
+            gameStatusBoard.currentStatusPanel = currentStatusPanel
+        end
+
+        do
+            local gameStatusChangerPanel = vgui.Create("drp.panel", gameStatusBoard)
+
+            gameStatusChangerPanel:Dock(FILL)
+            gameStatusChangerPanel:SetBackgroundColor(Color(30, 30, 30))
+
+            do
+                local gameStatusesList = vgui.Create("drp.actionlist", gameStatusChangerPanel)
+
+                gameStatusesList:GetCanvas():SetDrawBackground(false)
+                gameStatusesList:Dock(FILL)
+
+                gameStatusesList:AddAction(LT('monomenu.actions.preparation'), 5, statusDebounce(function(actionButton)
+                    SetGameStatus("preparation")
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.startGame'), 5, statusDebounce(function(actionButton)
+                    SetGameStatus("game")
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.gameRun'), 5, statusDebounce(function(actionButton)
+                    SetGameStatus("game_run")
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.startInvestigation'), 5, statusDebounce(function(actionButton)
+                    if drp.IsLobbyMode() then
+                        octolib.notify('warning', LT('monomenu.lobbyForbidden'))
+                        return
+                    end
+
+                    local investigationStatus = drp.GetGameStatusTable("investigation")
+                    investigationStatus.SetTimerModal(function()
+                        SetGameStatus("investigation")
+                    end)
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.classTrialPreparation'), 5, statusDebounce(function(actionButton)
+                    SetGameStatus("class_trial_preparation")
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.classTrial'), 5, statusDebounce(function(actionButton)
+                    SetGameStatus("class_trial_start_anim")
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.scrumDebates'), 5, statusDebounce(function(actionButton)
+                    if scrumDebateStatuses[drp.GetGameStatus()] then
+                        return octolib.notify('warning', LT('monomenu.scrumDebatesWait'))
+                    end
+
+                    if IsValid(scrumDebatesPanel) then
+                        scrumDebatesPanel:Remove()
+                    end
+
+                    local scrumDebatesPanel = vgui.Create('drp.modules.monomenu.scrumDebatesStart')
+                    scrumDebatesPanel:Center()
+                    scrumDebatesPanel:MakePopup()
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.startVoting'), 5, statusDebounce(function(actionButton)
+                    SetGameStatus("voting")
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.startExecution'), 5, statusDebounce(function(actionButton)
+                    SetGameStatus("execution")
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.nextRound'), 5, statusDebounce(function(actionButton)
+                    SetGameStatus("end_round")
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.endGame'), 17, statusDebounce(function(actionButton)
+                    Derma_Query(
+                        LT('monomenu.endGameQuery'),
+                        LT('monomenu.endGameConfirmTitle'),
+                        LT('common.yes'),
+                        function()
+                            SetGameStatus("end_game")
+                        end,
+                        LT('common.no')
+                    )
+                end, 0.2))
+
+                gameStatusesList:AddAction(LT('monomenu.actions.startEvent'), 5, statusDebounce(function(actionButton)
+                    SetGameStatus("event")
+                end, 0.2))
+
+
+                gameStatusChangerPanel.gameStatusesList = gameStatusesList
+            end
+
+            gameStatusBoard.gameStatusChangerPanel = gameStatusChangerPanel
+        end
+
+        monomenuWindow.gameStatusBoard = gameStatusBoard
+    end
+
+    do
+        local charactersBoard = vgui.Create("drp.modules.monomenu.board", monomenuWindow)
+
+        charactersBoard:Dock(LEFT)
+        charactersBoard:DockMargin(0, 0, 5, 0)
+        charactersBoard:SetWide(300)
+        charactersBoard:SetTitle(LT('monomenu.boards.characters'))
+
+        do
+            local charactersListPanel = vgui.Create("drp.panel", charactersBoard)
+
+            charactersListPanel:Dock(FILL)
+            charactersListPanel:SetBackgroundColor(Color(30, 30, 30))
+
+            function charactersListPanel:Paint(width, height)
+                draw.Rect(0, 0, width, height, self:GetBackgroundColor())
+
+                if #self.scrollPanel:GetCanvas():GetChildren() == 0 then
+                    draw.SimpleText(LT('monomenu.boards.noCharacters'), "DermaDefault", width / 2, height / 2, Color(150, 150, 150), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                end
+            end
+
+            do
+                local scrollPanel = vgui.Create("drp.scrollpanel", charactersListPanel)
+
+                scrollPanel:Dock(FILL)
+
+                function scrollPanel:UpdateCharacters()
+                    local charactersInGame = drp.GetCharactersInGame()
+
+                    self:GetCanvas():Clear()
+
+                    for characterInGameIndex, characterInGame in pairs(charactersInGame) do
+                        local characterInGame = charactersInGame[characterInGameIndex]
+
+                        local characterPanel = vgui.Create("Panel")
+
+                        characterPanel:Dock(TOP)
+                        characterPanel:DockMargin(0, 0, 0, 5)
+                        characterPanel:SetTall(20)
+                        characterPanel:SetMouseInputEnabled(true)
+
+                        characterPanel.hoveredAnimation = danimation.Create(0, 7)
+                        characterPanel.steamID = characterInGame.steamID
+
+                        function characterPanel:Paint(width, height)
+                            local hoveredAnimationValue = self.hoveredAnimation.value
+
+                            draw.RoundedBox(3, 0, 0, width, height, Color(50, 50, 60))
+                            draw.RoundedBox(3, 0, 0, width, height, ui.LerpColor(hoveredAnimationValue, Color(40, 40, 45), Color(35, 35, 40)))
+
+                            local characterData = drp.systems.character.Get(characterInGameIndex)
+
+                            if not characterData then
+                                return
+                            end
+
+                            local characterPlayer = characterInGame.steamID ~= "NULL" and player.GetBySteamID64(characterInGame.steamID)
+
+                            local rpName = IsValid(characterPlayer) and characterPlayer:RPName() or drp.systems.character.GetRPNameByID(characterInGameIndex)
+                            draw.TexturedRectCenter(height / 2 + 4, height / 2, height, height, drp.systems.character.MaterialsForChar(characterInGameIndex, 'Pixel_Ico'), Color(255, 255, 255))
+                            draw.TexturedRectCenter(width - height * 0.75 - 20 , height / 2, height * 0.8, height * 0.8, roleMaterials[characterData.role], Color(255, 255, 255))
+                            draw.SimpleText((rpName or '???') .. " (" .. (IsValid(characterPlayer) and characterPlayer:DRONick() or LT('monomenu.bot')) .. ")", "DermaDefault", height * 1.3 + 4, height / 2, Color(200, 200, 200), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+                            local characterStatusColor = Color(70, 255, 70)
+
+                            if not characterInGame.alive then
+                                if characterInGame.cause ~= "disconnect" then
+                                    characterStatusColor = Color(255, 70, 70)
+                                else
+                                    characterStatusColor = Color(70, 70, 70)
+                                end
+                            end
+
+                            draw.RoundedBoxCenter(height / 4, width - height * 0.75, height / 2, height / 2, height / 2, characterStatusColor)
+                        end
+
+                        function characterPanel:OnCursorEntered()
+                            self.hoveredAnimation:Play(1)
+
+                            self.hoveredX, self.hoveredY = self:ScreenToLocal(input.GetCursorPos())
+                        end
+
+                        function characterPanel:OnCursorExited()
+                            self.hoveredAnimation:Play(0)
+                        end
+
+                        function characterPanel:OnMouseReleased()
+                            if player.GetBySteamID64(self.steamID) then
+                                local ply = player.GetBySteamID64(self.steamID)
+                                adminmenu.menuOpen(ply)
+                            end
+                        end
+
+                        self:AddItem(characterPanel)
+                    end
+
+                    for _, ply in player.Iterator() do
+                        local character = drp.systems.character.Get(drp.systems.character.GetCharacter(ply))
+                        if not character or charactersInGame[drp.systems.character.GetCharacter(ply)] then continue end
+
+                        local characterPanel = vgui.Create("Panel")
+
+                        characterPanel:Dock(TOP)
+                        characterPanel:DockMargin(0, 0, 0, 5)
+                        characterPanel:SetTall(20)
+                        characterPanel:SetMouseInputEnabled(true)
+
+                        characterPanel.hoveredAnimation = danimation.Create(0, 7)
+                        characterPanel.steamID = ply:SteamID64()
+
+                        function characterPanel:Paint(width, height)
+                            local hoveredAnimationValue = self.hoveredAnimation.value
+
+                            draw.RoundedBox(3, 0, 0, width, height, Color(50, 50, 60))
+                            draw.RoundedBox(3, 0, 0, width, height, ui.LerpColor(hoveredAnimationValue, Color(40, 40, 45), Color(35, 35, 40)))
+
+                            local ply = player.GetBySteamID64(characterPanel.steamID)
+                            if not IsValid(ply) then
+                                return
+                            end
+
+                            local characterData = drp.systems.character.Get(drp.systems.character.GetCharacter(ply))
+
+                            if not characterData then
+                                return
+                            end
+
+                            local characterPlayer = player.GetBySteamID64(characterPanel.steamID)
+                            local charName = drp.systems.character.GetCharacter(characterPlayer)
+
+                            draw.TexturedRectCenter(height / 2 + 4, height / 2, height, height, drp.systems.character.Materials(charName, "Pixel_Ico"), Color(255, 255, 255))
+                            draw.TexturedRectCenter(width - height * 0.75 - 20 , height / 2, height * 0.8, height * 0.8, roleMaterials[characterData.role], Color(255, 255, 255))
+                            draw.SimpleText(ply:RPName() .. " (" .. (characterPlayer and characterPlayer:DRONick() or LT('monomenu.bot')) .. ")", "DermaDefault", height * 1.3 + 4, height / 2, Color(200, 200, 200), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+                            local characterStatusColor = Color(70, 70, 255)
+
+                            draw.RoundedBoxCenter(height / 4, width - height * 0.75, height / 2 + 1, height / 2, height / 2, characterStatusColor)
+
+                        end
+
+                        function characterPanel:OnCursorEntered()
+                            self.hoveredAnimation:Play(1)
+
+                            self.hoveredX, self.hoveredY = self:ScreenToLocal(input.GetCursorPos())
+                        end
+
+                        function characterPanel:OnCursorExited()
+                            self.hoveredAnimation:Play(0)
+                        end
+
+                        function characterPanel:OnMouseReleased()
+                            if player.GetBySteamID64(self.steamID) then
+                                local ply = player.GetBySteamID64(self.steamID)
+                                adminmenu.menuOpen(ply)
+                            end
+                        end
+
+                        self:AddItem(characterPanel)
+                    end
+                end
+
+                scrollPanel:UpdateCharacters()
+
+                charactersListPanel.scrollPanel = scrollPanel
+            end
+
+            charactersBoard.charactersListPanel = charactersListPanel
+        end
+
+        monomenuWindow.charactersBoard = charactersBoard
+    end
+
+    do
+        local featuresBoard = vgui.Create("drp.modules.monomenu.board", monomenuWindow)
+
+        featuresBoard:Dock(FILL)
+        featuresBoard:DockMargin(0, 0, 0, 0)
+        featuresBoard:SetTitle(LT('monomenu.boards.features'))
+
+        do
+            local featuresListPanel = vgui.Create("drp.scrollpanel", featuresBoard)
+
+            featuresListPanel:Dock(FILL)
+            featuresListPanel:SetBackgroundColor(Color(30, 30, 30))
+
+            for _, toggleData in ipairs(monomenu.toggles) do
+                createToggle(featuresListPanel, toggleData)
+            end
+
+            local idlePostProcessing = vgui.Create('DButton', featuresListPanel)
+            idlePostProcessing:Dock(TOP)
+            idlePostProcessing:SetText(LT('monomenu.postProcess.idle'))
+            idlePostProcessing.DoClick = function()
+                local settings = gvars.Get('drp.modules.monomenu.idlePostProcessing')
+                local settingsPanel = openPostProcessingSettings(settings)
+                settingsPanel:SetMode(settingsPanel.MODE_IDLE)
+            end
+            featuresListPanel:AddItem(idlePostProcessing)
+
+            local ctPostProcessing = vgui.Create('DButton', featuresListPanel)
+            ctPostProcessing:Dock(TOP)
+            ctPostProcessing:DockMargin(0, 5, 0, 0)
+            ctPostProcessing:SetText(LT('monomenu.postProcess.classTrial'))
+            ctPostProcessing.DoClick = function()
+                local settings = gvars.Get('drp.modules.monomenu.classTrialPostProcessing')
+                local default = getDefaultPostProcessingSettings()
+
+                if not settings then
+                    settings = default
+                end
+
+                local settingsPanel = openPostProcessingSettings(settings, default)
+                settingsPanel:SetMode(settingsPanel.MODE_CT)
+            end
+            featuresListPanel:AddItem(ctPostProcessing)
+
+            local roulettePostProcessing = vgui.Create('DButton', featuresListPanel)
+            roulettePostProcessing:Dock(TOP)
+            roulettePostProcessing:DockMargin(0, 5, 0, 0)
+            roulettePostProcessing:SetText(LT('monomenu.postProcess.roulette'))
+            roulettePostProcessing.DoClick = function()
+                local settings = gvars.Get('drp.modules.monomenu.roulettePostProcessing')
+                local default = getDefaultPostProcessingSettings()
+
+                if not settings then
+                    settings = default
+                end
+
+                local settingsPanel = openPostProcessingSettings(settings, default)
+                settingsPanel:SetMode(settingsPanel.MODE_ROULETTE)
+            end
+            featuresListPanel:AddItem(roulettePostProcessing)
+
+            local tutorialPostProcessing = vgui.Create('DButton', featuresListPanel)
+            tutorialPostProcessing:Dock(TOP)
+            tutorialPostProcessing:DockMargin(0, 5, 0, 0)
+            tutorialPostProcessing:SetText(LT('monomenu.postProcess.tutorial'))
+            tutorialPostProcessing.DoClick = function()
+                local settings = gvars.Get('drp.modules.monomenu.monokumaTutorialPostProcessing')
+                local default = getDefaultPostProcessingSettings()
+
+                if not settings then
+                    settings = default
+                end
+
+                local settingsPanel = openPostProcessingSettings(settings, default)
+                settingsPanel:SetMode(settingsPanel.MODE_TUTORIAL)
+            end
+            featuresListPanel:AddItem(tutorialPostProcessing)
+
+            featuresBoard.featuresListPanel = featuresListPanel
+        end
+
+        monomenuWindow.featuresBoard = featuresBoard
+    end
+end
+
+function monomenu.Close()
+    if  not monomenuWindow or
+        not monomenuWindow:IsValid()
+    then
+        return
+    end
+
+    monomenuWindow:Close()
+end
+
+function monomenu.IsOpen()
+    return not not monomenuWindow and monomenuWindow:IsValid()
+end
+
+function monomenu.GetWindow()
+    if not monomenu.IsOpen() then
+        return
+    end
+
+    return monomenuWindow
+end
+
+do
+    local updateDebounced = octolib.debounce(UpdateCharactersList, 0)
+
+    gameevent.Listen("player_disconnect")
+    hook.Add("player_disconnect", "drp.modules.monomenu.updateCharacterList", updateDebounced)
+
+    gameevent.Listen("player_spawn")
+    hook.Add("player_spawn", "drp.modules.monomenu.updateCharacterList", updateDebounced)
+end
+
+hook.Add("drp.addedToGame", "drp.modules.monomenu.updateCharacterList", UpdateCharactersList)
+hook.Add("drp.droppedFromGame", "drp.modules.monomenu.updateCharacterList", UpdateCharactersList)
+hook.Add("drp.removedFromGame", "drp.modules.monomenu.updateCharacterList", UpdateCharactersList)
+hook.Add("drp.removedAllFromGame", "drp.modules.monomenu.updateCharacterList", UpdateCharactersList)
+
+do
+    local openMenuOption = {
+        check = function() return droAdmin.CL_CanUseMonomenu() end,
+        text = 'cmenu.openMonomenu',
+        icon = 'dro/icons/color/Dashboard Layout.png',
+        action = function()
+            droAdmin.RunCommand('monomenu')
+        end,
+        order = 0,
+    }
+
+    hook.Add('DRO.CMenu.AddOptions', 'DRO.Monomenu.Open', function(options)
+
+        table.insert(options, openMenuOption)
+
+    end)
+end
+
+nethook.Hook("drp.modules.monomenu.open", monomenu.Open)
+
+drp.IncludeFolder("modules/monomenu/vgui", drp.INCLUDE.FILES_CLIENT)
+
+include('cl_monowallhack.lua')
+ 

@@ -1,0 +1,450 @@
+local cardBackground = Color(0, 0, 0, 122)
+local cardBorder = Color(61, 51, 51)
+local previewBackground = Color(0, 0, 0, 102)
+local categorySeparator = Color(217, 217, 217, 51)
+local categories = { 'all', 'entertainment', 'roleplay' }
+local editorBackground = Material('dro/sprites/class_trial_start_anim/background.png', 'smooth')
+local backgroundGradient = {
+	{ offset = 0, color = Color(0, 0, 0, 0) },
+	{ offset = 1, color = Color(0, 0, 0, 128) },
+}
+
+local CARD = {}
+
+function CARD:Init()
+
+	self:SetText('')
+	self:SetCursor('hand')
+
+	self.title = self:Add('dro.crossDebate.extendedLabel')
+	self.title:Dock(BOTTOM)
+	self.title:DockMargin(droSystemUI.scaleH(12), 0, droSystemUI.scaleH(12), droSystemUI.scaleH(12))
+	self.title:SetFont('Montserrat Bold 14')
+	self.title:SetTextColor(color_white)
+	self.title:SetTextAlign(3)
+	self.title:SetMouseInputEnabled(false)
+	self.titleText = ''
+
+end
+
+
+
+
+
+function CARD:WrapTitleText(text, font, maxWidth)
+
+	surface.SetFont(font)
+
+	local lines = string.wrap(text, font, maxWidth)
+	local fixed = {}
+
+	for i = 1, #lines do
+		local line = string.Trim(lines[i])
+		if line == '' then continue end
+
+		if surface.GetTextSize(line) <= maxWidth then
+			fixed[#fixed + 1] = line
+			continue
+		end
+
+		local chunk = ''
+		for _, codepoint in utf8.codes(line) do
+			local ch = utf8.char(codepoint)
+			local candidate = chunk .. ch
+			if chunk ~= '' and surface.GetTextSize(candidate) > maxWidth then
+				fixed[#fixed + 1] = chunk
+				chunk = ch
+			else
+				chunk = candidate
+			end
+		end
+
+		if chunk ~= '' then
+			fixed[#fixed + 1] = chunk
+		end
+	end
+
+	return table.concat(fixed, '\n')
+
+end
+
+
+function CARD:SetGraffiti(item)
+
+	self.graffitiId = item.id
+	self.material = droGraffiti.GetMaterial(item.id).icon
+	self.titleText = utf8.upper(LT(item.name))
+	self:InvalidateLayout()
+
+end
+
+
+function CARD:SetSelectedSlot(slot)
+
+	self.slotMaterial = slot and Material('dro/sprites/anim_circle/' .. slot .. '.png', 'smooth') or nil
+	self.selectedSlot = slot
+
+end
+
+
+
+function CARD:PerformLayout(w, h)
+
+	local inset = droSystemUI.scaleH(12)
+	local maxWidth = w - inset * 2
+	local font = 'Montserrat Bold 14'
+	local wrapped = self:WrapTitleText(self.titleText, font, maxWidth)
+
+	self.title:SetText(wrapped)
+	self.title:SetWide(maxWidth)
+	self.title:SizeToContentsY()
+
+	local maxTitleHeight = droSystemUI.scaleH(64)
+	if self.title:GetTall() > maxTitleHeight then
+		self.title:SetTall(maxTitleHeight)
+	end
+
+end
+
+function CARD:Think()
+
+	inventory.ThinkPlayHoverSound(self)
+
+end
+
+
+
+function CARD:Paint(w, h)
+
+	surface.SetDrawColor(cardBackground)
+	surface.DrawRect(0, 0, w, h)
+
+	local inset = droSystemUI.scaleH(12)
+	local size = math.min(w - inset * 2, h - droSystemUI.scaleH(76))
+	surface.SetMaterial(self.material)
+	surface.SetDrawColor(color_white)
+	surface.DrawTexturedRect((w - size) / 2, inset, size, size)
+
+	if self.slotMaterial then
+		local badgeSize = droSystemUI.scaleH(48)
+		surface.SetMaterial(self.slotMaterial)
+		surface.DrawTexturedRect(w - badgeSize, 0, badgeSize, badgeSize)
+	end
+
+	surface.SetDrawColor(self.previewSelected and dro.colors.yellow or cardBorder)
+	surface.DrawOutlinedRect(0, 0, w, h)
+
+end
+
+vgui.Register('DRO.Graffiti.Card', CARD, 'DButton')
+
+local PANEL = {}
+
+
+function PANEL:SelectGraffiti(graffitiId)
+
+	if self.selectedId and self.cards[self.selectedId] then
+		self.cards[self.selectedId].previewSelected = false
+	end
+	self.selectedId = graffitiId
+	if graffitiId then
+		self.cards[graffitiId].previewSelected = true
+		self.previewMaterial = droGraffiti.GetMaterial(graffitiId).icon
+		local item = droGraffiti.catalogById[graffitiId]
+		self.previewName = utf8.upper(LT(item.name))
+		self.previewGroup:SetText(utf8.upper(droGraffiti.GetGroupLabel(item.group)))
+	else
+		self.previewMaterial = nil
+		self.previewName = ''
+	end
+	self.previewGroup:SetVisible(graffitiId ~= nil)
+	self.preview:InvalidateLayout(true)
+
+end
+
+function PANEL:OpenSlotPicker()
+
+	local id = self.selectedId
+	if not id or not droGraffiti.CanAssign(id) then return end
+	if IsValid(self.slotWheel) then
+		self.slotWheel:Remove()
+	end
+
+	local slots = droGraffiti.GetSlots()
+	local options = {}
+	for slot = 1, droGraffiti.slotCount do
+		local item = droGraffiti.catalogById[slots[slot]]
+		local selected = slots[slot] == id
+		local name = selected and LT('graffiti.remove') or (item and LT(item.name) or LT('animations.empty'))
+		options[slot] = {
+			LT('graffiti.slot', { slot = slot }) .. '\n' .. name,
+			item and droGraffiti.GetMaterial(item.id).icon or '',
+			function()
+
+				if selected then
+					droGraffiti.SetSlot(slot, nil)
+				else
+					droGraffiti.SetSlot(slot, id)
+				end
+
+			end,
+		}
+	end
+	self.slotWheel = octogui.circularMenu(options, false, true, true)
+
+end
+
+function PANEL:RefreshSlots()
+
+	local slotsById = {}
+	for slot, id in pairs(droGraffiti.GetSlots()) do
+		slotsById[id] = slot
+	end
+	for id, card in pairs(self.cards) do
+		card:SetSelectedSlot(slotsById[id])
+	end
+
+end
+
+function PANEL:Refresh()
+
+	local selectedId = self.selectedId
+	local owned = droGraffiti.clientInventory
+	local category = self.category
+	local firstId
+
+	self.selectedId = nil
+	self.collection:Clear()
+	self.cards = {}
+	for _, item in ipairs(droGraffiti.catalog) do
+		if owned[item.id] and (category == 'all' or item.group == category) then
+			local card = self.collection:AddItem('DRO.Graffiti.Card')
+			card:SetSize(droSystemUI.scaleH(204), droSystemUI.scaleH(256))
+			card:SetGraffiti(item)
+			function card.DoClick()
+				self:SelectGraffiti(item.id)
+			end
+			function card.DoDoubleClick()
+				self:SelectGraffiti(item.id)
+				self:OpenSlotPicker()
+			end
+			self.cards[item.id] = card
+			firstId = firstId or item.id
+		end
+	end
+	self:SelectGraffiti(self.cards[selectedId] and selectedId or firstId)
+	self:RefreshSlots()
+	self.empty:SetText(LT(category == 'all' and 'graffiti.empty' or 'graffiti.emptyCategory'))
+	self.empty:SetVisible(firstId == nil)
+
+end
+
+function PANEL:InitCategoryTabs()
+
+	self.category = 'all'
+	local header = self:Add('EditablePanel')
+	header:Dock(TOP)
+	header:SetTall(droSystemUI.scaleH(94))
+
+	local tabs = {}
+	for i, category in ipairs(categories) do
+		local tab = header:Add('DRO.AnimCircle.TabButton')
+		tab:SetText(utf8.upper(LT('graffiti.categories.' .. category)))
+		tab:SetSelected(category == self.category)
+		tabs[i] = tab
+
+		function tab.DoClick()
+
+			if self.category == category then return end
+			self.category = category
+			for _, button in ipairs(tabs) do
+				button:SetSelected(button == tab)
+			end
+			self.collection.scroll:GetVBar():SetScroll(0)
+			self:Refresh()
+			ui.SoundPlaySingle('dro/other/dro_sounds_ui_menu_open.ogg', nil, escmenu.volume:get('effects'))
+
+		end
+	end
+
+	function header.PerformLayout(_header, w, h)
+
+		local gap = droSystemUI.scaleH(50)
+		local totalWidth = (#tabs - 1) * gap
+		for _, tab in ipairs(tabs) do
+			tab:SetSize(tab:GetTextSize(), h)
+			totalWidth = totalWidth + tab:GetWide()
+		end
+
+		local x = (w - totalWidth) / 2
+		for _, tab in ipairs(tabs) do
+			tab:SetPos(x, 0)
+			x = x + tab:GetWide() + gap
+		end
+
+	end
+
+	function header.Paint(_header, w, h)
+
+		local inset = droSystemUI.scaleH(72)
+		surface.SetDrawColor(categorySeparator)
+		surface.DrawRect(inset, h - 1, w - inset * 2, 1)
+
+	end
+
+end
+
+function PANEL:Init()
+
+	self:SetSize(ScrW(), ScrH())
+	self:SetPos(0, 0)
+	self:MakePopup()
+
+	self:InitCategoryTabs()
+
+	self.bottomHelp = self:Add('DRO.AnimCircle.BottomHelp')
+	self.bottomHelp:Dock(BOTTOM)
+	self.bottomHelp:SetTall(droSystemUI.scaleH(104))
+	self.bottomHelp:SetHelpTexts(LT('graffiti.preview'), LT('graffiti.select'))
+
+	local content = self:Add('EditablePanel')
+	content:Dock(FILL)
+	content:DockMargin(droSystemUI.scaleH(72), droSystemUI.scaleH(48), droSystemUI.scaleH(72), droSystemUI.scaleH(66))
+	self.content = content
+
+	self.preview = content:Add('DPanel')
+	self.preview:Dock(RIGHT)
+	function self.preview.Paint(_preview, w, h)
+
+		surface.SetDrawColor(previewBackground)
+		surface.DrawRect(0, 0, w, h)
+		if self.previewMaterial then
+			surface.SetDrawColor(color_white)
+			surface.SetMaterial(self.previewMaterial)
+			surface.DrawTexturedRect(self.previewImageX, self.previewImageY, self.previewImageSize, self.previewImageSize)
+		end
+
+	end
+	function self.preview.PerformLayout(_preview, w, h)
+
+		local inset = droSystemUI.scaleH(32)
+		local gap = droSystemUI.scaleH(12)
+		local maxWidth = w - inset * 2
+		local font = 'Montserrat Bold 32'
+		local wrapped = CARD.WrapTitleText(nil, self.previewName or '', font, maxWidth)
+
+		self.previewTitle:SetText(wrapped)
+		self.previewTitle:SetWide(maxWidth)
+		self.previewTitle:SizeToContentsY()
+
+		local titleHeight = math.min(self.previewTitle:GetTall(), droSystemUI.scaleH(78))
+		self.previewTitle:SetTall(titleHeight)
+
+		local groupHeight = 0
+		local group = self.previewGroup
+		if self.selectedId then
+			local textWidth, textHeight = group:GetContentSize()
+			group:SetSize(textWidth + droSystemUI.scaleH(16), textHeight + droSystemUI.scaleH(8))
+			groupHeight = group:GetTall() + gap
+		end
+
+		local infoHeight = titleHeight + groupHeight + gap
+		local size = math.max(0, math.min(maxWidth, h - inset * 2 - infoHeight))
+		self.previewImageSize = size
+		self.previewImageX = (w - size) / 2
+		self.previewImageY = (h - size - infoHeight) / 2
+		local infoY = self.previewImageY + size + gap
+		group:SetPos((w - group:GetWide()) / 2, infoY)
+		self.previewTitle:SetPos(inset, infoY + groupHeight)
+
+	end
+
+	self.previewGroup = self.preview:Add('DLabel')
+	self.previewGroup:SetFont('Montserrat Bold 18')
+	self.previewGroup:SetTextColor(color_black)
+	self.previewGroup:SetContentAlignment(5)
+	self.previewGroup:SetMouseInputEnabled(false)
+	function self.previewGroup.Paint(_group, w, h)
+
+		surface.SetDrawColor(dro.colors.FFD075)
+		surface.DrawRect(0, 0, w, h)
+
+	end
+
+	self.previewTitle = self.preview:Add('dro.crossDebate.extendedLabel')
+	self.previewTitle:SetFont('Montserrat Bold 32')
+	self.previewTitle:SetTextColor(color_white)
+	self.previewTitle:SetTextAlign(3)
+	self.previewTitle:SetMouseInputEnabled(false)
+
+	self.collection = content:Add('DRO.AnimCircle.AnimSelector.List')
+	self.collection:Dock(FILL)
+	self.collection:DockMargin(0, 0, droSystemUI.scaleH(32), 0)
+	self.collection.grid:SetRowHeight(droSystemUI.scaleH(288))
+	self.collection.scroll:SetRailColor(Color(255, 255, 255, 25))
+	self.collection.scroll:SetBarWide(droSystemUI.scaleH(4))
+
+	self.empty = self.collection:Add('DLabel')
+	self.empty:Dock(FILL)
+	self.empty:SetFont('Montserrat SemiBold 16')
+	self.empty:SetTextColor(color_white)
+	self.empty:SetContentAlignment(5)
+	self.empty:SetWrap(true)
+
+	hook.Add('droGraffiti.inventoryUpdated', self, function(panel) panel:Refresh() end)
+	hook.Add('droGraffiti.slotsUpdated', self, function(panel) panel:RefreshSlots() end)
+	self:Refresh()
+
+end
+
+
+function PANEL:PerformLayout(w)
+
+	local contentWidth = w - droSystemUI.scaleH(144)
+	self.preview:SetWide(math.min(droSystemUI.scaleH(571), contentWidth / 3))
+
+end
+
+function PANEL:Think()
+
+	if IsValid(self.slotWheel) and (not self:IsVisible() or not droGraffiti.CanAssign(self.selectedId)) then
+		self.slotWheel:Remove()
+	end
+
+end
+
+function PANEL:OnRemove()
+
+	if IsValid(self.slotWheel) then self.slotWheel:Remove() end
+
+end
+
+
+
+function PANEL:Paint(w, h)
+
+	surface.SetMaterial(editorBackground)
+	surface.SetDrawColor(color_white)
+	surface.DrawTexturedRect(0, 0, w, h)
+	draw.LinearGradient(0, 0, w, h, backgroundGradient)
+
+end
+
+vgui.Register('DRO.Graffiti.Editor', PANEL, 'EditablePanel')
+
+function droGraffiti.OpenEditor()
+
+	if IsValid(droGraffiti.uiEditor) then droGraffiti.uiEditor:Remove() end
+	droGraffiti.uiEditor = vgui.Create('DRO.Graffiti.Editor')
+
+end
+
+hook.Add('OnPauseMenuShow', 'droGraffiti.closeEditor', function()
+
+	if not IsValid(droGraffiti.uiEditor) then return end
+	droGraffiti.uiEditor:Remove()
+	escmenu.Open(true)
+	return false
+
+end)
+ 
